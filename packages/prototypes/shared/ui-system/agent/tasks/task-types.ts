@@ -17,6 +17,16 @@ export type TaskStatus =
   | 'done'
   | 'cancelled';
 
+/**
+ * How much the Peer takes on for one "thing on your mind". The same item
+ * model scales from a one-line reminder (light) to a multi-step supervised
+ * delivery (heavy); the UI must not force progress chrome onto light items.
+ */
+export type MindDepth = 'light' | 'medium' | 'heavy';
+
+/** Neutral life/work domain; the container is intentionally not job-only. */
+export type MindCategory = 'life' | 'work' | 'social' | 'admin';
+
 export type StepStatus = 'planned' | 'active' | 'done';
 
 export interface TaskStep {
@@ -66,6 +76,13 @@ export interface Task {
   goal: string;
   acceptance: string;
   status: TaskStatus;
+  /** Depth-adaptive presentation contract. */
+  depth: MindDepth;
+  category?: MindCategory;
+  /** Short human due hint for light/medium items, e.g. “今天 20:30”. */
+  dueLabel?: string;
+  /** One calm line of context shown on light/medium cards. */
+  hint?: string;
   progress: number;
   steps: TaskStep[];
   nextStep?: string;
@@ -80,7 +97,7 @@ export interface Task {
   origin?: 'seed' | 'user';
 }
 
-export type LedgerTab = 'need' | 'doing' | 'art' | 'history';
+export type LedgerTab = 'all' | 'need' | 'doing' | 'art' | 'history';
 
 export interface DeliveryState {
   id: string;

@@ -76,6 +76,7 @@ pair。新 Topic 不另设默认。停用后保留选择、草稿及待发内容
 - B8（完成）Profile 按生产 `AgentProfilePage` 纠正真倒退：① SOUL.md/AGENTS.md 由手动“保存全部”改为生产式自动保存——600ms 防抖提交、onBlur 立即 flush、卸载时 flush 残留草稿，移除手动按钮，状态标签在“保存中…/已保存”间切换（`agent.profile.doc.saving` 新键）；② 标题输入对齐生产 23px/750、38px 高、透明无边框大字。Switch 不加伪造 loading（peers-ui Switch 无 pending 能力且原型本地 state 本就同步，制造假异步违反不造假原则），操作反馈由文档真实 saving/saved 承担。Atelier 入口经确认本轮不恢复。门禁、tsc、B2/B3/B4 探针通过（b4 实测 savingTag=保存中…、manualSaveRemoved=0、savedTag=已保存）、foreign=0
 - B8.1（完成）rail 头部补回标识：取消 Tasks 后头部左侧的空 spacer 替换为“我的 Agent”静态文本标题（`agent.roster.title`，对齐生产 AgentRail 的 myAgents 文本标题而非单 tab 控件，13px/700、超长省略），搜索与加号仍靠右；搜索展开时标题让位于输入框。门禁、tsc、B2/B3/B4 与 dock 探针通过、foreign=0
 - B8.2（完成）行溢出菜单收窄：实测菜单为库默认 `min-width:180px`（rail 仅 230px，留白偏多）。排查发现 peers-ui `Menu` 在类型上继承 `PopoverProps.className` 但运行时未透传给 `OverlayLayer`（Popover 有透传、Menu 遗漏，属实现与契约不符），修复 `packages/ui/web/src/overlays.tsx` 透传 `className`；agent 域据此给行菜单加 `.pa-row-menu` 将 min-width 收到 150px（仅作用该表面，其它菜单维持库规格）。实测 menuWidth 180→150、文字无截断；门禁、tsc、portal build、B2/B3/B4 探针通过、foreign=0
+- B9（原型迭代）右侧 `tasks` dock 由“AI 员工工单”改为领域中立的「小派替你惦记的事 / Things」：同一 `Task` 模型按 `depth: light | medium | heavy` 自适应——light 是无进度环的一句话提醒（`MindRow`，勾选即办妥），medium 是最多一个决策的轻卡（`MindCard` 内联选择），heavy 才展开 `TaskCard` 的步骤/授权/验收/产物；种子混合生活/社交/行政/工作。筛选收敛为 全部/等你/推进/成果/办妥，计数用小字而非彩色 Tag。任务产物经 `OutputOpenContext` 在右侧 `OutputDock` 打开。该形态仍在设计评审，后续按真实反馈调整密度与分组。Playwright 三深度/勾选/追问/产物右板/新建目标通过，agent 测试 49 过（3 条既有 geometry 失败与本次无关）。
 
 ## 合同来源
 

@@ -518,3 +518,281 @@
   .pa-task-step__spin { animation: none; }
   .pa-task-card__chev { transition: none; }
 }
+
+/* ── Neutral “things on your mind” depth-adaptive surface ─────────────── */
+
+.pa-mind-ledger__heading {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: var(--pt-space-md) var(--pt-space-md) 0;
+}
+
+.pa-mind-ledger__title-row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+
+.pa-mind-ledger__title {
+  font-size: 15px;
+  letter-spacing: -0.01em;
+}
+
+.pa-mind-ledger__count {
+  flex: 0 0 auto;
+  font-size: 11px;
+  color: var(--pt-secondary);
+}
+
+.pa-mind-ledger__subtitle {
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+
+.pa-mind-tabs {
+  gap: 4px;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.pa-mind-tabs::-webkit-scrollbar { display: none; }
+
+.pa-mind-tabs .pa-task-tab {
+  padding-inline: 8px;
+  gap: 5px;
+}
+
+.pa-mind-tabcount {
+  font-size: 10.5px;
+  line-height: 1;
+  min-width: 16px;
+  text-align: center;
+  color: var(--pt-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.pa-mind-tabcount.is-active {
+  color: var(--pt-accent, #2f6a50);
+  font-weight: 700;
+}
+
+.pa-mind-tabcount.is-urgent {
+  color: var(--pt-danger, #c0453b);
+  font-weight: 700;
+}
+
+.pa-mind-tabs .pa-task-tab.is-active,
+.pa-mind-tabs .pa-task-tab.is-active:hover {
+  background: color-mix(in srgb, var(--pt-accent, #2f6a50) 14%, var(--pt-reading));
+  color: var(--pt-accent, #2f6a50);
+  border-color: color-mix(in srgb, var(--pt-accent, #2f6a50) 28%, transparent);
+}
+
+.pa-mind-list {
+  gap: var(--pt-space-md);
+}
+
+.pa-mind-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.pa-mind-group__label {
+  margin: 0;
+  padding: 0 2px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--pt-secondary);
+}
+
+/* Light reminder row */
+.pa-mind-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 13px;
+  transition: background-color 140ms ease;
+}
+
+.pa-mind-row:hover {
+  background: color-mix(in srgb, var(--pt-accent, #2f6a50) 7%, transparent);
+}
+
+.pa-mind-check {
+  flex: 0 0 auto;
+  width: 28px;
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--pt-secondary);
+  border-radius: 50%;
+  cursor: pointer;
+  appearance: none;
+  -webkit-appearance: none;
+  transition: color 140ms ease, background-color 140ms ease;
+}
+
+.pa-mind-check:hover {
+  color: var(--pt-accent, #2f6a50);
+  background: color-mix(in srgb, var(--pt-accent, #2f6a50) 10%, transparent);
+}
+
+.pa-mind-check:focus-visible {
+  outline: 2px solid var(--pt-focus, var(--pt-accent, #2f6a50));
+  outline-offset: 1px;
+}
+
+.pa-mind-check.is-done {
+  color: var(--pt-accent, #2f6a50);
+}
+
+.pa-mind-row__body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.pa-mind-row__title {
+  font-size: 13.5px;
+  line-height: 1.35;
+  color: var(--pt-text, inherit);
+}
+
+.pa-mind-row__hint {
+  font-size: 11.5px;
+  line-height: 1.4;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pa-mind-due {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  color: var(--pt-secondary);
+  white-space: nowrap;
+}
+
+.pa-mind-row.is-done .pa-mind-row__title {
+  text-decoration: line-through;
+  color: var(--pt-secondary);
+}
+
+.pa-mind-row.is-done .pa-mind-row__hint,
+.pa-mind-row.is-done .pa-mind-due {
+  opacity: 0.6;
+}
+
+/* Medium decision card */
+.pa-mind-card {
+  border: 1px solid var(--pt-border);
+  border-radius: 16px;
+  background: var(--pt-reading);
+  padding: 12px;
+  box-shadow: var(--pt-shadow-soft);
+}
+
+.pa-mind-card:has(.pa-mind-ask) {
+  border-color: color-mix(in srgb, var(--pt-accent, #2f6a50) 34%, var(--pt-border));
+}
+
+.pa-mind-card__body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.pa-mind-card__head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.pa-mind-card__title {
+  flex: 1;
+  min-width: 0;
+  font-size: 13.5px;
+  line-height: 1.4;
+}
+
+.pa-mind-card__hint {
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.pa-mind-card__next {
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+
+.pa-mind-ask {
+  margin-top: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--pt-border);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pa-mind-ask__prompt {
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.pa-mind-ask__choices {
+  gap: 7px;
+}
+
+.pa-mind-choice {
+  border-radius: 999px;
+  border: 1px solid var(--pt-border);
+  background: color-mix(in srgb, var(--pt-accent, #2f6a50) 6%, var(--pt-reading));
+}
+
+.pa-mind-choice:hover {
+  border-color: color-mix(in srgb, var(--pt-accent, #2f6a50) 45%, var(--pt-border));
+}
+
+.pa-mind-answered {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  padding: 6px 10px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  color: var(--pt-accent, #2f6a50);
+  background: color-mix(in srgb, var(--pt-accent, #2f6a50) 9%, transparent);
+}
+
+.pa-mind-card.is-done {
+  opacity: 0.72;
+}
+
+@media (max-width: 560px) {
+  .pa-mind-row__hint { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pa-mind-row,
+  .pa-mind-check { transition: none; }
+}

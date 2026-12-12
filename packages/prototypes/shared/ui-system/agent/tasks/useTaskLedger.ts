@@ -57,6 +57,11 @@ export function useTaskLedger() {
           nextStep: `范围已确认（${value}），定稿发布说明的范围声明。`,
         };
       }
+      // Light/medium items are one decision: answering moves them out of the
+      // “waiting on you” group into a calm in-progress/kept state.
+      if (task.depth !== 'heavy') {
+        return { ...answered, status: 'active', nextStep: `已按「${value}」记下，小派接着安排。` };
+      }
       return answered;
     }));
   }, []);
@@ -87,6 +92,18 @@ export function useTaskLedger() {
     }));
   }, []);
 
+  /** Check a light/medium item off, or reopen it. Kept local like the rest. */
+  const toggleDone = useCallback((taskId: string) => {
+    setTasks(current => current.map(task => {
+      if (task.id !== taskId) return task;
+      const done = task.status === 'done' || task.status === 'cancelled';
+      if (done) {
+        return { ...task, status: task.question || task.approval ? 'waiting_user' : 'active', updatedLabel: nowLabel() };
+      }
+      return { ...task, status: 'done', progress: 100, updatedLabel: nowLabel() };
+    }));
+  }, []);
+
   /** Create a goal and simulate the goal → steps → artifact loop. */
   const createGoal = useCallback((raw: string) => {
     const title = raw.trim();
@@ -100,6 +117,8 @@ export function useTaskLedger() {
       goal: title,
       acceptance: '步骤全部完成，并产出可打开的成果；失败或需决策时主动回到「需要你」。',
       status: 'active',
+      depth: 'heavy',
+      category: 'work',
       progress: 4,
       createdAtLabel: nowLabel(),
       updatedLabel: nowLabel(),
@@ -187,6 +206,7 @@ export function useTaskLedger() {
     scopeQuestion,
     answerQuestion,
     decideApproval,
+    toggleDone,
     createGoal,
   };
 }
