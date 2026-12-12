@@ -113,6 +113,22 @@ describe('Tooltip accessible description', () => {
     expect(second.getAttribute('aria-describedby')).toBe(secondId);
   });
 
+  it('renders a protruding caret wrapper when arrow is enabled', () => {
+    render(
+      <Tooltip label="Source detail" arrow placement="left" arrowOffset={18}>
+        <button>Source</button>
+      </Tooltip>,
+    );
+    act(() => container.querySelector('button')!.focus());
+    const anchor = portal.querySelector('.pt-overlay-anchor');
+    const arrow = portal.querySelector('.pt-overlay-arrow') as HTMLElement | null;
+    expect(anchor).not.toBeNull();
+    expect(arrow).not.toBeNull();
+    expect(arrow?.getAttribute('data-placement')).toBe('left');
+    // Explicit along-edge offset is applied (top for a left/right caret).
+    expect(arrow?.style.top).toBe('18px');
+  });
+
   it('preserves nested Popover activation and the forwarded Tooltip anchor', () => {
     const ref = createRef<HTMLSpanElement>();
     render(

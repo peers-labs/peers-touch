@@ -327,7 +327,9 @@ Host 先写本地审计队列，再异步上报 Station。离线时不得阻塞 
 
 ## 12. Distribution Service
 
-分发闭环：
+分发存在可插拔的来源端口：Git Tap 商店（`frontend-release` 产物分支）、本地目录、Station Applet Store。Station Store 是其中一个 source adapter，不再是唯一中心；Git Tap 的两分支契约、SHA 钉版与溯源见 [applet-git-source.md](./applet-git-source.md)。
+
+Station Store 分发闭环：
 
 ```text
 Applet CI build

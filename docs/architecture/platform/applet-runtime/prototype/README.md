@@ -84,3 +84,37 @@ Prototype Portal 会自动发现 `applet-lifecycle` manifest。
 - `applet-workspace` 使用 mock applet 内容表达容器布局，不代表 applet 内部页面 UI。
 - `Pin to System` 在原型里只展示入口和状态；真实 macOS Dock/Launchpad、Windows Start/Desktop shortcut、Linux desktop entry 集成需要后续运行时设计与系统 API 验证。
 - `Detach` 在原型里只展示 tab 状态；真实实现需要产品窗口生命周期、focus、close、session restore 与 applet runtime lease 对齐。
+
+---
+
+## plugin-market（插件市场注入原型）
+
+> **Status**: drafting（操作流程待 Owner 确认）
+> **Prototype ID**: `plugin-market`（hidden feature，由 Desktop Shell 注入，不在 Portal 平铺卡片）
+> **Updated**: 2026-12-11
+
+### 原型在哪
+
+- 市场 UI（独立工程，也可单独 `dev` 预览，固定 `3410`）：`packages/prototypes/desktop/features/plugin-market/`
+- Shell 进程内注入宿主与类型化桥：`packages/prototypes/desktop/shell/src/PluginMarketHost.tsx`
+- Shell 路由/导航：`page === 'plugin-market'` 与 `market-app:<id>`，左侧导航「插件商店」。
+
+> 注入方式为**同进程模块组合**：Shell 直接 `import <PluginMarket/>` 并通过 `MarketBridge` 端口传状态/动作（与 Shell 组合 applet-workspace、social-chat 的方式一致），**不使用 iframe / postMessage**。市场工程仍可独立运行做视觉开发。桥接口是未来 Tauri/Rust `store.*` 能力的原型同构。
+>
+> **网络边界（D-21）**：市场不是独立联网应用。目录/搜索等一切数据经 `MarketBridge.fetchSourceCatalog(sourceId)` 由 Host 代理取数；生产映射为 `sdk.network.request({ service:'market-source', path })` → Rust Gateway 代理（manifest 声明 service + 路径白名单，禁止裸 URL，见 `applets/mod.rs::perform_network_request`）。git/安装/凭证归 Host `store.*`，市场 UI 不直连源、不持 token。原型里的 `CATALOG` 只是代理返回的 mock 上游。
+>
+> **固定接口槽位（实现者只填规格）**：返回按钮、市场 logo 槽、搜索槽、About、源管理是 Peers Host 固定渲染的外壳；市场实现者通过 `src/spec.ts` 的 `MarketIntegrationSpec`（id/名称/logo/版本/作者/文案/搜索占位/About 要点）提供元素与文案，安装后由 Peers 读取渲染（生产来自市场包 `plugin.json`/`market.ui` 规格）。点右上 logo 打开 About，官方源与代理边界在 About 中展示；顶栏不再放“官方源”药丸与运行时标记。源支持切换（官方/社区）与新增（URL 校验 + 持久化 + 模拟代理目录）。
+
+### 验证的操作流程（进程内注入）
+
+1. 启动主原型 Shell：`pnpm --filter @peers-touch/prototype-desktop-shell dev --host 0.0.0.0 --port 3310`（远程访问绑 `0.0.0.0`）。
+2. 打开 `http://<dev-host>:3310/`，点左侧导航「插件商店」；市场模块直接渲染在内容区，顶部显示「插件市场模块 · 进程内注入（非 iframe）」。无需另起市场进程。
+3. 市场内 Hello「安装」→ 权限确认浮层 → 安装进度 → Host 记录并回推，卡片变「卸载 / 打开」；点「打开」经 `bridge.open` 回到 Shell 的应用运行占位（计数 + localStorage 持久化）。
+4. 刷新 Shell 后安装态保留（Host localStorage）；卸载后卡片回到「安装」。
+
+### 范围与已知差异
+
+- 首期只做「应用」真实闭环；技能/Agent/MCP/Provider Tab 可见但标「即将」，不触发假安装。
+- 安装为 mock（Host 用 setTimeout + localStorage 模拟校验/物化/记录），不接 Git/Rust；纯在线 GitHub 引导（D-20）与真实 `plugin_sources` 见执行计划 `2026-12-11-unified-plugin-git-tap-m1.md`。
+- 视觉复用 shared UI Identity（矿灰纸白 + ink 胶囊主按钮 + pine 唯一品牌色）；Shell 导航壳仍沿用旧紫色主题，市场注入体已按新 identity，二者差异为已知。
+- 已用 Playwright 验证（无 iframe 进程内组合）：模块渲染、安装同步、打开计数、刷新持久化、卸载对称、无 console error、无横向溢出；L2 截图在 `.local/reports/plugin-market/`。

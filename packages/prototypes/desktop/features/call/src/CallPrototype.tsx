@@ -1,12 +1,10 @@
 /**
  * peers-touch Voice / Video Call — interaction prototype.
  *
- * This prototype does NOT build its own app chrome. It REUSES the shared
- * desktop container shell (`@peers-touch/prototype-desktop-shell`) — the same
- * SideNav + content-area framework the main-worktree prototype standard
- * mandates — and mounts a friend-chat page as the `chat` kernel page, exactly
- * the way atelier is reused as an applet. The call experience is a *block* laid
- * on top of that chat page: it mirrors the real
+ * This prototype renders the call-enhanced chat block directly; the legacy
+ * desktop container shell was removed in favor of the North Star host
+ * (DesignDirections). The call experience is a *block* laid on top of that chat
+ * page: it mirrors the real
  * `apps/desktop/src/components/chat/CallSurface.tsx` (centered ringing modal +
  * bottom-right floating HUD) over the real `SocialChatPage` layout
  * (sub-nav + session list + conversation).
@@ -16,8 +14,7 @@
  * (architecture/domains/chat/calling/voice-video.md §6):
  *   idle / outgoing / incoming / active / reconnecting / ended / failed.
  */
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { DesktopShell } from '@peers-touch/prototype-desktop-shell';
+import { useEffect, useRef, useState } from 'react';
 import {
   Phone,
   PhoneOff,
@@ -949,11 +946,13 @@ export function CallPrototype() {
     document.title = 'peers-touch · Voice / Video call prototype';
   }, []);
 
-  // Reuse the shared desktop container shell; mount the chat page block into the
-  // `chat` kernel page and land on it. The SideNav / command palette / atelier
-  // applet all come from the shared shell, unchanged.
-  const pages = useMemo(() => ({ chat: () => <ChatPageBlock /> }), []);
-  return <DesktopShell pages={pages} initialPage="chat" />;
+  // Legacy desktop-shell frame removed; the call-enhanced chat block is
+  // self-contained and fills the portal preview directly.
+  return (
+    <div style={{ height: '100%', minHeight: 0 }}>
+      <ChatPageBlock />
+    </div>
+  );
 }
 
 const KEYFRAMES = `

@@ -2,12 +2,14 @@
 //
 // The reading column is a flex row: the left RequestIndex dot lane, the
 // ScrollArea (centered readable column), and the floating WorkbenchRail.
+// Both tracks use the available conversation width with small, symmetric
+// insets; the reading container separately reserves the right tool rail.
 // The composer dock shares the same root-relative insets so its edges line
 // up with the reading column. Every band of ChatPage (scroll body, composer
 // bar) MUST derive its insets from these constants instead of redeclaring
 // local widths.
-// Source of truth: packages/prototypes/desktop/shell AgentChatPage
-// (S_contentWidth / S_composerWidth) and composer.md §5.1.
+// Source of truth: packages/prototypes/shared/ui-system/agent
+// (North Star DesignDirections conversation geometry) and composer.md §5.1.
 
 import { geometry } from '@peers-touch/ui';
 

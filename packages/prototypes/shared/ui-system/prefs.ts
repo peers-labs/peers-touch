@@ -1414,6 +1414,8 @@ export const STRINGS = {
     'mobile.hide.body': '隐藏只作用于本机视图，不会通知对方，也不会从对方设备删除。',
     // agent module (frontend-eles desktop · agent)
     'nav.agent': 'Agent',
+    'nav.apps': '插件',
+    'nav.market': '插件市场',
     'agent.roster.title': '我的 Agent',
     'agent.roster.new': '新建 Agent',
     'agent.roster.search': '搜索 Agent',
@@ -3189,6 +3191,8 @@ export const STRINGS = {
     'mobile.hide.body': 'Hiding affects only this device’s view. The other person is not notified and the messages are not removed from their device.',
     // agent module (frontend-eles desktop · agent)
     'nav.agent': 'Agent',
+    'nav.apps': 'Plugins',
+    'nav.market': 'Plugin Market',
     'agent.roster.title': 'My agents',
     'agent.roster.new': 'New agent',
     'agent.roster.search': 'Search agents',

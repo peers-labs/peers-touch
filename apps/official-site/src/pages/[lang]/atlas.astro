@@ -1,6 +1,7 @@
 ---
 import Base from '../../layouts/Base.astro';
 import RecipeExplorer from '../../components/atlas/RecipeExplorer';
+import GraphExplorer from '../../components/atlas/GraphExplorer';
 import { getDict, localeParams, isLocale, DEFAULT_LOCALE, type Locale } from '../../i18n';
 import enRaw from '../../data/product-atlas.en.json';
 import zhRaw from '../../data/product-atlas.zh.json';
@@ -207,13 +208,46 @@ const stats = [
     </div>
   </section>
 
-  <section class="pt-shell atlas-explorer" id="explorer" data-atlas-root>
+  <section class="pt-shell atlas-explorer" id="explorer" data-atlas-root data-atlas-view="graph">
     <header class="atlas-section-head">
       <h2>{t.atlas.explorerTitle}</h2>
       <p>{t.atlas.explorerSubtitle}</p>
     </header>
 
-    <div class="atlas-controls">
+    <div class="atlas-viewbar">
+      <div class="atlas-viewswitch" role="tablist" aria-label={t.atlas.graph.viewGraph}>
+        <button
+          type="button"
+          class="atlas-viewswitch__btn is-active"
+          data-atlas-view-btn="graph"
+          role="tab"
+          aria-pressed="true"
+        >
+          <svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="5.5" cy="6" r="2.4" fill="currentColor" />
+            <circle cx="18.5" cy="7" r="2.4" fill="currentColor" />
+            <circle cx="12" cy="18" r="2.6" fill="currentColor" />
+            <path d="M7.6 7.2 10.2 16M16.4 8.8 13.6 16M8 6.4l8.2.5" fill="none" stroke="currentColor" stroke-width="1.5" />
+          </svg>
+          {t.atlas.graph.viewGraph}
+        </button>
+        <button
+          type="button"
+          class="atlas-viewswitch__btn"
+          data-atlas-view-btn="list"
+          role="tab"
+          aria-pressed="false"
+        >
+          <svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M8 6h12M8 12h12M8 18h12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+            <circle cx="4" cy="6" r="1.4" fill="currentColor" />
+            <circle cx="4" cy="12" r="1.4" fill="currentColor" />
+            <circle cx="4" cy="18" r="1.4" fill="currentColor" />
+          </svg>
+          {t.atlas.graph.viewList}
+        </button>
+      </div>
+
       <div class="atlas-search">
         <svg class="atlas-search__icon" viewBox="0 0 24 24" width="17" height="17" aria-hidden="true">
           <circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2" />
@@ -228,7 +262,14 @@ const stats = [
           autocomplete="off"
         />
       </div>
+    </div>
 
+    <div class="atlas-graph-view" data-atlas-graph-view>
+      <GraphExplorer client:only="react" locale={locale} />
+    </div>
+
+    <div class="atlas-list-view" data-atlas-list-view>
+    <div class="atlas-controls">
       <div class="atlas-chips" role="group" aria-label={t.atlas.stats.domains}>
         <button type="button" class="atlas-chip is-active" data-domain-filter="all" aria-pressed="true">
           {t.atlas.allDomains}
@@ -549,6 +590,7 @@ const stats = [
         </section>
       ))}
     </div>
+    </div>
   </section>
 
   <section class="pt-shell atlas-modules">
@@ -597,6 +639,42 @@ const stats = [
 <script>
   const root = document.querySelector<HTMLElement>('[data-atlas-root]');
   if (root) {
+    /* Graph (default) / List view switch. The choice is persisted; the
+       server-rendered default is always graph so the flagship view is first. */
+    const viewButtons = Array.from(
+      root.querySelectorAll<HTMLButtonElement>('[data-atlas-view-btn]'),
+    );
+    const VIEW_STORAGE_KEY = 'atlas-view-mode';
+    const applyView = (mode: 'graph' | 'list') => {
+      root.dataset.atlasView = mode;
+      for (const button of viewButtons) {
+        const active = button.dataset.atlasViewBtn === mode;
+        button.classList.toggle('is-active', active);
+        button.setAttribute('aria-pressed', active ? 'true' : 'false');
+      }
+    };
+    let storedView: 'graph' | 'list' = 'graph';
+    try {
+      storedView = window.localStorage.getItem(VIEW_STORAGE_KEY) === 'list' ? 'list' : 'graph';
+    } catch {
+      storedView = 'graph';
+    }
+    applyView(storedView);
+    viewButtons.forEach((button) => {
+      button.addEventListener('click', () => {
+        const mode = button.dataset.atlasViewBtn === 'list' ? 'list' : 'graph';
+        applyView(mode);
+        try {
+          window.localStorage.setItem(VIEW_STORAGE_KEY, mode);
+        } catch {
+          /* storage unavailable — session-only switch still works */
+        }
+        // The graph island measures its container on resize; a view toggle
+        // changes layout, so nudge a resize observation cycle.
+        window.dispatchEvent(new Event('resize'));
+      });
+    });
+
     const searchInput = root.querySelector<HTMLInputElement>('[data-atlas-search]');
     const countEl = root.querySelector<HTMLElement>('[data-atlas-count]');
     const suffixEl = root.querySelector<HTMLElement>('[data-atlas-suffix]');
@@ -813,6 +891,68 @@ const stats = [
   .atlas-explorer,
   .atlas-modules {
     margin-top: var(--pt-space-2xl);
+  }
+
+  /* Graph / List view switch */
+  .pt-shell.atlas-explorer {
+    width: min(100%, 1360px);
+    max-width: 1360px;
+  }
+  .atlas-viewbar {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px 18px;
+    margin-bottom: 18px;
+  }
+  .atlas-viewswitch {
+    display: inline-flex;
+    gap: 3px;
+    padding: 4px;
+    border-radius: var(--pt-radius-full);
+    background: var(--pt-surface-subtle);
+    border: 1px solid var(--pt-border-hairline);
+  }
+  .atlas-viewswitch__btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    height: 36px;
+    padding-inline: 18px;
+    border: 0;
+    border-radius: var(--pt-radius-full);
+    background: transparent;
+    color: var(--pt-text-secondary);
+    font: inherit;
+    font-size: 13.5px;
+    font-weight: 750;
+    cursor: pointer;
+    transition: color var(--pt-motion-fast) var(--pt-ease),
+      background var(--pt-motion-normal) var(--pt-ease),
+      box-shadow var(--pt-motion-normal) var(--pt-ease);
+  }
+  .atlas-viewswitch__btn:hover {
+    color: var(--pt-text-primary);
+  }
+  .atlas-viewswitch__btn.is-active {
+    background: var(--pt-accent);
+    color: var(--pt-text-on-accent);
+    box-shadow: 0 6px 16px rgba(102, 126, 234, 0.34);
+  }
+  .atlas-viewbar .atlas-search {
+    flex: 1 1 320px;
+    min-width: 240px;
+    max-width: 460px;
+    margin-left: auto;
+  }
+  .atlas-list-view {
+    display: block;
+  }
+  [data-atlas-view='graph'] .atlas-list-view {
+    display: none;
+  }
+  [data-atlas-view='list'] .atlas-graph-view {
+    display: none;
   }
 
   .atlas-app-grid {
@@ -1446,6 +1586,21 @@ const stats = [
   @media (max-width: 640px) {
     .atlas-stats {
       grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .atlas-viewbar {
+      gap: 10px;
+    }
+    .atlas-viewswitch {
+      width: 100%;
+    }
+    .atlas-viewswitch__btn {
+      flex: 1 1 0;
+      justify-content: center;
+      padding-inline: 10px;
+    }
+    .atlas-viewbar .atlas-search {
+      max-width: none;
+      margin-left: 0;
     }
     .atlas-flow {
       flex-wrap: nowrap;

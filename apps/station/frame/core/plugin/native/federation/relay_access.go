@@ -9,6 +9,15 @@ import (
 
 var (
 	ErrRelayNotConnected = errors.New("standard Relay route is unavailable")
+
+	// ErrNoVerifiedStationRoute means the Relay answered but holds no valid
+	// CIRCUIT route attestation for the target Station. Callers may safely
+	// fall back to the reviewed direct Station origin; the profile envelope
+	// is still authenticated against the signed locator key. This is distinct
+	// from a transport/outage error, which must not trigger a fallback.
+	ErrNoVerifiedStationRoute = errors.New(
+		"standard Relay has no verified route for the target Station",
+	)
 )
 
 type RelayAccess interface {
