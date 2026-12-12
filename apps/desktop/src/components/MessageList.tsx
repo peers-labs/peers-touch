@@ -34,12 +34,48 @@ const SCROLL_INTENT_KEYS = new Set([
 ]);
 /** Smooth glides settle well inside this window; cold jumps are instant. */
 const PROGRAMMATIC_SCROLL_GUARD_MS = 700;
+/** Distance from the scroll end within which the newest turn is treated as
+ *  the active one. A tall final assistant reply can leave the top spy line
+ *  inside the previous turn even at the true bottom, so the end state snaps
+ *  to the last prompt. */
+const BOTTOM_SPY_SNAP_PX = 24;
 
 function scrollBounds(element: HTMLDivElement) {
   return {
     top: element.scrollTop,
     end: Math.max(0, element.scrollHeight - element.clientHeight),
   };
+}
+
+/**
+ * Resolve the active request (user prompt) for the conversation dot rail.
+ *
+ * The top-line binary search picks the last prompt at or above the first item
+ * crossing the spy line. At the true scroll end a tall final assistant reply
+ * can still keep that line inside the previous turn, so a laid-out viewport
+ * within {@link BOTTOM_SPY_SNAP_PX} of the end snaps to the newest prompt.
+ * `distanceFromEnd` is `null` when the scroll host is absent or not laid out
+ * (jsdom / hidden), in which case only the top-line result is used.
+ */
+export function resolveReadingMessageId(
+  promptIndices: readonly number[],
+  messages: readonly { id: string }[],
+  visibleIndex: number,
+  distanceFromEnd: number | null,
+): string | null {
+  let lower = 0;
+  let upper = promptIndices.length;
+  while (lower < upper) {
+    const middle = (lower + upper) >>> 1;
+    if (promptIndices[middle] <= visibleIndex) lower = middle + 1;
+    else upper = middle;
+  }
+  const topLineId = messages[promptIndices[Math.max(0, lower - 1)]]?.id ?? null;
+  const lastId = promptIndices.length > 0
+    ? messages[promptIndices[promptIndices.length - 1]]?.id ?? null
+    : null;
+  if (distanceFromEnd !== null && distanceFromEnd <= BOTTOM_SPY_SNAP_PX && lastId) return lastId;
+  return topLineId;
 }
 
 type ReadingScroll = {
@@ -129,14 +165,15 @@ export function MessageList({
   const visibleIndex = virtualItems.find(item => (
     item.end > (virtualizer.scrollOffset ?? 0) + 20
   ))?.index ?? 0;
-  let lower = 0;
-  let upper = promptIndices.length;
-  while (lower < upper) {
-    const middle = (lower + upper) >>> 1;
-    if (promptIndices[middle] <= visibleIndex) lower = middle + 1;
-    else upper = middle;
-  }
-  const readingMessageId = messages[promptIndices[Math.max(0, lower - 1)]]?.id ?? null;
+  // At/near the scroll end the newest turn owns the indicator even when a tall
+  // final assistant answer keeps the top spy line inside the previous turn.
+  const scrollElement = scrollRef?.current ?? null;
+  const distanceFromEnd = scrollElement && scrollElement.clientHeight > 0
+    ? scrollElement.scrollHeight - scrollElement.scrollTop - scrollElement.clientHeight
+    : null;
+  const readingMessageId = resolveReadingMessageId(
+    promptIndices, messages, visibleIndex, distanceFromEnd,
+  );
   useEffect(() => {
     onReadingMessageChange?.(readingMessageId);
   }, [onReadingMessageChange, readingMessageId]);
