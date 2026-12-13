@@ -63,6 +63,7 @@ export function useConversationListProjection(
   const {
     sessions,
     currentUserPtid,
+    currentUserProfile,
     peerOnline,
     peerProfiles,
     messagingConversations,
@@ -70,6 +71,7 @@ export function useConversationListProjection(
   } = useSocialStore(useShallow((s) => ({
     sessions: s.sessions,
     currentUserPtid: s.currentUserPtid,
+    currentUserProfile: s.currentUserProfile,
     peerOnline: s.peerOnline,
     peerProfiles: s.peerProfiles,
     messagingConversations: s.messagingConversations,
@@ -77,12 +79,12 @@ export function useConversationListProjection(
   })));
 
   const friendConversations = useMemo(
-    () => projectConversations({ sessions, currentUserPtid, peerOnline, peerProfiles })
+    () => projectConversations({ sessions, currentUserPtid, currentUserProfile, peerOnline, peerProfiles })
       .map(conversation => ({
         ...conversation,
         peerName: contactPreferences[conversation.peerPtid]?.nickname || conversation.peerName,
       })),
-    [contactPreferences, currentUserPtid, peerOnline, peerProfiles, sessions],
+    [contactPreferences, currentUserPtid, currentUserProfile, peerOnline, peerProfiles, sessions],
   );
   const groupConversations = useMemo(
     () => messagingConversations
@@ -151,6 +153,7 @@ export function useThreadProjection(
     activeConversationId ? s.messages[activeConversationId] ?? EMPTY_MESSAGES : EMPTY_MESSAGES
   ));
   const currentUserPtid = useSocialStore((s) => s.currentUserPtid);
+  const currentUserProfile = useSocialStore((s) => s.currentUserProfile);
   const typingPeers = useSocialStore((s) => {
     const id = activeConversationId || '';
     return selectConversationTypingPeers(s, id);
@@ -161,8 +164,8 @@ export function useThreadProjection(
   const messagingConversations = useSocialStore((s) => s.messagingConversations);
 
   const conversations = useMemo(
-    () => projectConversations({ sessions, currentUserPtid, peerOnline, peerProfiles }),
-    [currentUserPtid, peerOnline, peerProfiles, sessions],
+    () => projectConversations({ sessions, currentUserPtid, currentUserProfile, peerOnline, peerProfiles }),
+    [currentUserPtid, currentUserProfile, peerOnline, peerProfiles, sessions],
   );
 
   const activeConversation = conversations.find((c) => c.session.ulid === activeSessionUlid);
