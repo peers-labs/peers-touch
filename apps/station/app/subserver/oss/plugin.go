@@ -116,6 +116,9 @@ func (p *ossPlugin) Enabled() bool { return ossOptions.Peers.Node.Server.Subserv
 
 func (p *ossPlugin) New(opts ...option.Option) server.Subserver {
 	opts = append(opts, p.Options()...)
+	// Register the OSS-backed external avatar mirror into the frame seam so
+	// OAuth bootstrap and the actor backfill can persist mirrored icons.
+	InstallAvatarMirror()
 	return NewOSSSubServer(opts...)
 }
 
