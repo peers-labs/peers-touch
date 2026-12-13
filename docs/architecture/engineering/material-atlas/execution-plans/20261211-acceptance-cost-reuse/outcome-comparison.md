@@ -216,3 +216,17 @@ PASS/PARTIAL 必须绑定 source identity 与证据；未执行的 MAT-T4 保持
 - **真机终验（决定性）**：安静窗口（1 分钟 load≈6.6、并行部署结束）运行 `chat-native-current-profile-two-client-e2e`，runId `20261212T171650535687Z-59c0cfc534cb4e924ef580395cca6428`：**Gate `PASS / proofStatus=PROVEN / 36/36 断言`，4/4 需求通过**；两项 `drawer_compressed_pointer_continuity` 全过，拖拽后宽度精确跟随（176→160、289→274），`finalWide={catalogWidth:275, preference:275, rest:expanded, phase:idle}`，草稿保留、窗口还原、资源释放通过。材料报告墙钟 112.4s（暖构建 32.8s，Gate 产品段 41.4s）。
 
 过程中记录的环境性假阴性（不改变上述结论）：高负载（load 15–21、TRAE/fsevents/Defender 风暴、另一任务并行 corpstable 部署）下，AX chooser 探针 `-25204`（1.5s 预算）与重启后绑定停在 `access_gate` 会间歇性阻断；run k 已达 32/33 且指针断言全过，run n/o 复现重启绑定竞争，run p 在低负载窗口全绿。这与 `docs/knowledge` 记录的“共享会话需安静/隔离窗口或合格指针后端”一致；#58 的收敛等待消除了其中纯时序部分，但 AX/整机负载仍要求安静窗口。
+
+### 2026-12-13 收尾复核：T5 肉眼下钻、MAT-T3 合并后复跑与遗留口径
+
+- **MAT-T5 journey 上图肉眼下钻（补齐“未截图确认”）**：本地起 `apps/official-site` Astro（`/en/atlas`），用 Playwright + 缓存 Chromium 经 `[data-atlas-search]` 定位并点击三个投影 journey，均唯一命中、进入该 journey 子图并打开 JOURNEY 详情卡：
+  - `journey:computer_use_journey` → 子图 4 nodes · 3 edges，详情 “Executable acceptance journey with a registered Gate runner (`computer_use_journey.py`)”；
+  - `journey:mobile_agent_journey` → 5 nodes · 4 edges，runner `mobile_agent_journey.py`；
+  - `journey:mobile_turns_native` → 搜索 2 命中（Journey + Gate），选 Journey → 5 nodes · 4 edges，runner `mobile_turns_native.py`。
+  截图与结构化结果存于所选 worktree `.local/t5-walkthrough/`（`00-overview.png`、`drill-*.png`、`walk_search.py`、`walkthrough.json`，git-ignored）。结构检查在合并后 master 复跑：`build-atlas-graph.test.mjs` 4/4 通过，`material-id-gate.py --json` `ok=true, blockerCount=0, findings=[]`（116 需求）。图谱右下 “70 unreferenced materials” 是架构组件隔离审计面板，与 MAT-T5 的 journey 投影警告无关（后者为 0）。
+- **MAT-T3 合并后源码复核**：在含 #57/#58/#59 的 master（`4780b5dfe`）复跑任务 C1 `test_suite_runtime_reuse + test_execution_cost_ledger + test_desktop_acceptance_build + test_runtime_source_snapshot` = **82 tests OK**；C2 `acceptance-infra-boundary-test.py` = **9 tests OK**。MAT-T3 任务 `doneWhen` 明确“真实 wall-clock 不在本 source 任务宣称，由 MAT-T4 当前源码证据测量”，故其源码验收已闭环。
+- **构建层冷/暖提效证据（O04 C1/C2）**：真实基准 `.local/reports/efficiency/desktop-build-reuse-bench.json`（head `f8a65b3be`，同 receipt A/B/C）：A 首跑 `COLD_BUILD` 199.2s（frontend 72.1s + 增量 rust），B 立即 `VERIFIED_BUILD` 21.65s（约 9.2×），C 新增无关未跟踪 docs 仍 `VERIFIED_BUILD` 21.36s 而 `closureDigest=clean`。真实 Gate 同 commit 冷/暖台账（v40/v41）：`buildSeconds 151.1→32.9`、`wallSeconds 230→108`。run p 在当前源码把产品动作段跑通（Gate 41.4s、暖构建 32.8s），但材料台账的 `productSeconds` 仍为 0（receipt/输入键作用域归因缺口，独立于本次指针修复）。
+- **仍需安静窗口的两项（不冒充已完成）**：
+  1. master 合并代码在 `chat-native-disposable`（现健康运行 `c2c9e6c07`）重新部署后再跑一次整 Gate，取得“master 提交”口径的 PROVEN 标签；当前 run p 的 PROVEN 绑定 `c2c9` + 与 #57/#58 功能等价的叠加态（已逐行移植且单测通过）。部署走 `PT_ENV_REPO=<env> make deploy ENV=chat-native-disposable SRV=station BRANCH=<master-at-tip>`（远端 10.37.94.156 构建）。
+  2. 多场景 Suite（如 `chat_native_suite.py --area layout`）冷/暖成对的 **Suite 级 warmReuseRate / 产品秒数**；这是比构建复用更细的运行时复用证据，需安静/隔离 GUI 会话，避免在 load 15–26 时跑出环境性假阴性。MAT-T3 源码契约与单测已就绪，真实数字按任务边界由 MAT-T4/专项实测给出。
+- 分层排障判据已沉淀为 `docs/knowledge/pitfalls/acceptance-native-load-masquerades-as-input-failure.md`（PR #59）。
