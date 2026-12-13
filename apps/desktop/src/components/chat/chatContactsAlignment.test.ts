@@ -124,6 +124,15 @@ describe('settled history card compression (single-line archive rows)', () => {
     expect(contactsSource).toContain('!isSettled && request.message');
   });
 
+  it('hides the incoming/outgoing direction tag on settled history cards', () => {
+    // Direction is a pending-queue concept; accepted/rejected archive rows
+    // show only their outcome tag so existing friends are not labelled
+    // Incoming/Outgoing anymore.
+    expect(contactsSource).toMatch(
+      /!isSettled \? \([\s\S]{0,240}?chat\.social\.contacts\.direction\.\$\{direction\}/,
+    );
+  });
+
   it('keeps hairline separators working across the ContextMenu wrappers', () => {
     expect(chatCss).toContain(
       '.pt-context-menu + .pt-context-menu .sc-request-card',
