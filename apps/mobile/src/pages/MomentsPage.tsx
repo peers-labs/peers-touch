@@ -65,6 +65,7 @@ import {
   MomentsFeedLoading,
   MomentsPolicyViolation,
   MomentsUnavailable,
+  resolveMomentErrorText,
 } from './moments/MomentsFeedStates';
 import { MomentsHeader } from './moments/MomentsHeader';
 import { SocialCirclesContent } from './moments/SocialCirclesContent';
@@ -641,20 +642,22 @@ function MomentsPageInner({
       })}
       <div className="page-container mobile-moments-scroll">
       <div className="mobile-moments-feed-tools">
-        <Button actionId="moments.feed.refresh" emphasis="quiet" density="comfortable"
-          leading={<Icon iconId="refresh-cw" size={16} />} onActivate={feed.refresh}>
-          {t('mobile.moments.feed.refresh')}
-        </Button>
+        <IconButton actionId="moments.feed.refresh" emphasis="quiet" density="comfortable"
+          iconId="refresh-cw" label={t('moments.action.refresh')} onActivate={feed.refresh} />
+        <span className="moments-feed-tools__cluster">
         <Button actionId="moments.feed.sort" emphasis="quiet" density="comfortable"
-          leading={<Icon iconId="sliders-horizontal" size={16} />}
+          leading={<Icon iconId="sliders-horizontal" size={15} />}
           onActivate={() => { setReactionPickerPostId(null); setShowSort(true); }}>
-          {t(feedScope === 'explore' ? 'mobile.moments.scope.explore' : 'mobile.moments.panes.feed')}
-          {' · '}{t(facade?.feeds?.[feedScope].sort() === TimelineSort.HOT
-            ? 'mobile.moments.sort.hot' : 'mobile.moments.sort.recent')}
+          {feedScope === 'explore'
+            ? `${t('mobile.moments.scope.explore')} · ${t(facade?.feeds?.[feedScope].sort() === TimelineSort.HOT
+              ? 'mobile.moments.sort.hot' : 'mobile.moments.sort.recent')}`
+            : t(facade?.feeds?.[feedScope].sort() === TimelineSort.HOT
+              ? 'mobile.moments.sort.hot' : 'mobile.moments.sort.recent')}
         </Button>
         <IconButton actionId="moments.feed.top" density="comfortable" emphasis="quiet"
           iconId="arrow-up" label={t('mobile.moments.feed.backToTop')}
           onActivate={(event) => event.currentTarget.closest('.page-container')?.scrollTo({ top: 0, behavior: 'auto' })} />
+        </span>
       </div>
 
       {noticeError ? (
@@ -692,26 +695,28 @@ function MomentsPageInner({
           />
         )}
 
+      {/* A background refresh ('refreshing') must keep the retained empty
+          state mounted instead of blanking it every periodic reconcile. */}
       {!isUnavailable &&
-        feed.loadState === 'idle' &&
+        (feed.loadState === 'idle' || feed.loadState === 'refreshing') &&
         feed.posts.length === 0 &&
         orphanBlockingPrivateStates.length === 0 &&
         !isPolicyFilteredEmpty && <MomentsFeedEmpty />}
 
       {!isUnavailable &&
-        feed.loadState === 'idle' &&
+        (feed.loadState === 'idle' || feed.loadState === 'refreshing') &&
         feed.posts.length === 0 &&
         orphanBlockingPrivateStates.length === 0 &&
         isPolicyFilteredEmpty && <MomentsPolicyViolation />}
 
       {!isUnavailable && feed.posts.length > 0 && feed.failure && (
         <div
-          className="moments-state moments-state--error"
+          className="moments-state moments-state--error moments-feed-inline-failure"
           data-feed-failure={feed.failure.kind}
           role="alert"
         >
           <span className="moments-feed-state-copy">
-            {feed.failure.message}
+            {resolveMomentErrorText(t, feed.failure.message)}
           </span>
           <Button
             actionId="moments-feed-retry-failure"
@@ -824,7 +829,7 @@ function MomentsPageInner({
 
                   {isRetainedTailWindow &&
                     feed.hasMore &&
-                    feed.loadState === 'idle' && (
+                    (feed.loadState === 'idle' || feed.loadState === 'refreshing') && (
                       <div className="moments-feed-load-more">
                         <Button
                           actionId="moments-feed-load-more"
