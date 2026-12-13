@@ -7,7 +7,7 @@
  * lists are bounded.
  */
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   Button,
   Checkbox,
@@ -143,6 +143,7 @@ function ContactsPageInner({
   // --- Narrow store selectors ---
   const authSession = useSocialStore((s) => s.authSession);
   const currentUserPtid = useSocialStore((s) => s.currentUserPtid);
+  const currentUserProfile = useSocialStore((s) => s.currentUserProfile);
   const friendRequests = useSocialStore((s) => s.friendRequests);
   const messagingConversations = useSocialStore((s) => s.messagingConversations);
   const groupCommandOutcomes = useSocialStore((s) => s.groupCommandOutcomes);
@@ -189,6 +190,36 @@ function ContactsPageInner({
     () => contacts.find((contact) => contact.peerPtid === activeContactPtid) ?? null,
     [activeContactPtid, contacts],
   );
+
+  // The viewer's own entry opens the direct-self (note-to-self) conversation,
+  // matching Desktop and making the self chat discoverable from Contacts.
+  const selfDisplayName = displayPeerName(
+    currentUserProfile?.displayName || currentUserProfile?.username || '',
+    currentUserPtid ?? '',
+    t,
+  );
+  const selfQuery = contactQuery.trim().toLowerCase();
+  const selfMatchesQuery = !selfQuery
+    || `${selfDisplayName} ${currentUserProfile?.username ?? ''} ${currentUserPtid ?? ''}`
+      .toLowerCase().includes(selfQuery);
+  const selfSessionUlid = useMemo(
+    () => sessions.find(session =>
+      session.participantAPtid === currentUserPtid && session.participantBPtid === currentUserPtid)?.ulid ?? null,
+    [sessions, currentUserPtid],
+  );
+  const [openingSelfChat, setOpeningSelfChat] = useState(false);
+  const openSelfChat = useCallback(async () => {
+    if (!currentUserPtid || openingSelfChat) return;
+    setOpeningSelfChat(true);
+    try {
+      const sessionUlid = selfSessionUlid ?? await dispatchOpenContactChat(currentUserPtid);
+      onOpenChat({ routeId: 'detail:chat-conversation', sessionUlid });
+    } catch {
+      setLocalActionError(t('mobile.contacts.conversationPreparing'));
+    } finally {
+      setOpeningSelfChat(false);
+    }
+  }, [currentUserPtid, openingSelfChat, onOpenChat, selfSessionUlid, t]);
 
   // --- Bounded windowing ---
   const windowedContacts = useMemo(
@@ -653,6 +684,27 @@ function ContactsPageInner({
           {/* --- Contacts section with alphabetical letter grouping --- */}
           <div className="contact-section">
             <div className="section-header"><span>{t('mobile.contacts.friends')}</span></div>
+            {currentUserPtid && selfMatchesQuery ? (
+              <div className="contact-list">
+                <div className="contact-item-row" data-scroll-anchor-id={currentUserPtid}>
+                  <Button actionId="contacts.open.self" fullWidth emphasis="quiet"
+                    density="comfortable" className="contact-row-button"
+                    availability={openingSelfChat ? { kind: 'disabled', reason: t('mobile.contacts.conversationPreparing') } : undefined}
+                    onActivate={() => { void openSelfChat(); }}>
+                    <span className="conversation-avatar-frame">
+                      <MobileAvatar src={currentUserProfile?.avatar} self size={44}
+                        name={selfDisplayName} identityKey={currentUserPtid}>
+                        {selfDisplayName.slice(0, 1)}
+                      </MobileAvatar>
+                    </span>
+                    <div className="contact-info">
+                      <Text strong>{selfDisplayName}</Text>
+                      <Text tone="secondary">{t('mobile.contacts.self')}</Text>
+                    </div>
+                  </Button>
+                </div>
+              </div>
+            ) : null}
             {windowedContacts.length > 0 ? (
               <div className="contact-list">
                 <BoundedList surfaceKey={`contacts:friends:${contactQuery}`} items={windowedContacts} itemKey={(contact) => contact.peerPtid} size={CONTACT_WINDOW_SIZE}>
