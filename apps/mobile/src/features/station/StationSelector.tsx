@@ -257,6 +257,9 @@ export function StationSelector({
                   <Icon iconId="server" size={18} />
                   <span className="station-entry-copy">
                     <Text strong={isActive} className="mobile-truncate">{displayName}</Text>
+                    <Text tone="secondary" className="mobile-truncate station-entry-origin">
+                      {originHost(entry.url)}
+                    </Text>
                   </span>
                   <span className={`station-entry-status ${status.className}`}>
                     {status.label}
@@ -399,6 +402,14 @@ export function visibleXConfigSuggestions(
   return suggestions.filter(
     (suggestion) => !verifiedOrigins.has(suggestion.canonicalOrigin),
   );
+}
+
+function originHost(url: string): string {
+  try {
+    return new URL(url).host;
+  } catch {
+    return url.replace(/^https?:\/\//, '');
+  }
 }
 
 function getStationStatus(
