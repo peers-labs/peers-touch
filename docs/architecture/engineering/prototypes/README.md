@@ -558,6 +558,7 @@ master 21 条、local 14 条、共享 7 条，合计 28 个唯一 ID。
         "symbol": "OutputDocumentReader",
         "entryChain": [
           "packages/prototypes/shared/ui-system/agent/conversation/OutputCollection.tsx",
+          "packages/prototypes/shared/ui-system/agent/conversation/output-preview.tsx",
           "packages/prototypes/shared/ui-system/agent/conversation/OutputDocumentReader.tsx"
         ],
         "allowedSlotTags": [
@@ -2014,6 +2015,7 @@ master 21 条、local 14 条、共享 7 条，合计 28 个唯一 ID。
         "symbol": "OutputDocumentReader",
         "entryChain": [
           "packages/prototypes/shared/ui-system/agent/conversation/OutputCollection.tsx",
+          "packages/prototypes/shared/ui-system/agent/conversation/output-preview.tsx",
           "packages/prototypes/shared/ui-system/agent/conversation/OutputDocumentReader.tsx"
         ],
         "allowedSlotTags": [
@@ -2400,6 +2402,7 @@ master 21 条、local 14 条、共享 7 条，合计 28 个唯一 ID。
         "symbol": "OutputDocumentReader",
         "entryChain": [
           "packages/prototypes/shared/ui-system/agent/conversation/OutputCollection.tsx",
+          "packages/prototypes/shared/ui-system/agent/conversation/output-preview.tsx",
           "packages/prototypes/shared/ui-system/agent/conversation/OutputDocumentReader.tsx"
         ],
         "allowedSlotTags": [
@@ -2465,6 +2468,7 @@ master 21 条、local 14 条、共享 7 条，合计 28 个唯一 ID。
         "symbol": "OutputDocumentReader",
         "entryChain": [
           "packages/prototypes/shared/ui-system/agent/conversation/OutputCollection.tsx",
+          "packages/prototypes/shared/ui-system/agent/conversation/output-preview.tsx",
           "packages/prototypes/shared/ui-system/agent/conversation/OutputDocumentReader.tsx"
         ],
         "allowedSlotTags": [
