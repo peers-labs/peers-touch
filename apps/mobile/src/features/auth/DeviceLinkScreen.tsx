@@ -87,7 +87,9 @@ export function DeviceLinkScreen() {
           : 'mobile.deviceLink.connecting';
   return (
     <main
-      className={`auth-gate-screen${cameraOverlay ? ' mobile-device-link-scanner' : ''}`}
+      className={`auth-gate-screen${cameraOverlay ? ' mobile-device-link-scanner' : ''}${
+        phase === 'failed' && errorKey ? ' mobile-device-link-failed' : ''
+      }`}
       data-product-surface="entry.device-link"
     >
       <div className="auth-gate-toolbar"><LanguageSwitcher /></div>
