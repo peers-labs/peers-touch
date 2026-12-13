@@ -229,7 +229,11 @@ export function applyPresenceToMap(
 }
 
 export function peerPtidFromSession(session: FriendChatSession, currentUserPtid: string | null): string {
-  if (session.participantAPtid === currentUserPtid) return session.participantBPtid;
+  if (session.participantAPtid === currentUserPtid) {
+    // A one-member self-direct can be mapped with an empty B by older
+    // session normalization; the viewer is then its own peer.
+    return session.participantBPtid || currentUserPtid || '';
+  }
   return session.participantAPtid;
 }
 
