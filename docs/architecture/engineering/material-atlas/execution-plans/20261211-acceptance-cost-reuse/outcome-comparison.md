@@ -230,3 +230,12 @@ PASS/PARTIAL 必须绑定 source identity 与证据；未执行的 MAT-T4 保持
   1. master 合并代码在 `chat-native-disposable`（现健康运行 `c2c9e6c07`）重新部署后再跑一次整 Gate，取得“master 提交”口径的 PROVEN 标签；当前 run p 的 PROVEN 绑定 `c2c9` + 与 #57/#58 功能等价的叠加态（已逐行移植且单测通过）。部署走 `PT_ENV_REPO=<env> make deploy ENV=chat-native-disposable SRV=station BRANCH=<master-at-tip>`（远端 10.37.94.156 构建）。
   2. 多场景 Suite（如 `chat_native_suite.py --area layout`）冷/暖成对的 **Suite 级 warmReuseRate / 产品秒数**；这是比构建复用更细的运行时复用证据，需安静/隔离 GUI 会话，避免在 load 15–26 时跑出环境性假阴性。MAT-T3 源码契约与单测已就绪，真实数字按任务边界由 MAT-T4/专项实测给出。
 - 分层排障判据已沉淀为 `docs/knowledge/pitfalls/acceptance-native-load-masquerades-as-input-failure.md`（PR #59）。
+
+### 2026-12-13 master 口径尝试：Station 已部署，但 Desktop 构建被无关 UI 链断裂阻断
+
+- 已把 `chat-native-disposable` Station 经正规 `deploy.sh` 部署到含全部验收修复的 master `4780b5dfe`（source-sync 精确提交、远端 docker 构建、健康检查 200；`/app-meta/version` 返回 `build_commit=4780b5dfe…`）。部署为原子构建：构建成功后才 recreate 容器。
+- 随后两次 master 口径 Gate（run `…003213931843Z-fff5a88f…`、`…003600264497Z-52a320ab…`）均未进入产品断言：第一次在高负载下 SSH 获取远端 source lease 超时（SSH 随后 1s 恢复、远端负载 0.9、无租约持有者，属瞬时）；第二次在 runtime-cell frontend provisioning 阶段失败，根因是 **master Desktop 生产构建被与验收无关的 UI surface 守卫拒绝**：
+  - `[peers-ui-surface-authority] UI_SURFACE_ENTRY_DISCONNECTED: packages/prototypes/shared/ui-system/agent/conversation/OutputCollection.tsx does not consume packages/prototypes/shared/ui-system/agent/conversation/OutputDocumentReader.tsx`（`vite build` → `tooling/scripts/review/ui-surface-adapters.mjs::verifyChain`，要求 `entryChain` 相邻节点**直接** import）。
+  - 来源为 UI 重构 `aefa14d0b refactor(ui): invert composite core dependencies`（Shu xian，2026-12-11，已在 central/origin/master）：该重构把消费改为间接链 `OutputCollection → output-preview(OutputBody) → OutputDocumentReader`（`output-preview.tsx` 仍 import 并渲染 `OutputDocumentReader`），但 surface `entryChain` 仍声明 `OutputCollection → OutputDocumentReader` 直连。c2c9 上 `OutputCollection` 仍直接引用 Reader（3 处），故 run p 的构建与 36/36 PROVEN 不受影响。
+  - 本次验收 PR（#55/#57/#58/#59/#60）均不触碰 `packages/prototypes`、`apps/desktop/vite.config.*` 或该守卫；`git status` 干净、两文件均为 master 已跟踪内容。
+- 处置边界：该链声明 vs 依赖倒置的一致性属 UI/experience-design 归属的架构决策（更新 `entryChain` 插入 `output-preview`，或恢复 `OutputCollection` 直连），且与进行中的 UEA/UI 工作（PR #56）同域，验收任务不擅自改链或绕过守卫。修复 master Desktop 构建后，master 口径整 Gate 与多场景 Suite 计时即可在安静窗口复跑；在此之前，MAT-T4 的有效当前源码证据仍以 run p（c2c9 + 与 #57/#58 等价内容，36/36 PROVEN）为准。
