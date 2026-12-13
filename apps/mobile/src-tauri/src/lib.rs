@@ -81,6 +81,7 @@ pub fn run() {
                 .level(log::LevelFilter::Off)
                 .level_for("search", log::LevelFilter::Debug)
                 .level_for("station-route", log::LevelFilter::Warn)
+                .level_for("device-link", log::LevelFilter::Warn)
                 .level_for(
                     "messaging-lifecycle",
                     if cfg!(feature = "acceptance-harness") {
@@ -98,12 +99,14 @@ pub fn run() {
                     },
                 )
                 .filter(|metadata| {
-                    matches!(metadata.target(), "search" | "station-route")
-                        || (cfg!(feature = "acceptance-harness")
-                            && matches!(
-                                metadata.target(),
-                                "messaging-lifecycle" | "attachment-preview"
-                            ))
+                    matches!(
+                        metadata.target(),
+                        "search" | "station-route" | "device-link"
+                    ) || (cfg!(feature = "acceptance-harness")
+                        && matches!(
+                            metadata.target(),
+                            "messaging-lifecycle" | "attachment-preview"
+                        ))
                 })
                 .targets([tauri_plugin_log::Target::new(
                     tauri_plugin_log::TargetKind::Stdout,
