@@ -27,7 +27,7 @@ tooling/skills/
 | modules | 10 | [九个业务领域及 Desktop 平台指引](./modules/README.md) |
 | quality | 5 | [质量审查](./quality/README.md) |
 | acceptance | 4 | [验收与证据](./acceptance/README.md) |
-| runtime | 3 | [运行环境](./runtime/README.md) |
+| runtime | 4 | [运行环境](./runtime/README.md) |
 | delivery | 8 | [交付与发布](./delivery/README.md) |
 | hosts | 3 | [宿主适配](./hosts/README.md) |
 | authoring | 2 | [编写与维护](./authoring/README.md) |
