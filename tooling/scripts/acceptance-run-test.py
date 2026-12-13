@@ -188,13 +188,15 @@ class AcceptanceRunTest(unittest.TestCase):
             store = EvidenceStore(root / "artifacts", worktree=REPO_ROOT)
             aggregate = store.latest("acceptance-run")
             report = store.read_json(ArtifactRef.from_dict(aggregate["artifacts"]["run"]))
-            self.assertNotIn("executionBudget", report)
             self.assertEqual([item["id"] for item in report["results"]], [
                 "synthetic-first", "synthetic-downstream",
             ])
             self.assertEqual(report["results"][0]["status"], "failed")
             self.assertEqual(report["results"][1]["status"], "blocked")
             self.assertNotIn("runManifest", report["results"][1])
+            # A default ExecutionBudgetPolicy is always published (PR #54); the
+            # stop-on-failure path dispatched only the first Gate.
+            self.assertEqual(report["executionBudget"]["dispatchedGateCount"], 1)
 
     def test_runtime_capability_selection_is_frozen_and_cannot_omit_file_proof(self) -> None:
         module = load_module()
@@ -1686,7 +1688,7 @@ class AcceptanceRunTest(unittest.TestCase):
 
         environment_provisioner = EnvironmentProvisioner()
 
-        def run_gate(spec, binding, *, capture_output=None):
+        def run_gate(spec, binding, *, capture_output=None, **_scopes):
             binding.close_parent_copy()
             if capture_output is not None:
                 capture_output("", "")
@@ -4740,7 +4742,9 @@ class IncrementalEntryTests(unittest.TestCase):
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(source, target)
         self.catalog = self.root / "tooling/acceptance/gates.yaml"
-        (self.root / ".gitignore").write_text("*.executed\n")
+        # Mirror the canonical worktree ignores: runner-owned session locks live
+        # under .local/ and must not be counted as workspace source changes.
+        (self.root / ".gitignore").write_text("*.executed\n.local/\n")
         self.definitions = {}
         for name in ("a", "b"):
             (self.root / f"{name}.txt").write_text("original\n")
@@ -4831,6 +4835,42 @@ class IncrementalEntryTests(unittest.TestCase):
         self.assertFalse((self.root / "a.executed").exists())
         self.assertFalse((self.root / "b.executed").exists())
 
+    def test_unmapped_docs_change_is_benign_skip(self) -> None:
+        (self.root / "docs").mkdir(exist_ok=True)
+        (self.root / "docs" / "note.md").write_text("documentation only\n")
+        completed = self.runner("--changed-file", "docs/note.md")
+        self.assert_success(completed)
+        self.assertIn('"status": "skipped"', completed.stdout)
+        self.assertIn("no affected Gates", completed.stdout)
+        self.assertNotIn("run: ", completed.stdout)
+        self.assertFalse((self.root / "a.executed").exists())
+        self.assertFalse((self.root / "b.executed").exists())
+
+    def test_dry_run_projects_single_required_cell_without_explicit_flag(self) -> None:
+        (self.root / "c.txt").write_text("changed\n")
+        self.definitions["c"] = {
+            "argv": [sys.executable, "-c", "pass"],
+            "tier": "ci-cheap", "environment": "local",
+            "requiredRuntimeCells": ["desktop-linux-native"],
+        }
+        self.write_catalog()
+        registry_path = self.catalog.parent / "registry.yaml"
+        registry = json.loads(registry_path.read_text())
+        registry["rules"].append({
+            "id": "c", "when": {"paths": ["c.txt"]}, "require": ["c"],
+        })
+        registry_path.write_text(json.dumps(registry))
+        completed = self.runner("--changed-file", "c.txt", "--dry-run")
+        preview_line = next(
+            (line for line in completed.stdout.splitlines() if line.startswith("preview: ")),
+            "",
+        )
+        self.assertTrue(preview_line, completed.stdout + completed.stderr)
+        self.assertNotIn("requires explicit --runtime-cell", completed.stderr)
+        preview = json.loads(preview_line.removeprefix("preview: "))
+        gate_c = next(gate for gate in preview["gates"] if gate["id"] == "c")
+        self.assertEqual(gate_c["runtimeCell"], "desktop-linux-native")
+
     def test_gate_cannot_expand_diff_or_explicit_plan(self) -> None:
         completed = self.runner("--changed-file", "a.txt", "--gate", "b")
         self.assertNotEqual(completed.returncode, 0)
@@ -4900,6 +4940,57 @@ class IncrementalEntryTests(unittest.TestCase):
         self.assert_success(completed)
         self.assertTrue((self.root / "a.executed").exists())
         self.assertFalse((self.root / "b.executed").exists())
+
+
+class PreviewRuntimeCellTests(unittest.TestCase):
+    """Dry-run cell projection must never weaken real dispatch fail-closed checks."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.module = load_module()
+
+    def test_single_required_cell_is_projected(self) -> None:
+        gate = {"id": "g", "requiredRuntimeCells": ["desktop-linux-native"]}
+        self.assertEqual(
+            self.module.preview_runtime_cell(gate, ""),
+            ("desktop-linux-native", ("desktop-linux-native",)),
+        )
+
+    def test_multiple_cells_stay_options(self) -> None:
+        gate = {"id": "g", "requiredRuntimeCells": [
+            "desktop-macos-native", "desktop-linux-native",
+        ]}
+        cell, cells = self.module.preview_runtime_cell(gate, "")
+        self.assertIsNone(cell)
+        self.assertEqual(cells, ("desktop-macos-native", "desktop-linux-native"))
+        fields = self.module.preview_cell_fields(gate, "")
+        self.assertIsNone(fields["runtimeCell"])
+        self.assertEqual(
+            fields["runtimeCellOptions"],
+            ["desktop-macos-native", "desktop-linux-native"],
+        )
+
+    def test_scoped_and_requested_cells_take_precedence(self) -> None:
+        scoped = {
+            "id": "g", "requiredRuntimeCells": ["desktop-macos-native"],
+            "requirementUnit": {"runtimeCell": "desktop-macos-native"},
+        }
+        self.assertEqual(
+            self.module.preview_runtime_cell(scoped, ""),
+            ("desktop-macos-native", ("desktop-macos-native",)),
+        )
+        requested = {"id": "g", "requiredRuntimeCells": [
+            "desktop-macos-native", "desktop-linux-native",
+        ]}
+        self.assertEqual(
+            self.module.preview_runtime_cell(requested, "desktop-linux-native")[0],
+            "desktop-linux-native",
+        )
+
+    def test_real_dispatch_still_requires_explicit_cell(self) -> None:
+        gate = {"id": "g", "requiredRuntimeCells": ["desktop-linux-native"]}
+        with self.assertRaises(SystemExit):
+            self.module.select_runtime_cell(gate, "")
 
 
 if __name__ == "__main__":

@@ -1,6 +1,9 @@
 # Material ID Contract
 
-> Status: proposed for implementation
+> Status: the canonical-ID ingress gate is implemented and enforced as
+> [`tooling/acceptance/core/material_id_gate.py`](../../../../tooling/acceptance/core/material_id_gate.py)
+> (`make material-id-gate`); the contract below remains the design specification.
+> Domain-wide ID migration (execution-plan Phase 2) is incomplete.
 > Applies to: active source, contracts, tests, Gates, skills, docs, and generated projections
 
 ## 1. Canonical identity principle

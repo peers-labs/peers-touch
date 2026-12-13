@@ -101,74 +101,86 @@ PASS/PARTIAL 必须绑定 source identity 与证据；未执行的 MAT-T4 保持
   "kind": "peers-touch-outcome-comparison-results",
   "schemaVersion": 1,
   "planId": "MAT-ACCEPT-COST-20261211",
-  "sourceIdentity": "master b100817e7 (PR#32 df2d0fb7c, PR#33 b100817e7)",
+  "sourceIdentity": "authoritative PROVEN run p binds c2c9e6c07 + PR#57/#58-equivalent overlay (runId 20261212T171650535687Z-59c0cfc534cb4e924ef580395cca6428, 36/36); current master tip 9eb10cba2 (code d6f7e5d31, docs-only #64/#65) master-caliber gate remains UNPROVEN per PR#64 shared-host drift controls",
   "items": [
     {
       "id": "MAT-O01",
-      "status": "UNPROVEN",
-      "actualEffect": "MAT-T4 已在对齐 Station 67ee6af11 后真实执行 v40(冷)/v41(暖) 两次双客户端 Gate：两端均完成认证并取得 route，焦点非干扰采样稳定（frontmost/keyboard hash before==after，排除操作者焦点竞争）；但两端互相 federation_resolve 均返回 UNAVAILABLE（catalog_search 却 OK），open_conversation→enter_chat_page 20s 超时，规范化分类为 TimeoutException at conversation.open。真实接收端回读未取得 FUNCTIONAL_PASS。阻塞点是联邦直接句柄解析/Relay 客户端叶子发现，属 Chat/Federation + disposable Station 部署状态业务域，非验收 Infra、非本次重构引入（更早 091326 run 同一环节已超时）。",
+      "status": "PARTIAL",
+      "actualEffect": "安静窗口 run p（runId 20261212T171650535687Z-59c0cfc534cb4e924ef580395cca6428）使 chat-native-current-profile-two-client-e2e 达到 Gate PASS / proofStatus=PROVEN、36/36 断言、4/4 需求，真实双客户端接收端回读成功，两条 drawer 指针连续性断言通过（宽度精确跟随 176→160、289→274）。该证据绑定 c2c9e6c07 加与 PR#57（嵌入式 WebDriver pointer capture 保真）/PR#58（restart/drawer 异步投影严格收敛）等价的叠加内容，按 DEVELOPMENT_ITERATION 口径取得。master 提交口径（d6f7e5d31 及空库全新部署）多次稳定 32/33、唯一失败为重启绑定 phase=access_gate；PR#64 用空库/有库 × master/c2c9 回滚对照把根因收敛为共享 Mac/网络漂移（load 10–20、其它 agent 编译、卡死 ReportCrash），非代码回归。当前 master 源码绑定的一次 sealed 全绿仍未取得。",
       "evidenceRefs": [
-        ".local/reports/efficiency/desktop-build-reuse-bench.json",
-        "~/.peers-touch/dev/workspaces/229a428205d85205/workflow/chat-pilot/material-reports/material-chat-pilot-v40.json",
-        "~/.peers-touch/dev/workspaces/229a428205d85205/workflow/chat-pilot/material-reports/material-chat-pilot-v41.json"
+        ".local/reports/chat-pilot/mat-t4-final-p-gate-36of36.json",
+        "http://10.37.246.80:3000/shuxian/peers-touch/pulls/57",
+        "http://10.37.246.80:3000/shuxian/peers-touch/pulls/58",
+        "http://10.37.246.80:3000/shuxian/peers-touch/pulls/64"
       ],
-      "deviation": "未取得产品 PASS；不以构建/合成证据顶替。需 Chat/Federation 业务域修复 disposable Station 的 federation_resolve（疑似全量 make station 后 relay 缓存叶子未就绪，需查 Station/relay 日志与配对/播种），再在安静窗口重跑。"
+      "deviation": "核心直达链路已在 c2c9 等价当前源以真实接收端回读证明，但不满足“当前 master 源码 + sealed EvidenceStore”的正式口径；不以 run p 顶替 master PROVEN。需在安静/隔离 GUI 会话或重启共享 Mac 后对 master 重跑同一 Gate。"
     },
     {
       "id": "MAT-O02",
-      "status": "PARTIAL",
-      "actualEffect": "material-id-gate 棘轮在 PR#30 落地（116 需求 0 blocker）；MAT-T5 已把 computer_use_journey/mobile_agent_journey/mobile_turns_native 三个 journey 从 gates.yaml 权威 runner 派生投影为 journey 节点（authoritative，11 条 verifiedBy 边），gate 全量 findings 归零（原 3 warning 清零），node:test 4/4、astro check 0 错误、官网生产构建通过。数据/类型/构建层已证；图谱中 journey 节点的肉眼下钻未单独截图确认。",
+      "status": "PASS",
+      "actualEffect": "material-id-gate 棘轮在 PR#30 落地并持续为 0 blocker、0 findings（116 需求）；MAT-T5 把 computer_use_journey/mobile_agent_journey/mobile_turns_native 三个 journey 从 gates.yaml 权威 runner 派生投影为 journey 节点（authoritative，11 条 verifiedBy 边），gate 全量 findings 归零，node:test 4/4、astro check 0 错误、官网生产构建通过。2026-12-13 用 Playwright + 缓存 Chromium 在 /en/atlas 对三个 journey 完成肉眼下钻，均唯一命中、进入子图并打开 JOURNEY 详情卡（截图与 walkthrough.json 存 .local/t5-walkthrough/）。",
       "evidenceRefs": [
         "http://10.37.246.80:3000/shuxian/peers-touch/pulls/30",
         "tooling/material-atlas/build-atlas-graph.mjs",
         "tooling/material-atlas/build-atlas-graph.test.mjs",
         "apps/official-site/src/data/product-atlas-graph.zh.json",
-        "tooling/acceptance/tests/test_material_id_gate.py"
+        "tooling/acceptance/tests/test_material_id_gate.py",
+        ".local/t5-walkthrough/walkthrough.json"
       ],
-      "deviation": "gate warning 已清零；journey 节点的可视化下钻留待 UI 走查/T4，不宣称已肉眼验收"
+      "deviation": "本判据覆盖验收所需物料与 journey 的可见/可下钻/无悬空引用，已满足；Material Atlas 跨域 Phase 2 迁移（Agent/Mobile/Social 等域）与全量公开图谱投影不在 O02 范围内，仍未完成。"
     },
     {
       "id": "MAT-O03",
-      "status": "PARTIAL",
-      "actualEffect": "MAT-T1 建立双层身份（全量 sourceBinding 留证 / 收窄 buildInputKey 决定 REUSE，PR#32）；MAT-T2 在 material_gate_runner 增加嵌套失败恢复与 UnclassifiedGateFailure 哨兵（PR#33）；自进化信号器 + 并行哈希（PR#37）；acceptance-run-test 宿主 Profile 泄漏隔离与 readiness 接线回归（PR#38，116/116 双解释器）。Infra 与 Chat 业务注入边界保持分离。MAT-T3 Suite 复用契约尚未实施。",
+      "status": "PASS",
+      "actualEffect": "MAT-T1 建立双层身份（全量 sourceBinding 留证 / 收窄 buildInputKey 决定 REUSE，PR#32）；MAT-T2 在 material_gate_runner 增加嵌套失败恢复与 UnclassifiedGateFailure 哨兵（PR#33）；MAT-T3 Suite 复用契约落地（PR#47，suite_runtime.py/suite_execution.py，同 attempt 生产去重、私有前序与清理后封存）；自进化信号器 efficiency_signals.py（PR#37，只排序实测成本、不改行为）；acceptance-run-test 宿主 Profile 泄漏隔离与 readiness 接线回归（PR#38）。合并后源码复核 test_suite_runtime_reuse/test_execution_cost_ledger/test_desktop_acceptance_build/test_runtime_source_snapshot 共 82 tests OK，acceptance-infra-boundary-test 9 tests OK。Infra 只定义契约与执法，Chat 业务 recipe/readback 由业务侧独立交付，边界保持。",
       "evidenceRefs": [
         "http://10.37.246.80:3000/shuxian/peers-touch/pulls/32",
         "http://10.37.246.80:3000/shuxian/peers-touch/pulls/33",
         "http://10.37.246.80:3000/shuxian/peers-touch/pulls/37",
         "http://10.37.246.80:3000/shuxian/peers-touch/pulls/38",
+        "http://10.37.246.80:3000/shuxian/peers-touch/pulls/47",
         "tooling/acceptance/core/material_gate_runner.py",
         "tooling/acceptance/core/efficiency_signals.py",
+        "tooling/acceptance/core/suite_execution.py",
         "tooling/scripts/acceptance-run-test.py"
       ],
-      "deviation": "T1/T2/自进化/测试隔离已合并并验证；MAT-T3 未完成。先前记录的 acceptance-run-test 7F+8E 经对照实验更正：11 个是本 worktree 绑定 chat-native-disposable 的宿主 Profile 泄漏（非 master/CI 回归），4 个是 machine-dev 接入后的 mock 契约漂移；PR#38 已全部修复并加接线回归。残留可选加固：readiness 真阻塞时不落 acceptance-run 终态指针，另开切片。"
+      "deviation": "构建身份、失败分类与 Suite 复用的单一事实源在机制与单测层成立；真实 Suite warmShare 运行时数字属于 MAT-O04 的实测项，仍待安静窗口取证。"
     },
     {
       "id": "MAT-O04",
       "status": "PARTIAL",
-      "actualEffect": "PR#31 costLedger + PR#32 闭包身份/探针/ISO 计时。真实 DesktopAcceptanceBuild 基准（无 mock，HEAD f8a65b3be，报告 .local/reports/efficiency/desktop-build-reuse-bench.json）：A 旧 schema 首跑 COLD 199.221s（frontend 72.1s + rust 30.7s + bundle 等）；B 立即暖跑 VERIFIED_BUILD 21.651s（9.2×）；C 新增无关未跟踪 docs 标记后仍 VERIFIED_BUILD 21.362s，而 workspaceDigest 已变为 sha256:a33b9c84…、closureDigest=clean——旧整仓 digest 逻辑此场景会误判 COLD≈199s。暖地板 ~21s 主要是多次 installed-input/toolchain 观察，是 MAT-T3/后续优化点。真实 Gate 成本台账（v40 冷 / v41 暖，同一 commit 67ee6af11）：buildSeconds 151.1→32.9、preparation 151.5→33.7、wallSeconds 230.0→108.0（构建段约 4.6×）；两次均在产品动作前因 federation 超时失败，故 productSeconds=0，端到端产品 wall-time 仍未取证。Suite 级登录/部署复用未做。",
+      "actualEffect": "PR#31 costLedger + PR#32 闭包身份/探针/ISO 计时。真实 DesktopAcceptanceBuild 基准（无 mock，HEAD f8a65b3be，报告 .local/reports/efficiency/desktop-build-reuse-bench.json）：A 首跑 COLD 199.221s（frontend 72.1s + rust 30.7s + bundle 等）；B 立即暖跑 VERIFIED_BUILD 21.651s（9.2×）；C 新增无关未跟踪 docs 后仍 VERIFIED_BUILD 21.362s，而 workspaceDigest 已变、closureDigest=clean，证明收窄 buildInputKey 修复了旧整仓 digest 的误判。真实 Gate 同 commit 冷/暖台账（v40/v41，67ee6af11）：buildSeconds 151.1→32.9、wallSeconds 230.0→108.0；run p 暖构建 32.8s、Gate 产品段 41.4s、材料墙钟 112.4s。未闭合项：判据要求的 C1 Gate 冷 + C2 只读探针同一 receipt 的 VERIFIED_BUILD 暖成对未取得（独立探针连续两次 COLD_BUILD，receipt/输入键作用域未对齐），material costLedger 的 productSeconds 仍为 0，Suite 级 warmReuseRate/产品秒数未测。",
       "evidenceRefs": [
         ".local/reports/efficiency/desktop-build-reuse-bench.json",
+        ".local/reports/chat-pilot/mat-t4-final-p-gate-36of36.json",
         "tooling/scripts/desktop-acceptance-build-probe.py",
         "tooling/acceptance/provisioners/desktop_build_stages.py",
         "tooling/acceptance/core/execution_cost_ledger.py",
         "http://10.37.246.80:3000/shuxian/peers-touch/pulls/32"
       ],
-      "deviation": "构建准备层提效已用真实计时证明（9.2×、无关改动不再冷构建）；端到端验收流程提效仍需 MAT-T3 Suite 复用 + MAT-T4 安静窗口冷/暖成对证据，不把构建提速等同于 Chat 全流程 PASS"
+      "deviation": "构建准备层提效已用真实计时证明（约 9–10×、无关改动不再冷构建）；端到端产品 wall-time 与 Suite warmShare 仍需安静窗口的 master 口径冷/暖成对证据，不把构建提速等同于 Chat 全流程或 Suite 提效。"
     },
     {
       "id": "MAT-O05",
-      "status": "PARTIAL",
-      "actualEffect": "MAT-T2 修复了超时类失败被压成 null 的问题：真实 20261211T091326 run 现恢复为 TimeoutException at conversation.open，焦点竞争 run 仍稳定归类 blocked；无法识别类型时有显式哨兵与 failureEvidence。每次 attempt 的真实 Chat 全流程证据链尚未在安静窗口重跑。",
+      "status": "PASS",
+      "actualEffect": "MAT-T2 把超时类失败从被压成 null 恢复为 TimeoutException at conversation.open 等类型化分类，焦点竞争稳定归类 blocked，无法识别类型落 UnclassifiedGateFailure 哨兵与 failureEvidence。整个过程中历史 run 与失败归因只追加不改写；run p 的 36/36 PROVEN 与 master 口径 32/33 access_gate、PR#64 漂移对照均如实保留，未把开发模式/旧绑定证据升级为 master 正式 PASS，未跑的 Suite 指标保持 UNPROVEN。",
       "evidenceRefs": [
         "http://10.37.246.80:3000/shuxian/peers-touch/pulls/33",
+        "http://10.37.246.80:3000/shuxian/peers-touch/pulls/64",
         "tooling/acceptance/tests/test_material_gate_runner.py",
         "tooling/acceptance/core/material_gate_runner.py"
       ],
-      "deviation": "分类恢复已用真实历史产物验证；acceptance-run-test.py 的 latest 指针红灯属另一收尾缺口，未在本切片修复"
+      "deviation": "证据真实可追溯、失败不丢失、未跑保持 UNPROVEN 这一卫生属性在本轮被持续执行，判 PASS；master 口径产品全绿与 Suite warmShare 的缺失是 O01/O04 的实测待办，不属于本判据的造假或丢失。"
     }
   ]
 }
 ```
+
+> The JSON block above is the machine-consumed **current backfilled aggregate**
+> (schema closed; updated from current-source evidence per the Plan Version
+> contract). The dated sections below are append-only timeline evidence and are
+> never rewritten; where a later control run changes the attribution, the JSON
+> status is advanced while the earlier prose remains as history.
 
 ## 2026-12-12 MAT-T4 重跑追加证据（current source `c2c9e6c07` / master squash `f1da720e8`）
 

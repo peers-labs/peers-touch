@@ -1,8 +1,8 @@
 # Acceptance — 场景验收使用概览
 
 > **Status**: active
-> **Version**: v1.3
-> **Created**: 2026-11-26 | **Updated**: 2026-11-26
+> **Version**: v1.4
+> **Created**: 2026-11-26 | **Updated**: 2026-12-13
 > **Owner**: Acceptance Infra / 各业务 Domain owner
 > **Module**: `tooling/acceptance/`
 
@@ -50,8 +50,11 @@ Details 分隔线；其他场景可使用已有的指定验收入口。全局验
 指定 Feature 加 `FEATURE=<feature-id>`；全部适用产品要求使用显式全局。
 
 **当前限制**：二级当前仍按 Station 数量筛选，双 Federation 与多 Federation
-的约定尚未在筛选规则中完整区分。新单位集现有的两个
-Feature、三个 Case 都是单站；Agent 的 44 个 Feature 均未接入新单位集。
+的约定尚未在筛选规则中完整区分。截至 2026-12-13，新单位集仅覆盖两个 Chat
+Feature、三个 Case（均为单站）；Agent 域 46 个 Feature 均未声明 `unitVariants`
+接入新单位集。Feature/Wired 总数以自动生成的
+[coverage-report.md](coverage-report.md) 与
+`make acceptance-coverage-report` 为准，勿手工维护这里的计数。
 二级、三级和全局入口已实现，相关业务接入仍有缺口。
 详细选择规则和限制见 [范围规则](requirement-scope.md#快捷范围与一级二级三级)。
 

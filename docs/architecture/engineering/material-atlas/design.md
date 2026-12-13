@@ -1,10 +1,17 @@
 # Material Atlas — Architecture Design
 
-> **Status**: draft
+> **Status**: design origin, v0.1 (2026-12-10). The landed subset — canonical
+> identity gate, material planner/executor, build-input identity, cost ledger,
+> and failure classification — is **active** in
+> [`../acceptance/README.md`](../acceptance/README.md#material-atlas-and-costreuse-landing-2026-12)
+> and `tooling/acceptance/core/`. Cross-domain Phase 2 migration and the full
+> public projection remain incomplete; this document is not a second status board.
 > **Version**: v0.1
-> **Created**: 2026-12-10 · **Updated**: 2026-12-10
+> **Created**: 2026-12-10 · **Updated**: 2026-12-13 (landing status only)
 > **Owner**: Architecture / Acceptance Infrastructure
-> **Module**: `tooling/material-atlas/` (planned)
+> **Module**: graph/public builders in `tooling/material-atlas/` (`.mjs`);
+> identity/planning/execution in `tooling/acceptance/core/material_*.py`;
+> design registry in `tooling/design-registry/`.
 
 ---
 

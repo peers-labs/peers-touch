@@ -1639,6 +1639,48 @@ def select_runtime_cell(
     return selected if scoped_cell else ""
 
 
+def preview_runtime_cell(
+    gate: dict[str, Any],
+    requested_cell: str,
+) -> tuple[str | None, tuple[str, ...]]:
+    """Project a runtime cell for a dry-run preview without failing on ambiguity.
+
+    Real dispatch keeps using :func:`select_runtime_cell`, which stays fail-closed.
+    A single required cell is unambiguous and projected; multiple cells are
+    reported as options while the projected value stays null.
+    """
+    from tooling.acceptance.core import parse_required_runtime_cells
+
+    gate_id = str(gate.get("id") or "")
+    try:
+        required_cells = parse_required_runtime_cells(
+            gate_id, gate.get("requiredRuntimeCells")
+        )
+    except Exception:
+        required_cells = ()
+    scoped_cell = gate.get("requirementUnit", {}).get("runtimeCell")
+    requested = (requested_cell or "").strip()
+    if scoped_cell:
+        return scoped_cell, required_cells
+    if requested:
+        return requested, required_cells
+    if len(required_cells) == 1:
+        return required_cells[0], required_cells
+    return None, required_cells
+
+
+def preview_cell_fields(
+    gate: dict[str, Any],
+    requested_cell: str,
+) -> dict[str, Any]:
+    """Cell fields merged into a dry-run preview gate entry."""
+    cell, required_cells = preview_runtime_cell(gate, requested_cell)
+    fields: dict[str, Any] = {"runtimeCell": cell or None}
+    if len(required_cells) > 1:
+        fields["runtimeCellOptions"] = list(required_cells)
+    return fields
+
+
 def load_json_artifact(path: Path) -> Any | None:
     if not path.exists():
         return None
@@ -2952,9 +2994,33 @@ def main() -> int:
             paths = (
                 list(args.changed_file) if args.changed_file else []
                 if args.feature or args.gate or args.coverage == "global" else
-                execute_stage(planning, "changed-paths", planner.changed_paths, args.diff_range)
+                execute_stage(
+                    planning, "changed-paths", planner.changed_paths,
+                    args.diff_range or "HEAD",
+                )
             )
             impact = execute_stage(planning, "impact-selection", planner.plan, Path(args.gates).parent, paths)
+            if (args.changed_file or args.diff_range is not None) and args.gate:
+                # A diff selector bounds an explicit --gate to narrowing that
+                # selection (plus declared prerequisites); it cannot expand scope.
+                diff_gate_ids = {
+                    gate["id"] if isinstance(gate, dict) else gate
+                    for gate in impact.get("selected_gates", [])
+                }
+                allowed_gate_ids = set(diff_gate_ids)
+                pending = list(diff_gate_ids)
+                while pending:
+                    gate_id = pending.pop()
+                    for prerequisite in definitions.get(gate_id, {}).get("dependsOn") or []:
+                        if prerequisite not in allowed_gate_ids:
+                            allowed_gate_ids.add(prerequisite)
+                            pending.append(prerequisite)
+                for gate_id in args.gate:
+                    if gate_id not in allowed_gate_ids:
+                        raise SystemExit(
+                            f"gate {gate_id!r} is outside the selected acceptance plan; "
+                            "--gate can only narrow a plan or diff selection"
+                        )
             requirement_scope = execute_stage(
                 planning, "requirement-scope", compile_requirement_scope,
                 definitions, catalog, impact,
@@ -2967,9 +3033,47 @@ def main() -> int:
             print("requirement-scope: " + json.dumps(requirement_scope, sort_keys=True))
             plan_source = requirement_scope
             resolved_graph = requirement_scope["executionGraph"]
-            if resolved_graph is None:
-                raise ExecutionBudgetError("requirement scope has no executable Gates; inspect injection gaps")
-            args.gate = resolved_graph["selectedGateIds"]
+            selected_scope_gates = (resolved_graph or {}).get("selectedGateIds", [])
+            # Every scope path without an explicit selector is change-impact driven:
+            # --changed-file, --range, or the default HEAD diff. An empty impact is
+            # therefore a benign no-op (docs-only / clean tree / unrelated change).
+            implicit_impact_selection = not (
+                args.feature or args.gate or args.all_gates
+                or args.coverage == "global" or args.completion or args.full
+            )
+            if not selected_scope_gates:
+                unmapped_product_paths = impact.get("unmapped_product_paths") or []
+                # An implicit impact selector that matches no managed surface is a
+                # benign no-op (docs-only / unrelated change). Explicit selections
+                # and product paths without a Registry mapping stay fail-closed.
+                if (
+                    implicit_impact_selection
+                    and not impact.get("impacted_features")
+                    and not unmapped_product_paths
+                ):
+                    print("selection: " + json.dumps({
+                        "artifactKind": "acceptance-diff-selection",
+                        "range": args.diff_range or "changed-files",
+                        "changedPaths": impact.get(
+                            "changed_paths", args.changed_file or []
+                        ),
+                        "gateIds": [],
+                        "status": "skipped",
+                        "reason": "no affected Gates for the selected changed paths",
+                        "proofStatus": "NOT_APPLICABLE",
+                    }, sort_keys=True))
+                    if planning is not None:
+                        planning.finish()
+                    return 0
+                if unmapped_product_paths:
+                    raise EvidenceError(
+                        "BUSINESS_INJECTION_REQUIRED: product changes have no Registry mapping: "
+                        + json.dumps(unmapped_product_paths, sort_keys=True)
+                    )
+                raise ExecutionBudgetError(
+                    "requirement scope has no executable Gates; inspect injection gaps"
+                )
+            args.gate = selected_scope_gates
             # The compiler projects authored typed dependencies onto the
             # existing Gate DAG. The Runner remains its only dispatch owner.
             definitions = {
@@ -3094,12 +3198,19 @@ def main() -> int:
                 "requirementScope": requirement_scope,
                 "readiness": readiness_report,
                 "gates": [
-                    {**{key: gate.get(key) for key in (
-                        "id", "command", "argv", "environment", "provisioner",
-                        "tier", "timeout_seconds",
-                    )}, "status": "dry-run", "runtimeCell": select_runtime_cell(
-                        gate, runtime_cell_bindings.get(gate["id"], str(args.runtime_cell or "")),
-                    ) or None}
+                    {
+                        **{key: gate.get(key) for key in (
+                            "id", "command", "argv", "environment", "provisioner",
+                            "tier", "timeout_seconds",
+                        )},
+                        "status": "dry-run",
+                        **preview_cell_fields(
+                            gate,
+                            runtime_cell_bindings.get(
+                                gate["id"], str(args.runtime_cell or "")
+                            ),
+                        ),
+                    }
                     for gate in gates
                 ],
             }

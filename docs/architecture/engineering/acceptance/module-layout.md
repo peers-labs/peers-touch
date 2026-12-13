@@ -1,8 +1,8 @@
 # Acceptance Framework — 模块目录结构
 
 > **Status**: active
-> **Version**: v2.4
-> **Created**: 2026-08-15 | **Updated**: 2026-11-27
+> **Version**: v2.5
+> **Created**: 2026-08-15 | **Updated**: 2026-12-13
 
 
 > **Owner**: Architecture Team
@@ -20,15 +20,21 @@ tooling/acceptance/
 ├── core/                           # 通用核心抽象（domain-neutral）
 │   ├── __init__.py
 │   ├── gate.py                     # AcceptanceGate 基类
+│   ├── material_id_gate.py         # 物料身份闸：需求台账/产品图谱的 fail-closed 棘轮校验
+│   ├── material_gate_runner.py     # 物料执行器到既有 Gate owner 的 Infra 适配与未分类失败哨兵
 │   ├── execution_budget.py         # 范围冻结、阶段deadline、成本和停止投影
+│   ├── execution_cost_ledger.py    # 阶段时间戳→准备/产品成本台账与冷/暖复用核算
 │   ├── scope_ownership.py          # 所选Catalog的Capability/Feature/Registry/Domain归属闭包
 │   ├── execution_graph.py          # 显式证明依赖、唯一生产者、原始manifest验证与效率投影
+│   ├── material_planner.py         # 物料图谱+证据映射驱动的确定性“验什么/用何技术”计划器
+│   ├── material_executor.py        # 计划器驱动的通用物料验收执行编排器
 │   ├── requirement_scope.py        # 默认单位集/显式全局、影响闭包、关系角色矩阵与原证明核销
 │   ├── e2e_preflight.py            # 只读Journey/实现引用、依赖/生命周期检查及独立入口复核
 │   ├── execution_session.py        # 固定完整范围、有界请求、清理后续跑或归因修复
 │   ├── execution_identity.py       # 闭合输入、只读Owner探测、环境约束和逐Gate身份
 │   ├── input_artifacts.py          # 装备后捕获原始引用、inventory核验与续跑原始上下文
 │   ├── operation_observer.py       # 有界存活/锁诊断、安全stderr心跳与observer退出
+│   ├── efficiency_signals.py        # 自进化信号传感器：把实测准备耗时排序为优化信号（只分类不改行为）
 │   ├── evidence.py                 # Evidence Schema + 报告工具
 │   ├── proof.py                    # 唯一证真读取：原报告断言、源码、清理、扫描与authority
 │   ├── evidence_store.py           # [D-11] 唯一root/run/ref/manifest/latest/cleanup owner

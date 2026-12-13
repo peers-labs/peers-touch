@@ -23,6 +23,17 @@ Declared Features: 139. Core self-validation Features: 1.
 | x-config | 6 | 6 | 0 | 0% |
 | **Total** | 138 | 138 | 0 | 0% |
 
+## How to read Wired vs Proven
+
+- **Wired**: every required Gate is registered in `tooling/acceptance/gates.yaml` and resolves for the Feature.
+- **Proven n/m**: a Gate counts only when `read_gate_proof` accepts its latest sealed EvidenceStore proof for the **current source identity** and required runtime cells: `passed`/`DONE`/`PROVEN`, intact artifacts, clean redaction and secret scan. This is the strict formal-Proven count.
+- A Gate that was merely executed is **not** Proven when it was run in `DEVELOPMENT_ITERATION` (proof status `NOT_APPLICABLE`), bound to an older or different source ref, lacks a valid latest pointer, or failed/was not sealed. Those remain `UNPROVEN` even when a real product run succeeded.
+- A **0% Proven** total therefore means “no current-source sealed proof in this EvidenceStore”, not “the Gates were never exercised”. The Chat pilot's quiet-window 36/36 `PROVEN` bound to `c2c9e6c07` + the equivalent #57/#58 overlay is recorded in `docs/architecture/engineering/material-atlas/execution-plans/20261211-acceptance-cost-reuse/outcome-comparison.md` and is not counted for current master until a master-bound sealed rerun exists.
+
+> This legend is emitted by `tooling/scripts/acceptance-coverage-report.py`; the
+> table above is the reviewed 2026-12-12 declaration snapshot. Regenerate the
+> live projection with `make acceptance-coverage-report`.
+
 ## Infra (Core Self-Validation)
 
 | Feature | Gates | Registered | Status |

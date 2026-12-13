@@ -8,6 +8,8 @@
 > [`MAT-ACCEPT-COST-20261211`](./execution-plans/20261211-acceptance-cost-reuse/plan.md)
 > (digest via `planctl inspect`). The phase list below is the historical
 > sequence background; it is not a second active plan or status board.
+> Landed modules and their authoritative mapping are recorded in the
+> [Acceptance README landing section](../acceptance/README.md#material-atlas-and-costreuse-landing-2026-12).
 
 ## Phase 0 — Baseline and contract
 
@@ -15,7 +17,15 @@
 - [x] Preserve pre-sync workspace in local stash `pre-material-atlas-sync-20261210`.
 - [x] Run first full ID inventory.
 - [x] Write ID, Acceptance, Projection contracts.
-- [x] Add `pt-material-atlas` skill and register it in `AGENTS.md`.
+- [x] Add `pt-material-atlas` skill. It landed at
+      `tooling/skills/design/pt-material-atlas/SKILL.md`, is indexed in
+      `tooling/skills/design/README.md` and the `design` count in
+      `tooling/skills/README.md`, and is projected by `make skills IDE=trae`.
+- [ ] Add the `pt-material-atlas` row to the curated `AGENTS.md` §13.1 table.
+      (2026-12-13 reconciliation: the skill exists and the grouped
+      `tooling/skills/README.md` index is canonical; the AGENTS.md table
+      predates skill grouping and also omits several other newer grouped skills,
+      so this is a broader table-sync item rather than a missing artifact.)
 - [ ] Promote scanner into a reproducible canonical tool with tests.
 
 Exit criteria: every planned namespace and gate behavior is documented; scanner

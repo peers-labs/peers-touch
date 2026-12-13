@@ -206,6 +206,7 @@ Pick one based on intent:
 - [Mobile 归档恢复地址校验](pitfalls/mobile-archive-pending-origin-must-use-route-owner.md) — 同时核对公开 Station 身份与原生路由的实际传输地址。
 - [MLS 已发布历史与可用库存](pitfalls/mls-published-history-is-not-available-inventory.md) — 根据 Station 设备库存补充新包，保留旧私钥和 pending 上传字节。
 - [`pitfalls/native-key-target-focus-must-not-activate.md`](pitfalls/native-key-target-focus-must-not-activate.md) — native keyboard targeting focuses the verified element without a pointer click, preventing duplicate toggle activation.
+- [`pitfalls/acceptance-synthetic-repo-must-ignore-runner-local-state.md`](pitfalls/acceptance-synthetic-repo-must-ignore-runner-local-state.md) — synthetic acceptance repos must ignore runner-owned `.local/` locks or the workspace digest falsely reports E2E source drift; default the git diff range to HEAD.
 
 - [`pitfalls/continuation-recovery-locks-settled-history.md`](pitfalls/continuation-recovery-locks-settled-history.md) — continuation recovery excludes existing queue records and repairs missing work without locking historical batches.
 

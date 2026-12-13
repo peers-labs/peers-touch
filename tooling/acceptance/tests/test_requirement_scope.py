@@ -283,6 +283,11 @@ class RequirementScopeTest(unittest.TestCase):
     def test_runner_default_unit_uses_registry_without_loading_a_formal_plan(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
+            # Isolate machine-dev/Home state so the subprocess cannot resolve the
+            # developer's active Profile and probe its live Station; otherwise a
+            # local HEAD/Station commit mismatch blocks this hermetic dry run.
+            home = root / "home"
+            home.mkdir()
             (root / "features").mkdir()
             (root / "capabilities").mkdir()
             (root / "gates.yaml").write_text(json.dumps({"gates": self.definitions}))
@@ -291,11 +296,12 @@ class RequirementScopeTest(unittest.TestCase):
                 "features": ["alpha"], "require": ["a"],
             }]}))
             (root / "features/alpha.yaml").write_text(json.dumps(self.features[0]))
+            environment = {**os.environ, "HOME": str(home)}
             completed = subprocess.run([
                 sys.executable, str(ROOT / "tooling/scripts/acceptance-run.py"),
                 "--gates", str(root / "gates.yaml"), "--changed-file", "src/alpha/view.ts",
                 "--dry-run",
-            ], cwd=ROOT, text=True, capture_output=True, timeout=60)
+            ], cwd=ROOT, env=environment, text=True, capture_output=True, timeout=60)
             self.assertEqual(completed.returncode, 0, completed.stdout + completed.stderr)
             preview = json.loads(next(line[9:] for line in completed.stdout.splitlines()
                                       if line.startswith("preview: ")))
@@ -308,6 +314,11 @@ class RequirementScopeTest(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
+            # Isolate machine-dev/Home state so readiness cannot resolve the
+            # developer's live Profile/Station and abort before the run pointer
+            # is published (the cross-run "latest pointer unavailable" flake).
+            home = root / "home"
+            home.mkdir()
             (root / "features").mkdir()
             script = root / "producer.py"
             marker = root / "attempts"
@@ -350,7 +361,11 @@ class RequirementScopeTest(unittest.TestCase):
             command = [sys.executable, str(ROOT / "tooling/scripts/acceptance-run.py"),
                        "--gates", str(root / "gates.yaml"), "--feature", "alpha",
                        "--execution-budget", str(policy)]
-            environment = {**os.environ, "PT_ACCEPTANCE_ARTIFACT_ROOT": str(root / "evidence")}
+            environment = {
+                **os.environ,
+                "HOME": str(home),
+                "PT_ACCEPTANCE_ARTIFACT_ROOT": str(root / "evidence"),
+            }
             first = subprocess.run(command, cwd=ROOT, env=environment, text=True,
                                    capture_output=True, timeout=15)
             self.assertNotEqual(first.returncode, 0)
