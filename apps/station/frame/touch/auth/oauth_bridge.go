@@ -16,8 +16,10 @@ import (
 	"time"
 
 	coreauth "github.com/peers-labs/peers-touch/station/frame/core/auth"
+	"github.com/peers-labs/peers-touch/station/frame/core/logger"
 	"github.com/peers-labs/peers-touch/station/frame/core/store"
 	"github.com/peers-labs/peers-touch/station/frame/touch/actor"
+	"github.com/peers-labs/peers-touch/station/frame/touch/actor/avatarmirror"
 	"github.com/peers-labs/peers-touch/station/frame/touch/model"
 	"github.com/peers-labs/peers-touch/station/frame/touch/model/db"
 	oauthbridge "github.com/peers-labs/peers-touch/station/frame/touch/model/oauthbridge"
@@ -322,22 +324,53 @@ func loadActor(ctx context.Context, actorID uint64) (*db.Actor, error) {
 	return &row, nil
 }
 
-func oauthProfileBootstrapRequest(
-	actorRow *db.Actor,
-	identity *coreauth.OAuth2Identity,
-	observedRevision uint64,
-) (actor.UpdateProfileRequest, bool) {
-	if actorRow == nil || identity == nil || strings.TrimSpace(actorRow.Icon) != "" {
-		return actor.UpdateProfileRequest{}, false
+// bootstrapAvatarDecision is the pure outcome of applying the avatar mirror
+// seam to an OAuth provider URL.
+type bootstrapAvatarDecision struct {
+	// avatarURL is the value to persist into actor.icon.
+	avatarURL string
+	// update reports whether a profile write is needed.
+	update bool
+}
+
+// resolveBootstrapAvatar mirrors the provider avatar when the Station mirror
+// seam is installed. Mirror failures are non-fatal: a brand-new actor keeps
+// the external provider URL (legacy behaviour), while an actor that already
+// has an icon keeps it and waits for the backfill retry.
+func resolveBootstrapAvatar(
+	ctx context.Context,
+	actorPTID, currentIcon, providerAvatar string,
+) bootstrapAvatarDecision {
+	currentIcon = strings.TrimSpace(currentIcon)
+	providerAvatar = strings.TrimSpace(providerAvatar)
+	if providerAvatar == "" {
+		return bootstrapAvatarDecision{}
 	}
-	avatarURL := strings.TrimSpace(identity.AvatarURL)
-	if avatarURL == "" {
-		return actor.UpdateProfileRequest{}, false
+	if avatarmirror.IsLocalURL(currentIcon) {
+		return bootstrapAvatarDecision{}
 	}
-	return actor.UpdateProfileRequest{
-		Avatar:           &avatarURL,
-		ObservedRevision: observedRevision,
-	}, true
+
+	result, err := avatarmirror.Mirror(ctx, actorPTID, providerAvatar)
+	if err == nil && strings.TrimSpace(result.URL) != "" {
+		if result.URL == currentIcon {
+			return bootstrapAvatarDecision{}
+		}
+		return bootstrapAvatarDecision{avatarURL: result.URL, update: true}
+	}
+	if err != nil && !errors.Is(err, avatarmirror.ErrUnavailable) {
+		logger.Warnf(
+			ctx,
+			"oauth: external avatar mirror failed, keeping existing icon actor_ptid=%s: %v",
+			actorPTID, err,
+		)
+	}
+
+	// Mirror subsystem absent or failed: preserve the previous write
+	// semantics for actors that never had an icon.
+	if currentIcon != "" || providerAvatar == currentIcon {
+		return bootstrapAvatarDecision{}
+	}
+	return bootstrapAvatarDecision{avatarURL: providerAvatar, update: true}
 }
 
 func bootstrapMissingOAuthProfile(
@@ -346,19 +379,22 @@ func bootstrapMissingOAuthProfile(
 	identity *coreauth.OAuth2Identity,
 	baseURL string,
 ) (*db.Actor, error) {
-	if actorRow == nil || identity == nil || strings.TrimSpace(actorRow.Icon) != "" ||
-		strings.TrimSpace(identity.AvatarURL) == "" {
+	if actorRow == nil || identity == nil {
+		return actorRow, nil
+	}
+	decision := resolveBootstrapAvatar(ctx, actorRow.PTID, actorRow.Icon, identity.AvatarURL)
+	if !decision.update {
 		return actorRow, nil
 	}
 	profile, err := actor.GetWebProfileByID(ctx, actorRow.ID, baseURL)
 	if err != nil {
 		return nil, fmt.Errorf("load OAuth actor profile: %w", err)
 	}
-	request, ok := oauthProfileBootstrapRequest(actorRow, identity, profile.ProfileRevision)
-	if !ok {
-		return actorRow, nil
-	}
-	result, err := actor.UpdateProfileByID(ctx, actorRow.ID, baseURL, request)
+	avatarURL := decision.avatarURL
+	result, err := actor.UpdateProfileByID(ctx, actorRow.ID, baseURL, actor.UpdateProfileRequest{
+		Avatar:           &avatarURL,
+		ObservedRevision: profile.ProfileRevision,
+	})
 	if err != nil {
 		return nil, fmt.Errorf("bootstrap OAuth actor profile: %w", err)
 	}
