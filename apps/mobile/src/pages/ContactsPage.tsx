@@ -38,6 +38,7 @@ import { useContactsSurfaceFixture } from '../acceptance/contactsSurfaceFixture'
 import { formatSocialError, useSocialStore } from '../features/social/socialStore';
 import {
   actorDisplayName,
+  peerPtidFromSession,
   projectAcceptedContacts,
   projectOutgoingRequests,
   projectPendingInboundRequests,
@@ -202,9 +203,8 @@ function ContactsPageInner({
   const selfMatchesQuery = !selfQuery
     || `${selfDisplayName} ${currentUserProfile?.username ?? ''} ${currentUserPtid ?? ''}`
       .toLowerCase().includes(selfQuery);
-  const selfSessionUlid = useMemo(
-    () => sessions.find(session =>
-      session.participantAPtid === currentUserPtid && session.participantBPtid === currentUserPtid)?.ulid ?? null,
+  const findSelfSessionUlid = useCallback(
+    () => sessions.find(session => peerPtidFromSession(session, currentUserPtid) === currentUserPtid)?.ulid ?? null,
     [sessions, currentUserPtid],
   );
   const [openingSelfChat, setOpeningSelfChat] = useState(false);
@@ -212,14 +212,25 @@ function ContactsPageInner({
     if (!currentUserPtid || openingSelfChat) return;
     setOpeningSelfChat(true);
     try {
-      const sessionUlid = selfSessionUlid ?? await dispatchOpenContactChat(currentUserPtid);
+      let sessionUlid = findSelfSessionUlid();
+      // The direct-self conversation can take a moment to land in the session
+      // list after creation; retry briefly instead of forcing a second tap.
+      for (let attempt = 0; attempt < 4 && !sessionUlid; attempt += 1) {
+        try {
+          sessionUlid = await dispatchOpenContactChat(currentUserPtid);
+        } catch {
+          await new Promise(resolve => setTimeout(resolve, 350));
+          sessionUlid = findSelfSessionUlid();
+        }
+      }
+      if (!sessionUlid) throw new Error('mobile.contacts.conversationPreparing');
       onOpenChat({ routeId: 'detail:chat-conversation', sessionUlid });
     } catch {
       setLocalActionError(t('mobile.contacts.conversationPreparing'));
     } finally {
       setOpeningSelfChat(false);
     }
-  }, [currentUserPtid, openingSelfChat, onOpenChat, selfSessionUlid, t]);
+  }, [currentUserPtid, openingSelfChat, findSelfSessionUlid, onOpenChat, t]);
 
   // --- Bounded windowing ---
   const windowedContacts = useMemo(
