@@ -101,6 +101,30 @@ CA 证书，因此需要一等公民的**自签名 + endpoint-scoped SPKI/CA 信
   `/tmp/corpstable-identity-backup-20261212-203103.sql` 与本地
   `corpstable-app/data.quarantine-20261212-200333`。
 
+### 6.1 独立 bootstrap origin 与内层 Direct identity 对齐（已落地）
+
+- 不能把 `PEERS_NODE_SERVER_BASEURL` 直接改成 edge 的 HTTPS origin：访问门 origin
+  严格校验与 Desktop OAuth 仍走 HTTP 控制面（`http://10.37.195.98:18280`），改 baseurl
+  会打坏既有 HTTP 客户端。因此新增**独立**的
+  `PEERS_NODE_PUBLIC_BOOTSTRAP_ORIGIN=https://10.37.195.98:18443`
+  （`peers.node.public.bootstrap.origin`），只用于 offer/locator 的发现材料与 edge。
+- 关键陷阱：手机 Direct 路由在 discovery（edge HTTPS，`access` 语句回显 edge origin）
+  之后，会经 **libp2p secure-HTTP 内层通道**（`/ip4/<host>/tcp/4201` + 节点内层
+  SPKI pin + h2）请求 `station-identity`。该内层流经 `securehttp` loopback 反代，
+  反代会剥离所有 `X-Forwarded-*` 且 h2 请求无 authority，origin 解析回退到 baseurl
+  的 HTTP origin。移动端 `verify_station_identity_response` 对 Direct 强制
+  `canonical_origin == route.endpoint_origin`，不一致即 `canonicalOriginMismatch`
+  并被候选循环 `continue` 吞掉，表现为服务端只见 access/bootstrap、永无 claim。
+- 修复（`e6642bebc`）：`securehttp.Ingress` 新增服务端配置的 `PublicOrigin`，在
+  **剥离客户端转发头之后**注入受信 `X-Forwarded-Proto/Host`，使内层 identity 与
+  edge discovery 绑定同一公开 origin；未配置时维持 baseurl 回退（行为不变）。
+  接线见 `native_init_top_comp.go` 传 `bootstrap.PublicBootstrapOrigin()`。
+- 验证：用 `station-libp2p-http` 同款 Route/pin 的主机探针，修复前内层
+  `canonical_origin=http://10.37.195.98:18280`（650B），修复后为
+  `https://10.37.195.98:18443`（651B，与 edge access 一致）；真机扫码随后产生
+  claim（state `CLAIMS_PENDING`）→ Desktop 批准 → `/auth/device-link/material`
+  200，端到端打通。
+
 ## 7. 备选与拒绝
 
 - **自适应放大整包 QR / 降纠错硬塞**：拒绝。1926 字节在 Q 级需 v33+，340px 下
