@@ -279,16 +279,16 @@ export function MomentFeedItem({
         ) : null}
       </div>
 
+      <div className="moments-trust-meta">
+        {isRemote ? <Globe2 size={12} /> : <ShieldCheck size={12} />}
+        <span>{trustLabel}</span>
+      </div>
+
       <MomentContent post={post} onOpenMedia={onOpenMedia} />
       {originalRef && publicPostReferenceParts(originalRef) && shareIntents && onOpenOriginal && (
         <MomentOriginalLink key={originalRef} postId={post.id} reference={originalRef} resolve={shareIntents.openPublicOriginal}
           onOpen={onOpenOriginal} label={t('moments.share.openOriginal')} unavailable={t('moments.share.unavailable')} />
       )}
-
-      <div className="moments-trust-meta">
-        {isRemote ? <Globe2 size={13} /> : <ShieldCheck size={13} />}
-        <span>{trustLabel}</span>
-      </div>
 
       <MomentReactionBar postId={post.id} commentCount={commentCount}
         commentsOpen={Boolean(children)} pickerOpen={reactionPickerOpen}
@@ -316,7 +316,7 @@ export function MomentFeedItem({
               setShareOpen(true);
             }}
           >
-            <Share2 size={18} />
+            <Share2 size={16} />
           </button>} />
 
       {shareOpen && canShare && <MomentShareDialog postId={post.id} onClose={() => setShareOpen(false)}

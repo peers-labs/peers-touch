@@ -328,7 +328,8 @@ describe('Moment composer media restoration', () => {
     expect(styles).toContain('min-height: 96px;');
     expect(styles).toContain('flex: 0 0 112px;');
     expect(styles).toContain('.moment-composer-media-add {');
-    expect(styles).toContain('--moment-primary: #6366f1;');
+    expect(styles).toContain('--moment-primary: var(--pt-accent, #2f6a50);');
+    expect(styles).not.toContain('#6366f1');
     expect(styles).toContain('.moment-audience-target-sheet {');
     expect(styles).toContain('height: min(560px, 72%);');
     expect(styles).toContain('.moment-audience-target-list button {');

@@ -1,16 +1,17 @@
 .moment-composer-overlay {
-  --moment-primary: #6366f1;
-  --moment-primary-light: rgba(99, 102, 241, 0.1);
-  --moment-gray-50: #f7f8fa;
-  --moment-gray-100: #f0f1f4;
-  --moment-gray-200: #e4e6eb;
-  --moment-gray-300: #d1d4db;
-  --moment-gray-400: #9ca0ab;
-  --moment-gray-500: #6b7080;
-  --moment-gray-600: #4a4f5e;
-  --moment-gray-700: #333845;
-  --moment-gray-800: #1f2330;
-  --moment-gray-900: #131620;
+  /* Composer shares the north-star token skin with the feed and Chat/Contacts. */
+  --moment-primary: var(--pt-accent, #2f6a50);
+  --moment-primary-light: color-mix(in srgb, var(--pt-accent, #2f6a50) 12%, transparent);
+  --moment-gray-50: var(--pt-subtle, #f6f7f6);
+  --moment-gray-100: var(--pt-border, rgba(22, 26, 24, 0.1));
+  --moment-gray-200: var(--pt-border-strong, rgba(22, 26, 24, 0.18));
+  --moment-gray-300: var(--pt-border-strong, rgba(22, 26, 24, 0.18));
+  --moment-gray-400: var(--pt-muted, #8a9096);
+  --moment-gray-500: var(--pt-secondary, #5d6368);
+  --moment-gray-600: var(--pt-secondary, #5d6368);
+  --moment-gray-700: var(--pt-text, #171a1c);
+  --moment-gray-800: var(--pt-text, #171a1c);
+  --moment-gray-900: var(--pt-text, #171a1c);
   --moment-composer-keyboard-overlap: 0px;
   --moments-sheet-clearance: max(
     calc(var(--tabbar-height) + var(--safe-area-bottom)),
@@ -36,7 +37,7 @@
   overflow: hidden;
   border: 0;
   border-radius: 16px 16px 0 0;
-  background: #fff;
+  background: var(--pt-surface, #fff);
   box-shadow: 0 -8px 40px rgba(0, 0, 0, 0.15);
   animation: moment-composer-slide-up 0.28s cubic-bezier(0.32, 0.72, 0, 1);
 }
@@ -68,7 +69,7 @@
   align-items: center;
   padding: 0 12px;
   border-bottom: 1px solid var(--moment-gray-100);
-  background: #fff;
+  background: var(--pt-surface, #fff);
 }
 
 .moment-composer-content {
@@ -258,7 +259,7 @@
   padding: 5px 16px;
   border: 0;
   border-top: 1px solid var(--moment-gray-100);
-  background: #fff;
+  background: var(--pt-surface, #fff);
   color: var(--moment-gray-700);
   text-align: left;
   line-height: 1.2;
@@ -359,7 +360,7 @@
   max-height: 85vh;
   padding: 0;
   border-radius: 16px 16px 0 0;
-  background: #fff;
+  background: var(--pt-surface, #fff);
 }
 
 .moment-audience-sheet-copy {
@@ -407,7 +408,7 @@
   overflow-x: hidden;
   overflow-y: auto;
   border-radius: 16px 16px 0 0;
-  background: #fff;
+  background: var(--pt-surface, #fff);
   -webkit-overflow-scrolling: touch;
 }
 
@@ -466,7 +467,7 @@
   padding: 0 12px;
   border: 1px solid var(--moment-gray-200);
   border-radius: 10px;
-  background: #fff;
+  background: var(--pt-surface, #fff);
   color: var(--moment-gray-500);
 }
 
@@ -483,7 +484,7 @@
 .moment-audience-target-list {
   display: flex;
   flex-direction: column;
-  background: #fff;
+  background: var(--pt-surface, #fff);
 }
 
 .moment-audience-target-list button {
@@ -496,7 +497,7 @@
   padding: 10px 16px;
   border: 0;
   border-top: 1px solid var(--moment-gray-100);
-  background: #fff;
+  background: var(--pt-surface, #fff);
   color: var(--moment-gray-700);
   text-align: left;
 }
@@ -536,7 +537,7 @@
   justify-content: center;
   border: 1px solid var(--moment-gray-200);
   border-radius: 7px;
-  background: #fff;
+  background: var(--pt-surface, #fff);
   color: #fff;
 }
 
@@ -562,10 +563,39 @@
   }
 }
 
+.moment-composer-header > button,
+.moment-composer-audience-row,
+.moment-audience-choice,
+.moment-composer-media-add {
+  -webkit-tap-highlight-color: transparent;
+  transition: background var(--pt-motion-fast, 120ms) ease,
+    transform var(--pt-motion-fast, 120ms) ease,
+    opacity var(--pt-motion-fast, 120ms) ease;
+}
+
+.moment-composer-header > button:active:not(:disabled),
+.moment-composer-audience-row:active,
+.moment-audience-choice:active,
+.moment-composer-media-add:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.moment-composer-audience-row:active,
+.moment-audience-choice:active {
+  background: var(--pt-subtle, #f6f7f6);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .moment-composer-surface,
   .moments-audience-sheet,
   .moment-audience-target-sheet {
     animation: none;
+  }
+
+  .moment-composer-header > button,
+  .moment-composer-audience-row,
+  .moment-audience-choice,
+  .moment-composer-media-add {
+    transition: none;
   }
 }
