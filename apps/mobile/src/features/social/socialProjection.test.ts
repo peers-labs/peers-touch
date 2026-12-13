@@ -28,7 +28,7 @@ const selfProfile = {
   displayName: 'shuxian',
   username: 'printfcoder',
   avatar: 'https://avatars.example/self.png',
-} as PeerProfile;
+} as unknown as PeerProfile;
 
 describe('projectConversations direct-self', () => {
   it('resolves the self conversation from currentUserProfile instead of a blank row', () => {
@@ -55,7 +55,7 @@ describe('projectConversations direct-self', () => {
       })],
       currentUserPtid: SELF,
       peerOnline: {},
-      peerProfiles: { [peer]: { ptid: peer, displayName: 'otepad', avatar: 'https://x/o.png' } as PeerProfile },
+      peerProfiles: { [peer]: { ptid: peer, displayName: 'otepad', avatar: 'https://x/o.png' } as unknown as PeerProfile },
     });
 
     expect(conversation.isSelfConversation).toBeFalsy();
