@@ -316,28 +316,37 @@ export function useSettingsController(
   }, []);
 
   useEffect(() => {
-    if (!profileProjectionState?.availability.available) return;
+    // The authoritative projection only becomes available after a network
+    // reconcile. When offline we still have a persisted profile cache in the
+    // social store; use it so the Me/Profile page opens from local data
+    // instead of being replaced by a blocking "unavailable" panel.
+    const projectionAvailable = Boolean(profileProjectionState?.availability.available);
+    if (!projectionAvailable && !currentProfile) return;
     const next = reconcileEditableProfileDraft(
       serverProfileRef.current,
       draftProfileRef.current,
-      profileProjectionState.currentProfile ?? currentProfile,
+      profileProjectionState?.currentProfile ?? currentProfile,
     );
     setServerProfile(next.server);
     setDraftProfile(next.draft);
     setProfileConflict(next.conflict);
   }, [currentProfile, profileProjectionState]);
 
+  // A cached profile is enough to open and view the page offline. The
+  // authoritative projection flag only gates the network-backed read path;
+  // saving still goes through the gateway and surfaces an error when offline.
   const profileAvailable = Boolean(
     authSession
     && profileRuntime
-    && profileProjectionState?.availability.available,
+    && (profileProjectionState?.availability.available || currentProfile),
   );
   const profileUnavailableReason = profileProjectionState
     && !profileProjectionState.availability.available
+    && !currentProfile
     ? profileProjectionState.availability.reason
-    : profileRuntime
-      ? null
-      : 'mobile.settings.profileUnavailable';
+    : !profileRuntime
+      ? 'mobile.settings.profileUnavailable'
+      : null;
 
   const profileDirty = !shallowEqual(serverProfile, draftProfile);
   const devicePreferencesDirty = !shallowEqual(
