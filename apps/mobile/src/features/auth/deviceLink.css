@@ -64,3 +64,40 @@ body:has(.mobile-device-link-scanner),
   margin-bottom: 20px;
   min-height: 48px;
 }
+
+/* The post-scan error/waiting card must hug its content instead of keeping
+   the generic 356px gate min-height that left a large empty lower area. */
+.mobile-device-link-failed.auth-gate-screen {
+  align-items: center;
+}
+
+.mobile-device-link-failed .auth-gate-card {
+  min-height: 0;
+  width: min(100%, 420px);
+}
+
+.mobile-device-link-failed .auth-gate-card > .auth-gate-card-body {
+  gap: 16px;
+  padding: 24px !important;
+}
+
+.mobile-device-link-failed .auth-gate-brand {
+  grid-template-columns: 36px minmax(0, 1fr);
+  gap: 12px;
+}
+
+.mobile-device-link-failed .mobile-device-link-symbol {
+  width: 28px;
+  height: 28px;
+}
+
+.mobile-device-link-failed [role='alert'] {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.mobile-device-link-failed .auth-actions {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-top: 4px;
+}

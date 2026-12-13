@@ -130,11 +130,21 @@ async function apply(projection: DeviceLinkProjection, observed: number) {
   });
 }
 
-function operate(action: () => Promise<DeviceLinkProjection>, clearError = true): Promise<void> {
+function operate(
+  action: () => Promise<DeviceLinkProjection>,
+  clearError = true,
+  options: { trackBusy?: boolean } = {},
+): Promise<void> {
   if (inFlight) return inFlight;
+  const trackBusy = options.trackBusy ?? true;
   const observed = epoch;
   stopTimer();
-  useDeviceLinkStore.setState({ busy: true, ...(clearError ? { errorKey: null } : {}) });
+  // Passive status polling must not toggle the action busy state: doing so
+  // re-triggered the Retry/Cancel button pending visual every poll and made
+  // the controls appear to flicker/refresh on their own.
+  if (trackBusy) {
+    useDeviceLinkStore.setState({ busy: true, ...(clearError ? { errorKey: null } : {}) });
+  }
   const operation = (async () => {
     try {
       await apply(await action(), observed);
@@ -148,7 +158,7 @@ function operate(action: () => Promise<DeviceLinkProjection>, clearError = true)
         });
       }
     } finally {
-      if (observed === epoch) useDeviceLinkStore.setState({ busy: false });
+      if (observed === epoch && trackBusy) useDeviceLinkStore.setState({ busy: false });
     }
   })();
   const pending = operation.finally(() => {
@@ -160,7 +170,7 @@ function operate(action: () => Promise<DeviceLinkProjection>, clearError = true)
 }
 
 export function refreshMobileDeviceLink(): Promise<void> {
-  return operate(readDeviceLink, false);
+  return operate(readDeviceLink, false, { trackBusy: false });
 }
 
 export function retryMobileDeviceLink(): Promise<void> {
