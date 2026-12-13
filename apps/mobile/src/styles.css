@@ -3512,6 +3512,151 @@ span.message-avatar {
   text-align: center;
 }
 
+/* WeChat-style press-and-hold voice control. touch-action keeps pointermove
+   alive while the finger slides up to the cancel zone. */
+.voice-hold-button {
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.voice-hold-button:active {
+  transform: scale(0.94);
+}
+
+.voice-recording-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 360;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  pointer-events: none;
+}
+
+.voice-recording-hud {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  width: min(248px, 72vw);
+  padding: 22px 18px 16px;
+  border-radius: 20px;
+  background: rgba(24, 26, 32, 0.92);
+  box-shadow: 0 18px 48px rgba(15, 23, 42, 0.32);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  color: #f8fafc;
+  pointer-events: auto;
+}
+
+.voice-recording-emblem {
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  color: #f8fafc;
+  transition: background-color 140ms ease, transform 140ms ease;
+}
+
+.voice-recording-emblem.is-cancel {
+  background: var(--pt-danger, #ef4444);
+  transform: scale(1.04);
+}
+
+.voice-recording-wave {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  height: 34px;
+}
+
+.voice-wave-bar {
+  width: 3px;
+  height: 100%;
+  border-radius: 2px;
+  background: rgba(226, 232, 240, 0.82);
+  transform-origin: center;
+  animation: voice-wave-pulse 0.72s ease-in-out infinite alternate;
+}
+
+.voice-recording-overlay[data-state='cancel'] .voice-wave-bar {
+  background: rgba(248, 113, 113, 0.95);
+}
+
+@keyframes voice-wave-pulse {
+  from { transform: scaleY(0.28); }
+  to { transform: scaleY(1); }
+}
+
+.voice-recording-time {
+  font-size: 15px;
+  font-weight: 650;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+}
+
+.voice-recording-hint {
+  max-width: 100%;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  color: #f1f5f9;
+  font-size: 12.5px;
+  line-height: 1.35;
+  text-align: center;
+  white-space: nowrap;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.voice-recording-hint.is-cancel {
+  background: var(--pt-danger, #ef4444);
+  color: #fff;
+}
+
+.voice-recording-fallback-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.voice-recording-fallback-actions .pt-button {
+  min-height: 36px;
+  padding-inline: 14px;
+  border-radius: 999px;
+  font-size: 13px;
+}
+
+.voice-recording-fallback-actions .pt-button[data-emphasis='quiet'] {
+  background: rgba(255, 255, 255, 0.14);
+  color: #f8fafc;
+}
+
+.voice-recording-fallback-actions .pt-button[data-emphasis='primary'] {
+  background: #f8fafc;
+  color: #181a20;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .voice-wave-bar {
+    animation: none;
+    transform: scaleY(0.6);
+  }
+}
+
+/* The draft audio player stays as the preview/retry fallback; theme its native
+   controls instead of leaving the platform default gray bar. */
+.attachment-draft-audio {
+  accent-color: var(--pt-primary, #4f46e5);
+  border-radius: 999px;
+  background: var(--pt-subtle, rgba(15, 23, 42, 0.06));
+}
+
 /* Reaction block no longer sits inside a highlighted chat-background-section;
    give it breathing room without a card background or title. */
 .message-action-sheet .message-action-reactions {

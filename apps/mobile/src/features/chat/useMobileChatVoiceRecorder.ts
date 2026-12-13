@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { requestPermission } from '../../runtimes/nativeLifecycleBridge';
 import type { MessagingVoiceNoteMetadata } from '../../services/mobileCommands';
+import { VOICE_MIN_RECORD_MS } from './voicePressGesture';
 
 interface RecordedVoiceNote {
   readonly file: File;
@@ -14,6 +15,9 @@ interface UseMobileChatVoiceRecorderOptions {
   readonly onDenied: () => void;
   readonly onUnsupported: () => void;
   readonly onFailed: () => void;
+  /** Shorter captures are discarded and reported via onTooShort. */
+  readonly minDurationMs?: number;
+  readonly onTooShort?: () => void;
 }
 
 function voiceFileExtension(mimeType: string): string {
@@ -28,6 +32,8 @@ export function useMobileChatVoiceRecorder({
   onDenied,
   onUnsupported,
   onFailed,
+  minDurationMs = VOICE_MIN_RECORD_MS,
+  onTooShort,
 }: UseMobileChatVoiceRecorderOptions) {
   const recorderRef = useRef<MediaRecorder | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -100,11 +106,15 @@ export function useMobileChatVoiceRecorder({
       };
       recorder.onstop = () => {
         const chunks = chunksRef.current;
-        const durationMs = Math.max(1, Date.now() - startedAtRef.current);
+        const durationMs = Math.max(0, Date.now() - startedAtRef.current);
         const mimeType = recorder.mimeType || chunks[0]?.type || 'audio/webm';
         chunksRef.current = [];
         releaseCapture();
         if (cancelledRef.current || chunks.length === 0) return;
+        if (durationMs < minDurationMs) {
+          onTooShort?.();
+          return;
+        }
         const blob = new Blob(chunks, { type: mimeType });
         onRecorded({
           file: new File(
@@ -135,9 +145,11 @@ export function useMobileChatVoiceRecorder({
     }
   }, [
     disabled,
+    minDurationMs,
     onDenied,
     onFailed,
     onRecorded,
+    onTooShort,
     onUnsupported,
     recording,
     releaseCapture,

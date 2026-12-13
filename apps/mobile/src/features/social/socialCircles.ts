@@ -52,6 +52,8 @@ export interface SocialCirclesState {
   hasMore: boolean;
   membersByCircle: Record<string, CircleMember[]>;
   loading: boolean;
+  /** False until the first refresh settles; later refreshes are silent background syncs. */
+  initialLoaded: boolean;
   loadingMembers: Record<string, boolean>;
   pendingCircleIds: Record<string, boolean>;
   pickerResults: ActorSearchResult[];
@@ -78,6 +80,7 @@ const initialProjection = {
   hasMore: false,
   membersByCircle: {} as Record<string, CircleMember[]>,
   loading: false,
+  initialLoaded: false,
   loadingMembers: {} as Record<string, boolean>,
   pendingCircleIds: {} as Record<string, boolean>,
   pickerResults: [] as ActorSearchResult[],
@@ -104,7 +107,10 @@ export const useSocialCirclesStore = create<SocialCirclesState>((set, get) => ({
     const { session, scopeKey, gateway } = circleContext(get, set);
     const token = {};
     circleReadToken = token;
-    set({ loading: true, error: null });
+    // Only the first read of a session scope owns the full-screen Spin.
+    // The 30s periodic reconcile and host wakeups are silent background
+    // syncs: the existing list stays mounted until fresh data arrives.
+    set((state) => ({ loading: !state.initialLoaded, error: null }));
     try {
       const page = await gateway.listCircles();
       if (!circleReadCurrent(token, session, scopeKey)) return;
@@ -113,10 +119,11 @@ export const useSocialCirclesStore = create<SocialCirclesState>((set, get) => ({
         nextCursor: page.nextCursor,
         hasMore: page.hasMore,
         loading: false,
+        initialLoaded: true,
       });
     } catch (error) {
       if (!circleReadCurrent(token, session, scopeKey)) return;
-      set({ loading: false, error: errorMessage(error) });
+      set({ loading: false, initialLoaded: true, error: errorMessage(error) });
     }
   },
 

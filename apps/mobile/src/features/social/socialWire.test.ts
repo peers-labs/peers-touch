@@ -4,6 +4,7 @@ import { create, toBinary } from '@bufbuild/protobuf';
 import { describe, expect, it } from 'vitest';
 
 import {
+  ActorProfileChangedSchema,
   MessageEnvelopeSchema,
   MomentEvent_Kind,
   MomentEventSchema,
@@ -37,6 +38,28 @@ describe('social realtime wire', () => {
       conversationId: 'conversation-1',
       cursor: 'event-chat',
       timestampMs: 122,
+    }]);
+  });
+
+  it('decodes actor_profile_changed into a profile-domain wire event', () => {
+    const chunk = encodeFrame({
+      eventId: 'event-profile-1',
+      tsUnixMs: 200n,
+      kind: {
+        case: 'actorProfileChanged',
+        value: create(ActorProfileChangedSchema, {
+          actorPtid: 'ptid:v1:actor:peers:p:alice:abc',
+          changedTsUnixMs: 199n,
+        }),
+      },
+    });
+
+    expect(decodeRealtimeSseChunk(chunk)).toEqual([{
+      kind: 'actor-profile-changed',
+      actorPtid: 'ptid:v1:actor:peers:p:alice:abc',
+      changedTsUnixMs: 199,
+      cursor: 'event-profile-1',
+      timestampMs: 200,
     }]);
   });
 
