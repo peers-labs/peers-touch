@@ -427,7 +427,15 @@ impl MobileDeviceLinkRuntime {
             return projection::project(flow);
         }
         if state.state >= DeviceLinkState::IdentityDelivery as i32 {
-            self.receive_material(storage, flow, epoch)?;
+            if let Err(err) = self.receive_material(storage, flow, epoch) {
+                log::error!(
+                    target: "device-link",
+                    "receive_material failed at state={} delivery={} err={err:?}",
+                    state.state,
+                    state.delivery_id,
+                );
+                return Err(err);
+            }
         }
         projection::project(flow)
     }
