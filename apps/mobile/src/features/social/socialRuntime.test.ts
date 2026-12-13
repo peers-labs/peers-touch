@@ -185,6 +185,45 @@ describe('social runtime supervisor', () => {
     expect(runtimeMocks.projectionRuntime.teardown).toHaveBeenCalledOnce();
   });
 
+  it('drives the 30s foreground interval through the silent periodic reconcile', async () => {
+    const intervals = new Map<number, { callback: () => void; delayMs: number }>();
+    let timerId = 0;
+    vi.stubGlobal('window', {
+      setInterval: vi.fn((callback: () => void, delayMs: number) => {
+        timerId += 1;
+        intervals.set(timerId, { callback, delayMs });
+        return timerId;
+      }),
+      clearInterval: vi.fn((id: number) => intervals.delete(id)),
+      setTimeout: vi.fn(() => {
+        timerId += 1;
+        return timerId;
+      }),
+      clearTimeout: vi.fn(),
+      dispatchEvent: vi.fn(),
+    });
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true })));
+
+    const controller = await startSocialRuntime(
+      session,
+      () => ({
+        sessionKey: 'station-primary|ptid:alice',
+        refreshBlockedUsers: vi.fn(async () => undefined),
+        sweepTypingPeers: vi.fn(),
+      }),
+    );
+
+    const periodic = [...intervals.values()].find((entry) => entry.delayMs === 30_000);
+    expect(periodic).toBeDefined();
+    runtimeMocks.projectionRuntime.reconcile.mockClear();
+    periodic?.callback();
+    await vi.waitFor(() => {
+      expect(runtimeMocks.projectionRuntime.reconcile).toHaveBeenCalledWith('periodic');
+    });
+
+    await controller.teardown();
+  });
+
   it('reasserts foreground resources after an outlived suspend completes', async () => {
     let timerId = 0;
     vi.stubGlobal('window', {

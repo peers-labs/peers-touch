@@ -64,4 +64,29 @@ describe('Contacts bounded surface', () => {
     expect(html).toContain('Peer 239');
     expect(html).toContain('mobile.list.previous');
   });
+
+  it('stays silent during a background refresh after the initial settle', () => {
+    useSocialStore.setState(useSocialStore.getInitialState(), true);
+    useSocialStore.setState({
+      currentUserPtid: 'ptid:alice',
+      initialLoading: false,
+      backgroundRefreshing: true,
+      initialReconcileSettled: true,
+      friendRequests: [],
+    });
+    const html = render();
+    expect(html).not.toContain('aria-busy="true"');
+    expect(html).toContain('mobile.contacts.emptyTitle');
+  });
+
+  it('shows the full-screen spinner only for the first unresolved load', () => {
+    useSocialStore.setState(useSocialStore.getInitialState(), true);
+    useSocialStore.setState({
+      currentUserPtid: 'ptid:alice',
+      initialLoading: true,
+      backgroundRefreshing: false,
+    });
+    const html = render();
+    expect(html).toContain('aria-busy="true"');
+  });
 });

@@ -149,7 +149,7 @@ function ContactsPageInner({
   const messagingConversations = useSocialStore((s) => s.messagingConversations);
   const groupCommandOutcomes = useSocialStore((s) => s.groupCommandOutcomes);
   const clearGroupCommandOutcome = useSocialStore((s) => s.clearGroupCommandOutcome);
-  const loading = useSocialStore((s) => s.loading);
+  const initialLoading = useSocialStore((s) => s.initialLoading);
   const error = useSocialStore((s) => s.error);
   const clearSocialError = useSocialStore((s) => s.clearError);
   const selectSession = useSocialStore((s) => s.selectSession);
@@ -624,7 +624,7 @@ function ContactsPageInner({
       {error ? <MobileNotice onClose={clearSocialError}>{formatSocialError(error)}</MobileNotice> : null}
 
       <section className="contacts-body">
-        <Spin active={loading && windowedContacts.length === 0 && inboundRequests.length === 0 && sentRequests.length === 0}>
+        <Spin active={initialLoading && windowedContacts.length === 0 && inboundRequests.length === 0 && sentRequests.length === 0}>
           {/* --- Friend requests --- */}
           {inboundRequests.length > 0 ? (
             <div className="contact-section">
