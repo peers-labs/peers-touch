@@ -93,7 +93,7 @@ export function DeviceLinkScreen() {
       data-product-surface="entry.device-link"
     >
       <div className="auth-gate-toolbar"><LanguageSwitcher /></div>
-      <div className="auth-gate-card">
+      <div className="auth-gate-card mobile-device-link-card">
         <div className="auth-gate-card-body">
           <section className="auth-gate-brand">
             <Icon iconId="scan-line" size={32} className="mobile-device-link-symbol" />
