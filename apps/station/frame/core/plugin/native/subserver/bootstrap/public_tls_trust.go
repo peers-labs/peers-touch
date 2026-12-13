@@ -45,6 +45,14 @@ func publicBootstrapOrigin() string {
 	)
 }
 
+// PublicBootstrapOrigin is the exported resolution used by surrounding
+// runtime components (for example the secure-HTTP ingress) that must bind the
+// inner Direct data-plane identity to the same public origin advertised in
+// device-link connection material.
+func PublicBootstrapOrigin() string {
+	return publicBootstrapOrigin()
+}
+
 // resolvePublicBootstrapOrigin is the pure, testable origin-selection core.
 // A non-empty, canonicalizable override wins; anything else falls back to
 // the canonical server baseurl.

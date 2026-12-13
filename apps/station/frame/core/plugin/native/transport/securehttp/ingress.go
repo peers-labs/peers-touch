@@ -35,14 +35,29 @@ const (
 )
 
 type IngressConfig struct {
-	BackendURL           *url.URL
-	Identity             *NodeTLSIdentity
+	BackendURL *url.URL
+	Identity   *NodeTLSIdentity
+	// PublicOrigin is the trusted canonical origin of this Station's public
+	// Direct data plane (for example a self-signed HTTPS bootstrap edge). The
+	// ingress asserts it to the loopback backend via X-Forwarded-Proto/Host so
+	// endpoint/identity statements signed over the libp2p inner channel bind
+	// the same origin the client discovered. It is server configuration and is
+	// never derived from client headers; empty preserves the legacy behavior
+	// of letting the backend fall back to its canonical base URL.
+	PublicOrigin         string
 	HandshakeTimeout     time.Duration
 	IdleTimeout          time.Duration
 	ReadIdleTimeout      time.Duration
 	PingTimeout          time.Duration
 	MaxHeaderBytes       int
 	MaxConcurrentStreams uint32
+}
+
+// trustedForwardedOrigin is the parsed PublicOrigin used to assert forwarding
+// headers after untrusted client forwarding headers are stripped.
+type trustedForwardedOrigin struct {
+	scheme string
+	host   string
 }
 
 // Ingress terminates node-key-bound TLS/HTTP2 on a borrowed libp2p Host and
@@ -55,6 +70,7 @@ type Ingress struct {
 	httpServerConfig *http.Server
 	handler          http.Handler
 	backendTransport *http.Transport
+	forwardedOrigin  *trustedForwardedOrigin
 	handshakeTimeout time.Duration
 
 	mu     sync.Mutex
@@ -92,7 +108,11 @@ func NewIngress(config IngressConfig) (*Ingress, error) {
 		maxConcurrentStreams = DefaultConcurrentStreams
 	}
 	backendURL := *config.BackendURL
-	proxy, backendTransport := newStreamingLoopbackProxy(&backendURL)
+	forwardedOrigin, err := parseTrustedForwardedOrigin(config.PublicOrigin)
+	if err != nil {
+		return nil, err
+	}
+	proxy, backendTransport := newStreamingLoopbackProxy(&backendURL, forwardedOrigin)
 	return &Ingress{
 		identity:  config.Identity,
 		tlsConfig: tlsConfig,
@@ -109,6 +129,7 @@ func NewIngress(config IngressConfig) (*Ingress, error) {
 		},
 		handler:          proxy,
 		backendTransport: backendTransport,
+		forwardedOrigin:  forwardedOrigin,
 		handshakeTimeout: handshakeTimeout,
 		active:           make(map[network.Stream]struct{}),
 	}, nil
@@ -240,6 +261,7 @@ func (i *Ingress) handleStream(stream network.Stream) {
 
 func newStreamingLoopbackProxy(
 	target *url.URL,
+	forwardedOrigin *trustedForwardedOrigin,
 ) (*httputil.ReverseProxy, *http.Transport) {
 	backendTransport := &http.Transport{
 		Proxy:                 nil,
@@ -256,6 +278,13 @@ func newStreamingLoopbackProxy(
 			request.SetURL(target)
 			request.Out.Host = request.In.Host
 			stripUntrustedPeerHeaders(request.Out.Header)
+			// Assert the server-configured public origin only after every
+			// client-supplied forwarding header has been removed, so the inner
+			// channel cannot be steered by a spoofed X-Forwarded-* value.
+			if forwardedOrigin != nil {
+				request.Out.Header.Set("X-Forwarded-Proto", forwardedOrigin.scheme)
+				request.Out.Header.Set("X-Forwarded-Host", forwardedOrigin.host)
+			}
 		},
 		Transport:     backendTransport,
 		FlushInterval: -1,
@@ -319,6 +348,28 @@ func validateLoopbackBackend(target *url.URL) error {
 		return fmt.Errorf("secure HTTP backend must use a loopback IP and port")
 	}
 	return nil
+}
+
+// parseTrustedForwardedOrigin validates the server-configured public origin
+// asserted on proxied inner-channel requests. An empty value disables the
+// assertion; an absolute http(s) URL with a host is required otherwise.
+func parseTrustedForwardedOrigin(raw string) (*trustedForwardedOrigin, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return nil, nil
+	}
+	parsed, err := url.Parse(raw)
+	if err != nil {
+		return nil, fmt.Errorf("secure HTTP public origin is invalid: %w", err)
+	}
+	if parsed.Scheme != "http" && parsed.Scheme != "https" {
+		return nil, fmt.Errorf("secure HTTP public origin must use http or https: %q", raw)
+	}
+	if parsed.Host == "" || parsed.User != nil || parsed.RawQuery != "" || parsed.Fragment != "" ||
+		(parsed.Path != "" && parsed.Path != "/") {
+		return nil, fmt.Errorf("secure HTTP public origin must be a bare origin: %q", raw)
+	}
+	return &trustedForwardedOrigin{scheme: parsed.Scheme, host: parsed.Host}, nil
 }
 
 func durationOrDefault(value time.Duration, fallback time.Duration) time.Duration {
