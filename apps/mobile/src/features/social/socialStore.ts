@@ -2381,7 +2381,13 @@ function sessionFromMessaging(
   currentActorPtid: string,
   previous?: FriendChatSession,
 ): FriendChatSession {
-  const peerPtid = conversation.memberPtids.find((ptid) => ptid !== currentActorPtid) ?? '';
+  // A Direct conversation normally has one distinct peer. The self-direct
+  // (Saved Messages) conversation has only the viewer as its sole member;
+  // represent it with both sides set to the current actor so downstream
+  // peer resolution and the self profile branch recognize it instead of
+  // collapsing the peer to an empty PTID.
+  const distinctPeerPtid = conversation.memberPtids.find((ptid) => ptid !== currentActorPtid);
+  const peerPtid = distinctPeerPtid ?? currentActorPtid;
   const timestamp = socialTimestampFromUnixMs(conversation.updatedAtUnixMs);
   return {
     ulid: conversation.conversationId,

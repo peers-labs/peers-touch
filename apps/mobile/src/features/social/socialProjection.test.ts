@@ -45,6 +45,22 @@ describe('projectConversations direct-self', () => {
     expect(conversation.peerAvatar).toBe('https://avatars.example/self.png');
   });
 
+  it('resolves a solo self-direct mapped with an empty B participant', () => {
+    // sessionFromMessaging used to collapse the sole self member into
+    // participantAPtid=self and participantBPtid='', which produced a blank
+    // chat title and skipped the self profile branch.
+    const [conversation] = projectConversations({
+      sessions: [selfSession({ participantBPtid: '' })],
+      currentUserPtid: SELF,
+      peerOnline: {},
+      currentUserProfile: selfProfile,
+    });
+
+    expect(conversation.peerPtid).toBe(SELF);
+    expect(conversation.isSelfConversation).toBe(true);
+    expect(conversation.peerName).toBe('shuxian');
+  });
+
   it('keeps resolving normal peers from peerProfiles', () => {
     const peer = 'ptid:v1:actor:peers:p:otepad:abc';
     const [conversation] = projectConversations({
