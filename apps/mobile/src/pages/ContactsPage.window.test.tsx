@@ -50,7 +50,9 @@ describe('Contacts bounded surface', () => {
   });
   it('bounds contacts without suppressing traversal to later accepted peers', () => {
     const html = render();
-    expect(html.match(/class="contact-item-row"/g)).toHaveLength(100);
+    // 100 windowed friend rows plus the pinned self entry.
+    expect(html.match(/class="contact-item-row"/g)).toHaveLength(101);
+    expect(html).toContain('mobile.contacts.self');
     expect(html).toContain('data-window-total="240"');
     expect(html).toContain('mobile.list.next');
     expect(html).not.toContain('Peer 239');
@@ -58,7 +60,7 @@ describe('Contacts bounded surface', () => {
   it('restores a later contact window after tab remount', () => {
     saveListAnchor('contacts:friends:', 'ptid:peer-140');
     const html = render();
-    expect(html.match(/class="contact-item-row"/g)).toHaveLength(100);
+    expect(html.match(/class="contact-item-row"/g)).toHaveLength(101);
     expect(html).toContain('Peer 239');
     expect(html).toContain('mobile.list.previous');
   });
