@@ -2087,6 +2087,13 @@
       "tier": "ci-cheap",
       "description": "Run canonical Station Conversation and shared Federation package tests."
     },
+    "device-link-tls-origin-contract": {
+      "command": "go test ./apps/station/frame/core/plugin/native/subserver/bootstrap/... ./apps/station/app/subserver/device_link/...",
+      "timeout_seconds": 600,
+      "environment": "local",
+      "tier": "ci-cheap",
+      "description": "Lock the self-signed HTTPS bootstrap contract: dedicated bootstrap origin stays separate from the HTTP baseurl, access/identity statements echo the dialed edge origin only inside the configured allowlist, leaf SPKI pin emission, compact locator budget, and device-link state machine. Prevents regression of the phone scan origin/SPKI failures."
+    },
     "messaging-platform-contract": {
       "executionInputs": {"environmentKeys": [], "identityProbe": {"ownerId": "source-toolchain", "argv": ["python3", "-B", "-m", "tooling.acceptance.input_owners.source_toolchain", "--gate", "messaging-platform-contract", "--tool", "python3", "--tool", "sh", "--tool", "git"], "timeoutSeconds": 10}},
       "command": "python3 -m unittest tooling.acceptance.gates.chat.messaging_platform_contract_test",
