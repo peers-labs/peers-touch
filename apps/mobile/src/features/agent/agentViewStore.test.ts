@@ -57,6 +57,19 @@ beforeEach(async () => {
     return 'peer-work';
   });
 });
+
+/**
+ * A fresh dynamic import is a process cold start: the first ready pass consumes
+ * the cold-boot token and skips deep restore. To exercise the warm-restore
+ * contract (runtime graph restart inside the same process), consume that first
+ * pass, deactivate the identity, then re-activate with the checkpoint present.
+ */
+const warmRestoreEmit = (changes: Partial<MobileAgentRuntimeSnapshot> = {}) => {
+  const session = fixture.snapshot!.session!;
+  emit();
+  emit({ session: null });
+  emit({ session, ...changes });
+};
 describe('Mobile management presentation intent', () => {
   it('syncs original models and closes only the current AI layer while keeping the unsent draft', async () => {
     const { AvailableModelInfoSchema } = await import('../../gen/proto/domain/agent/provider_pb');
@@ -189,9 +202,38 @@ describe('Mobile management presentation intent', () => {
     }));
     expect(fixture.deleteConversations).toHaveBeenCalledWith(['c1']);
   });
-  it('restores the cold page and bounded Back stack without opening an approval or resubmitting', async () => {
-    const { dispatchMobileAgent: dispatch, readMobileAgentView: read } = await import('./agentViewStore');
+  it('does not deep-restore the Agent checkpoint on a process cold start', async () => {
+    const { readMobileAgentView: read } = await import('./agentViewStore');
     emit({ viewCheckpoint: create(AgentViewCheckpointSchema, {
+      current: { page: 'conversation', agentId: 'ordinary', conversationId: 'c1' }, homePane: 'tasks',
+      backStack: [{ page: 'home', agentId: 'ordinary' }], activePrimary: true,
+    }) });
+    expect(read()).toMatchObject({ page: 'home', navigation: [] });
+    expect(read().page).not.toBe('conversation');
+  });
+  it('dismisses a projected error and keeps it hidden until a different error arrives', async () => {
+    const { dispatchMobileAgent: dispatch, readMobileAgentView: read } = await import('./agentViewStore');
+    emit({ error: 'mobile.agent.directoryStreamFailed' });
+    expect(read().error).toBe('mobile.agent.directoryStreamFailed');
+    dispatch({ type: 'notice', value: '' });
+    expect(read().error).toBe('');
+    // The runtime re-emits the same underlying error on a later snapshot.
+    emit({ error: 'mobile.agent.directoryStreamFailed' });
+    expect(read().error).toBe('');
+    // A new, different failure must surface again.
+    emit({ error: 'mobile.agent.streamUnavailable' });
+    expect(read().error).toBe('mobile.agent.streamUnavailable');
+  });
+  it('still opens the topic page when selection rejects and surfaces the error', async () => {
+    const { dispatchMobileAgent: dispatch, readMobileAgentView: read } = await import('./agentViewStore');
+    fixture.selectConversation.mockRejectedValueOnce(new Error('mobile.agent.reconcileRequired'));
+    dispatch({ type: 'open-topic', id: 'c1' });
+    await vi.waitFor(() => expect(read().page).toBe('conversation'));
+    expect(read().error).toBe('mobile.agent.reconcileRequired');
+  });
+  it('restores the warm page and bounded Back stack without opening an approval or resubmitting', async () => {
+    const { dispatchMobileAgent: dispatch, readMobileAgentView: read } = await import('./agentViewStore');
+    warmRestoreEmit({ viewCheckpoint: create(AgentViewCheckpointSchema, {
       current: { page: 'conversation', agentId: 'ordinary', conversationId: 'c1' }, homePane: 'tasks',
       backStack: [{ page: 'home', agentId: 'ordinary' }], activePrimary: true,
     }) });
@@ -203,7 +245,7 @@ describe('Mobile management presentation intent', () => {
   });
   it('captures the prior topic before a runtime update and restores it on Back', async () => {
     const { dispatchMobileAgent: dispatch, readMobileAgentView: read } = await import('./agentViewStore');
-    emit({ viewCheckpoint: create(AgentViewCheckpointSchema, {
+    warmRestoreEmit({ viewCheckpoint: create(AgentViewCheckpointSchema, {
       current: { page: 'conversation', agentId: 'ordinary', conversationId: 'c1' }, homePane: 'tasks',
     }), conversations: [...fixture.snapshot!.conversations, create(ConversationSchema, {
       agentId: 'ordinary', conversationId: 'c2', actorPtid: 'alice', status: 'active',
@@ -282,9 +324,9 @@ describe('Mobile management presentation intent', () => {
     expect(fixture.selectConversation).not.toHaveBeenCalled();
     expect(read().managementOrigin).toBeUndefined();
   });
-  it('restores only the validated typed management source and bounded navigation on cold activation', async () => {
+  it('restores only the validated typed management source and bounded navigation on warm reactivation', async () => {
     const { readMobileAgentView: read } = await import('./agentViewStore');
-    emit({ viewCheckpoint: create(AgentViewCheckpointSchema, {
+    warmRestoreEmit({ viewCheckpoint: create(AgentViewCheckpointSchema, {
       current: { page: 'profile', agentId: 'ordinary', conversationId: 'c1', profileAgentId: 'ordinary' },
       homePane: 'agents', managementOrigin: { page: 'home', agentId: 'ordinary' },
       managementBackStack: [{ page: 'home', agentId: 'ordinary' }],

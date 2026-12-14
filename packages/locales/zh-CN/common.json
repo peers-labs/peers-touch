@@ -1638,6 +1638,8 @@
   "mobile.agent.agentReadbackMismatch": "原助手结果尚未核对。请恢复连接读取原对象，暂时不要重复操作。",
   "mobile.agent.invalidCommandCheckpoint": "原操作回执无法核对。请恢复连接查询原结果。",
   "mobile.agent.reconcileRequired": "请先恢复连接并确认原操作结果，再继续。",
+  "mobile.agent.directoryStreamFailed": "实时更新连接中断，正在自动重连；仍可正常发送消息。",
+  "mobile.agent.streamUnavailable": "实时连接暂不可用，正在自动重连；仍可正常发送消息。",
   "mobile.agent.reminderUnavailable": "提醒管理尚未接通。请在 Desktop 读取和管理原提醒。",
   "mobile.agent.searchFailed": "搜索暂时不可用，请重试。",
   "mobile.agent.searchTooLong": "搜索关键词不能超过 128 个字符。",
