@@ -10,6 +10,7 @@ import {
 import { useAuthStore } from '../features/auth/authStore';
 import { createMobileClientStorageRuntime } from '../storage/mobileClientStorage';
 import { readableErrorMessage } from '../utils/errorMessage';
+import { canonicalImageAssetKey, imageBlobCache } from './imageAssetDiskCache';
 
 export type AvatarAssetStatus = 'empty' | 'cached' | 'loading' | 'ready' | 'failed';
 
@@ -31,8 +32,13 @@ interface AvatarDownloadContext {
   session: MobileAuthSession | null;
 }
 
+interface DownloadedImageAsset {
+  readonly blob: Blob;
+  readonly dataUrl: string;
+}
+
 interface AvatarAssetPlatformAdapter {
-  download: (context: AvatarDownloadContext, signal: AbortSignal) => Promise<string>;
+  download: (context: AvatarDownloadContext, signal: AbortSignal) => Promise<DownloadedImageAsset>;
 }
 
 const EMPTY_AVATAR: AvatarAssetViewModel = {
@@ -58,7 +64,7 @@ const mobileAvatarAdapter: AvatarAssetPlatformAdapter = {
     const blob = key && session
       ? await loadStationAvatar(session, key, signal)
       : await loadPublicAvatar(displayUrl, signal);
-    return blobToDataUrl(blob);
+    return { blob, dataUrl: await blobToDataUrl(blob) };
   },
 };
 
@@ -155,6 +161,22 @@ async function ensureAvatarAsset({ displayUrl, session }: EnsureAvatarInput): Pr
   if (current?.status === 'ready' && !current.stale) return;
   if (inflight.has(displayUrl)) return;
 
+  // Large covers live in IndexedDB as Blobs (localStorage base64 cache drops
+  // them). A stable OSS key makes the entry independent of query rotation.
+  const diskKey = canonicalImageAssetKey(displayUrl);
+  const blobCache = imageBlobCache();
+  const diskBlob = blobCache ? await blobCache.get(diskKey) : null;
+  if (diskBlob) {
+    setAvatarProjection(displayUrl, {
+      source: displayUrl,
+      src: URL.createObjectURL(diskBlob),
+      status: 'ready',
+      stale: false,
+      error: null,
+    });
+    return;
+  }
+
   const avatarRepository = session
     ? createMobileClientStorageRuntime(session).repositories.avatars
     : null;
@@ -181,11 +203,13 @@ async function ensureAvatarAsset({ displayUrl, session }: EnsureAvatarInput): Pr
   const controller = new AbortController();
   inflight.set(displayUrl, controller);
   try {
-    const dataUrl = await mobileAvatarAdapter.download({ displayUrl, session }, controller.signal);
-    if (avatarRepository) await writeCachedAvatar(avatarRepository, displayUrl, dataUrl);
+    const downloaded = await mobileAvatarAdapter.download({ displayUrl, session }, controller.signal);
+    // Persist the binary for cold starts (covers exceed the localStorage cap).
+    void blobCache?.set(diskKey, downloaded.blob).catch(() => undefined);
+    if (avatarRepository) await writeCachedAvatar(avatarRepository, displayUrl, downloaded.dataUrl);
     setAvatarProjection(displayUrl, {
       source: displayUrl,
-      src: dataUrl,
+      src: downloaded.dataUrl,
       status: 'ready',
       stale: false,
       error: null,
