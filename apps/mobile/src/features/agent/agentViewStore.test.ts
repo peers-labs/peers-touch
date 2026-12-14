@@ -223,6 +223,12 @@ describe('Mobile management presentation intent', () => {
     // A new, different failure must surface again.
     emit({ error: 'mobile.agent.streamUnavailable' });
     expect(read().error).toBe('mobile.agent.streamUnavailable');
+    // After recovery clears the error, the same code is armed to show again.
+    dispatch({ type: 'notice', value: '' });
+    emit({ error: '' });
+    expect(read().error).toBe('');
+    emit({ error: 'mobile.agent.directoryStreamFailed' });
+    expect(read().error).toBe('mobile.agent.directoryStreamFailed');
   });
   it('still opens the topic page when selection rejects and surfaces the error', async () => {
     const { dispatchMobileAgent: dispatch, readMobileAgentView: read } = await import('./agentViewStore');
