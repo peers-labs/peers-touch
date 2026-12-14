@@ -9,7 +9,6 @@ import {
   Clock,
   Image as ImageIcon,
   Paperclip,
-  Mic,
 } from 'lucide-react';
 
 import {
@@ -319,7 +318,7 @@ export function MessageAttachmentPresentation({
   sourceUrl,
   size,
   mimeType,
-  voiceDurationLabel,
+  voice,
   disabled,
   onOpen,
 }: {
@@ -330,7 +329,8 @@ export function MessageAttachmentPresentation({
   readonly sourceUrl: string;
   readonly size: number;
   readonly mimeType: string;
-  readonly voiceDurationLabel?: string;
+  /** Voice notes use the compact audio player; other audio keeps a file card. */
+  readonly voice?: boolean;
   readonly disabled: boolean;
   readonly onOpen: () => void;
 }) {
@@ -347,13 +347,12 @@ export function MessageAttachmentPresentation({
       />
     );
   }
-  if (kind === 'audio' && voiceDurationLabel) {
+  if (kind === 'audio' && voice) {
+    // The player itself carries play/progress and the total duration; the
+    // bubble shape already signals a voice note, so no extra mic icon or
+    // duplicated duration label is rendered.
     return (
       <div className="mobile-attachment-audio" data-attachment-id={attachmentId}>
-        <span className="mobile-attachment-audio-heading">
-          <Mic size={15} />
-          <span>{voiceDurationLabel || filename}</span>
-        </span>
         <MobileChatAudio identity={attachmentId} src={sourceUrl} size={size} mimeType={mimeType} />
       </div>
     );
