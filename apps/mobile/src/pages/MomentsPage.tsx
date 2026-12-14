@@ -696,8 +696,10 @@ function MomentsPageInner({
         <MomentsUnavailable reason={unavailableReason} onRetry={handleRetry} busy={retrying} />
       )}
 
-      {/* Composer: toggled by the header ImagePlus button */}
-      {showNewPost && !isUnavailable && authSession && facade && (
+      {/* Composer: toggled by the header plus button. A failed READ projection
+          (e.g. the station chain was reset) must not silently block writing a
+          fresh genesis: the composer owns its own submission errors. */}
+      {showNewPost && authSession && facade && (
         <MomentComposer
           session={authSession}
           intents={facade.intents}
