@@ -1836,27 +1836,6 @@ select {
   color: inherit;
 }
 
-/* Unified floating feedback (UI/UX rule): transient errors/toasts never take
-   layout space. They float centered near the bottom, just above the bottom
-   tab bar / chat composer band and the home-indicator safe area. */
-.pt-toast-host[data-category='process'] {
-  inset-inline-end: auto;
-  left: 50%;
-  right: auto;
-  bottom: calc(var(--safe-area-bottom) + 76px);
-  transform: translateX(-50%);
-  width: min(92vw, 420px);
-  align-items: stretch;
-}
-
-.pt-toast-host[data-category='process'] .pt-toast {
-  width: 100%;
-}
-
-.pt-toast-host[data-category='function'] {
-  top: calc(var(--safe-area-top, env(safe-area-inset-top, 0px)) + 8px);
-}
-
 .page-error {
   margin: 0 18px 10px;
   padding: 8px 10px;

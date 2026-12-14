@@ -9,6 +9,13 @@ import enCommon from '../../../packages/locales/en/common.json';
 import zhCommon from '../../../packages/locales/zh-CN/common.json';
 import './styles.css';
 
+// Lets the shared primitives own mobile-only responsive placement (e.g. toast
+// positioning) via a platform scope, instead of app-layer `.pt-*` overrides that
+// the ui-surface-authority guard rejects. Desktop never sets this marker.
+if (typeof document !== 'undefined') {
+  document.documentElement.dataset.platform = 'mobile';
+}
+
 type TranslationParams = Record<string, string | number>;
 type RootErrorSource = 'render' | 'global';
 
