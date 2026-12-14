@@ -28,6 +28,7 @@ import { useMobileNavigationStore } from '../app/navigation';
 import { chatSurfaceFixtureRouteKind, useChatSurfaceFixture } from '../acceptance/chatSurfaceFixture';
 import type { BoundedListHandle } from '../components/BoundedList';
 import { MobileNotice } from '../components/MobileNotice';
+import { useErrorToast } from '../app/feedback/useErrorToast';
 import { MobilePageLifetimeContext, useMobilePageDisposal } from '../components/mobilePageLifetime';
 import { MobileMessageAttachmentItem } from '../features/chat/MessageAttachment';
 import { AttachmentDetailHost } from '../features/chat/AttachmentDetailHost';
@@ -367,7 +368,6 @@ function ChatPageInner({
     selectedConversationId,
     selectSession,
     sendTypingState,
-    clearError: clearSocialError,
     updateConversationSettings: updateFriendConversationSettings,
     loadFriendThreadMessages,
     friendMessageCommandOutcomes,
@@ -386,7 +386,6 @@ function ChatPageInner({
     selectedConversationId: s.activeSessionUlid,
     selectSession: s.selectSession,
     sendTypingState: s.sendTypingState,
-    clearError: s.clearError,
     updateConversationSettings: s.updateConversationSettings,
     loadFriendThreadMessages: s.loadThreadMessages,
     friendMessageCommandOutcomes: s.messageCommandOutcomes,
@@ -424,6 +423,15 @@ function ChatPageInner({
     messageFlagKind,
     activeConversationId,
   );
+
+  // Transient chat failures are announced through the single global floating
+  // toast host. The same state still drives the list surface marker and retry
+  // logic, but no in-flow banner is rendered (it pushed the thread layout).
+  const socialErrorText = error ? formatLocalSocialError(error, t) : '';
+  useErrorToast(localActionError);
+  useErrorToast(forwardError);
+  useErrorToast(socialErrorText);
+  useErrorToast(messageFlags.loadFailed ? t('mobile.chat.localFlagUnavailable') : '');
   const messages = useSocialStore((s) => (activeConversationId ? s.messages[activeConversationId] ?? EMPTY_MESSAGES : EMPTY_MESSAGES));
   const projectedThreadMessages = useSocialStore((s) => (
     threadRootMessageUlid
@@ -2186,11 +2194,6 @@ function ChatPageInner({
           ) : null}
         </ChatOverlayHost>
 
-        {messageFlags.loadFailed ? (
-          <MobileNotice>{t('mobile.chat.localFlagUnavailable')}</MobileNotice>
-        ) : null}
-        {localActionError ? <MobileNotice onClose={() => setLocalActionError('')}>{localActionError}</MobileNotice> : null}
-
         {selectionActive && (
           <ChatMessageSelectionToolbar count={selectedMessageIds.length} busy={selectionBusy}
             onForward={() => setForwardMessageSource({ conversationId: activeConversationId, messageIds: selectedMessageIds })}
@@ -2382,14 +2385,11 @@ function ChatPageInner({
       conversationCount={baseConversations.length}
       loading={initialLoading}
       localError={localActionError}
-      socialError={error ? formatLocalSocialError(error, t) : ''}
+      socialError={socialErrorText}
       groupError={''}
       onQueryChange={(nextQuery) => {
         setMessageQuery('chats', nextQuery);
       }}
-      onDismissLocalError={() => setLocalActionError('')}
-      onDismissSocialError={clearSocialError}
-      onDismissGroupError={() => undefined}
       onStartConversation={onStartConversation}
       onOpenConversation={openConversation}
       searchEntry={searchEntry}

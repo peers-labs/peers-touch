@@ -4,7 +4,6 @@ import { Badge, Button, Empty, geometry, Icon, Spin, TextField } from '@peers-to
 import { useMobileI18n } from '../../app/mobileI18n';
 import { BoundedList } from '../../components/BoundedList';
 import { MobileAvatar } from '../../components/MobileAvatar';
-import { MobileNotice } from '../../components/MobileNotice';
 import {
   conversationAvatar,
   conversationPreview,
@@ -56,9 +55,6 @@ interface ChatConversationListPageContentProps {
   readonly socialError: string;
   readonly groupError: string;
   readonly onQueryChange: (query: string) => void;
-  readonly onDismissLocalError: () => void;
-  readonly onDismissSocialError: () => void;
-  readonly onDismissGroupError: () => void;
   readonly onStartConversation: () => void;
   readonly onOpenConversation: (conversation: MobileConversation) => void;
   readonly searchEntry?: ReactNode;
@@ -74,9 +70,6 @@ export function ChatConversationListPageContent({
   socialError,
   groupError,
   onQueryChange,
-  onDismissLocalError,
-  onDismissSocialError,
-  onDismissGroupError,
   onStartConversation,
   onOpenConversation,
   searchEntry,
@@ -125,9 +118,9 @@ export function ChatConversationListPageContent({
       </div>
       </>}
 
-      {localError ? <MobileNotice onClose={onDismissLocalError}>{localError}</MobileNotice> : null}
-      {socialError ? <MobileNotice onClose={onDismissSocialError}>{socialError}</MobileNotice> : null}
-      {groupError ? <MobileNotice onClose={onDismissGroupError}>{groupError}</MobileNotice> : null}
+      {/* Errors are announced by the parent through the global floating toast
+          host. They intentionally stay out of flow so the list/search layout
+          never shifts; the error strings still drive data-product-surface. */}
 
       <section className="social-list-panel">
         <Spin active={loading && items.length === 0}>

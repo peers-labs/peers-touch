@@ -1836,6 +1836,12 @@ select {
   color: inherit;
 }
 
+/* Unified floating feedback: top-centered toasts must clear the dynamic
+   island / status bar under viewport-fit=cover and never shift layout. */
+.pt-toast-host[data-category='function'] {
+  top: calc(var(--safe-area-top, env(safe-area-inset-top, 0px)) + 8px);
+}
+
 .page-error {
   margin: 0 18px 10px;
   padding: 8px 10px;

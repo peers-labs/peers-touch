@@ -21,9 +21,6 @@ function renderList(loading: boolean) {
         socialError=""
         groupError=""
         onQueryChange={() => undefined}
-        onDismissLocalError={() => undefined}
-        onDismissSocialError={() => undefined}
-        onDismissGroupError={() => undefined}
         onStartConversation={() => undefined}
         onOpenConversation={() => undefined}
       />
