@@ -3572,8 +3572,16 @@ span.message-avatar {
   border-radius: 2px;
   background: var(--pt-primary, #2f6a50);
   opacity: 0.72;
+  transform: scaleY(0.5);
   transform-origin: center;
   animation: voice-wave-pulse 0.72s ease-in-out infinite alternate;
+}
+
+/* Live mic meter: the rAF loop owns transform; stop the decorative animation
+   so it cannot override the real levels. */
+.composer-recording-surface[data-live-meter='true'] .composer-recording-bar {
+  animation: none;
+  opacity: 0.9;
 }
 
 .composer-recording-time {
