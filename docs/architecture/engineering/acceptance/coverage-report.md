@@ -18,21 +18,24 @@ Declared Features: 140. Core self-validation Features: 1.
 | channel | 1 | 1 | 0 | 0% |
 | desktop-shell | 6 | 6 | 0 | 0% |
 | identity | 1 | 0 | 0 | 0% |
-| oauth-login-broker | 3 | 3 | 0 | 0% |
+| oauth-login-broker | 3 | 3 | 1 | 33% |
 | social | 6 | 6 | 0 | 0% |
 | station-access | 16 | 16 | 0 | 0% |
 | x-config | 6 | 6 | 0 | 0% |
-| **Total** | 139 | 138 | 5 | 4% |
+| **Total** | 139 | 138 | 6 | 4% |
 
 > Reviewed declaration snapshot refreshed 2026-12-14 from the generator at
-> `da76db2`. Current-source sealed unit Gates make Station Dashboard 2/2 and two
-> Federation features COMPLETE, and `chat-realtime-delivery` is the first fully
-> COMPLETE Chat feature (station-messaging-unit + messaging-platform-contract +
-> desktop-check). The `identity` row (`identity-device-link-scan-pairing`) is an
-> explicit DECLARED / UNPROVEN marker with zero Gates until Device-Link Gate
-> onboarding. The Chat native two-client Journey is PROVEN separately
-> (run `f48363f7…` at `9bb57a0`, 36/36) but its feature rows still require the
-> remaining native/unit Gates. Regenerate with `make acceptance-coverage-report`.
+> `ca89008`, with every counted Gate re-sealed at that same source identity.
+> COMPLETE features: `chat-realtime-delivery` (station-messaging-unit +
+> messaging-platform-contract + desktop-check), `oauth-live-login`
+> (handoff-contract + provider-identity), two Federation features
+> (`federation-discovery-network`, `federation-governance` via
+> station-federation-unit), and both Station Dashboard features. The `identity`
+> row (`identity-device-link-scan-pairing`) remains an explicit DECLARED /
+> UNPROVEN marker with zero Gates until Device-Link Gate onboarding. The Chat
+> native two-client Journey is PROVEN separately (run `f48363f7…` at `9bb57a0`,
+> 36/36) but its feature rows still require the remaining native/unit Gates.
+> Regenerate with `make acceptance-coverage-report`.
 
 ## How to read Wired vs Proven
 
@@ -204,7 +207,7 @@ Declared Features: 140. Core self-validation Features: 1.
 
 | Feature | Required Gates | Registered | Proven | Status | Domain relationships |
 |---------|---------------|------------|--------|--------|----------------------|
-| `oauth-live-login` | `oauth-login-broker-handoff-contract`, `oauth-login-broker-provider-identity` | 2/2 | 1/2 | WIRED | oauth-login-broker |
+| `oauth-live-login` | `oauth-login-broker-handoff-contract`, `oauth-login-broker-provider-identity` | 2/2 | 2/2 | COMPLETE | oauth-login-broker |
 | `oauth2-client-durability` | `oauth-login-broker-durable-login`, `oauth-login-broker-refresh-idempotency`, `oauth-login-broker-key-rotation`, `oauth-login-broker-operator` | 4/4 | 0/4 | WIRED | oauth-login-broker |
 | `oauth2-client-vercel-publication` | `oauth2-client-vercel-publication` | 1/1 | 0/1 | WIRED | oauth-login-broker |
 
@@ -244,9 +247,9 @@ Declared Features: 140. Core self-validation Features: 1.
 
 | Feature | Required Gates | Registered | Proven | Status | Domain relationships |
 |---------|---------------|------------|--------|--------|----------------------|
-| `x-config-admin-console` | `x-config-admin-api-contract`, `x-config-console-admin-e2e` | 2/2 | 0/2 | WIRED | x-config |
+| `x-config-admin-console` | `x-config-admin-api-contract`, `x-config-console-admin-e2e` | 2/2 | 1/2 | WIRED | x-config |
 | `x-config-api-closure` | `x-config-home-operator-login-e2e`, `x-config-home-publication-e2e`, `x-config-api-aggregate-e2e` | 3/3 | 0/3 | WIRED | x-config |
 | `x-config-client-adapters` | `x-config-desktop-adapter-contract`, `x-config-mobile-adapter-contract` | 2/2 | 0/2 | WIRED | x-config |
 | `x-config-operator-login` | `x-config-operator-login-contract`, `x-config-home-operator-login-e2e` | 2/2 | 0/2 | WIRED | x-config |
-| `x-config-publication` | `x-config-snapshot-publication-contract`, `x-config-home-publication-e2e` | 2/2 | 0/2 | WIRED | x-config |
+| `x-config-publication` | `x-config-snapshot-publication-contract`, `x-config-home-publication-e2e` | 2/2 | 1/2 | WIRED | x-config |
 | `x-config-snapshot-core` | `x-config-snapshot-core-contract` | 1/1 | 0/1 | WIRED | x-config |
