@@ -43,10 +43,15 @@ export interface MobileNotice {
   /** Auto-dismiss after ms; 0 keeps it until dismissed. Default 4000. */
   duration?: number;
   action?: ReactNode;
+  /**
+   * Placement category. Mobile defaults to 'function' (top-centered floating
+   * host): the bottom 'process' host would cover the composer and tab bar.
+   */
+  category?: 'process' | 'function';
 }
 
 export function notify(notice: MobileNotice): () => void {
-  return mobileFeedbackChannel.notify(notice);
+  return mobileFeedbackChannel.notify({ category: 'function', ...notice });
 }
 export const notifySuccess = (message: ReactNode, duration?: number) =>
   notify({ message, tone: 'success', duration });
