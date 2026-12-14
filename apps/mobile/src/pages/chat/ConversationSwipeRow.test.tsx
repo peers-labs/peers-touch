@@ -45,6 +45,8 @@ describe('ConversationSwipeRow markup', () => {
       </ConversationSwipeRow>,
     );
     expect(html).toContain('data-conversation-swipe="friend:1"');
+    // Must opt out of the shell tab swiper or a left row drag also changes tabs.
+    expect(html).toContain('data-mobile-swipe="exclude"');
     expect(html).toContain('data-swipe-open="false"');
     expect(html).toContain('Mark as unread');
     expect(html).toContain('Hide');
