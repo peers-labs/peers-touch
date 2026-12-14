@@ -10,7 +10,6 @@ import {
 import { useAuthStore } from '../features/auth/authStore';
 import { createMobileClientStorageRuntime } from '../storage/mobileClientStorage';
 import { readableErrorMessage } from '../utils/errorMessage';
-import { canonicalImageAssetKey, imageBlobCache } from './imageAssetDiskCache';
 
 export type AvatarAssetStatus = 'empty' | 'cached' | 'loading' | 'ready' | 'failed';
 
@@ -50,6 +49,14 @@ const EMPTY_AVATAR: AvatarAssetViewModel = {
 };
 
 const MAX_PERSISTENT_AVATAR_BYTES = 256 * 1024;
+/**
+ * Profile covers are displayed at banner size but may be uploaded as multi-MB
+ * originals (the picker does not transcode). Oversized assets are downscaled
+ * before entering the localStorage cache so they stay persistable and cheap to
+ * decode; small avatars pass through untouched.
+ */
+const MAX_CACHED_IMAGE_EDGE = 1280;
+const DOWNSCALED_JPEG_QUALITY = 0.8;
 const projections = new Map<string, AvatarAssetViewModel>();
 const loadingProjections = new Map<string, AvatarAssetViewModel>();
 const listeners = new Set<() => void>();
@@ -67,6 +74,52 @@ const mobileAvatarAdapter: AvatarAssetPlatformAdapter = {
     return { blob, dataUrl: await blobToDataUrl(blob) };
   },
 };
+
+/** Target dimensions for a long edge capped at maxEdge; null when already small. */
+export function downscaleImageDimensions(
+  width: number,
+  height: number,
+  maxEdge: number = MAX_CACHED_IMAGE_EDGE,
+): { width: number; height: number } | null {
+  if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) return null;
+  const longEdge = Math.max(width, height);
+  if (longEdge <= maxEdge) return null;
+  const scale = maxEdge / longEdge;
+  return {
+    width: Math.max(1, Math.round(width * scale)),
+    height: Math.max(1, Math.round(height * scale)),
+  };
+}
+
+/**
+ * Re-encode an oversized image to a bounded data URL using the platform canvas.
+ * Returns null (caller keeps the original) when canvas/bitmap is unavailable or
+ * the image cannot be decoded; never throws into the asset pipeline.
+ */
+async function downscaleImageBlob(blob: Blob): Promise<string | null> {
+  try {
+    const bitmap = await createImageBitmap(blob);
+    const target = downscaleImageDimensions(bitmap.width, bitmap.height);
+    if (!target) {
+      bitmap.close?.();
+      return null;
+    }
+    const canvas = document.createElement('canvas');
+    canvas.width = target.width;
+    canvas.height = target.height;
+    const context = canvas.getContext('2d');
+    if (!context) {
+      bitmap.close?.();
+      return null;
+    }
+    context.drawImage(bitmap, 0, 0, target.width, target.height);
+    bitmap.close?.();
+    const type = blob.type === 'image/png' ? 'image/png' : 'image/jpeg';
+    return canvas.toDataURL(type, type === 'image/jpeg' ? DOWNSCALED_JPEG_QUALITY : undefined);
+  } catch {
+    return null;
+  }
+}
 
 export function useAvatarAsset(source: string | null | undefined): AvatarAssetViewModel {
   const session = useAuthStore((state) => state.session);
@@ -161,22 +214,6 @@ async function ensureAvatarAsset({ displayUrl, session }: EnsureAvatarInput): Pr
   if (current?.status === 'ready' && !current.stale) return;
   if (inflight.has(displayUrl)) return;
 
-  // Large covers live in IndexedDB as Blobs (localStorage base64 cache drops
-  // them). A stable OSS key makes the entry independent of query rotation.
-  const diskKey = canonicalImageAssetKey(displayUrl);
-  const blobCache = imageBlobCache();
-  const diskBlob = blobCache ? await blobCache.get(diskKey) : null;
-  if (diskBlob) {
-    setAvatarProjection(displayUrl, {
-      source: displayUrl,
-      src: URL.createObjectURL(diskBlob),
-      status: 'ready',
-      stale: false,
-      error: null,
-    });
-    return;
-  }
-
   const avatarRepository = session
     ? createMobileClientStorageRuntime(session).repositories.avatars
     : null;
@@ -204,12 +241,17 @@ async function ensureAvatarAsset({ displayUrl, session }: EnsureAvatarInput): Pr
   inflight.set(displayUrl, controller);
   try {
     const downloaded = await mobileAvatarAdapter.download({ displayUrl, session }, controller.signal);
-    // Persist the binary for cold starts (covers exceed the localStorage cap).
-    void blobCache?.set(diskKey, downloaded.blob).catch(() => undefined);
-    if (avatarRepository) await writeCachedAvatar(avatarRepository, displayUrl, downloaded.dataUrl);
+    let assetSrc = downloaded.dataUrl;
+    // Multi-MB cover originals cannot enter the localStorage cache; normalize
+    // once so the bounded representation is what is persisted and rendered.
+    if (downloaded.dataUrl.length > MAX_PERSISTENT_AVATAR_BYTES * 2) {
+      const normalized = await downscaleImageBlob(downloaded.blob);
+      if (normalized) assetSrc = normalized;
+    }
+    if (avatarRepository) await writeCachedAvatar(avatarRepository, displayUrl, assetSrc);
     setAvatarProjection(displayUrl, {
       source: displayUrl,
-      src: downloaded.dataUrl,
+      src: assetSrc,
       status: 'ready',
       stale: false,
       error: null,
