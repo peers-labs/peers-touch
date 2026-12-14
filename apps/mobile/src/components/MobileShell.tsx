@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Badge, Button, Icon, IconButton, Menu, MobileTabBar, Segmented, Spin, TextField, useMobileTabSwipe } from '@peers-touch/ui';
+import { Badge, Button, Icon, IconButton, Menu, MobileTabBar, Segmented, Spin, TextField } from '@peers-touch/ui';
 import type { IconId } from '@peers-touch/ui';
 
 import { useMobileI18n } from '../app/mobileI18n';
@@ -489,13 +489,8 @@ export function MobileShell(props: MobileShellProps) {
 
   const hideTabbar = activeDetail !== null || activeOverlay !== null || momentsImmersive
     || (activeTab === 'agent' && agentFocusMode);
-  const swipeTabs = useMemo(() => primaryTabDescriptors.map(descriptor =>
-    routeIdToTabId(descriptor.routeId)!,
-  ), []);
-  useMobileTabSwipe({
-    root: contentRef, enabled: !hideTabbar, items: swipeTabs, value: activeTab,
-    onValueChange: switchTab,
-  });
+  // Bottom tabs are switched by tapping the tab bar only. Horizontal drag-to-switch
+  // was removed because it fought list-row swipe actions and horizontal scrollers.
   const messageHeader = <MessagesHeader
     pane={messagePane} contactBadge={contactBadge} onPaneChange={switchMessagePane}
     onOpenOverlay={openMessageOverlay} onFindPeople={startConversation}
