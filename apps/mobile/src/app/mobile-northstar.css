@@ -151,7 +151,10 @@ body,
    keeps the avatar edit chip (left) and cover edit chip (right) apart. */
 .mobile-me-identity.is-self .mobile-me-hero-identity {
   justify-content: flex-start;
-  align-items: center;
+  /* Keep the name on the white side of the cover edge: the row is pulled up
+     over the artwork and the avatar is 68px, so center alignment lifted the
+     one-line name onto the photo. Bottom alignment seats it below the edge. */
+  align-items: flex-end;
   gap: 14px;
   padding: 0 20px;
   margin-top: -34px;
