@@ -4199,6 +4199,20 @@ span.message-avatar {
   color: rgba(51, 56, 69, 0.88);
 }
 
+/* No recovery backup exists yet: mark the create action with a red dashed
+   outline so the missing safety net is visible without changing the card.
+   Compound selectors out-specify .pt-button and its hover border rule. */
+.pt-button.recovery-backup-create--missing {
+  border: 1.5px dashed var(--pt-danger, #c0392f);
+  color: var(--pt-danger, #c0392f);
+  background: var(--pt-surface);
+}
+
+.pt-button.recovery-backup-create--missing:hover:not([aria-disabled='true']) {
+  border-color: var(--pt-danger, #c0392f);
+  background: var(--pt-dangerSubtle, #fbeceb);
+}
+
 .settings-row {
   justify-content: space-between;
   min-width: 0;
