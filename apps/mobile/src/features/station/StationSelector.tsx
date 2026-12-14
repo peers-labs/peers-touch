@@ -249,6 +249,7 @@ export function StationSelector({
                   actionId={`station.select.${entry.stationPeerId}`}
                   emphasis="quiet"
                   density="comfortable"
+                  contentAlign="start"
                   className="station-entry-main"
                   aria-pressed={isActive}
                   availability={checking ? { kind: 'disabled', reason: t('mobile.launch.validating') } : undefined}
@@ -272,9 +273,10 @@ export function StationSelector({
                   actionId={`station.remove.${entry.stationPeerId}`}
                   iconId="delete"
                   iconSize={15}
+                  className="station-entry-remove"
                   label={t('common.stationPicker.removeLabel', { station: displayName })}
                   emphasis="quiet"
-                  density="comfortable"
+                  density="compact"
                   data-entry-action="remove-station"
                   availability={checking ? { kind: 'disabled', reason: t('mobile.launch.validating') } : undefined}
                   onActivate={() => setPendingRemoval(entry)}

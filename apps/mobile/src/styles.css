@@ -1194,9 +1194,9 @@ select {
 
 .station-entry {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 44px;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  gap: 4px;
+  gap: 2px;
   width: 100%;
   min-height: 52px;
   padding: 4px;
@@ -1206,8 +1206,18 @@ select {
   background: var(--pt-surface);
 }
 
-.station-entry-main {
+/* Push the leading icon/copy and trailing status/check toward the card edges.
+   The Button's default centered content would otherwise group the whole row. */
+.station-entry .station-entry-main {
+  width: 100%;
   min-width: 0;
+  padding-inline: 8px;
+  justify-content: flex-start;
+}
+
+.station-entry .station-entry-remove {
+  flex: 0 0 auto;
+  margin-right: 2px;
 }
 
 .station-entry.active {
