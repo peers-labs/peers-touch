@@ -128,6 +128,10 @@ export function ConversationSwipeRow({
     <div
       className="conversation-swipe"
       data-conversation-swipe={rowKey}
+      // Declare horizontal pan ownership to the shell tab swiper
+      // (useMobileTabSwipe): without this the same left drag both reveals
+      // actions and, past its threshold, switches Chat -> Moments.
+      data-mobile-swipe="exclude"
       data-swipe-open={open ? 'true' : 'false'}
     >
       <div className="conversation-swipe-actions" aria-hidden={!open}>
