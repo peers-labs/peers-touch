@@ -1,19 +1,39 @@
 ---
 name: pt-github-pr
 description: >
-  Use when the user asks to create a pull request, update a PR, or when you
-  need to manage GitHub PRs. Handles PR creation with standardized templates,
-  labels, and issue linking for the Peers-Touch project.
+  Use when the user asks to create a pull request, update a PR, merge a PR, or
+  manage PRs for Peers-Touch. Covers the GitHub/gh channel and the self-hosted
+  Gitea channel (central remote at 10.37.246.80, often without an API token)
+  including the authenticated-browser create-and-merge path. Standardized
+  titles, bodies, labels, issue linking, and parallel-agent sync.
 stage: "DELIVER"
 requires: ["commits pushed to feature branch"]
-produces: ["open PR with passing checks"]
+produces: ["open or merged PR with evidence recorded"]
 next: "pt-github-review"
 ---
 
-# GitHub PR — Pull Request Management Skill
+# PR Management — GitHub & Self-hosted Gitea
 
-Create and manage GitHub Pull Requests with standardized descriptions,
-automatic labeling, and issue linking using the `gh` CLI.
+Create and manage Pull Requests with standardized descriptions and evidence.
+The canonical remote is self-hosted Gitea for the Peers-Touch integration
+(`central`); the `gh`/GitHub path applies when the remote is `peers-labs`/
+GitHub and `gh` is authenticated.
+
+## Channel selection
+
+Resolve the platform from the actual remote; do not assume GitHub:
+
+```bash
+git remote -v
+```
+
+| Remote / host | Channel |
+|---------------|---------|
+| `github.com/peers-labs/peers-touch` + authenticated `gh` | `gh` CLI sections below |
+| `central` → `ssh://git@10.37.246.80:2222/shuxian/peers-touch.git`, web `http://10.37.246.80:3000` | [Self-hosted Gitea channel](#self-hosted-gitea-channel-no-api-token) (SSH push + authenticated browser) |
+
+In linked worktrees the shared integration remote is commonly named `central`,
+not `origin`. Push with `git push -u central <branch>`.
 
 ## Prerequisites
 
@@ -299,6 +319,89 @@ gh pr list --author "@me"
 gh pr list --label "station"
 ```
 
+## Self-hosted Gitea channel (no API token)
+
+Use this when `git remote -v` shows `central` on `10.37.246.80` and there is no
+usable Gitea API credential. This is the verified fast loop for parallel-agent
+integration (PRs #66–#73).
+
+### Auth reality (verified)
+
+- SSH push works with the existing key on port `2222`; `git push -u central <branch>`
+  succeeds and prints the web compare/new-PR URL.
+- There is no Gitea token in the environment, `~/.netrc`, macOS Keychain, or git
+  credential helper. Unauthenticated REST returns `403 Only signed in user is
+  allowed`. `git credential fill` can hang on the interactive askpass — do not
+  probe it with a long timeout in an automation loop.
+- The operator's Chrome has a live Gitea session. The reliable create/merge path
+  is the authenticated browser (`browser_use` subagent or the TRAE Chrome
+  automation), not the API.
+- SSH push options `-o pull_request.create` do **not** create a PR when the push
+  is `Everything up-to-date` (no ref update); do not rely on them for an
+  already-pushed branch.
+
+### Workflow
+
+1. **Sync and branch from current master** (parallel agents merge frequently):
+
+   ```bash
+   git fetch central
+   git checkout -b <type>/<scope>-<short> central/master
+   # ...minimal, focused change + focused verification...
+   git push -u central "$(git branch --show-current)"
+   ```
+
+2. **Create + merge via the authenticated browser.** Delegate to a `browser_use`
+   subagent and give it the exact compare URL, English Conventional-Commit title,
+   and a body containing Root cause / Changes / Verification / evidence gaps.
+   Use the compare URL form:
+
+   ```text
+   http://10.37.246.80:3000/shuxian/peers-touch/compare/master...<branch>
+   ```
+
+   Instruct the browser agent to:
+
+   - Stop and report `LOGIN_REQUIRED` if the compare page redirects to login with
+     no session; never type credentials.
+   - Create the PR.
+   - If it is mergeable with no blocking checks/approvals, merge with the
+     repository default. This Gitea is `autodetect manual`: some PRs offer Squash
+     (prefer it when available), others only a default merge commit.
+   - If master moved, accept an offered **Update branch** only when the merge is
+     clean; never force-push, bypass protection, or admin-merge.
+   - Report PR number, URL, merged yes/no, and the merge commit.
+
+3. **Re-sync the integration branch after merge:**
+
+   ```bash
+   git fetch central
+   git checkout deploy/chat-native-master   # or the selected integration branch
+   git merge --ff-only central/master
+   ```
+
+   Do not recreate a branch that other agents are using.
+
+### PR body for the fast integration loop
+
+The bilingual template above is required for formal/standalone PRs. For small
+integration fixes under active parallel development, a concise English body is
+accepted if it still states: root cause with run/commit evidence, exact files,
+verification commands/results, and any `UNPROVEN` scope. Never claim a Gate is
+Proven without a current-source canonical EvidenceStore seal.
+
+### Worktree / lock and Station caveats
+
+- A stale `index.lock` can be left in the shared main git dir
+  (`<main-repo>/.git/worktrees/<worktree>/index.lock`) by the IDE/Xcode git
+  integration. Before removing it, confirm with `lsof <lock>` that no process
+  holds it and that its mtime is old; then remove and run `git add`+`commit` in
+  one retry chain. Never delete a lock an active git process holds.
+- Acceptance Gates that bind the live Station block with
+  `STATION_COMMIT_MISMATCH` until the disposable Profile is redeployed to the
+  current HEAD: `PT_ENV_REPO=<env-repo> make station`. This is a source-binding
+  guard, not a git failure. Re-run the Gate after redeploy for a current PROVEN.
+
 ## Branch Naming Convention
 
 When creating feature branches, use:
@@ -324,3 +427,8 @@ Examples:
 - **Never** force-push to a PR branch that others are reviewing
 - **Never** merge your own PR without at least one approval (when team size > 1)
 - **Never** include unrelated changes in a PR — keep PRs focused
+- **Never** burn time hunting a Gitea API token or letting `git credential fill`
+  hang on the self-hosted host: use the SSH push + authenticated-browser channel
+  documented above
+- **Never** remove an `index.lock` that `lsof` shows a live git process holds;
+  only clear a stale, holder-free lock and commit in one atomic retry chain
