@@ -843,6 +843,8 @@
   "mobile.launch.fieldsRequired": "Complete the required fields to continue",
   "mobile.launch.helperAutoSave": "Recent Stations are saved automatically",
   "mobile.launch.helperHttpWarning": "HTTP is unencrypted. Trusted networks only.",
+  "mobile.launch.helperPathPrefix": "This address includes a path (for example /station). Mobile discovery connects via the root address; use the root origin to reach the Station through Direct or Relay.",
+  "mobile.launch.useRootAddress": "Use root address",
   "mobile.launch.offlineBody": "No network connection. Retry or choose another Station.",
   "mobile.launch.offlineMode": "Offline mode",
   "mobile.launch.placeholder": "http://station.local:18080",
