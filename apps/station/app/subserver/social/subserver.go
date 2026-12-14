@@ -20,6 +20,7 @@ import (
 	"github.com/peers-labs/peers-touch/station/frame/core/federation/delivery"
 	log "github.com/peers-labs/peers-touch/station/frame/core/logger"
 	"github.com/peers-labs/peers-touch/station/frame/core/option"
+	nativefed "github.com/peers-labs/peers-touch/station/frame/core/plugin/native/federation"
 	"github.com/peers-labs/peers-touch/station/frame/core/server"
 	"github.com/peers-labs/peers-touch/station/frame/core/store"
 	touch "github.com/peers-labs/peers-touch/station/frame/touch"
@@ -173,6 +174,13 @@ func (s *subServer) Init(ctx context.Context, _ ...option.Option) error {
 	if err != nil {
 		return err
 	}
+	// Actor home records are keyed by the stable logical Station Root identity
+	// (bootstrap key). The federation runtime may be bound to the process Node
+	// Host identity instead; admit the Root as the station's other own identity.
+	// Resolve it lazily because bootstrap may publish the Root after Social Init.
+	s.feedLogSvc.SetLocalStationIdentity(func() string {
+		return nativefed.LocalIdentitySnapshot().StationPeerID.String()
+	})
 	feedProjector := infrastructure.NewFeedProjector(federationRuntime.LocalStationPeerID())
 	feedProjector.SetObserver(momentEvents.FeedObserver())
 	s.feedLogSvc.SetProjector(feedProjector)
