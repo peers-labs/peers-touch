@@ -17,9 +17,10 @@ export async function saveAgentDirectoryCursor(
 /** One session directory reader, independent of Task and Turn replay cursors. */
 export function createAgentDirectoryEvents(stream: typeof readAgentStream) {
   let controller: AbortController | null = null;
-  let refresh: (() => void) | null = null;
+  let refresh: ((name: string) => void) | null = null;
   return {
-    start(session: MobileAuthSession, current: () => boolean, reconcile: () => void,
+    start(session: MobileAuthSession, current: () => boolean,
+      reconcile: (name: string) => void,
       report: (error: unknown) => void) {
       refresh = reconcile;
       if (controller && !controller.signal.aborted) return;
@@ -37,7 +38,7 @@ export function createAgentDirectoryEvents(stream: typeof readAgentStream) {
             throw new Error('mobile.agent.eventScopeMismatch');
           }
         }
-        refresh?.();
+        refresh?.(name);
       }).then(() => {
         if (current() && !reader.signal.aborted && controller === reader) {
           reader.abort(); controller = null;
