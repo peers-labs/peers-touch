@@ -6,8 +6,33 @@ import {
   conversationUnread,
   conversationUpdatedAt,
   selectConversationTypingPeers,
+  selectMissingPeerProfilePtids,
   type MobileConversation,
 } from './chatSelectors';
+
+describe('selectMissingPeerProfilePtids', () => {
+  it('requests only unknown, not-yet-requested, non-empty peers and de-duplicates', () => {
+    const requested = new Set(['ptid:alice']);
+    const known = { 'ptid:bob': null };
+    const missing = selectMissingPeerProfilePtids(
+      ['ptid:carol', 'ptid:carol', '  ', '', 'ptid:bob', 'ptid:alice', 'ptid:dave'],
+      known,
+      requested,
+    );
+    expect(missing).toEqual(['ptid:carol', 'ptid:dave']);
+  });
+
+  it('returns nothing when every peer profile is known or already requested', () => {
+    const requested = new Set(['ptid:a']);
+    expect(selectMissingPeerProfilePtids(['ptid:a', 'ptid:b'], { 'ptid:b': {} }, requested)).toEqual([]);
+  });
+
+  it('warms profiles for every conversation-list peer in ChatPage', () => {
+    const source = readFileSync(new URL('../../pages/ChatPage.tsx', import.meta.url), 'utf8');
+    expect(source).toContain('selectMissingPeerProfilePtids(');
+    expect(source).toContain('conversations.map((conversation) => conversation.peerPtid)');
+  });
+});
 
 describe('Chat typing snapshots', () => {
   it('reuses the empty snapshot across unselected and missing conversations', () => {
