@@ -916,6 +916,28 @@ describe('Mobile original Agent runtime', () => {
     runtime.fence();
   });
 
+  it('does not pin reconnects to one second when every realtime stream closes immediately', async () => {
+    vi.useFakeTimers();
+    try {
+      const setup = harness();
+      // Mirror the broken proxy: each SSE subscription rejects at once.
+      setup.stream.mockImplementation(async () => { throw new Error('mobile.agent.streamUnavailable'); });
+      await setup.runtime.activate(session);
+      await setup.runtime.selectConversation('c1');
+      const directoryCalls = () => setup.stream.mock.calls
+        .filter(([, subscription]) => (subscription as { purpose?: string })?.purpose === 'agent_directory').length;
+      const baseline = directoryCalls();
+      await vi.advanceTimersByTimeAsync(30_000);
+      // One agent_directory subscription per reconnect round. Exponential
+      // backoff (1,2,4,8,15s...) allows ~5 rounds in 30s; a reset-on-success/
+      // handshake 1s loop would allow ~30.
+      expect(directoryCalls() - baseline).toBeLessThan(12);
+      setup.runtime.fence();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('binds subject-owned identity and preserves selection/history during credential refresh', async () => {
     const { runtime } = harness();
     await runtime.activate(session);

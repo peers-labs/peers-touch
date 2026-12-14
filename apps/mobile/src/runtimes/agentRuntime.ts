@@ -733,7 +733,9 @@ export function createAgentRuntime(deps: RuntimeDependencies = {
         after_event_seq: cursor.toString() }, reader.signal, (name, payload) => {
         if (!current(active.generation) || reader.signal.aborted) return;
         if (name === 'error') throw new Error('mobile.agent.directoryStreamFailed');
-        markLiveStreamHealthy();
+        // The 'connected' handshake proves the transport opened, not that the
+        // stream stays alive; do not use it to reset reconnect backoff.
+        if (name !== 'connected') markLiveStreamHealthy();
         if (payload && typeof payload === 'object' && !Array.isArray(payload)) {
           const raw = payload as Record<string, unknown>;
           if (raw.agent_id && raw.agent_id !== agentId) throw new Error('mobile.agent.eventScopeMismatch');
