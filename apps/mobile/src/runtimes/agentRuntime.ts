@@ -155,6 +155,11 @@ export function createAgentRuntime(deps: RuntimeDependencies = {
     if (liveRetryTimer) clearTimeout(liveRetryTimer);
     liveRetryTimer = null;
   };
+  // Backoff only resets when a realtime frame proves the stream is healthy.
+  // A successful REST reconcile must NOT reset it: on deployments where SSE
+  // opens and closes immediately, resetting there would pin reconnects to the
+  // minimum interval and flood the station with directory/list calls.
+  const markLiveStreamHealthy = () => { liveRetryAttempt = 0; };
   // A background realtime stream dropping after the directory is ready must not
   // revoke REST read/write readiness: commands still travel over HTTP. Keep the
   // runtime ready, surface a dismissible live warning, and reconnect with
@@ -176,7 +181,6 @@ export function createAgentRuntime(deps: RuntimeDependencies = {
       await requireCommands().reconcile();
       if (snapshot.selectedConversationId) await readConversation(snapshot.selectedConversationId);
       if (!current(generation)) return;
-      liveRetryAttempt = 0;
       publish({ error: '' });
       tailDirectory(snapshot.selectedAgentId);
       const messages = snapshot.messages[snapshot.selectedConversationId] ?? [];
@@ -717,7 +721,10 @@ export function createAgentRuntime(deps: RuntimeDependencies = {
             if (directoryDirty && !reader.signal.aborted) reconcile();
           });
     };
-    directoryEvents.start(active.session, () => current(active.generation), reconcile,
+    directoryEvents.start(active.session, () => current(active.generation), name => {
+      if (name !== 'connected') markLiveStreamHealthy();
+      reconcile();
+    },
       error => reportLiveStreamFailure(active.generation, error));
     void (async () => {
       cursor = taskId ? await active.cache.loadTaskCursor?.(taskId) ?? 0n : 0n;
@@ -726,6 +733,7 @@ export function createAgentRuntime(deps: RuntimeDependencies = {
         after_event_seq: cursor.toString() }, reader.signal, (name, payload) => {
         if (!current(active.generation) || reader.signal.aborted) return;
         if (name === 'error') throw new Error('mobile.agent.directoryStreamFailed');
+        markLiveStreamHealthy();
         if (payload && typeof payload === 'object' && !Array.isArray(payload)) {
           const raw = payload as Record<string, unknown>;
           if (raw.agent_id && raw.agent_id !== agentId) throw new Error('mobile.agent.eventScopeMismatch');
