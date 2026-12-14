@@ -44,14 +44,14 @@ export interface MobileNotice {
   duration?: number;
   action?: ReactNode;
   /**
-   * Placement category. Mobile defaults to 'function' (top-centered floating
-   * host): the bottom 'process' host would cover the composer and tab bar.
+   * Placement category. Mobile uses the bottom floating host by default; the
+   * mobile stylesheet raises it above the tab bar / composer.
    */
   category?: 'process' | 'function';
 }
 
 export function notify(notice: MobileNotice): () => void {
-  return mobileFeedbackChannel.notify({ category: 'function', ...notice });
+  return mobileFeedbackChannel.notify({ category: 'process', ...notice });
 }
 export const notifySuccess = (message: ReactNode, duration?: number) =>
   notify({ message, tone: 'success', duration });

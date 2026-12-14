@@ -1836,8 +1836,23 @@ select {
   color: inherit;
 }
 
-/* Unified floating feedback: top-centered toasts must clear the dynamic
-   island / status bar under viewport-fit=cover and never shift layout. */
+/* Unified floating feedback (UI/UX rule): transient errors/toasts never take
+   layout space. They float centered near the bottom, just above the bottom
+   tab bar / chat composer band and the home-indicator safe area. */
+.pt-toast-host[data-category='process'] {
+  inset-inline-end: auto;
+  left: 50%;
+  right: auto;
+  bottom: calc(var(--safe-area-bottom) + 76px);
+  transform: translateX(-50%);
+  width: min(92vw, 420px);
+  align-items: stretch;
+}
+
+.pt-toast-host[data-category='process'] .pt-toast {
+  width: 100%;
+}
+
 .pt-toast-host[data-category='function'] {
   top: calc(var(--safe-area-top, env(safe-area-inset-top, 0px)) + 8px);
 }
@@ -3518,79 +3533,57 @@ span.message-avatar {
   text-align: center;
 }
 
-/* WeChat-style press-and-hold voice control. touch-action keeps pointermove
-   alive while the finger slides up to the cancel zone. */
-.voice-hold-button {
-  touch-action: none;
+/* Voice input toggle (text mode, left of the field). The recording state
+   reuses the same bar frame; see .composer-recording-surface. */
+.voice-toggle-button {
   -webkit-user-select: none;
   user-select: none;
 }
 
-.voice-hold-button:active {
+.voice-toggle-button:active {
   transform: scale(0.94);
 }
 
-.voice-recording-overlay {
-  position: fixed;
-  inset: 0;
-  z-index: 360;
-  display: grid;
-  place-items: center;
-  padding: 24px;
-  pointer-events: none;
-}
-
-.voice-recording-hud {
+/* Inline recording surface: occupies the text field frame at equal height. */
+.composer-recording-surface {
   display: flex;
-  flex-direction: column;
+  flex: 1 1 auto;
   align-items: center;
   gap: 10px;
-  width: min(248px, 72vw);
-  padding: 22px 18px 16px;
-  border-radius: 20px;
-  background: rgba(24, 26, 32, 0.92);
-  box-shadow: 0 18px 48px rgba(15, 23, 42, 0.32);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  color: #f8fafc;
-  pointer-events: auto;
+  width: 100%;
+  min-height: 40px;
+  padding-inline: 4px;
 }
 
-.voice-recording-emblem {
-  display: grid;
-  place-items: center;
-  width: 64px;
-  height: 64px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.14);
-  color: #f8fafc;
-  transition: background-color 140ms ease, transform 140ms ease;
-}
-
-.voice-recording-emblem.is-cancel {
-  background: var(--pt-danger, #ef4444);
-  transform: scale(1.04);
-}
-
-.voice-recording-wave {
+.composer-recording-wave {
   display: flex;
+  flex: 1 1 auto;
   align-items: center;
   justify-content: center;
   gap: 3px;
-  height: 34px;
+  min-width: 0;
+  height: 26px;
 }
 
-.voice-wave-bar {
+.composer-recording-bar {
+  flex: 0 0 auto;
   width: 3px;
   height: 100%;
   border-radius: 2px;
-  background: rgba(226, 232, 240, 0.82);
+  background: var(--pt-primary, #2f6a50);
+  opacity: 0.72;
   transform-origin: center;
   animation: voice-wave-pulse 0.72s ease-in-out infinite alternate;
 }
 
-.voice-recording-overlay[data-state='cancel'] .voice-wave-bar {
-  background: rgba(248, 113, 113, 0.95);
+.composer-recording-time {
+  flex: 0 0 auto;
+  font-size: 14px;
+  font-weight: 650;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+  color: var(--pt-text);
 }
 
 @keyframes voice-wave-pulse {
@@ -3598,58 +3591,8 @@ span.message-avatar {
   to { transform: scaleY(1); }
 }
 
-.voice-recording-time {
-  font-size: 15px;
-  font-weight: 650;
-  line-height: 1.2;
-  font-variant-numeric: tabular-nums;
-  letter-spacing: 0.02em;
-}
-
-.voice-recording-hint {
-  max-width: 100%;
-  padding: 5px 12px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.12);
-  color: #f1f5f9;
-  font-size: 12.5px;
-  line-height: 1.35;
-  text-align: center;
-  white-space: nowrap;
-  transition: background-color 140ms ease, color 140ms ease;
-}
-
-.voice-recording-hint.is-cancel {
-  background: var(--pt-danger, #ef4444);
-  color: #fff;
-}
-
-.voice-recording-fallback-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-top: 2px;
-}
-
-.voice-recording-fallback-actions .pt-button {
-  min-height: 36px;
-  padding-inline: 14px;
-  border-radius: 999px;
-  font-size: 13px;
-}
-
-.voice-recording-fallback-actions .pt-button[data-emphasis='quiet'] {
-  background: rgba(255, 255, 255, 0.14);
-  color: #f8fafc;
-}
-
-.voice-recording-fallback-actions .pt-button[data-emphasis='primary'] {
-  background: #f8fafc;
-  color: #181a20;
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .voice-wave-bar {
+  .composer-recording-bar {
     animation: none;
     transform: scaleY(0.6);
   }

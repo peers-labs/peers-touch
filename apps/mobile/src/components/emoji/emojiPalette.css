@@ -27,7 +27,7 @@
 .mobile-emoji-grid {
   display: grid;
   grid-template-columns: repeat(8, minmax(0, 1fr));
-  gap: 2px;
+  gap: 6px 2px;
 }
 
 .mobile-emoji-cell {
@@ -38,9 +38,10 @@
   min-width: 0;
   padding: 0;
   border: 0;
-  border-radius: 10px;
+  border-radius: 12px;
   background: transparent;
-  font-size: 24px;
+  /* Fill the adaptive cell like WeChat: ~34-42pt glyphs on phones. */
+  font-size: clamp(32px, 9.4vw, 44px);
   line-height: 1;
   cursor: pointer;
   transition: background-color 0.14s ease, transform 0.14s ease;

@@ -1510,12 +1510,12 @@ function ChatPageInner({
     voiceRecorder.stopRecording(true);
   }, [activeConversationKey, voiceRecorder.stopRecording]);
 
-  const startVoiceRecording = (mode: VoiceRecordStartMode = 'latch') => {
+  const startVoiceRecording = async (mode: VoiceRecordStartMode = 'latch'): Promise<boolean> => {
     voiceRecordModeRef.current = mode;
     setComposerEmojiOpen(false);
     composerInputRef.current?.blur();
     setLocalActionError('');
-    void voiceRecorder.startRecording();
+    return voiceRecorder.startRecording();
   };
 
   const openConversation = (conversation: MobileConversation) => {
@@ -2317,7 +2317,11 @@ function ChatPageInner({
               active: voiceRecorder.recording,
               seconds: voiceRecorder.recordingSeconds,
               cancel: () => voiceRecorder.stopRecording(true),
-              finish: () => voiceRecorder.stopRecording(false),
+              finish: () => {
+                // Inline record-mode send goes straight to the outgoing path.
+                voiceRecordModeRef.current = 'hold';
+                voiceRecorder.stopRecording(false);
+              },
             }}
             onChooseFile={openMobileFilePicker}
             onTakePhoto={openMobileCamera}
