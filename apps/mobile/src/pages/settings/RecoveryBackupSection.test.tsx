@@ -19,10 +19,11 @@ vi.mock('../../app/mobileI18n', () => ({
 }));
 vi.mock('@peers-touch/ui', () => ({
   Text: ({ children }: { children: React.ReactNode }) => <span>{children}</span>,
-  Button: ({ children, onClick, execution, actionId }: {
-    children: React.ReactNode; onClick: () => void; execution: string; actionId: string;
+  Icon: ({ iconId }: { iconId: string }) => <span data-icon={iconId} />,
+  Button: ({ children, onClick, execution, actionId, className }: {
+    children: React.ReactNode; onClick: () => void; execution: string; actionId: string; className?: string;
   }) => (
-    <button onClick={onClick} disabled={execution === 'pending'} data-action-id={actionId}>
+    <button onClick={onClick} disabled={execution === 'pending'} data-action-id={actionId} className={className}>
       {children}
     </button>
   ),
@@ -132,4 +133,23 @@ describe('mounted Settings backup completion', () => {
     await act(async () => { root.render(null); });
     expect(readSettingsBackupCompletion(scope)).toBeNull();
   });
+
+  it('aligns the title with other settings cards and flags the missing backup action', async () => {
+    await mount();
+    const header = container.querySelector('.settings-section-header');
+    expect(header).not.toBeNull();
+    expect(header?.querySelector('[data-icon="key-round"]')).not.toBeNull();
+    expect(header?.textContent).toContain('mobile.settings.backup.title');
+    expect(container.querySelector('button')?.className).toContain('recovery-backup-create--missing');
+  });
+
+  it.each(['ready', 'pending_confirmation', 'pending_keys', 'superseded'] as const)(
+    'does not flag the create action when state is %s', async (state) => {
+      native.status.mockResolvedValue({ state });
+      await mount();
+      expect(container.querySelector('button')?.className ?? '').not.toContain(
+        'recovery-backup-create--missing',
+      );
+    },
+  );
 });

@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { Button, Text } from '@peers-touch/ui';
+import { Button, Icon, Text } from '@peers-touch/ui';
 
 import { useMobileI18n } from '../../app/mobileI18n';
 import type { MobileAuthSession } from '../../features/auth/mobileAuthIdentity';
@@ -93,6 +93,9 @@ export function RecoveryBackupSection({ session }: { session: MobileAuthSession 
   }, [input]);
 
   const retry = status === 'pending_confirmation' || status === 'pending_keys';
+  // `no_pending_revision` is the no-backup state (the panel shows the generic
+  // explainer). Do not flag while the initial status query is unresolved.
+  const backupMissing = status === 'no_pending_revision';
   const run = async () => {
     if (busy || status === null) return;
     const owner = generation.current;
@@ -143,14 +146,18 @@ export function RecoveryBackupSection({ session }: { session: MobileAuthSession 
         };
       }}
     >
-      <h2 className="settings-section-title">{t('mobile.settings.backup.title')}</h2>
       <div className="settings-section-body">
+        <div className="settings-section-header">
+          <Icon iconId="key-round" size={16} />
+          <Text strong>{t('mobile.settings.backup.title')}</Text>
+        </div>
         <div role="status">
           <Text tone="secondary">{t(failure ?? (busy
             ? 'mobile.settings.backup.working'
             : status === null ? 'mobile.settings.backup.checking' : statusKeys[status]))}</Text>
         </div>
         <Button
+          className={backupMissing ? 'recovery-backup-create--missing' : undefined}
           execution={busy || status === null ? 'pending' : 'idle'}
           executionLabel={t(status === null ? 'mobile.settings.backup.checking' : 'mobile.settings.backup.working')}
           actionId={retry ? 'settings-backup-retry' : 'settings-backup-create'}
