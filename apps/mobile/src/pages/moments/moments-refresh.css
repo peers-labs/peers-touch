@@ -1,0 +1,64 @@
+/* moments-refresh.css — Pull-to-refresh indicator for the Moments feed.
+   The strip is a zero-height flex child until a touch pull reveals it; it does
+   not occupy layout when idle. Visual grammar matches the compact tool tiles. */
+
+.moments-pull {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: flex-end;
+  justify-content: center;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.moments-pull__chip {
+  display: inline-flex;
+  width: 36px;
+  height: 36px;
+  margin-bottom: 4px;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: var(--pt-radius-md, 11px);
+  background: var(--moments-surface, #ffffff);
+  color: var(--moments-primary, #2f6a50);
+  box-shadow: var(--pt-shadow-rest, 0 1px 2px rgba(20, 24, 22, 0.08));
+  transition:
+    background var(--pt-motion-fast, 120ms) ease,
+    color var(--pt-motion-fast, 120ms) ease,
+    transform var(--pt-motion-fast, 120ms) ease;
+}
+
+.moments-pull__chip--armed {
+  background: var(--moments-primary, #2f6a50);
+  color: #ffffff;
+}
+
+.moments-pull__arrow {
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.moments-pull__arrow--armed {
+  transform: rotate(180deg);
+}
+
+.moments-pull__spinner {
+  animation: moments-pull-spin 0.9s linear infinite;
+}
+
+@keyframes moments-pull-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .moments-pull__arrow,
+  .moments-pull__chip {
+    transition: none;
+  }
+
+  .moments-pull__spinner {
+    animation: none;
+  }
+}

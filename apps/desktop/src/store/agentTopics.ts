@@ -127,6 +127,10 @@ const topicLoadsByAgentId = new Map<string, Promise<AgentTopic[]>>();
 type TopicModelSaveOutcome = 'accepted' | 'rejected' | 'retired';
 const topicModelMutations = new Map<string, { completion: Promise<TopicModelSaveOutcome> }>();
 const topicPlacementMutations = new Map<string, symbol>();
+// Agents with at least one accepted projection. Background reconciliation for
+// these stays silent: flipping `loadingAgentIds` would insert a status row into
+// the topic list and shift established rows on every 60s/turn refresh.
+const loadedTopicAgents = new Set<string>();
 let projectionEpoch = 0;
 
 export const useAgentTopicStore = createDesktopStore<AgentTopicState>('agentTopics', (set, get) => ({
@@ -152,12 +156,18 @@ export const useAgentTopicStore = createDesktopStore<AgentTopicState>('agentTopi
     let load!: Promise<AgentTopic[]>;
     load = (async () => {
       log.info('agentTopics', 'loading agent topics', { agentId, reason });
+      // Only the first projection of an Agent owns the loading surface. Once an
+      // accepted list exists, periodic/turn reconciliation is a background
+      // refetch and must not toggle loading or move the established rows.
+      const isBackgroundRefresh = loadedTopicAgents.has(agentId);
       set((state) => {
         const loadErrorsByAgentId = { ...state.loadErrorsByAgentId };
         delete loadErrorsByAgentId[agentId];
         return {
           activeAgentId: findSelectedAgentId() === agentId ? agentId : state.activeAgentId,
-          loadingAgentIds: { ...state.loadingAgentIds, [agentId]: true },
+          loadingAgentIds: isBackgroundRefresh
+            ? state.loadingAgentIds
+            : { ...state.loadingAgentIds, [agentId]: true },
           loadErrorsByAgentId,
           lastError: undefined,
         };
@@ -173,9 +183,12 @@ export const useAgentTopicStore = createDesktopStore<AgentTopicState>('agentTopi
           ...drafts,
           ...sessions.map((session) => normalizeTopic(session, existingByKey.get(session.key))),
         ]);
+        loadedTopicAgents.add(agentId);
         set((state) => ({
           topicsByAgentId: { ...state.topicsByAgentId, [agentId]: topics },
-          loadingAgentIds: { ...state.loadingAgentIds, [agentId]: false },
+          loadingAgentIds: isBackgroundRefresh
+            ? state.loadingAgentIds
+            : { ...state.loadingAgentIds, [agentId]: false },
         }));
         return topics;
       } catch (error) {
@@ -189,7 +202,9 @@ export const useAgentTopicStore = createDesktopStore<AgentTopicState>('agentTopi
         };
         log.error('agentTopics', 'failed to load agent topics', { agentId, reason, error: message });
         set((state) => ({
-          loadingAgentIds: { ...state.loadingAgentIds, [agentId]: false },
+          loadingAgentIds: isBackgroundRefresh
+            ? state.loadingAgentIds
+            : { ...state.loadingAgentIds, [agentId]: false },
           loadErrorsByAgentId: {
             ...state.loadErrorsByAgentId,
             [agentId]: loadError,
@@ -547,6 +562,7 @@ export const useAgentTopicStore = createDesktopStore<AgentTopicState>('agentTopi
     const keys = new Set((get().topicsByAgentId[agentId] || []).map((topic) => topic.key));
     keys.add(createAgentDraftKey(agentId));
     topicLoadsByAgentId.delete(agentId);
+    loadedTopicAgents.delete(agentId);
     for (const key of keys) {
       topicModelMutations.delete(key);
       topicPlacementMutations.delete(key);
@@ -566,6 +582,7 @@ export const useAgentTopicStore = createDesktopStore<AgentTopicState>('agentTopi
   resetProjection: () => {
     projectionEpoch++;
     topicLoadsByAgentId.clear();
+    loadedTopicAgents.clear();
     topicModelMutations.clear();
     topicPlacementMutations.clear();
     set({

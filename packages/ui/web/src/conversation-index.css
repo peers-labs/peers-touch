@@ -1,23 +1,38 @@
-.pt-conversation-index{display:flex;align-items:center;justify-content:center;width:28px;max-height:100%;color:var(--pt-muted)}
-/* The rail is a quiet dot track: it never paints a hover capsule, so the
-   two-dot/two-turn identity stays clean against the reading column. */
-.pt-conversation-index-rail{display:flex;flex-direction:column;align-items:center;justify-content:space-around;width:22px;height:var(--pt-index-height);max-height:100%;padding:8px 0;border:0;border-radius:14px;background:transparent;cursor:pointer;touch-action:pan-y;box-sizing:border-box}
+.pt-conversation-index{display:flex;align-items:center;justify-content:center;width:28px;height:100%;min-height:0;max-height:100%;color:var(--pt-muted)}
+/* The rail is a single click target. It is a bounded transform viewport: the
+   track is translated only by the committed scroll-spy index (never by hover),
+   so the dots cannot jump under the pointer. */
+.pt-conversation-index-rail{position:relative;display:block;width:22px;max-height:100%;padding:0;border:0;border-radius:14px;background:transparent;cursor:pointer;touch-action:pan-y;box-sizing:border-box;-webkit-appearance:none;appearance:none}
 .pt-conversation-index-rail:focus-visible{outline:2px solid var(--pt-accent);outline-offset:2px}
-.pt-conversation-index-tick{width:4px;height:4px;flex:0 0 auto;border-radius:50%;background:currentColor;opacity:.65;transition:background var(--pt-motion-fast) var(--pt-motion-out),transform var(--pt-motion-fast) var(--pt-motion-out),opacity var(--pt-motion-fast) var(--pt-motion-out)}
-.pt-conversation-index-rail:hover .pt-conversation-index-tick{opacity:.9}
-.pt-conversation-index-tick[data-current]{color:var(--pt-text);opacity:1;transform:scale(1.4)}
+.pt-conversation-index-rail-track{position:relative;display:flex;flex-direction:column;align-items:center;width:100%;will-change:transform;transition:transform var(--pt-motion-fast) var(--pt-motion-out)}
+/* Each item owns one fixed-pitch tile with a centered 4px dot. */
+.pt-conversation-index-tick{position:relative;display:flex;align-items:center;justify-content:center;flex:0 0 auto;width:100%;height:var(--pt-index-tick-hit,16px)}
+.pt-conversation-index-dot{width:4px;height:4px;border-radius:50%;background:currentColor;opacity:.6;transition:background var(--pt-motion-fast) var(--pt-motion-out),transform var(--pt-motion-fast) var(--pt-motion-out),opacity var(--pt-motion-fast) var(--pt-motion-out),box-shadow var(--pt-motion-fast) var(--pt-motion-out)}
+/* The committed scroll-spy destination is the single emphasized dot. Hover
+   never changes color/scale: opening the card is the only pointer action. */
+.pt-conversation-index-tick[data-current] .pt-conversation-index-dot{color:var(--pt-text);opacity:1;transform:scale(1.8);box-shadow:0 0 0 4px color-mix(in srgb,var(--pt-text) 12%,transparent),0 2px 8px color-mix(in srgb,var(--pt-text) 20%,transparent)}
 .pt-conversation-index[data-disabled]{opacity:.5}
-.pt-overlay.pt-conversation-index-popover{padding:6px;width:min(328px,60vw);min-width:0;border:0;overflow:hidden}
-.pt-conversation-index-list{display:flex;flex-direction:column;min-height:0;max-height:inherit}
-.pt-conversation-index-list>[role=listbox]{min-height:0;flex-shrink:1}
-/* One selection wash only: aria-selected follows the single effective index
-   (pointer cursor while moving, controlled active index at rest). The
-   data-current marker must not paint a second, stale block. The background
-   cross-fade is the alternating motion as the pointer slides between rows. */
-.pt-conversation-index-row{display:flex;align-items:center;width:100%;height:34px;border:0;border-radius:var(--pt-radius-sm);background:transparent;text-align:start;color:var(--pt-text);padding:0 10px;cursor:pointer;transition:background-color var(--pt-motion-fast) var(--pt-motion-out)}
-.pt-conversation-index-row:hover,.pt-conversation-index-row[aria-selected=true]{background:var(--pt-subtle)}
+/* While the choice card is open the dot rail fades out. We deliberately keep
+   pointer-events auto: the portal card paints above and covers the rail, and
+   toggling hit-testing off would retarget the pointer at the boundary and
+   oscillate enter/leave (the edge flicker). Opacity-only so the anchor rect
+   never changes and the card cannot drift. */
+.pt-conversation-index[data-open="true"] .pt-conversation-index-rail{opacity:0}
+.pt-conversation-index-rail{transition:opacity var(--pt-motion-overlay,240ms) var(--pt-motion-overlayEase,cubic-bezier(.22,1,.36,1))}
+.pt-conversation-index-popover{padding:0;width:min(336px,62vw);min-width:0;border:1px solid var(--pt-glass-border,var(--pt-border));border-radius:16px;overflow:hidden;box-shadow:var(--pt-shadow-float)}
+/* The list owns the card padding so its pointer-enter/leave surface covers the
+   whole popover (including the former padding ring); this prevents the
+   rail↔card boundary close/reopen flicker. */
+.pt-conversation-index-list{display:flex;flex-direction:column;min-height:0;padding:6px}
+/* Stable choice card: a native scroll list, no pointer scrub transform. The
+   active row is revealed with scrollIntoView when the card opens. */
+.pt-conversation-index-menu{display:flex;flex-direction:column;gap:1px;max-height:408px;min-height:0;overflow-y:auto;overscroll-behavior:contain;border-radius:var(--pt-radius-sm);outline:none;padding:2px}
+.pt-conversation-index-menu:focus-visible{outline:2px solid var(--pt-focus,var(--pt-accent));outline-offset:-2px}
+.pt-conversation-index-row{position:relative;display:flex;align-items:center;width:100%;height:var(--pt-index-row-h,34px);flex:0 0 auto;border:0;border-radius:var(--pt-radius-sm);background:transparent;text-align:start;color:var(--pt-text);padding:0 10px;cursor:pointer;transition:background-color var(--pt-motion-fast) var(--pt-motion-out)}
+.pt-conversation-index-row:hover,.pt-conversation-index-row[data-active="true"]{background:var(--pt-subtle)}
+.pt-conversation-index-row[data-current="true"]:not([data-active="true"]){background:color-mix(in srgb,var(--pt-accent) 8%,transparent)}
 .pt-conversation-index-row:focus-visible{outline:2px solid var(--pt-focus,var(--pt-accent));outline-offset:-2px}
 .pt-conversation-index-row-text{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;line-height:1.4}
 .pt-conversation-index-target{border-radius:var(--pt-radius-sm)}
 .pt-conversation-index-target[data-located]{outline:2px solid color-mix(in srgb,var(--pt-accent) 35%,transparent);outline-offset:2px}
-@media(prefers-reduced-motion:reduce){.pt-conversation-index-tick,.pt-conversation-index-row{transition:none}}
+@media(prefers-reduced-motion:reduce){.pt-conversation-index-dot,.pt-conversation-index-row,.pt-conversation-index-rail-track{transition:none}}

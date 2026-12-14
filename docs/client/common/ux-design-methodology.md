@@ -147,6 +147,46 @@ Rules:
   control. Detailed layout rules live in
   [ui-identity/layout.md §3.1](./ui-identity/layout.md#31-symmetry-and-repeated-row-tracks).
 
+### 2.8 Quiet scroll chrome
+
+Rule (Chinese): 整个应用体系的滚动条在不滚动时自动动画隐藏，滚动时动画出现；
+遵守 `prefers-reduced-motion`；不改变布局尺寸（保留 `scrollbar-gutter` 或等价占位，
+避免内容抖动）。
+
+The authoritative, maintained wording and implementation contract live in
+[ui-identity/layout.md §9.1 Scroll Chrome](./ui-identity/layout.md#91-auto-hide-scrollbars)
+and the
+[`loud-ua-scrollbar-in-quiet-frame`](../../../knowledge/pitfalls/loud-ua-scrollbar-in-quiet-frame.md)
+pitfall. This methodology only promotes the rule; it does not redefine the
+token or geometry.
+
+### 2.9 Floating Transient Feedback Never Moves Layout
+
+Rule (Chinese): 所有瞬时操作反馈（成功 / 失败 / 警告 / 信息）必须使用**同一个全局浮动浮层**
+（toast），不得在文档流内插入会把内容顶开或推移的错误条 / 横幅。浮层 `position: fixed`、
+水平居中，位于**底部略靠上**——抬升到底部 Tab 栏 / 聊天输入区之上并避让 Home 指示条安全区；
+自动消失，不占据布局空间。同一窗口只允许一个 feedback channel，各页面不得自建第二套提示。
+
+Rules:
+
+- Classify the failure before choosing the surface. A transient action failure
+  (send, save, upload, delete, refresh, network retry of one action) is a toast.
+  A persistent, blocking state that leaves the page without usable content
+  (offline with no cache, load failure of the whole surface) remains a full
+  empty/error panel with explicit recovery; it is not a toast.
+- Recoverable failures that need a persistent action (retry / discard) may put
+  that action on the toast; they do not justify an in-flow banner that shifts
+  the layout. Do not rely on a toast alone for a blocking, recoverable state
+  (see §8).
+- The toast geometry is owned once by the shared feedback host / mobile
+  stylesheet (`--safe-area-bottom` + the tab/composer band). Pages must not
+  offset, reposition, or stack their own notice hosts.
+- Error text is always localized and user-readable; a raw transport error key
+  or `GET /api/... (GATEWAY_ERROR)` string is never shown directly. Map
+  transport failures to locale keys at the error boundary.
+- The same rule applies to success/info feedback: one style, one position, one
+  motion across Chat, Contacts, Settings, Moments and circles.
+
 ## 3. UX Dimension Matrix
 
 Every reusable UX contract must declare which dimensions it covers and which dimensions are intentionally out of scope.
@@ -585,3 +625,5 @@ Use this decision rule:
 
 - 2026-06-09: Created methodology from the station protocol selector example to formalize how concrete UX defects become reusable client design contracts.
 - 2026-06-09: Expanded methodology with UX dimensions, artifact decision rules, conflict resolution, case library, and acceptance evidence model.
+- 2026-12-11: Promoted the global auto-hide scrollbar rule (§2.8) with the durable wording and contract owned by `ui-identity/layout.md §9.1`.
+- 2026-12-14: Added §2.9 Floating Transient Feedback Never Moves Layout: one global bottom-raised centered toast for transient feedback; raw transport keys are not user-facing.

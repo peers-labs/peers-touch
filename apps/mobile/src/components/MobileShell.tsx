@@ -52,6 +52,7 @@ import { mobileSearchActions } from '../runtimes/searchRuntime';
 import { SearchEntry } from './SearchEntry';
 import { MobileNavigationHost } from './MobileNavigationHost';
 import { mobileAuthScopeKey } from '../features/auth/mobileAuthIdentity';
+import { useEdgeSwipeBack } from '../app/navigation/edgeSwipeBack';
 
 const SearchPage = lazy(() => import('../pages/SearchPage').then(module => ({ default: module.SearchPage })));
 
@@ -334,6 +335,7 @@ export function MobileShell(props: MobileShellProps) {
   const openOverlay = useMobileNavigationStore((state) => state.openOverlay);
   const closeOverlay = useMobileNavigationStore((state) => state.closeOverlay);
   const contentRef = useRef<HTMLDivElement>(null);
+  const shellRef = useRef<HTMLDivElement>(null);
   const [momentsImmersive, setMomentsImmersive] = useState(false);
 
   const sessions = useSocialStore((state) => state.sessions);
@@ -429,6 +431,35 @@ export function MobileShell(props: MobileShellProps) {
     popDetail();
   }, [popDetail, saveCurrentLocation]);
 
+  // Single in-app back priority shared by the system back affordance and the
+  // left-edge swipe gesture. Returns false when there is no in-app level to
+  // pop (caller may fall back to leaving the app).
+  const handleInAppBack = useCallback((): boolean => {
+    const state = useMobileNavigationStore.getState();
+    if (state.overlayRoute !== null) {
+      state.closeOverlay();
+      return true;
+    }
+    if (activeMobileDetailRoute(state) !== null) {
+      requestSettingsExit(closeDetail);
+      return true;
+    }
+    if (state.primaryRouteId === 'tab:chat' && state.messageSearchOpen) {
+      state.setMessageSearchOpen(false);
+      state.setMessageQuery(state.messagePane, '');
+      return true;
+    }
+    if (state.primaryRouteId === 'tab:moments' && state.momentsSearchOpen) {
+      state.setMomentsSearchOpen(false);
+      state.setMomentsQuery(state.momentsPane, '');
+      return true;
+    }
+    if (state.primaryRouteId === 'tab:agent' && agentSystemBack()) return true;
+    return false;
+  }, [closeDetail]);
+
+  useEdgeSwipeBack(shellRef, handleInAppBack);
+
   const openSearch = useCallback((conversationId = '') => {
     requestSettingsExit(() => {
       mobileSearchActions.prepare(conversationId, language);
@@ -440,26 +471,7 @@ export function MobileShell(props: MobileShellProps) {
     let disposed = false;
     let unsubscribe: (() => Promise<void>) | null = null;
     void platform.subscribeSystemBack(() => {
-      const state = useMobileNavigationStore.getState();
-      if (state.overlayRoute !== null) {
-        state.closeOverlay();
-        return;
-      }
-      if (activeMobileDetailRoute(state) !== null) {
-        requestSettingsExit(closeDetail);
-        return;
-      }
-      if (state.primaryRouteId === 'tab:chat' && state.messageSearchOpen) {
-        state.setMessageSearchOpen(false);
-        state.setMessageQuery(state.messagePane, '');
-        return;
-      }
-      if (state.primaryRouteId === 'tab:moments' && state.momentsSearchOpen) {
-        state.setMomentsSearchOpen(false);
-        state.setMomentsQuery(state.momentsPane, '');
-        return;
-      }
-      if (state.primaryRouteId === 'tab:agent' && agentSystemBack()) return;
+      if (handleInAppBack()) return;
       void platform.systemActions.execute({ kind: 'return_to_system' })
         .catch(() => undefined);
     }).then((release) => {
@@ -473,7 +485,7 @@ export function MobileShell(props: MobileShellProps) {
       disposed = true;
       if (unsubscribe) void unsubscribe();
     };
-  }, [closeDetail, platform]);
+  }, [handleInAppBack, platform]);
 
   const hideTabbar = activeDetail !== null || activeOverlay !== null || momentsImmersive
     || (activeTab === 'agent' && agentFocusMode);
@@ -499,6 +511,7 @@ export function MobileShell(props: MobileShellProps) {
 
   return (
     <div
+      ref={shellRef}
       className={`mobile-shell ${hideTabbar ? 'tabbar-hidden' : ''}`}
       data-product-surface={activeTab === 'chat' && messagePane === 'contacts'
         ? 'shell.contacts-pane' : `shell.${activeTab}-tab`}

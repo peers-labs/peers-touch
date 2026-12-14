@@ -93,7 +93,7 @@ describe('Compact Topic menu and toolbar affordances', () => {
     expect(onSelect).not.toHaveBeenCalled();
   });
 
-  it('keeps the three list actions and a real retry in the expanded rail', async () => {
+  it('keeps the prototype header order, title plus inline count and real actions', async () => {
     const onRetry = vi.fn(), onNewTopic = vi.fn();
     await render(rows, undefined, {
       fullWidth: false, errorLabel: 'Could not load topics', onRetry, onNewTopic,
@@ -101,8 +101,13 @@ describe('Compact Topic menu and toolbar affordances', () => {
     const toolbar = host.querySelector('.pa-topics__toolbar')!;
     expect([...toolbar.querySelectorAll('[data-action-id]')].map(node =>
       node.getAttribute('data-action-id'))).toEqual([
-      'agent.topic.search-open', 'agent.topic.batch-select', 'agent.topic.create',
+      'agent.topic.create', 'agent.topic.batch-select', 'agent.topic.search-open',
+      'agent.topic.filter-reserved', 'agent.topic.collapse-header',
     ]);
+    const title = toolbar.querySelector('.pa-topics__title')!;
+    expect(title).not.toBeNull();
+    expect(title.textContent).toContain('agent.topic.title');
+    expect(toolbar.querySelector('.pa-topics__count-inline')?.textContent).toBe(String(rows.length));
     expect(host.querySelector('[data-pt-agent-topic-list]')).not.toBeNull();
     expect(host.querySelector('[data-pt-topic-rail]')?.getAttribute('style')).toContain('238');
     await click('agent.topic.retry');
@@ -110,6 +115,27 @@ describe('Compact Topic menu and toolbar affordances', () => {
     expect(onRetry).toHaveBeenCalledOnce();
     expect(onNewTopic).toHaveBeenCalledOnce();
     expect(host.querySelector('[data-action-id="agent.topic.collapse"]')).not.toBeNull();
+  });
+
+  it('keeps filter reserved with a concrete reason and never activates it', async () => {
+    await render(rows);
+    const filter = host.querySelector<HTMLButtonElement>(
+      '[data-action-id="agent.topic.filter-reserved"]',
+    )!;
+    expect(filter).not.toBeNull();
+    expect(filter.getAttribute('aria-disabled')).toBe('true');
+    expect(filter.getAttribute('title')).toBe('agent.topic.filterReserved');
+    expect(filter.textContent).toContain('agent.topic.filterReserved');
+    await act(async () => filter.click());
+    // The reserved control must not open search or any filter surface.
+    expect(host.querySelector('input[aria-label="agent.topic.search"]')).toBeNull();
+  });
+
+  it('collapses the rail through the header panel toggle', async () => {
+    const onToggle = vi.fn();
+    await render(rows, undefined, { onToggle });
+    await click('agent.topic.collapse-header');
+    expect(onToggle).toHaveBeenCalledOnce();
   });
 
   it('searches the original titles and batch deletes only the filtered selection', async () => {

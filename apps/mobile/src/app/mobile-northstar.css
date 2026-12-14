@@ -35,13 +35,14 @@ body,
   height: clamp(144px, 38vw, 210px);
   overflow: hidden;
 }
-/* Only the standalone self tab bleeds the cover under the status bar: pull
-   the cover up by the safe-area inset while growing it by the same amount, so
-   its in-flow height is unchanged and the identity body stays below the bar. */
+/* Only the standalone self tab bleeds the cover under the status bar. Match
+   the mobile prototype .ma-hero: a tall full-bleed cover whose empty state is
+   the faint baseline only (inset 0 / radius 0), not an inset dashed card. */
 .mobile-me-identity.is-bleed .mobile-me-cover {
   margin-top: calc(0px - var(--safe-area-top));
-  height: calc(60px + var(--safe-area-top));
-  --pt-profile-cover-inset: calc(var(--safe-area-top) + 4px) 20px 6px;
+  height: calc(196px + var(--safe-area-top));
+  --pt-profile-cover-inset: 0;
+  --pt-profile-cover-radius: 0;
 }
 .mobile-me-cover > img {
   position: absolute;
@@ -94,6 +95,15 @@ body,
   background: rgba(15, 23, 42, 0.22);
   color: #ffffff;
 }
+/* Overlap row that carries name + avatar across the cover's lower edge. */
+.mobile-me-hero-identity {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+  padding: 0 20px;
+}
 .mobile-me-identity-body {
   display: flex;
   flex-direction: column;
@@ -103,8 +113,17 @@ body,
 }
 .mobile-me-avatar {
   position: relative;
-  margin-top: -28px;
   z-index: 1;
+}
+/* Peer detail routes keep the historical left column: avatar above name. */
+.mobile-me-identity.is-peer .mobile-me-hero-identity {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+.mobile-me-identity.is-peer .mobile-me-avatar {
+  order: -1;
+  margin-top: -28px;
 }
 /* Cutting ring: the identity avatar overlaps the cover's lower edge, so a
    paper-colored 2px ring separates it from the artwork — one grammar with
@@ -125,6 +144,44 @@ body,
   flex-wrap: wrap;
   gap: 8px;
   margin-top: 8px;
+}
+
+/* Self Me tab — prototype .ma-hero editorial right-aligned composition. */
+.mobile-me-identity.is-self .mobile-me-hero-identity {
+  justify-content: flex-end;
+  align-items: flex-end;
+  gap: 12px;
+  padding: 0 16px;
+  margin-top: -34px;
+}
+.mobile-me-identity.is-self .mobile-me-name-row {
+  justify-content: flex-end;
+  margin: 0 0 10px;
+}
+.mobile-me-identity.is-self .mobile-me-avatar .mobile-user-avatar {
+  /* The shell-wide avatar radius is 8px !important; the hero uses the
+     prototype's 18px rounded-square grammar. */
+  border-radius: 18px !important;
+}
+.mobile-me-identity.is-self .mobile-me-identity-body {
+  align-items: flex-end;
+  gap: 10px;
+  padding: 14px 16px 22px;
+}
+.mobile-me-meta-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 10px;
+  width: 100%;
+}
+.mobile-me-identity.is-self .mobile-me-statistics {
+  width: 100%;
+  gap: 16px;
+}
+.mobile-me-joined {
+  margin-left: auto;
 }
 .mobile-me-name {
   font-size: var(--pt-type-title-size, 24px);

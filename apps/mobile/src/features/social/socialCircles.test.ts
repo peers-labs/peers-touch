@@ -116,6 +116,38 @@ describe('Station-owned Social Circle projection', () => {
     expect(useSocialCirclesStore.getState().circles).toEqual([]);
   });
 
+  it('does not arm the full-screen loading flag for periodic refreshes after first settle', async () => {
+    const listPage = () => response({
+      circles: [{
+        id: '7',
+        name: 'Family',
+        description: '',
+        memberCount: '1',
+        ownerPtid: 'ptid:alice',
+      }],
+      nextCursor: '',
+      hasMore: false,
+    });
+    ports.execute.mockResolvedValueOnce(listPage());
+
+    await useSocialCirclesStore.getState().refreshCircles();
+    expect(useSocialCirclesStore.getState().initialLoaded).toBe(true);
+    expect(useSocialCirclesStore.getState().loading).toBe(false);
+
+    let resolveSecond: (value: unknown) => void = () => undefined;
+    ports.execute.mockImplementationOnce(() => new Promise((resolve) => {
+      resolveSecond = resolve;
+    }));
+    const second = useSocialCirclesStore.getState().refreshCircles();
+    // The 30s background reconcile must keep the list mounted and silent.
+    expect(useSocialCirclesStore.getState().loading).toBe(false);
+
+    resolveSecond(listPage());
+    await second;
+    expect(useSocialCirclesStore.getState().loading).toBe(false);
+    expect(useSocialCirclesStore.getState().circles).toHaveLength(1);
+  });
+
   it('preserves picker results when remote resolution fails', async () => {
     useSocialCirclesStore.setState({
       sessionKey: 'station-a|ptid:alice|device-a|1',

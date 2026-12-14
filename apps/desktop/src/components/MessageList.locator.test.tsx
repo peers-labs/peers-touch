@@ -2,7 +2,7 @@
 import { act, createRef, forwardRef, type HTMLAttributes } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { MessageList, type MessageListHandle } from './MessageList';
+import { MessageList, resolveReadingMessageId, type MessageListHandle } from './MessageList';
 
 const fixture = vi.hoisted(() => ({
   messages: [
@@ -13,6 +13,7 @@ const fixture = vi.hoisted(() => ({
   scrolling: false,
   scroll: null as HTMLDivElement | null,
   totalSize: 600,
+  virtualizerOptions: null as null | { paddingStart?: number; paddingEnd?: number },
   navigation: undefined as undefined | {
     conversationId: string; messageId: string; turnId?: string; requestId: string; sessionEpoch: number;
   },
@@ -36,7 +37,11 @@ vi.mock('./messages/MessageArtifactPreviewDialog', () => ({
   MessageArtifactPreviewDialog: () => null,
 }));
 vi.mock('@peers-touch/ui', () => ({
-  geometry: { conversationIndex: { highlightDuration: 1600 } },
+  geometry: {
+    conversationIndex: { highlightDuration: 1600 },
+    scrollbar: { gutter: 10 },
+    chat: { scroll: { topClearance: 22, bottomClearance: 28 } },
+  },
   ConversationIndexTarget: forwardRef<HTMLDivElement,
     HTMLAttributes<HTMLDivElement> & { located?: boolean }
   >(({ located, ...props }, ref) => <div {...props} ref={ref} data-located={located || undefined} />),
@@ -61,7 +66,10 @@ vi.mock('@tanstack/react-virtual', () => {
       fixture.scroll!.scrollTop = offset;
     },
   };
-  return { useVirtualizer: () => virtualizer };
+  return { useVirtualizer: (options: { paddingStart?: number; paddingEnd?: number }) => {
+    fixture.virtualizerOptions = options;
+    return virtualizer;
+  } };
 });
 
 let root: Root;
@@ -77,6 +85,7 @@ beforeEach(() => {
   fixture.rows = [0];
   fixture.scrolling = false;
   fixture.totalSize = 600;
+  fixture.virtualizerOptions = null;
   fixture.navigation = undefined;
   fixture.anchor = null;
   fixture.messages = [
@@ -158,6 +167,21 @@ describe('reading position during reversible row measurement', () => {
     readAt(40);
     resize(600);
     expect(scroll.scrollTop).toBe(40);
+  });
+
+  it('keeps tokenized bottom clearance in the measured scroll range', () => {
+    expect(fixture.virtualizerOptions?.paddingEnd).toBe(28);
+    expect(fixture.virtualizerOptions?.paddingStart).toBe(22);
+  });
+
+  it('releases tail-follow on a scrollbar-gutter press so a drag is not re-pinned', () => {
+    // Mounted at the tail (scrollTop 300 = 600 - 300). A gutter pointer press
+    // is an explicit drag intent even without a wheel event.
+    expect(scroll.scrollTop).toBe(300);
+    scroll.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0, clientX: 999, clientY: 100 }));
+    // Growing content must not yank the reader back to the new tail.
+    resize(1044);
+    expect(scroll.scrollTop).toBe(300);
   });
 
   it('cancels retained restoration on a wheel gesture even at the temporary end', () => {
@@ -275,5 +299,113 @@ describe('original message locator focus', () => {
       paint();
       expect(document.activeElement).toBe(origin);
     }
+  });
+});
+
+describe('real scroll intent for the conversation index pin', () => {
+  const renderWithIntent = (intent: () => void) => {
+    act(() => root.render(
+      <MessageList scrollRef={scrollReference} navigationRef={navigation} onUserScrollIntent={intent} />,
+    ));
+  };
+
+  it('emits onUserScrollIntent for wheel, touch, scroll keys and gutter drag', () => {
+    const intent = vi.fn<() => void>();
+    renderWithIntent(intent);
+
+    scroll.dispatchEvent(new WheelEvent('wheel', { deltaY: 24, bubbles: true }));
+    scroll.dispatchEvent(new TouchEvent('touchmove', { bubbles: true }));
+    scroll.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+    scroll.dispatchEvent(new MouseEvent('pointerdown', {
+      bubbles: true, button: 0, clientX: 999, clientY: 100,
+    }));
+    expect(intent).toHaveBeenCalledTimes(4);
+  });
+
+  it('does not emit for a programmatic locateMessage scroll while its guard is active', () => {
+    const intent = vi.fn<() => void>();
+    renderWithIntent(intent);
+
+    act(() => navigation.current!.locateMessage('destination'));
+    // The mocked virtualizer moves scrollTop synchronously; the resulting
+    // scroll event belongs to the programmatic jump and must not release pin.
+    scroll.dispatchEvent(new window.Event('scroll'));
+    expect(intent).not.toHaveBeenCalled();
+
+    // A genuine wheel gesture supersedes the guard and reports intent.
+    scroll.dispatchEvent(new WheelEvent('wheel', { deltaY: 12, bubbles: true }));
+    expect(intent).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('resolveReadingMessageId mid-reading anchor', () => {
+  // Real geometry captured from the Fake Counter session (7 requests at
+  // message indices 0,2,...,12). Content-space prompt tops are stable across
+  // scroll positions; viewport height was 570px and max scroll 1732px.
+  const messages = Array.from({ length: 14 }, (_, i) => ({
+    id: i % 2 === 0 ? `p${i / 2}` : `a${(i - 1) / 2}`,
+  }));
+  const promptStarts = [22, 317, 612, 907, 1225, 1543, 1862];
+  const prompts = promptStarts.map((start, ordinal) => ({
+    messageIndex: ordinal * 2,
+    start,
+  }));
+  const VIEWPORT_HEIGHT = 570;
+  const anchorAt = (scrollTop: number) => scrollTop + VIEWPORT_HEIGHT * 0.5;
+  const resolveAt = (scrollTop: number, distanceFromEnd: number | null = null) =>
+    resolveReadingMessageId(prompts, messages, anchorAt(scrollTop), { distanceFromEnd });
+
+  it('follows the turn whose prompt has reached the viewport midline', () => {
+    // Each row is a real captured scroll position -> expected active request.
+    // The previous top-line algorithm stayed one turn behind in the middle.
+    const cases: Array<[number, string]> = [
+      [0, 'p0'],
+      [12, 'p0'],
+      [356, 'p2'],
+      [700, 'p3'],
+      [1008, 'p4'],
+      [1044, 'p4'],
+      [1326, 'p5'],
+      [1732, 'p6'],
+    ];
+    for (const [scrollTop, expected] of cases) {
+      expect(resolveAt(scrollTop), `scrollTop=${scrollTop}`).toBe(expected);
+    }
+  });
+
+  it('does not jump to the last turn while its prompt only peeks at the bottom', () => {
+    // At scrollTop 1326 the last prompt top is at viewport y=536 (34px visible);
+    // the midline rule keeps p5 active instead of the old "entered viewport" hack.
+    expect(resolveAt(1326)).toBe('p5');
+  });
+
+  it('activates the newest prompt at the true tail even below the midline', () => {
+    // A short final turn can sit below the midline at maximum scroll; the
+    // tight end snap covers it.
+    const shortMessages = [{ id: 'p1' }, { id: 'a1' }, { id: 'p2' }];
+    const shortLast = [
+      { messageIndex: 0, start: 20 },
+      { messageIndex: 2, start: 1000 },
+    ];
+    expect(resolveReadingMessageId(shortLast, shortMessages, 950, { distanceFromEnd: 0 })).toBe('p2');
+    expect(resolveReadingMessageId(shortLast, shortMessages, 950, { distanceFromEnd: 24 })).toBe('p2');
+    // Beyond the snap band the midline rule owns the decision: the last prompt
+    // (top 1000) is still below the anchor (950), so p1 stays active.
+    expect(resolveReadingMessageId(shortLast, shortMessages, 950, { distanceFromEnd: 25 })).toBe('p1');
+  });
+
+  it('skips prompts that are not measured/mounted and defaults to the first', () => {
+    const sparseMessages = [{ id: 'p0' }, { id: 'a0' }, { id: 'p1' }];
+    const sparse = [
+      { messageIndex: 0, start: null },
+      { messageIndex: 2, start: 1225 },
+    ];
+    expect(resolveReadingMessageId(sparse, sparseMessages, 1329)).toBe('p1');
+    const unmeasured = [{ messageIndex: 0, start: null }];
+    expect(resolveReadingMessageId(unmeasured, sparseMessages, 500)).toBe('p0');
+  });
+
+  it('returns null when there are no prompts', () => {
+    expect(resolveReadingMessageId([], messages, 500)).toBeNull();
   });
 });

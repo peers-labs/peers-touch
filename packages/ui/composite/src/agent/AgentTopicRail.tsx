@@ -295,7 +295,8 @@ export function AgentTopicRail({
       {/* List actions belong above their topics. Search and batch selection
           use the same reserved header rather than moving the action rail. */}
       {(!searchOpen || selectionMode) && (
-        <Flex direction="row" align="center" gap={4} className="ptc-agent-topic-head pa-topics__toolbar">
+        <Flex direction="row" align="center" gap={selectionMode ? 4 : 6}
+          className={`ptc-agent-topic-head pa-topics__toolbar${selectionMode ? '' : ' pa-topics__toolbar--heading'}`}>
           {selectionMode ? (
             <>
               <Checkbox
@@ -335,37 +336,62 @@ export function AgentTopicRail({
             </>
           ) : (
             <>
-              <Text tone="secondary" className="pa-topics__count">
-                {t('agent.topic.count', { count: topics.length })}
-              </Text>
+              <strong className="pa-topics__title">
+                {t('agent.topic.title')}
+                <span className="pa-topics__count-inline">{topics.length}</span>
+              </strong>
               <span className="pa-topics__bar-spacer" />
-              <IconButton
-                actionId="agent.topic.search-open"
-                iconId="search"
-                iconSize={15}
-                label={t('agent.topic.search')}
-                emphasis="quiet"
-                density="compact"
-                onActivate={() => setSearchOpen(true)}
-              />
-              <IconButton
-                actionId="agent.topic.batch-select"
-                iconId="list-checks"
-                iconSize={15}
-                label={t('agent.topic.batch.select')}
-                emphasis="quiet"
-                density="compact"
-                onActivate={() => setSelectionMode(true)}
-              />
-              <IconButton
-                actionId="agent.topic.create"
-                iconId="message-square-plus"
-                iconSize={15}
-                label={t('agent.topic.new')}
-                emphasis="quiet"
-                density="compact"
-                onActivate={onNewTopic}
-              />
+              <span className="pa-topics__tools">
+                <IconButton
+                  actionId="agent.topic.create"
+                  iconId="message-square-plus"
+                  iconSize={15}
+                  label={t('agent.topic.new')}
+                  emphasis="quiet"
+                  density="compact"
+                  onActivate={onNewTopic}
+                />
+                <IconButton
+                  actionId="agent.topic.batch-select"
+                  iconId="list-checks"
+                  iconSize={15}
+                  label={t('agent.topic.batch.select')}
+                  emphasis="quiet"
+                  density="compact"
+                  onActivate={() => setSelectionMode(true)}
+                />
+                <IconButton
+                  actionId="agent.topic.search-open"
+                  iconId="search"
+                  iconSize={15}
+                  label={t('agent.topic.search')}
+                  emphasis="quiet"
+                  density="compact"
+                  onActivate={() => setSearchOpen(true)}
+                />
+                {/* Filtering is a reserved affordance: it stays visible with a
+                    concrete reason, but never dispatches a filter. */}
+                <span className="pa-topics__tool-reserved" title={t('agent.topic.filterReserved')}>
+                  <IconButton
+                    actionId="agent.topic.filter-reserved"
+                    iconId="sliders-horizontal"
+                    iconSize={15}
+                    label={t('agent.topic.filterReserved')}
+                    emphasis="quiet"
+                    density="compact"
+                    availability={{ kind: 'disabled', reason: t('agent.topic.filterReserved') }}
+                  />
+                </span>
+                <IconButton
+                  actionId="agent.topic.collapse-header"
+                  iconId="panel-left-close"
+                  iconSize={15}
+                  label={t('agent.common.collapse')}
+                  emphasis="quiet"
+                  density="compact"
+                  onActivate={onToggle}
+                />
+              </span>
             </>
           )}
         </Flex>

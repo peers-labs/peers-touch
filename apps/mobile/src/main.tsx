@@ -2,6 +2,7 @@ import { Component, StrictMode, type ErrorInfo, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 
 import { App } from './App';
+import { resetMobileNavigation } from './app/navigation';
 import { MobileNorthStarProvider } from './app/MobileNorthStarProvider';
 import { installMobileWebGuards } from './app/installMobileWebGuards';
 import enCommon from '../../../packages/locales/en/common.json';
@@ -130,6 +131,12 @@ class RootErrorBoundary extends Component<{ children: ReactNode }, RootErrorStat
 }
 
 installMobileWebGuards();
+
+// A fresh JS realm is a process cold start (kill + relaunch). Always begin at
+// the first primary tab with an empty detail stack, even if a persisted view
+// checkpoint from the previous process exists. Warm resume never reloads this
+// module, so it is unaffected.
+resetMobileNavigation();
 
 if (import.meta.env.VITE_ACCEPTANCE_HARNESS === '1') {
   void import('./acceptance/registry').then(({ installMobileAcceptanceHarness }) => {

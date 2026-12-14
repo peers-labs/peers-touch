@@ -1,4 +1,4 @@
-import { Alert, Button, Empty, Flex, ScrollArea } from '@peers-touch/ui';
+import { Alert, Button, Empty, Flex, IconButton, ScrollArea } from '@peers-touch/ui';
 import enChat from '../../../../../locales/en/chat.json';
 import zhChat from '../../../../../locales/zh-CN/chat.json';
 import { makeTranslate, usePrefs } from '../../prefs';
@@ -43,7 +43,31 @@ export function ConversationPane({ topicId, topicTitle, controller, extensions, 
   const results = needle ? (session?.messages ?? []).filter(message =>
     [message.content, ...(message.attachments?.map(item => item.name) ?? [])].join(' ').toLocaleLowerCase().includes(needle),
   ).map(message => ({ id: message.id, label: message.content || message.attachments?.map(item => item.name).join(', ') || '' })) : [];
+  const shareReservedLabel = 'Share (coming soon)';
+  const panelOpen = workbench?.panelOpen ?? false;
+  const panelToggleLabel = panelOpen ? 'Collapse panel' : 'Expand panel';
+  const topActions = (
+    <>
+      <span className="pt-conversation-tools-reserved" title={shareReservedLabel}>
+        <IconButton actionId="wb.rail.share" iconId="share-2" iconSize={16}
+          label={shareReservedLabel} emphasis="quiet" density="compact"
+          availability={{ kind: 'disabled', reason: shareReservedLabel }}
+          data-pt-workbench-rail-item="share" data-pt-wb-rail-item="share" />
+      </span>
+      <IconButton actionId="wb.rail.panel-toggle"
+        iconId={panelOpen ? 'panel-right-close' : 'panel-right-open'} iconSize={16}
+        label={panelToggleLabel} emphasis="quiet" density="compact"
+        aria-pressed={panelOpen}
+        onActivate={() => {
+          if (!workbench) return;
+          if (workbench.panelOpen) workbench.closePanel();
+          else workbench.openPanel();
+        }}
+        data-pt-workbench-rail-item="panel-toggle" data-pt-wb-rail-item="panel-toggle" />
+    </>
+  );
   const rail = <WorkbenchRail label={t('agent.workbench.title')}
+    topActions={topActions}
     tools={WORKBENCH_TOOLS.map(tool => ({ id: tool.id, iconId: tool.iconId, label: t(tool.labelKey) }))}
     onOpenTool={id => { const tool = WORKBENCH_TOOLS.find(item => item.id === id); if (tool) workbench.openTool(tool.id); }}
     searchOpen={search.open}
@@ -97,7 +121,7 @@ export function ConversationPane({ topicId, topicTitle, controller, extensions, 
       <RequestIndex items={session.messages.filter(message => message.role === 'user').map(message => ({
         id: message.id, label: message.content || '附件',
       }))} activeId={session.messages.filter(message => message.role === 'user').at(-1)?.id}
-        label="请求导航" listLabel="请求列表" onNavigate={id => {
+        label="请求导航" listLabel="请求列表" placement="right" appearance="glass" onNavigate={id => {
           document.getElementById(`request-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
         }} />
       <ScrollArea className="pa-message-list" scrollbarVisibility="activity" aria-label={topicTitle}>

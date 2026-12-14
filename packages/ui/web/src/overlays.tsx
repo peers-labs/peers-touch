@@ -90,6 +90,13 @@ interface OverlayLayerProps extends Omit<HTMLAttributes<HTMLDivElement>, 'childr
   anchorPoint?: {x:number;y:number};
   placement?: OverlayPlacement;
   inputMode?: 'pointer' | 'keyboard';
+  /** For side placements, align the popup's start edge with the anchor's
+   *  start edge so the popup overlaps/covers its trigger instead of sitting
+   *  beyond it (e.g. a flyout card covering a dot rail). */
+  overlapAnchor?: boolean;
+  /** For side placements, center the popup on the anchor's cross-axis center
+   *  (so a tall card shares the horizontal centerline of a dot column). */
+  centerAlong?: boolean;
   onDismiss: (reason: DismissReason, preserveFocus?: boolean) => void;
   label?: string;
   labelledBy?: string;
@@ -109,7 +116,7 @@ interface OverlayLayerProps extends Omit<HTMLAttributes<HTMLDivElement>, 'childr
   returnFocus?: () => HTMLElement | null;
 }
 function OverlayLayer({
-  children, open, kind, anchor, positionAnchor, gap = 4, anchorPoint, placement = 'bottom', inputMode = 'keyboard', onDismiss,
+  children, open, kind, anchor, positionAnchor, gap = 4, anchorPoint, placement = 'bottom', inputMode = 'keyboard', overlapAnchor = false, centerAlong = false, onDismiss,
   label, labelledBy, describedBy, className = '', style, dismissOutside = true, arrow = false, arrowOffset,
   returnFocus, id: providedId, ...rootAttributes
 }: OverlayLayerProps) {
@@ -153,8 +160,13 @@ function OverlayLayer({
         top = edgeBottom ? a.bottom - r.height : a.top;
       }
       if (placement === 'right' || placement === 'right-bottom') {
-        left = a.right + gap;
+        left = overlapAnchor ? a.left : a.right + gap;
         top = edgeBottom ? a.bottom - r.height : a.top;
+      }
+      // Center a side popup on the anchor's cross-axis center so a tall card
+      // shares one horizontal centerline with a compact dot column.
+      if (centerAlong && (placement === 'left' || placement === 'right')) {
+        top = (a.top + a.bottom) / 2 - r.height / 2;
       }
       // Clamp inside the anchor's clip frame when one exists (also rebased to
       // the containing-block space); otherwise the containing block itself is
@@ -419,6 +431,10 @@ export interface PopoverProps {
   density?: 'compact' | 'normal';
   /** Glass uses the shared frosted material without fading the content. */
   appearance?: 'raised' | 'glass';
+  /** Overlap the trigger for side placements (flyout covers its anchor). */
+  overlapAnchor?: boolean;
+  /** Center the popup on the anchor cross-axis for side placements. */
+  centerAlong?: boolean;
   gap?: number;
   /** Show a caret pointing at the owner. */
   arrow?: boolean;
@@ -430,13 +446,13 @@ export interface PopoverProps {
   returnFocus?: () => HTMLElement | null;
 }
 export function Popover({ children, content, open: controlled, onOpenChange, placement, positionAnchor, gap,
-  label, className, density, appearance = 'raised', inputMode: controlledInputMode, returnFocus, arrow, arrowOffset }: PopoverProps) {
+  label, className, density, appearance = 'raised', inputMode: controlledInputMode, returnFocus, overlapAnchor, centerAlong, arrow, arrowOffset }: PopoverProps) {
   const [local, setLocal] = useState(false), open = controlled ?? local;
   const toggle = (value: boolean) => { setLocal(value); onOpenChange?.(value); };
   const { trigger, anchor, focusTrigger, inputMode } = useTrigger(children, open, toggle, 'popover');
   const host = useOverlayHost();
   return <>{trigger}<OverlayLayer open={open} kind="popover" anchor={anchor} positionAnchor={positionAnchor} placement={placement}
-    gap={gap} arrow={arrow} arrowOffset={arrowOffset}
+    gap={gap} overlapAnchor={overlapAnchor} centerAlong={centerAlong} arrow={arrow} arrowOffset={arrowOffset}
     inputMode={controlledInputMode ?? inputMode}
     returnFocus={returnFocus}
     label={label} className={className} data-density={density} data-appearance={appearance}

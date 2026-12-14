@@ -1,12 +1,18 @@
 .ptc-provider-plugins { min-width: 0; padding: var(--pt-space-md); background: var(--pt-canvas); color: var(--pt-text); }
 .ptc-provider-plugins-hint, .ptc-provider-plugins-empty { color: var(--pt-secondary); }
-.ptc-provider-plugins-feedback { min-height: 80px; display: flex; flex-direction: column; justify-content: center; gap: var(--pt-space-sm); }
+/* Feedback only reserves rhythm while it actually carries a status; an empty
+   live region must not paint the old 80px void. */
+.ptc-provider-plugins-feedback { display: flex; flex-direction: column; justify-content: center; gap: var(--pt-space-sm); }
+.ptc-provider-plugins-feedback:not(:empty) { min-height: 40px; }
+.ptc-provider-plugins-feedback:empty { display: none; }
 .ptc-provider-plugins-job { display: flex; flex-direction: column; gap: var(--pt-space-sm); }
 .ptc-provider-plugins-id { font-family: var(--pt-mono); overflow-wrap: anywhere; }
-.ptc-provider-plugins-upload { display: flex; flex-wrap: wrap; align-items: center; gap: var(--pt-space-md); margin-block: var(--pt-space-md); }
+.ptc-provider-plugins-upload { display: flex; flex-wrap: wrap; align-items: center; gap: var(--pt-space-md); margin-block: var(--pt-space-sm); }
 .ptc-provider-plugins-upload > span { color: var(--pt-secondary); font-size: var(--pt-type-small-size); }
-.ptc-provider-plugins-groups { min-height: 260px; display: flex; flex-direction: column; gap: var(--pt-space-md); }
-.ptc-provider-plugins-empty { text-align: center; padding-block: var(--pt-space-xl); }
+/* The groups region sizes to its content: the empty state is one compact hint
+   rather than a fixed 260px grey block. Installed groups still get their gap. */
+.ptc-provider-plugins-groups { min-height: 0; display: flex; flex-direction: column; gap: var(--pt-space-md); }
+.ptc-provider-plugins-empty { margin: 0; padding-block: var(--pt-space-xs) var(--pt-space-sm); font-size: var(--pt-type-small-size); text-align: start; }
 .ptc-provider-plugins-group { min-width: 0; border-block-start: 1px solid var(--pt-border); padding-block: var(--pt-space-md); }
 .ptc-provider-plugins-group-head, .ptc-provider-plugins-tags, .ptc-provider-plugins-meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--pt-space-sm); min-width: 0; }
 .ptc-provider-plugins-version-block { min-width: 0; border-block-start: 1px dashed var(--pt-border); padding-block: var(--pt-space-sm); }

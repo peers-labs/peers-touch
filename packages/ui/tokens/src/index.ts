@@ -17,6 +17,10 @@ export const geometry = {
   chatRail: { defaultWidth: 300, minWidth: 64, rowsMinWidth: 144, toolsMinWidth: 160, rowHeight: 48, maxWidth: 360, keyboardStep: 16, resizeHitWidth: 10 },
   conversationIndex: { rowHeight: 56, listHeight: 336, maximumTicks: 64, highlightDuration: 1600 },
   scrollbar: { gutter: 10, thumbInset: 3, idleDelay: 600 },
+  // Tail clearance for virtualized conversation scroll hosts. The bottom
+  // value is the guaranteed reachable space below the last turn so scrollbar
+  // drag and wheel can bring the final action row fully clear of the composer.
+  chat: { scroll: { topClearance: 22, bottomClearance: 28 } },
   drawer: { work: { minimum: 200, usable: 280, reading: 480, compactTools: 400, sideActionRail: 720 }, leaf: { width: 320 } },
   icon: { compact: 16, normal: 18, comfortable: 20 },
   font: {
@@ -28,6 +32,11 @@ export const geometry = {
   social: { feedTopThreshold: 4, feedPillInset: 4, authorAvatar: 48, profileAvatar: 72 },
   motion: {
     instant: 0, fast: 100, surface: 140, searchReveal: 160, normal: 200, slow: 300, navigation: 420,
+    // Single canonical entrance for every floating surface (popover/menu/
+    // dialog/drawer/flyout/search). 240ms with the emphasized decel curve is
+    // smooth without feeling sluggish; micro-transitions keep using fast/surface.
+    overlay: 240,
+    overlayEase: 'cubic-bezier(.22,1,.36,1)',
     searchFocus: 'cubic-bezier(.22,1,.36,1)',
     drawer: 'cubic-bezier(.25,.25,.5,1)',
     standard: 'cubic-bezier(0.645, 0.045, 0.355, 1)',

@@ -122,10 +122,12 @@
 }
 
 /* Quiet scrollbars — one grammar for every scrolling surface inside the
-   frame and its portaled overlays. The UA default is admin chrome: a thick
-   solid gray track+thumb that shouts over the content. Here the gutter is
-   transparent and the thumb is a thin neutral pill (4px painted inside a
-   10px gutter), warming only on hover. No track, no corner, no arrows. */
+   frame and its portaled overlays. The gutter stays 10px so layout never
+   shifts; the thumb is transparent at rest and fades in only while the shared
+   scroll-activity controller marks the host (`data-pt-scroll-active`) or the
+   pointer is over the host (a fallback for entries without the controller).
+   The owned ScrollArea keeps its own higher-specificity
+   `data-scrollbar-active` contract. Neutral ink via the skin token. */
 @supports selector(::-webkit-scrollbar) {
   .sk-theme, .sk-theme * {
     scrollbar-width: auto;
@@ -135,6 +137,9 @@
 @supports not selector(::-webkit-scrollbar) {
   .sk-theme, .sk-theme * {
     scrollbar-width: thin;
+    scrollbar-color: transparent transparent;
+  }
+  .sk-theme [data-pt-scroll-active='true'] {
     scrollbar-color: color-mix(in srgb, var(--sk-text) 22%, transparent) transparent;
   }
 }
@@ -142,15 +147,24 @@
 .sk-theme ::-webkit-scrollbar-track,
 .sk-theme ::-webkit-scrollbar-corner { background: transparent; }
 .sk-theme ::-webkit-scrollbar-thumb {
-  background-color: color-mix(in srgb, var(--sk-text) 16%, transparent);
+  background-color: transparent;
   border: 3px solid transparent;
   border-radius: 999px;
   background-clip: padding-box;
+  transition: background-color var(--pt-motion-fast, 100ms) var(--pt-motion-out, ease-out);
 }
-.sk-theme ::-webkit-scrollbar-thumb:hover {
+.sk-theme [data-pt-scroll-active='true']::-webkit-scrollbar-thumb,
+.sk-theme *:hover::-webkit-scrollbar-thumb {
+  background-color: color-mix(in srgb, var(--sk-text) 16%, transparent);
+}
+.sk-theme [data-pt-scroll-active='true']::-webkit-scrollbar-thumb:hover,
+.sk-theme *:hover::-webkit-scrollbar-thumb:hover {
   background-color: color-mix(in srgb, var(--sk-text) 30%, transparent);
 }
 .sk-theme ::-webkit-scrollbar-thumb:horizontal { border-width: 2px 3px; }
+@media (prefers-reduced-motion: reduce) {
+  .sk-theme ::-webkit-scrollbar-thumb { transition: none; }
+}
 
 .sk-shell-bg {
   position: absolute; inset: 0 0 0 60px; z-index: 0; overflow: hidden;

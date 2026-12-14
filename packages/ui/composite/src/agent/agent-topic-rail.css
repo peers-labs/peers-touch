@@ -42,7 +42,38 @@
 }
 .ptc-agent-topic-count { font-size: 11px; text-align: center; }
 .pa-topics__bar-spacer { flex: 1 1 auto; min-width: 0; }
-.pa-topics__count { font-size: 13px; font-weight: 600; white-space: nowrap; }
+/* North-star topic header: one 34px row, 12px leading inset and 8px trailing. */
+.ptc-agent-topic-head.pa-topics__toolbar--heading {
+  height: 34px;
+  padding: 0 8px 0 12px;
+}
+.pa-topics__title {
+  flex: 0 1 auto;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  color: var(--pt-text);
+  font-size: var(--pt-type-body-size);
+  font-weight: var(--pt-type-strong);
+  line-height: 1.25;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.pa-topics__count-inline {
+  margin-left: 3px;
+  color: var(--pt-muted);
+  font-size: var(--pt-type-small-size);
+  font-weight: var(--pt-type-strong);
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.pa-topics__tools {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  gap: 2px;
+}
+.pa-topics__tool-reserved { display: inline-flex; }
 .pa-topics__toolbar .pa-topics__select-all {
   min-width: 0; min-height: 0; gap: 4px; font-size: 12px; color: var(--pt-secondary);
 }

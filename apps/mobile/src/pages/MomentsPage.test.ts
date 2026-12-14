@@ -125,6 +125,14 @@ describe('Moments feed-first interaction source contract', () => {
     new URL('../styles.css', import.meta.url),
     'utf8',
   );
+  const pullRefreshSource = readFileSync(
+    new URL('./moments/MomentsPullToRefresh.tsx', import.meta.url),
+    'utf8',
+  );
+  const refreshCss = readFileSync(
+    new URL('./moments/moments-refresh.css', import.meta.url),
+    'utf8',
+  );
 
   it('keeps one selected inline thread without ordinary Detail navigation', () => {
     expect(source).toContain('selectedThreadPostId');
@@ -173,9 +181,12 @@ describe('Moments feed-first interaction source contract', () => {
   });
 
   it('matches the prototype feed frame and native scroll ownership', () => {
-    expect(moduleStyles).toMatch(
-      /\.moments-feed\s*\{[\s\S]*?gap:\s*10px;[\s\S]*?padding:\s*10px 12px 20px;/,
-    );
+    const feedBlock =
+      moduleStyles.match(/\.moments-feed\s*\{([\s\S]*?)\n\}/)?.[1] ?? '';
+    // Confirmed mobile prototype .ma-moments-scroll rhythm: 12px card gap and
+    // 10px side / 24px bottom inset.
+    expect(feedBlock).toMatch(/gap:\s*12px;/);
+    expect(feedBlock).toMatch(/padding:\s*2px 10px 24px;/);
     expect(scopeHeaderSource).toContain('density="comfortable"');
     expect(moduleStyles).not.toContain('.moments-header-actions');
     expect(moduleStyles).toMatch(
@@ -184,6 +195,35 @@ describe('Moments feed-first interaction source contract', () => {
     expect(moduleStyles).not.toContain(
       'padding-bottom: calc(var(--tabbar-height)',
     );
+  });
+
+  it('uses floating token cards and the prototype single-row action foot', () => {
+    const articleBlock =
+      moduleStyles.match(/\.moments-article\s*\{([\s\S]*?)\n\}/)?.[1] ?? '';
+    expect(articleBlock).toMatch(/border-radius:\s*var\(--pt-radius-xl/);
+    expect(articleBlock).toMatch(/padding:\s*14px 15px;/);
+    expect(articleBlock).toMatch(/border:\s*1px solid var\(--moments-border\)/);
+    expect(articleBlock).toMatch(/background:\s*var\(--moments-surface\)/);
+    // The shared reaction bar is refined to one row inside the article.
+    expect(moduleStyles).toMatch(
+      /\.moments-article \.sk-post-actions\s*\{[\s\S]*?flex-direction:\s*row;/,
+    );
+    // Hardcoded indigo must not remain the moments brand color.
+    expect(moduleStyles).not.toContain('#6366f1');
+  });
+
+  it('replaces the standalone refresh button with pull-to-refresh and keeps sort/top', () => {
+    expect(source).not.toContain('actionId="moments.feed.refresh"');
+    expect(source).toContain('useMomentsPullToRefresh');
+    expect(source).toContain('<MomentsPullIndicator');
+    expect(source).toContain('ref={setScrollElement}');
+    expect(source).toContain('actionId="moments.feed.sort"');
+    expect(source).toContain('actionId="moments.feed.top"');
+    expect(source).toContain('moments-feed-tools__cluster');
+    expect(source).toContain("closest('.page-container')?.scrollTo");
+    expect(pullRefreshSource).toContain("addEventListener('touchmove'");
+    expect(pullRefreshSource).toContain('passive: false');
+    expect(refreshCss).toContain('.moments-pull__chip');
   });
 });
 
@@ -421,6 +461,15 @@ describe('Moments private-state feed projection', () => {
     expect(markup).not.toContain('post-deleted');
     expect(markup).not.toContain('post-revoked');
     expect(markup).toContain('mobile.moments.feed.empty');
+  });
+
+  it('keeps the empty state mounted during a silent background refresh', () => {
+    pageMocks.feed.loadState = 'refreshing';
+
+    const markup = renderMomentsPage();
+
+    expect(markup).toContain('mobile.moments.feed.empty');
+    expect(markup).not.toContain('moments-state--loading');
   });
 
   it('keeps actionable orphan recovery state in the Home feed', () => {

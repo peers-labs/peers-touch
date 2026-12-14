@@ -18,6 +18,12 @@ let identity = '';
 let navigationEpoch = 0;
 let formEpoch = 0;
 let restoreView = false;
+// A fresh JS realm is a process cold start. The first ready checkpoint may
+// follow a killed/relaunched app; product requirement is to always open the
+// first primary tab, so the deep Agent view is not restored on that first
+// pass. Later checkpoint applications (runtime graph restart within the same
+// process) still restore the user's place.
+let consumeColdBootCheckpoint = true;
 const pendingStops = new Map<string, string>();
 const listeners = new Set<() => void>();
 const publish = (next: Partial<MobileAgentModel>) => {
@@ -31,8 +37,10 @@ mobileAgentRuntime.subscribe(() => {
   model = projectAgentView(snapshot, model);
   if (restoreView && snapshot.phase === 'ready') {
     restoreView = false;
+    const isProcessColdBoot = consumeColdBootCheckpoint;
+    consumeColdBootCheckpoint = false;
     const checkpoint = snapshot.viewCheckpoint;
-    if (checkpoint?.current) {
+    if (checkpoint?.current && !isProcessColdBoot) {
       const project = (entry: AgentViewLocation): AgentLocation => ({
         page: entry.page as AgentLocation['page'], agentId: entry.agentId,
         topicId: entry.conversationId, profileAgentId: entry.profileAgentId,

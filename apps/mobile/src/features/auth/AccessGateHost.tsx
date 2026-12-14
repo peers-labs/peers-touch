@@ -103,6 +103,29 @@ export function authStationLabel(
   return stationDisplayName(stationLabel, stationUrl, fallback);
 }
 
+// The same account can be remembered under several station origins or written
+// twice by history merges. The picker targets the current Station, so collapse
+// it to one row per normalized email and keep the most informative record.
+function selectRecentAccounts(
+  accounts: RememberedLoginAccount[],
+): RememberedLoginAccount[] {
+  const byEmail = new Map<string, RememberedLoginAccount>();
+  for (const account of accounts) {
+    const email = account.email.trim();
+    const key = email.toLowerCase();
+    if (!key) continue;
+    const existing = byEmail.get(key);
+    if (!existing || (!existing.displayName && account.displayName)) {
+      byEmail.set(key, { ...account, email });
+    }
+  }
+  return [...byEmail.values()];
+}
+
+function accountInitial(email: string): string {
+  return email.trim().charAt(0).toUpperCase() || '?';
+}
+
 function hasSchemaValue(
   field: { type: string },
   value: string | boolean | number | undefined,
@@ -183,6 +206,7 @@ export function AccessGateHost({
   const recoveryOnly = blocked || failed || pending;
   const blockedMessage = accessDecisionMessage(decision);
   const currentGate = currentAccessGate(decision);
+  const recentAccounts = selectRecentAccounts(rememberedAccounts);
 
   const showInviteCode = ready && !recoveryOnly && isInviteCodeGate(currentGate);
   const credentialGateActive = ready
@@ -588,27 +612,42 @@ export function AccessGateHost({
 
               {showEmailLogin ? (
                 <div className={`auth-tab-panel auth-email-panel ${activeLoginTab === 'email' ? 'active' : ''}`}>
-                  {!visibleExpiredSession && rememberedAccounts.length > 0 ? (
+                  {!visibleExpiredSession && recentAccounts.length > 0 ? (
                     <div className="auth-account-history" aria-label={t('mobile.auth.recentAccounts')}>
-                      <Text tone="secondary">{t('mobile.auth.recentAccounts')}</Text>
-                      <div className="auth-account-list">
-                        {rememberedAccounts.map((account) => (
-                          <Button
-                            key={`${account.stationUrl}:${account.email}`}
-                            actionId="auth.account.select"
-                            className="auth-account-chip"
-                            emphasis={account.email === email ? 'secondary' : 'quiet'}
-                            density="comfortable"
-                            aria-pressed={account.email === email}
-                            availability={loading ? { kind: 'disabled', reason: t('mobile.auth.actionInProgress') } : undefined}
-                            onActivate={() => setEmail(account.email)}
-                          >
-                            <span className="auth-account-copy">
-                              <Text strong>{account.displayName || account.email}</Text>
-                              <Text tone="secondary">{account.email}</Text>
-                            </span>
-                          </Button>
-                        ))}
+                      <Text tone="secondary" className="auth-account-history-label">
+                        {t('mobile.auth.recentAccounts')}
+                      </Text>
+                      <div className="auth-account-list" role="group">
+                        {recentAccounts.map((account) => {
+                          const selected = account.email === email;
+                          const name = account.displayName?.trim();
+                          const showName = Boolean(name && name !== account.email);
+                          return (
+                            <Button
+                              key={account.email}
+                              actionId="auth.account.select"
+                              className={`auth-account-row${selected ? ' is-selected' : ''}`}
+                              emphasis={selected ? 'secondary' : 'quiet'}
+                              density="comfortable"
+                              aria-pressed={selected}
+                              availability={loading ? { kind: 'disabled', reason: t('mobile.auth.actionInProgress') } : undefined}
+                              onActivate={() => setEmail(account.email)}
+                            >
+                              <span className="auth-account-avatar" aria-hidden="true">
+                                {accountInitial(account.email)}
+                              </span>
+                              <span className="auth-account-copy">
+                                {showName ? (
+                                  <Text strong className="auth-account-name">{name}</Text>
+                                ) : null}
+                                <Text className="auth-account-email">{account.email}</Text>
+                              </span>
+                              {selected ? (
+                                <Icon iconId="check" size={16} className="auth-account-check" />
+                              ) : null}
+                            </Button>
+                          );
+                        })}
                       </div>
                     </div>
                   ) : null}

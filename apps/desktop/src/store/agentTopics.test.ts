@@ -80,6 +80,36 @@ describe('agentTopics authoritative load failure', () => {
     expect(reloaded[0]).toBe(accepted[0]);
   });
 
+  it('shows loading only for the first projection and keeps it idle on background refresh', async () => {
+    listAgentSessions.mockResolvedValue([structuredClone(acceptedTopic)]);
+    await useAgentTopicStore.getState().loadTopicsForAgent('agent-1', 'bootstrap');
+    expect(useAgentTopicStore.getState().loadingAgentIds['agent-1']).toBe(false);
+
+    let resolveRefresh!: (value: typeof acceptedTopic[]) => void;
+    listAgentSessions.mockReturnValueOnce(new Promise((resolve) => {
+      resolveRefresh = resolve;
+    }));
+    const refresh = useAgentTopicStore.getState().loadTopicsForAgent('agent-1', 'periodic');
+    // The in-flight background refetch must not flip the established rail into
+    // its loading surface (which inserts an in-flow status row and shifts rows).
+    expect(useAgentTopicStore.getState().loadingAgentIds['agent-1']).not.toBe(true);
+    resolveRefresh([structuredClone(acceptedTopic)]);
+    await refresh;
+    expect(useAgentTopicStore.getState().loadingAgentIds['agent-1']).not.toBe(true);
+  });
+
+  it('marks a never-loaded Agent as loading while its first read is pending', async () => {
+    let resolveFirst!: (value: typeof acceptedTopic[]) => void;
+    listAgentSessions.mockReturnValueOnce(new Promise((resolve) => {
+      resolveFirst = resolve;
+    }));
+    const first = useAgentTopicStore.getState().loadTopicsForAgent('agent-fresh', 'bootstrap');
+    expect(useAgentTopicStore.getState().loadingAgentIds['agent-fresh']).toBe(true);
+    resolveFirst([]);
+    await first;
+    expect(useAgentTopicStore.getState().loadingAgentIds['agent-fresh']).toBe(false);
+  });
+
   it('rolls back only its unchanged title after failure and preserves another topic update', async () => {
     let fail!: (error: Error) => void;
     renameSession.mockReturnValueOnce(new Promise((_, reject) => { fail = reject; }));

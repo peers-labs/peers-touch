@@ -23,6 +23,10 @@
     border-radius: var(--pt-radius-full);
     background: transparent;
     background-clip: padding-box;
+    /* Fade the painted thumb in/out on the shared fast motion token. The
+       geometry (lane, inset, width) never transitions, so the reading track
+       and content width stay fixed while paint changes. */
+    transition: background-color var(--pt-motion-fast, 100ms) var(--pt-motion-out, ease-out);
   }
   /* Host theme hover rules must not reveal a resting transcript thumb. */
   .pt-scrollarea[data-scrollbar-visibility=activity][data-scrollbar-active=false]::-webkit-scrollbar-thumb {
@@ -47,5 +51,11 @@
   }
   .pt-scrollarea[data-scrollbar-visibility=activity][data-scrollbar-active=true] {
     scrollbar-color: color-mix(in srgb, var(--pt-text) 22%, transparent) transparent;
+  }
+}
+/* Reduced motion keeps the show/hide state switch but removes the fade. */
+@media (prefers-reduced-motion: reduce) {
+  .pt-scrollarea[data-scrollbar-visibility=activity]::-webkit-scrollbar-thumb {
+    transition: none;
   }
 }

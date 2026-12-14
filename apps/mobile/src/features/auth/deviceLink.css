@@ -64,3 +64,123 @@ body:has(.mobile-device-link-scanner),
   margin-bottom: 20px;
   min-height: 48px;
 }
+
+/* Unified confirmation card (waiting + error): hug content, soft elevation,
+   centered rhythm, no heavy bordered box. Scoped to the device-link surface so
+   the shared AccessGate card keeps its own styling. */
+.auth-gate-card.mobile-device-link-card {
+  min-height: 0;
+  width: min(100%, 400px);
+  border: 1px solid var(--pt-border) !important;
+  border-radius: 24px !important;
+  box-shadow: var(--pt-shadow-float, 0 24px 60px rgba(15, 23, 42, 0.14));
+}
+
+.auth-gate-card.mobile-device-link-card > .auth-gate-card-body {
+  gap: 0;
+  padding: 28px 24px 24px !important;
+}
+
+/* Brand: centered icon badge over centered title/subtitle. */
+.mobile-device-link-card .auth-gate-brand {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  text-align: center;
+}
+
+.mobile-device-link-card .auth-gate-brand-copy {
+  align-items: center;
+  gap: 6px;
+  text-align: center;
+}
+
+.mobile-device-link-card .auth-gate-title {
+  font-size: 21px !important;
+}
+
+.mobile-device-link-card .auth-gate-subtitle {
+  max-width: 300px;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.mobile-device-link-card .mobile-device-link-symbol {
+  width: 22px !important;
+  height: 22px !important;
+  padding: 11px;
+  box-sizing: content-box;
+  border-radius: 16px;
+  background: var(--pt-accentSubtle);
+  color: var(--pt-accent);
+}
+
+/* Comparison identity block: centered, calm spacing. */
+.mobile-device-link-card .mobile-device-link-identity {
+  gap: 12px;
+  padding-block: 22px 18px;
+  text-align: center;
+}
+
+.mobile-device-link-card .mobile-device-link-identity > svg {
+  width: 28px;
+  height: 28px;
+}
+
+.mobile-device-link-card .mobile-device-link-account {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--pt-text);
+}
+
+.mobile-device-link-card .mobile-device-link-code {
+  margin-top: 2px;
+  padding: 14px 24px 14px 30px;
+  border-radius: 16px;
+  background: var(--pt-subtle, rgba(15, 23, 42, 0.05));
+  font-size: 33px;
+  font-weight: 700;
+  letter-spacing: .22em;
+  line-height: 1.1;
+}
+
+.mobile-device-link-card .mobile-device-link-progress {
+  min-height: 44px;
+  gap: 9px;
+  padding-block: 10px 4px;
+  font-size: 14px;
+}
+
+.mobile-device-link-card [role='alert'] {
+  margin: 12px 0 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(220, 38, 38, 0.08);
+  font-size: 13.5px;
+  line-height: 1.5;
+  text-align: center;
+}
+
+.mobile-device-link-card .auth-actions {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 18px;
+}
+
+.mobile-device-link-card .auth-actions .pt-button {
+  min-height: 48px;
+  border-radius: 14px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+@media (max-height: 720px) {
+  .mobile-device-link-card > .auth-gate-card-body {
+    padding: 22px 20px 20px !important;
+  }
+
+  .mobile-device-link-card .mobile-device-link-identity {
+    padding-block: 16px 14px;
+  }
+}

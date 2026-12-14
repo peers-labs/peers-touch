@@ -2728,8 +2728,9 @@ fn wake_after_durable_prepare(
 }
 
 fn validate_direct_creation_input(input: &MessagingCreateDirectInput) -> MobileResult<()> {
+    // Equal peer and actor is the self-direct (Saved Messages) conversation;
+    // the Station maps it to the deterministic direct-self-* identity.
     if !input.peer_ptid.starts_with("ptid:")
-        || input.peer_ptid == input.actor_ptid
         || input.actor_ptid.trim().is_empty()
     {
         return Err(MobileError::invalid_input(
@@ -3079,12 +3080,14 @@ mod tests {
 
     #[test]
     fn conversation_creation_validation_rejects_invalid_identities() {
+        // Equal actor/peer is the supported self-direct (Saved Messages)
+        // conversation and must pass validation.
         assert!(validate_direct_creation_input(&MessagingCreateDirectInput {
             station_peer_id: "station-1".to_string(),
             actor_ptid: "ptid:alice".to_string(),
             peer_ptid: "ptid:alice".to_string(),
         })
-        .is_err());
+        .is_ok());
         // Local-scope Direct no longer carries a federation id; a distinct,
         // well-formed peer is valid without one.
         assert!(validate_direct_creation_input(&MessagingCreateDirectInput {

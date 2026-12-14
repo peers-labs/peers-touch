@@ -29,17 +29,26 @@ vi.mock('../components/agent/workbench/DocumentArtifactPanel', () => ({
 
 import { ChatPage } from './ChatPage';
 
-it('keeps accessible search first in the single rail without a duplicate title header', () => {
+it('keeps search as the third rail tile after the reserved share and panel tiles', () => {
   vi.stubGlobal('matchMedia', vi.fn().mockReturnValue({ matches: false }));
   const host = document.createElement('div');
   host.innerHTML = renderToStaticMarkup(<UIProvider><ChatPage /></UIProvider>);
   const rail = host.querySelector('[data-pt-workbench-rail]')!;
   const buttons = rail.querySelectorAll('button');
-  expect(buttons).toHaveLength(7);
-  expect(buttons[0].getAttribute('aria-label')).toBe('agent.chat.search.open');
-  expect(buttons[0].getAttribute('data-pt-workbench-rail-item')).toBe('search');
+  // Two top cluster tiles + search + six workbench tools.
+  expect(buttons).toHaveLength(9);
+  expect(buttons[0].getAttribute('data-pt-workbench-rail-item')).toBe('share');
+  expect(buttons[0].getAttribute('aria-disabled')).toBe('true');
+  expect(buttons[1].getAttribute('data-pt-workbench-rail-item')).toBe('panel-open');
+  expect(buttons[2].getAttribute('aria-label')).toBe('agent.chat.search.open');
+  expect(buttons[2].getAttribute('data-pt-workbench-rail-item')).toBe('search');
   expect(rail.querySelector('input')).toBeNull();
+  // The legacy header attribute stays absent; the new compact title bar owns
+  // the topic title projection.
   expect(host.querySelector('[data-pt-agent-conversation-header]')).toBeNull();
-  expect(host.textContent).not.toContain('Current topic');
+  const titleBar = host.querySelector('[data-pt-agent-conversation-titlebar]');
+  expect(titleBar).not.toBeNull();
+  expect(titleBar?.textContent).toContain('Current topic');
+  expect(host.querySelector('[data-pt-agent-topic-menu]')).not.toBeNull();
   vi.unstubAllGlobals();
 });
