@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/peers-labs/peers-touch/station/app/subserver/social/domain"
@@ -21,9 +22,19 @@ type FeedActorIdentity interface {
 }
 
 type FeedLogService struct {
-	store                 *infrastructure.FeedLogStore
-	actors                FeedActorIdentity
-	localStation          string
+	store        *infrastructure.FeedLogStore
+	actors       FeedActorIdentity
+	localStation string
+	// localStationAliases holds the station's other own peer identities that
+	// actor home records may reference. A station has a logical Root identity
+	// (the stable federation persona) and a process Node Host identity; after the
+	// identity-binding split, projections may be recorded under either. The local
+	// admission gate must accept both instead of rejecting a self home.
+	localStationAliases map[string]struct{}
+	// localStationIdentity resolves an additional own identity at request time
+	// (e.g. the logical Root published by bootstrap after Social Init). Reading
+	// it lazily avoids an Init-order dependency on the bootstrap subserver.
+	localStationIdentity  func() string
 	apply                 infrastructure.FeedApply
 	now                   func() time.Time
 	signer                delivery.Signer
@@ -31,6 +42,47 @@ type FeedLogService struct {
 	federationObservation FeedFederationObservation
 	writePolicy           func(context.Context, delivery.Transaction, *model.FeedEvent) error
 	projector             *infrastructure.FeedProjector
+}
+
+// AddLocalStationAlias records an additional own peer identity (e.g. the
+// logical Station Root when localStation is the Node Host, or vice versa).
+func (s *FeedLogService) AddLocalStationAlias(peerID string) {
+	peerID = strings.TrimSpace(peerID)
+	if peerID == "" || peerID == s.localStation {
+		return
+	}
+	if s.localStationAliases == nil {
+		s.localStationAliases = make(map[string]struct{})
+	}
+	s.localStationAliases[peerID] = struct{}{}
+}
+
+// SetLocalStationIdentity registers a lazy resolver for one more own identity.
+// The resolver is evaluated on every admission check so identities published
+// after this service is constructed are still honoured.
+func (s *FeedLogService) SetLocalStationIdentity(resolve func() string) {
+	if resolve != nil {
+		s.localStationIdentity = resolve
+	}
+}
+
+// isLocalStationHome reports whether a resolved actor home is one of this
+// station's own identities (primary, lazily resolved identity, or alias).
+func (s *FeedLogService) isLocalStationHome(home string) bool {
+	home = strings.TrimSpace(home)
+	if home == "" {
+		return false
+	}
+	if home == s.localStation {
+		return true
+	}
+	if s.localStationIdentity != nil {
+		if own := strings.TrimSpace(s.localStationIdentity()); own != "" && own == home {
+			return true
+		}
+	}
+	_, ok := s.localStationAliases[home]
+	return ok
 }
 
 func (s *FeedLogService) SetProjector(projector *infrastructure.FeedProjector) {
@@ -65,7 +117,7 @@ func (s *FeedLogService) Submit(ctx context.Context, actorPTID, deviceID string,
 	if err != nil {
 		return nil, err
 	}
-	if home != s.localStation {
+	if !s.isLocalStationHome(home) {
 		return nil, domain.ErrFeedWriter
 	}
 	var response *model.SubmitFeedEventResponse
