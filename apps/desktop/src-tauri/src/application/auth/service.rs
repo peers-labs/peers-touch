@@ -79,6 +79,7 @@ fn takeover_station_session_token_for_restore(
                 tracing::warn!(
                     attempt,
                     error_kind = ?error.kind,
+                    error_message = %error.message,
                     "session takeover route is not ready; retrying without clearing local session"
                 );
                 std::thread::sleep(RESTORE_TAKEOVER_RETRY_DELAY);
@@ -97,6 +98,7 @@ pub(crate) fn session_takeover_failed<T: serde::Serialize>(
     if !station_verification_rejects_session(&error) {
         tracing::warn!(
             error_kind = ?error.kind,
+            error_message = %error.message,
             "session takeover unavailable; retaining local session"
         );
         return error.into_app_result("Session takeover failed");
@@ -1739,6 +1741,14 @@ fn session_takeover_failure_is_retryable(error: &station_client::StationClientEr
             | station_client::StationClientErrorKind::Overloaded
             | station_client::StationClientErrorKind::StaleRoute
             | station_client::StationClientErrorKind::NoRoute
+            // A native restart restores the session while the Station runtime and
+            // route are still settling. Under host contention the first takeover can
+            // be cancelled before submission (the transport also collapses a transient
+            // runtime Shutdown into Cancelled). The restore loop bounds the retry
+            // window; takeover mints a fresh token and these cancellations are
+            // non-submitted, so retrying rides out the startup race instead of
+            // leaving the binding stuck in access_gate.
+            | station_client::StationClientErrorKind::Cancelled
     )
 }
 
@@ -1955,6 +1965,7 @@ mod tests {
             StationClientErrorKind::Overloaded,
             StationClientErrorKind::StaleRoute,
             StationClientErrorKind::NoRoute,
+            StationClientErrorKind::Cancelled,
         ] {
             assert!(session_takeover_failure_is_retryable(
                 &StationClientError::new(kind, "retryable", None)
