@@ -1,0 +1,43 @@
+{
+  "id": "identity-device-link-scan-pairing",
+  "status": "active",
+  "product_area": "identity",
+  "onboarding_state": "declared-unproven",
+  "gap_note": "Shipped cross-platform scan-to-pair capability with no acceptance Gate yet. Declared with zero required_gates so the coverage report tracks it as DECLARED/UNPROVEN instead of hiding it. Full Gate onboarding deferred until Desktop Chat closure; Mobile is owned by a separate in-flight task (directive 2026-12-14).",
+  "owners": [
+    "model/domain/auth/device_link.proto",
+    "apps/station/app/subserver/device_link/",
+    "apps/desktop/src/runtimes/deviceLinkRuntime.ts",
+    "apps/desktop/src/components/settings/DeviceLinkPanel.tsx",
+    "apps/mobile/src/features/auth/DeviceLinkScreen.tsx",
+    "apps/mobile/src/runtimes/deviceLinkRuntime.ts",
+    "packages/device-link-core/"
+  ],
+  "truth_sources": [
+    "model/domain/auth/device_link.proto",
+    "Station device_link subserver offer/delivery/application service",
+    "packages/device-link-core pairing session contract"
+  ],
+  "visible_surfaces": [
+    { "type": "desktop-settings", "surface": "Desktop Settings Device Link panel and QR/offer flow" },
+    { "type": "mobile-auth", "surface": "Mobile DeviceLinkScreen scan/confirm pairing" },
+    { "type": "station-readback", "surface": "Station device_link offer/delivery status handlers" }
+  ],
+  "required_gates": [],
+  "acceptance": {
+    "service": [
+      "a scan/offer creates a Station device_link offer bound to the requesting actor",
+      "the confirming device completes delivery and the paired device becomes usable",
+      "expired or cancelled offers fail closed and cannot be reused"
+    ],
+    "visible": [
+      "Desktop and Mobile render the same pairing state transitions",
+      "successful pairing surfaces the linked device identity without raw secrets"
+    ],
+    "negative": [
+      "a QR payload alone must not prove the pairing completed",
+      "local UI success must not replace Station delivery/readback",
+      "a stale or replayed offer must not bind a new device"
+    ]
+  }
+}
