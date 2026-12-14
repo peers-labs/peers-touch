@@ -71,6 +71,10 @@ mobileAgentRuntime.subscribe(() => {
   if (model.error) {
     if (dismissedError && model.error === dismissedError) model = { ...model, error: '' };
     else if (model.error !== dismissedError) dismissedError = '';
+  } else {
+    // The runtime recovered and cleared the error; re-arm so a later
+    // recurrence of the same code is shown again.
+    dismissedError = '';
   }
   listeners.forEach(listener => listener());
 });
