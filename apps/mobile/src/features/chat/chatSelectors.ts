@@ -5,6 +5,7 @@ import {
   filterChatMessagesBySearchText,
   chatMessageDisplayKind,
   type ChatConversationPreferenceLike,
+  type ChatConversationSurfaceItem,
 } from '@peers-touch/client-chat-core';
 
 import { useSocialStore } from '../social/socialStore';
@@ -13,7 +14,12 @@ import { timestampMillis } from '../social/socialNormalizers';
 import type { SocialMessage, SocialConversation, TypingEntry } from '../social/socialTypes';
 import type { SocialMessageAttachment } from '../social/socialTypes';
 import type { ChatActionState } from './chatActionState';
-import { chatActionKey, defaultChatActionState } from './chatActionState';
+import {
+  chatActionKey,
+  defaultChatActionState,
+  isConversationHiddenNow,
+  withManualUnreadCount,
+} from './chatActionState';
 import type { FriendConversationSettings, ChatBackgroundId } from '../social/socialApiTypes';
 import type { CommandProjection } from '../../runtimes/commandRuntime';
 import type { MessagingConversationProjection } from '../../services/mobileCommands';
@@ -49,9 +55,14 @@ export function selectConversationTypingPeers(
 // Conversation list selector
 // ---------------------------------------------------------------------------
 
+export type ConversationSurfaceItem = ChatConversationSurfaceItem<MobileConversation> & {
+  /** Merged device-local + Station preference for this row. */
+  readonly localState: ChatActionState;
+};
+
 export interface ConversationListProjection {
   readonly all: MobileConversation[];
-  readonly surfaceItems: ReturnType<typeof buildChatConversationSurfaceItems>;
+  readonly surfaceItems: ConversationSurfaceItem[];
 }
 
 export function useConversationListProjection(
@@ -109,8 +120,8 @@ export function useConversationListProjection(
     [friendConversations, groupConversations],
   );
 
-  const surfaceItems = useMemo(
-    () => buildChatConversationSurfaceItems({
+  const surfaceItems = useMemo<ConversationSurfaceItem[]>(() => {
+    const matches = buildChatConversationSurfaceItems({
       conversations: all,
       query,
       resolvePreference: (conv) =>
@@ -119,8 +130,26 @@ export function useConversationListProjection(
         ? contactPreferences[conv.conversation.peerPtid]?.note ?? '' : ''}`,
       resolveUnread: conversationUnread,
       resolveUpdatedAt: conversationUpdatedAt,
-    }),
-    [all, chatActionStates, contactPreferences, friendSettings, query],
+    });
+    const browsing = query.trim().length === 0;
+    return matches
+      .map((item) => {
+        const localState = conversationPreferenceState(
+          item.conversation,
+          chatActionStates,
+          friendSettings,
+        );
+        return {
+          ...item,
+          localState,
+          visibleUnread: withManualUnreadCount(item.visibleUnread, localState),
+        };
+      })
+      // Hidden rows leave the browsing list but stay reachable via search so a
+      // user can always find and reopen them; a new message also reveals them.
+      .filter((item) => !browsing || !isConversationHiddenNow(item.localState, item.updatedAt));
+  },
+  [all, chatActionStates, contactPreferences, friendSettings, query],
   );
 
   return { all, surfaceItems };
@@ -382,6 +411,12 @@ export function friendSettingsToActionState(
     sticky: settings.isPinned,
     alertEnabled: settings.alertEnabled,
     background: settings.background,
+    // Device-local row actions are not part of the Station settings contract;
+    // carry them across every server projection so toggling mute/pin does not
+    // erase mark-unread / hide state.
+    manualUnread: fallback?.manualUnread ?? false,
+    hidden: fallback?.hidden ?? false,
+    hiddenAt: fallback?.hiddenAt,
   };
 }
 

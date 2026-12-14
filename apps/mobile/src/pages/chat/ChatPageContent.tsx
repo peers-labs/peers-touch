@@ -1,4 +1,4 @@
-import type { CSSProperties, ReactNode } from 'react';
+import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { Badge, Button, Empty, geometry, Icon, Spin, TextField } from '@peers-touch/ui';
 
 import { useMobileI18n } from '../../app/mobileI18n';
@@ -13,6 +13,7 @@ import {
   type MobileConversation,
 } from '../../features/chat/chatSelectors';
 import type { ChatInputPanelState } from './chatBottomOcclusion';
+import { ConversationSwipeRow, type ConversationSwipeAction } from './ConversationSwipeRow';
 
 const CONVERSATION_WINDOW_SIZE = 100;
 
@@ -57,6 +58,9 @@ interface ChatConversationListPageContentProps {
   readonly onQueryChange: (query: string) => void;
   readonly onStartConversation: () => void;
   readonly onOpenConversation: (conversation: MobileConversation) => void;
+  readonly onMarkConversationUnread: (conversation: MobileConversation) => void;
+  readonly onHideConversation: (conversation: MobileConversation) => void;
+  readonly onDeleteConversation: (conversation: MobileConversation) => void;
   readonly searchEntry?: ReactNode;
   readonly listHeader?: ReactNode;
 }
@@ -72,10 +76,19 @@ export function ChatConversationListPageContent({
   onQueryChange,
   onStartConversation,
   onOpenConversation,
+  onMarkConversationUnread,
+  onHideConversation,
+  onDeleteConversation,
   searchEntry,
   listHeader,
 }: ChatConversationListPageContentProps) {
   const { t } = useMobileI18n();
+  const [openSwipeKey, setOpenSwipeKey] = useState<string>('');
+
+  // Search/filter changes the row set; never leave a stale row revealed.
+  useEffect(() => {
+    setOpenSwipeKey('');
+  }, [query]);
   const productSurface = loading && items.length === 0
     ? 'chat.list-loading'
     : localError || socialError || groupError
@@ -158,55 +171,93 @@ export function ChatConversationListPageContent({
                       preference: preferenceState,
                       updatedAt,
                       visibleUnread,
+                      unread: naturalUnread,
+                      localState,
                     } = item;
+                    // A purely manual mark shows a dot instead of a fabricated count.
+                    const manualOnly = Boolean(localState.manualUnread) && naturalUnread === 0;
+                    const swipeActions: ConversationSwipeAction[] = [
+                      {
+                        key: 'mark-unread',
+                        tone: 'unread',
+                        label: t('mobile.chat.swipeMarkUnread'),
+                        onActivate: () => onMarkConversationUnread(conversation),
+                      },
+                      {
+                        key: 'hide',
+                        tone: 'hide',
+                        label: t('mobile.chat.swipeHide'),
+                        onActivate: () => onHideConversation(conversation),
+                      },
+                      {
+                        key: 'delete',
+                        tone: 'delete',
+                        label: t('mobile.chat.swipeDelete'),
+                        onActivate: () => onDeleteConversation(conversation),
+                      },
+                    ];
                     return (
-                      <div
+                      <ConversationSwipeRow
                         key={conversation.key}
-                        className="conversation-item"
-                        data-scroll-anchor-id={conversation.key}
-                        data-focus-id={conversation.key}
-                        tabIndex={0}
-                        role="button"
-                        onKeyDown={(event) => {
-                          if (event.key === 'Enter' || event.key === ' ') {
-                            event.preventDefault();
-                            onOpenConversation(conversation);
-                          }
-                        }}
-                        data-conversation-id={conversation.kind === 'friend'
-                          ? conversation.conversation.session.ulid
-                          : conversation.conversation.projection.conversationId}
-                        data-conversation-kind={conversation.kind}
-                        onClick={() => onOpenConversation(conversation)}
+                        rowKey={conversation.key}
+                        open={openSwipeKey === conversation.key}
+                        onOpenChange={(open) => setOpenSwipeKey((current) => {
+                          if (open) return conversation.key;
+                          return current === conversation.key ? '' : current;
+                        })}
+                        actions={swipeActions}
                       >
-                        <span className="conversation-row">
-                          <Badge count={visibleUnread} className="conversation-row-avatar">
-                            <MobileAvatar
-                              src={conversationAvatar(conversation)}
-                              name={title}
-                              identityKey={conversation.kind === 'friend'
-                                ? conversation.conversation.peerPtid
-                                : conversation.conversation.projection.conversationId}
-                              {...geometry.avatar.catalog}
-                            />
-                            {conversation.kind === 'friend' && conversation.conversation.peerOnline
-                              ? <span className="conversation-online-dot" aria-hidden="true" />
-                              : null}
-                          </Badge>
-                          <span className="conversation-body">
-                            <span className="conversation-title-row">
-                              {preferenceState?.sticky ? <Icon iconId="pin" size={12} className="conversation-state-icon" /> : null}
-                              <strong>{title}</strong>
-                              {conversation.kind === 'group' ? <Icon iconId="users" size={12} className="conversation-state-icon" /> : null}
-                              {preferenceState?.muted ? <Icon iconId="bell-off" size={12} className="conversation-state-icon" /> : null}
-                            </span>
-                            <span className="conversation-preview-row">
-                              <span className="conversation-preview">{conversationPreview(conversation, t)}</span>
-                              <span className="conversation-time">{formatRelativeTime(updatedAt, t)}</span>
+                        <div
+                          className="conversation-item"
+                          data-scroll-anchor-id={conversation.key}
+                          data-focus-id={conversation.key}
+                          tabIndex={0}
+                          role="button"
+                          onKeyDown={(event) => {
+                            if (event.key === 'Enter' || event.key === ' ') {
+                              event.preventDefault();
+                              onOpenConversation(conversation);
+                            }
+                          }}
+                          data-conversation-id={conversation.kind === 'friend'
+                            ? conversation.conversation.session.ulid
+                            : conversation.conversation.projection.conversationId}
+                          data-conversation-kind={conversation.kind}
+                          onClick={() => onOpenConversation(conversation)}
+                        >
+                          <span className="conversation-row">
+                            <Badge
+                              count={manualOnly ? 0 : visibleUnread}
+                              indicator={manualOnly}
+                              className="conversation-row-avatar"
+                            >
+                              <MobileAvatar
+                                src={conversationAvatar(conversation)}
+                                name={title}
+                                identityKey={conversation.kind === 'friend'
+                                  ? conversation.conversation.peerPtid
+                                  : conversation.conversation.projection.conversationId}
+                                {...geometry.avatar.catalog}
+                              />
+                              {conversation.kind === 'friend' && conversation.conversation.peerOnline
+                                ? <span className="conversation-online-dot" aria-hidden="true" />
+                                : null}
+                            </Badge>
+                            <span className="conversation-body">
+                              <span className="conversation-title-row">
+                                {preferenceState?.sticky ? <Icon iconId="pin" size={12} className="conversation-state-icon" /> : null}
+                                <strong>{title}</strong>
+                                {conversation.kind === 'group' ? <Icon iconId="users" size={12} className="conversation-state-icon" /> : null}
+                                {preferenceState?.muted ? <Icon iconId="bell-off" size={12} className="conversation-state-icon" /> : null}
+                              </span>
+                              <span className="conversation-preview-row">
+                                <span className="conversation-preview">{conversationPreview(conversation, t)}</span>
+                                <span className="conversation-time">{formatRelativeTime(updatedAt, t)}</span>
+                              </span>
                             </span>
                           </span>
-                        </span>
-                      </div>
+                        </div>
+                      </ConversationSwipeRow>
                     );
                   })}
                 </div>

@@ -1992,12 +1992,76 @@ select {
   box-shadow: var(--pt-shadow-soft);
 }
 
-.conversation-list .conversation-item {
+.conversation-list .conversation-swipe {
   border-bottom: 0.5px solid var(--pt-border);
 }
 
-.conversation-list .conversation-item:last-child {
+.conversation-list .conversation-swipe:last-child {
   border-bottom: 0;
+}
+
+/* WeChat-style left-swipe actions. The action layer sits behind an opaque
+   foreground that translates horizontally; vertical scrolling stays native. */
+.conversation-swipe {
+  position: relative;
+  overflow: hidden;
+  background: var(--pt-surface);
+}
+
+.conversation-swipe-actions {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 0;
+  display: flex;
+  align-items: stretch;
+}
+
+.conversation-swipe-action {
+  width: 78px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 6px;
+  border: 0;
+  color: #fff;
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.25;
+  text-align: center;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.conversation-swipe-action.is-unread {
+  background: #2f7cf6;
+}
+
+.conversation-swipe-action.is-hide {
+  background: #ff9f0a;
+}
+
+.conversation-swipe-action.is-delete {
+  background: #ff3b30;
+}
+
+.conversation-swipe-action:active {
+  filter: brightness(0.92);
+}
+
+.conversation-swipe-front {
+  position: relative;
+  z-index: 1;
+  background: var(--pt-surface);
+  touch-action: pan-y;
+  -webkit-user-select: none;
+  user-select: none;
+  will-change: transform;
+}
+
+.conversation-swipe-front .conversation-item {
+  margin: 0;
 }
 
 .conversation-row {
@@ -2522,16 +2586,50 @@ select {
   background: rgba(15, 23, 42, 0.14);
 }
 
-/* The library BottomSheet already renders grip + title; this is only a compact
-   transparent dismiss row (top-right), never a second painted sheet header. */
+/* Bottom-sheet heading row: conversation name on the start edge, a quiet
+   close control on the end edge. Previously both children were pushed to the
+   end, which rendered a meaningless "More" label jammed against a boxed X. */
 .chat-action-sheet-header {
   display: flex;
   align-items: center;
-  justify-content: flex-end;
+  justify-content: space-between;
+  gap: 12px;
   min-height: 32px;
-  margin: 0 0 8px;
+  margin: 2px 0 10px;
   padding: 0;
   background: transparent;
+}
+
+.chat-action-sheet-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 17px;
+  line-height: 1.3;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chat-action-sheet-close,
+.chat-action-sheet-header .header-action {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.06);
+  box-shadow: none;
+  color: var(--pt-secondary, rgba(15, 23, 42, 0.6));
+  cursor: pointer;
+}
+
+.chat-action-sheet-close:active,
+.chat-action-sheet-header .header-action:active {
+  background: rgba(15, 23, 42, 0.12);
 }
 
 .chat-action-list {
