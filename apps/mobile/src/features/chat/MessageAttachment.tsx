@@ -41,7 +41,7 @@ export function MobileMessageAttachmentItem({ attachment }: { attachment: Social
       stateLabel={`${formatChatAttachmentSize(projection?.plaintextSize ?? attachment.size)} · ${t(`chat.attachment.${stateKey}`)}`}
       sourceUrl={state === AttachmentAccessState.READY && projection?.assetUrl
         ? kind === 'image' ? `${projection.assetUrl}?representation=preview` : projection.assetUrl : ''}
-      voiceDurationLabel={voice ? `${Math.floor(duration / 60_000)}:${String(Math.round(duration / 1000) % 60).padStart(2, '0')}` : undefined}
+      voice={voice}
       disabled={!id}
       onOpen={() => mobileAttachmentAccess.open(id, attachment)}
     />

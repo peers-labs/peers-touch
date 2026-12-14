@@ -813,12 +813,19 @@ function ChatPageInner({
           || attachmentDraftsRef.current.length > 0,
         );
         if (!preserveDraft && !hasCurrentComposerIntent) {
+          // Encrypted refs are post-send confirmation tokens. A restored ref
+          // without its pending message is an orphan left by older builds that
+          // skipped clearing refs for voice sends; it cannot be resent from
+          // local cache, so drop it instead of resurrecting a stuck chip.
+          const restorableRefs = restored.pendingMessageId
+            ? restored.encryptedAttachmentRefs
+            : [];
           draftValueRef.current = restored.text;
           replyToMessageUlidRef.current = restored.replyToMessageId;
-          encryptedAttachmentRefsRef.current = restored.encryptedAttachmentRefs;
+          encryptedAttachmentRefsRef.current = restorableRefs;
           setDraft(restored.text);
           setReplyToMessageUlid(restored.replyToMessageId);
-          setEncryptedAttachmentRefs([...restored.encryptedAttachmentRefs]);
+          setEncryptedAttachmentRefs([...restorableRefs]);
           if (restored.threadRootMessageId) setThreadRootMessageUlid(restored.threadRootMessageId);
           if (restored.pendingMessageId) {
             const pending: PendingComposerSubmission = {
@@ -933,25 +940,30 @@ function ChatPageInner({
     ) return;
     attachmentDrafts.forEach((item) => releaseDraftPreview(authSession, item));
     setAttachmentDrafts([]);
+    // Attachments are confirmed delivered, so their composer references must
+    // always be dropped. Voice sends set preserveDraftText to retain a typed
+    // text draft, but that flag must not keep the just-sent voice chip around.
+    encryptedAttachmentRefsRef.current = [];
+    setEncryptedAttachmentRefs([]);
     if (!pendingAttachmentSubmission.preserveDraftText
       && draftValueRef.current === pendingAttachmentSubmission.submittedText) {
       draftValueRef.current = '';
       replyToMessageUlidRef.current = '';
-      encryptedAttachmentRefsRef.current = [];
       setDraft('');
       setReplyToMessageUlid('');
-      setEncryptedAttachmentRefs([]);
-      pendingAttachmentSubmissionRef.current = null;
-      enqueueDraftPersistence(activeConversationId, {
-        text: '',
-        replyToMessageId: '',
-        encryptedAttachmentRefs: [],
-        stagedAttachmentIds: [],
-        pendingMessageId: '',
-      });
     }
     pendingAttachmentSubmissionRef.current = null;
     setPendingAttachmentSubmission(null);
+    enqueueDraftPersistence(activeConversationId, {
+      text: pendingAttachmentSubmission.preserveDraftText ? draftValueRef.current : '',
+      replyToMessageId: pendingAttachmentSubmission.preserveDraftText
+        ? (replyToMessageUlidRef.current ?? '') : '',
+      threadRootMessageId: pendingAttachmentSubmission.preserveDraftText
+        ? (threadRootMessageUlidRef.current ?? '') : '',
+      encryptedAttachmentRefs: [],
+      stagedAttachmentIds: [],
+      pendingMessageId: '',
+    });
   }, [
     activeConversationId,
     attachmentDrafts,
