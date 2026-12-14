@@ -28,7 +28,7 @@ interface EnsureAvatarInput {
 
 interface AvatarDownloadContext {
   displayUrl: string;
-  session: MobileAuthSession;
+  session: MobileAuthSession | null;
 }
 
 interface AvatarAssetPlatformAdapter {
@@ -55,7 +55,7 @@ const mobileAvatarAdapter: AvatarAssetPlatformAdapter = {
     const key = url.pathname === '/sub-oss/file'
       ? url.searchParams.get('key')?.trim()
       : '';
-    const blob = key
+    const blob = key && session
       ? await loadStationAvatar(session, key, signal)
       : await loadPublicAvatar(displayUrl, signal);
     return blobToDataUrl(blob);
@@ -128,7 +128,14 @@ async function ensureAvatarAsset({ displayUrl, session }: EnsureAvatarInput): Pr
   if (!displayUrl) return;
 
   const stationAsset = session ? isStationUrl(displayUrl, session.stationUrl) : false;
-  if (!stationAsset) {
+  const isHttpUrl = /^https?:\/\//i.test(displayUrl);
+
+  // Schemes already permitted by the mobile CSP img-src (data/blob and the
+  // Tauri/profile asset protocols) can render directly. Plain remote http(s)
+  // URLs must NOT be assigned to <img src>: the strict mobile CSP img-src has
+  // no http/https host allowance, so they are downloaded below through
+  // connect-src and rendered as data URLs.
+  if (!isHttpUrl) {
     setAvatarProjection(displayUrl, {
       source: displayUrl,
       src: displayUrl,
@@ -139,7 +146,7 @@ async function ensureAvatarAsset({ displayUrl, session }: EnsureAvatarInput): Pr
     return;
   }
 
-  if (!session) {
+  if (stationAsset && !session) {
     setAvatarProjection(displayUrl, failedProjection(displayUrl, 'mobile.avatar.missingSession'));
     return;
   }
@@ -148,8 +155,10 @@ async function ensureAvatarAsset({ displayUrl, session }: EnsureAvatarInput): Pr
   if (current?.status === 'ready' && !current.stale) return;
   if (inflight.has(displayUrl)) return;
 
-  const avatarRepository = createMobileClientStorageRuntime(session).repositories.avatars;
-  const cached = await readCachedAvatar(avatarRepository, displayUrl);
+  const avatarRepository = session
+    ? createMobileClientStorageRuntime(session).repositories.avatars
+    : null;
+  const cached = avatarRepository ? await readCachedAvatar(avatarRepository, displayUrl) : null;
   if (cached?.src) {
     setAvatarProjection(displayUrl, {
       source: displayUrl,
@@ -173,7 +182,7 @@ async function ensureAvatarAsset({ displayUrl, session }: EnsureAvatarInput): Pr
   inflight.set(displayUrl, controller);
   try {
     const dataUrl = await mobileAvatarAdapter.download({ displayUrl, session }, controller.signal);
-    await writeCachedAvatar(avatarRepository, displayUrl, dataUrl);
+    if (avatarRepository) await writeCachedAvatar(avatarRepository, displayUrl, dataUrl);
     setAvatarProjection(displayUrl, {
       source: displayUrl,
       src: dataUrl,

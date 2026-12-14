@@ -10,7 +10,7 @@
       "priority": "P1",
       "status": "active",
       "proofState": "unproven",
-      "mappingStatus": "partial",
+      "mappingStatus": "mapped",
       "type": "functional",
       "platforms": [
         "ios",
@@ -35,6 +35,12 @@
         "同时进入、撤权、切 Station 等仍待覆盖，目录脚本仅有子集。"
       ],
       "links": {
+        "featureIds": [
+          "station-access-mobile-relay-binding"
+        ],
+        "gateIds": [
+          "station-access-mobile-relay-native-e2e"
+        ],
         "journeyIds": [
           "mobile_agent_journey"
         ]
@@ -47,7 +53,7 @@
       "priority": "P1",
       "status": "active",
       "proofState": "unproven",
-      "mappingStatus": "partial",
+      "mappingStatus": "mapped",
       "type": "functional",
       "platforms": [
         "ios",
@@ -74,6 +80,12 @@
         "只读/停用/离线与完整最近话题仍待补。"
       ],
       "links": {
+        "featureIds": [
+          "station-access-mobile-relay-binding"
+        ],
+        "gateIds": [
+          "station-access-mobile-relay-native-e2e"
+        ],
         "journeyIds": [
           "mobile_agent_journey"
         ]
@@ -86,7 +98,7 @@
       "priority": "P1",
       "status": "active",
       "proofState": "unproven",
-      "mappingStatus": "partial",
+      "mappingStatus": "mapped",
       "type": "functional",
       "platforms": [
         "ios",
@@ -111,6 +123,12 @@
         "无模型、失败、重复提交、重试场景需补齐，Turn 脚本仅有模型/历史子集。"
       ],
       "links": {
+        "featureIds": [
+          "station-access-mobile-relay-binding"
+        ],
+        "gateIds": [
+          "station-access-mobile-relay-native-e2e"
+        ],
         "journeyIds": [
           "mobile_turns_native"
         ]
@@ -123,7 +141,7 @@
       "priority": "P1",
       "status": "active",
       "proofState": "unproven",
-      "mappingStatus": "partial",
+      "mappingStatus": "unmapped",
       "type": "functional",
       "platforms": [
         "ios",
@@ -150,7 +168,8 @@
         "journeyIds": [
           "mobile_turns_native"
         ]
-      }
+      },
+      "notes": "[mapping] no dedicated gate/feature in current catalog (gap for acceptance refactor)."
     },
     {
       "id": "requirement.mobile.stop-current-stop-all-run-now",
@@ -159,7 +178,7 @@
       "priority": "P1",
       "status": "active",
       "proofState": "unproven",
-      "mappingStatus": "partial",
+      "mappingStatus": "unmapped",
       "type": "reliability",
       "platforms": [
         "ios",
@@ -187,7 +206,8 @@
         "journeyIds": [
           "mobile_turns_native"
         ]
-      }
+      },
+      "notes": "[mapping] no dedicated gate/feature in current catalog (gap for acceptance refactor)."
     },
     {
       "id": "requirement.mobile.turn-clarification-approval-dual-decision",
@@ -196,7 +216,7 @@
       "priority": "P1",
       "status": "active",
       "proofState": "unproven",
-      "mappingStatus": "partial",
+      "mappingStatus": "mapped",
       "type": "security",
       "platforms": [
         "ios",
@@ -223,6 +243,12 @@
         "手机/电脑同时决定及其他写操作待补。"
       ],
       "links": {
+        "featureIds": [
+          "mobile-agent-turns"
+        ],
+        "gateIds": [
+          "mobile-agent-turns-native-e2e"
+        ],
         "journeyIds": [
           "mobile_turns_native"
         ]
@@ -235,7 +261,7 @@
       "priority": "P1",
       "status": "active",
       "proofState": "unproven",
-      "mappingStatus": "partial",
+      "mappingStatus": "unmapped",
       "type": "media",
       "platforms": [
         "ios",
@@ -265,7 +291,8 @@
         "journeyIds": [
           "mobile_agent_journey"
         ]
-      }
+      },
+      "notes": "[mapping] no dedicated gate/feature in current catalog (gap for acceptance refactor)."
     },
     {
       "id": "requirement.mobile.artifact-version-byte-save-share",
@@ -274,7 +301,7 @@
       "priority": "P1",
       "status": "active",
       "proofState": "unproven",
-      "mappingStatus": "partial",
+      "mappingStatus": "unmapped",
       "type": "media",
       "platforms": [
         "ios",
@@ -301,7 +328,8 @@
         "journeyIds": [
           "mobile_agent_journey"
         ]
-      }
+      },
+      "notes": "[mapping] process/evidence/merge-governance item; not a user-facing feature recipe."
     },
     {
       "id": "requirement.mobile.background-kill-reopen-cursor-reconcile",
@@ -332,7 +360,8 @@
         "锁屏、断网、杀进程、重开、后台恢复后，两个 cursor reconcile。",
         "同 Conversation/Turn 不重复写。",
         "目录只覆盖草稿返回；其余原生操作与身份/游标/未决命令恢复待补。"
-      ]
+      ],
+      "notes": "[mapping] no dedicated gate/feature in current catalog (gap for acceptance refactor)."
     },
     {
       "id": "requirement.mobile.conversation-agent-rename-archive-delete-cas",
@@ -369,7 +398,8 @@
         "CAS 冲突保留输入；活动工作不被暗删。",
         "原生表单创建普通 Agent 后，名称、用途、Agent ID、version 与 Station 原对象一致，且不额外创建 Conversation。",
         "更新、删除、话题管理和冲突需补。"
-      ]
+      ],
+      "notes": "[mapping] process/evidence/merge-governance item; not a user-facing feature recipe."
     },
     {
       "id": "requirement.mobile.global-search-pin-reorder-persistence",
@@ -378,7 +408,7 @@
       "priority": "P2",
       "status": "active",
       "proofState": "unproven",
-      "mappingStatus": "unmapped",
+      "mappingStatus": "mapped",
       "type": "functional",
       "platforms": [
         "ios",
@@ -401,7 +431,15 @@
         "精确 message locator 可定位。",
         "Pin/Unpin、拖动顺序、重启后保持。",
         "目录/Turn 脚本未完整覆盖，需补实际操作。"
-      ]
+      ],
+      "links": {
+        "featureIds": [
+          "mobile-agent-turns"
+        ],
+        "gateIds": [
+          "mobile-agent-turns-native-e2e"
+        ]
+      }
     },
     {
       "id": "requirement.mobile.skill-mcp-knowledge-memory-bindings",
@@ -431,7 +469,8 @@
       "assertions": [
         "Skill/MCP/Knowledge/Memory 的预览、授权、绑定、版本冲突、撤权和私有库隔离逐项实际跑。",
         "原服务接线已有，但不能把接线存在当作已验证。"
-      ]
+      ],
+      "notes": "[mapping] process/evidence/merge-governance item; not a user-facing feature recipe."
     },
     {
       "id": "requirement.mobile.reminder-scheduled-task-lifecycle",
@@ -461,7 +500,8 @@
       "assertions": [
         "提醒/计划任务创建、查询、调整、暂停/恢复、取消、执行历史。",
         "核对原对象与下次执行时间正确。"
-      ]
+      ],
+      "notes": "[mapping] no dedicated gate/feature in current catalog (gap for acceptance refactor)."
     },
     {
       "id": "requirement.mobile.execution-record-controlled-view-no-shell",
@@ -493,7 +533,8 @@
         "手机不获得通用 shell。",
         "电脑离线不切换执行落点。",
         "需按可用执行端与权限实际跑。"
-      ]
+      ],
+      "notes": "[mapping] no dedicated gate/feature in current catalog (gap for acceptance refactor)."
     },
     {
       "id": "requirement.mobile.platform-capability-scope-acceptance",
@@ -523,7 +564,8 @@
       "assertions": [
         "消息/Social/文件/Applet/设置/剪贴板等平台能力按真实暴露 scope 逐项列清并运行。",
         "不能将目录能力清单当作已验证。"
-      ]
+      ],
+      "notes": "[mapping] no dedicated gate/feature in current catalog (gap for acceptance refactor)."
     },
     {
       "id": "requirement.mobile.ux-layout-a11y-i18n",
@@ -532,7 +574,7 @@
       "priority": "P2",
       "status": "active",
       "proofState": "unproven",
-      "mappingStatus": "unmapped",
+      "mappingStatus": "mapped",
       "type": "ux-layout",
       "platforms": [
         "ios",
@@ -556,7 +598,17 @@
         "VoiceOver/TalkBack、reduced motion、焦点顺序和状态可读。",
         "所有用户可见文案走 i18n，不出现 raw key 或硬编码中英文。",
         "原型检查不能替代 native 检查；实际触控与辅助技术待运行。"
-      ]
+      ],
+      "links": {
+        "featureIds": [
+          "mobile-native-accessibility-performance"
+        ],
+        "gateIds": [
+          "mobile-simulator-whole-product-usability-e2e",
+          "mobile-simulator-platform-e2e",
+          "mobile-ios-simulator-layout-accessibility-e2e"
+        ]
+      }
     },
     {
       "id": "requirement.mobile.account-isolation-callback-revocation",
@@ -565,7 +617,7 @@
       "priority": "P0",
       "status": "active",
       "proofState": "unproven",
-      "mappingStatus": "unmapped",
+      "mappingStatus": "mapped",
       "type": "security",
       "platforms": [
         "ios",
@@ -587,7 +639,15 @@
         "账号隔离、旧回调拒绝、撤权即时生效。",
         "目录仅覆盖首次 builtin 与私有对象读取子集；完整范围待补。",
         "两账号各自的 Agent、记忆、任务、会话不混用。"
-      ]
+      ],
+      "links": {
+        "featureIds": [
+          "mobile-agent-turns"
+        ],
+        "gateIds": [
+          "mobile-agent-turns-native-e2e"
+        ]
+      }
     },
     {
       "id": "requirement.mobile.cross-device-agent-competition",
@@ -596,7 +656,7 @@
       "priority": "P1",
       "status": "active",
       "proofState": "unproven",
-      "mappingStatus": "unmapped",
+      "mappingStatus": "partial",
       "type": "reliability",
       "platforms": [
         "ios",
@@ -619,7 +679,12 @@
         "手机/电脑同对象、竞相审批、队列竞争、断线与继续必须做跨端联合操作。",
         "两个 Mobile 脚本和独立 Desktop 脚本不能单独替代跨端联合操作。",
         "手机/电脑同时决定同一审批时只接受一个有效结果。"
-      ]
+      ],
+      "links": {
+        "featureIds": [
+          "release-mobile-ios-desktop-operation-analysis"
+        ]
+      }
     },
     {
       "id": "requirement.mobile.android-ios-call-permission-runtime",
@@ -628,7 +693,7 @@
       "priority": "P0",
       "status": "active",
       "proofState": "unproven",
-      "mappingStatus": "unmapped",
+      "mappingStatus": "partial",
       "type": "permission",
       "platforms": [
         "android",
@@ -648,7 +713,12 @@
         "群通话失败卡片在移动端点挂断/关闭后立即消失并清空 participants/controls；清理中离开最终回到 idle。",
         "结束后 track 停止、摄像头灯熄灭、无残留 call process/lease。"
       ],
-      "notes": "共享文案顺序与状态机契约见 requirement.chat.call-permission-copy-order-and-failure-card；macOS TCC 真实设置见 requirement.chat.macos-tcc-real-system-settings。"
+      "notes": "共享文案顺序与状态机契约见 requirement.chat.call-permission-copy-order-and-failure-card；macOS TCC 真实设置见 requirement.chat.macos-tcc-real-system-settings。",
+      "links": {
+        "featureIds": [
+          "release-mobile-ios-desktop-operation-analysis"
+        ]
+      }
     },
     {
       "id": "requirement.mobile.pr2-fixed-regression-guardrails",
@@ -677,7 +747,8 @@
         "真实 Provider 准备路径不被假 provider 替代。",
         "跨 Gate 稳定 Actor 身份保持，不随机覆盖。",
         "这些修复只完成针对性源码回归，不能替代当前源码原生业务 PASS。"
-      ]
+      ],
+      "notes": "[mapping] process/evidence/merge-governance item; not a user-facing feature recipe."
     }
   ]
 }

@@ -23,6 +23,35 @@ describe('Moment feed item', () => {
     );
   });
 
+  it('places the trust line above body content like the mobile prototype', () => {
+    const source = readFileSync(
+      new URL('./MomentFeedItem.tsx', import.meta.url),
+      'utf8',
+    );
+    const trustIndex = source.indexOf('className="moments-trust-meta"');
+    const contentIndex = source.indexOf('<MomentContent post={post}');
+    const reactionIndex = source.indexOf('<MomentReactionBar');
+
+    expect(trustIndex).toBeGreaterThan(0);
+    expect(contentIndex).toBeGreaterThan(trustIndex);
+    expect(reactionIndex).toBeGreaterThan(contentIndex);
+  });
+
+  it('aligns image tiles with the prototype grid rhythm', () => {
+    const styles = readFileSync(
+      new URL('./Moments.css', import.meta.url),
+      'utf8',
+    );
+    const singleBlock =
+      styles.match(/\.moments-image--single\s*\{([\s\S]*?)\n\}/)?.[1] ?? '';
+    const gridBlock =
+      styles.match(/\.moments-image-grid\s*\{([\s\S]*?)\n\}/)?.[1] ?? '';
+
+    expect(singleBlock).toMatch(/aspect-ratio:\s*16 \/ 10/);
+    expect(gridBlock).toMatch(/gap:\s*6px/);
+    expect(gridBlock).not.toMatch(/max-width:/);
+  });
+
   it('delegates comments, author delete, navigation, and media without mounting a composer', () => {
     const source = readFileSync(
       new URL('./MomentFeedItem.tsx', import.meta.url),

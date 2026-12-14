@@ -40,6 +40,17 @@ graph and must not fork it into a second registry.
 ## Canonical Index
 
 - Program overview: `docs/architecture/engineering/material-atlas/README.md`
+- Git-managed neutral entity registry and the material pack:
+  `tooling/design-registry/` (`packs/material/`)
+- Requirement ledger (canonical requirement material decisions) and the
+  ratchet baseline: `tooling/acceptance/requirements/*.json` and
+  `tooling/acceptance/requirements/material-baseline.json`
+- Material identity ingress gate and CLI:
+  `tooling/acceptance/core/material_id_gate.py`,
+  `tooling/scripts/material-id-gate.py` (`make material-id-gate`)
+- Unit-first composition BOM lens and role taxonomy (D-12/D-13):
+  `apps/official-site/src/components/atlas/graph-explorer.model.ts`
+  (`resolveUnitBom`, `UNITS`) and `docs/.../material-atlas/decisions.md`
 - ID contract and no-legacy migration:
   `docs/architecture/engineering/material-atlas/id-contract.md`
 - Acceptance process and technique matrix:

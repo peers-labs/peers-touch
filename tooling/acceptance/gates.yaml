@@ -1332,6 +1332,7 @@
       "timeout_seconds": 3600,
       "environment": "cross-station-social-native",
       "provisioner": "cross-station-social-native",
+      "requiredRuntimeCells": ["desktop-macos-native"],
       "tier": "env-evidence",
       "description": "Prove create, cross-Station join, bilateral convergence, non-owner leave, rejoin, restart replay, owner-only archive, Native context visibility, and deterministic cleanup across profile four and fiveArm."
     },
@@ -2085,6 +2086,13 @@
       "environment": "local",
       "tier": "ci-cheap",
       "description": "Run canonical Station Conversation and shared Federation package tests."
+    },
+    "device-link-tls-origin-contract": {
+      "command": "go test ./apps/station/frame/core/plugin/native/subserver/bootstrap/... ./apps/station/app/subserver/device_link/...",
+      "timeout_seconds": 600,
+      "environment": "local",
+      "tier": "ci-cheap",
+      "description": "Lock the self-signed HTTPS bootstrap contract: dedicated bootstrap origin stays separate from the HTTP baseurl, access/identity statements echo the dialed edge origin only inside the configured allowlist, leaf SPKI pin emission, compact locator budget, and device-link state machine. Prevents regression of the phone scan origin/SPKI failures."
     },
     "messaging-platform-contract": {
       "executionInputs": {"environmentKeys": [], "identityProbe": {"ownerId": "source-toolchain", "argv": ["python3", "-B", "-m", "tooling.acceptance.input_owners.source_toolchain", "--gate", "messaging-platform-contract", "--tool", "python3", "--tool", "sh", "--tool", "git"], "timeoutSeconds": 10}},

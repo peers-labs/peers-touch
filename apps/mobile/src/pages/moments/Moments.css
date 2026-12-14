@@ -3,25 +3,33 @@
 .moments-sheet-backdrop,
 .moments-media-overlay,
 .moments-acceptance-fixture {
-  --moments-primary: #6366f1;
-  --moments-primary-light: rgba(99, 102, 241, 0.1);
-  --moments-gray-50: #f7f8fa;
-  --moments-gray-100: #f0f1f4;
-  --moments-gray-200: #e4e6eb;
-  --moments-gray-300: #d1d4db;
-  --moments-gray-400: #9ca0ab;
-  --moments-gray-500: #6b7080;
-  --moments-gray-600: #4a4f5e;
-  --moments-gray-700: #333845;
-  --moments-gray-800: #1f2330;
-  --moments-gray-900: #131620;
+  /* Moments follows the north-star token grammar (same skin as Chat/Contacts).
+     The gray scale is retained as semantic aliases so existing rules inherit
+     theme tokens; fallbacks keep the flat light contract when a token is absent. */
+  --moments-primary: var(--pt-accent, #2f6a50);
+  --moments-primary-light: color-mix(in srgb, var(--pt-accent, #2f6a50) 12%, transparent);
+  --moments-canvas: var(--pt-canvas, #f4f5f4);
+  --moments-surface: var(--pt-surface, #ffffff);
+  --moments-subtle: var(--pt-subtle, #f6f7f6);
+  --moments-border: var(--pt-border, rgba(22, 26, 24, 0.1));
+  --moments-border-strong: var(--pt-border-strong, rgba(22, 26, 24, 0.18));
+  --moments-gray-50: var(--pt-subtle, #f6f7f6);
+  --moments-gray-100: var(--pt-border, rgba(22, 26, 24, 0.1));
+  --moments-gray-200: var(--pt-border-strong, rgba(22, 26, 24, 0.18));
+  --moments-gray-300: var(--pt-border-strong, rgba(22, 26, 24, 0.18));
+  --moments-gray-400: var(--pt-muted, #8a9096);
+  --moments-gray-500: var(--pt-secondary, #5d6368);
+  --moments-gray-600: var(--pt-secondary, #5d6368);
+  --moments-gray-700: var(--pt-text, #171a1c);
+  --moments-gray-800: var(--pt-text, #171a1c);
+  --moments-gray-900: var(--pt-text, #171a1c);
   --moments-action-size: 36px;
 }
 
 .page-container.moments-page {
   gap: 0;
   padding-bottom: 0;
-  background: #fff;
+  background: var(--moments-canvas);
   overscroll-behavior-y: auto;
 }
 
@@ -29,23 +37,26 @@
   padding-bottom: var(--safe-area-bottom);
 }
 
+/* Prototype .ma-moments-scroll rhythm: 12px card gap, 10px side inset. */
 .moments-feed {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 10px 12px 20px;
+  gap: 12px;
+  padding: 2px 10px 24px;
 }
 
 .moments-feed-entry {
   min-width: 0;
-  background: #fff;
+  background: transparent;
 }
 
+/* Floating content card — hairline + 20px radius, flat grammar (no rest shadow). */
 .moments-article {
   position: relative;
-  padding: 14px 16px;
-  border-bottom: 1px solid var(--moments-gray-100);
-  background: #fff;
+  padding: 14px 15px;
+  border: 1px solid var(--moments-border);
+  border-radius: var(--pt-radius-xl, 20px);
+  background: var(--moments-surface);
 }
 
 .moments-author-row {
@@ -59,12 +70,21 @@
   min-width: 0;
   flex: 1;
   align-items: center;
-  gap: 10px;
+  gap: 11px;
   padding: 0;
   border: 0;
+  border-radius: 12px;
   background: transparent;
   color: inherit;
   text-align: left;
+  /* Prototype avatar grammar: 42px rounded square (shell default is 8px). */
+  --mobile-user-avatar-radius: 12px;
+  -webkit-tap-highlight-color: transparent;
+  transition: opacity var(--pt-motion-fast, 120ms) ease;
+}
+
+.moments-author:active {
+  opacity: 0.65;
 }
 
 .moments-author:disabled {
@@ -80,16 +100,17 @@
 
 .moments-author strong {
   overflow: hidden;
-  color: var(--moments-gray-900);
-  font-size: 14px;
+  color: var(--pt-text, #171a1c);
+  font-size: 14.5px;
+  font-weight: 650;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .moments-author small {
   overflow: hidden;
-  color: var(--moments-gray-400);
-  font-size: 11px;
+  color: var(--pt-muted, #8a9096);
+  font-size: 11.5px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -100,7 +121,28 @@
   min-width: var(--moments-action-size);
   min-height: var(--moments-action-size);
   flex: 0 0 var(--moments-action-size);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   padding: 0;
+  border: 0;
+  border-radius: var(--pt-radius-md, 11px);
+  background: transparent;
+  color: var(--pt-secondary, #5d6368);
+  -webkit-tap-highlight-color: transparent;
+  transition: background var(--pt-motion-fast, 120ms) ease,
+    color var(--pt-motion-fast, 120ms) ease,
+    transform var(--pt-motion-fast, 120ms) ease;
+}
+
+.moments-more:hover {
+  background: var(--pt-subtle, #f6f7f6);
+  color: var(--pt-text, #171a1c);
+}
+
+.moments-more:active {
+  background: var(--pt-subtle, #f6f7f6);
+  transform: scale(0.92);
 }
 
 .moments-article-body {
@@ -108,10 +150,10 @@
   width: 100%;
   flex-direction: column;
   gap: 10px;
-  margin-top: 10px;
-  color: var(--moments-gray-700);
-  font-size: 14px;
-  line-height: 1.5;
+  margin-top: 8px;
+  color: var(--pt-text, #171a1c);
+  font-size: 15px;
+  line-height: 1.7;
   overflow-wrap: anywhere;
 }
 
@@ -121,23 +163,22 @@
   padding: 0;
   border: 0;
   border-radius: 10px;
-  background: var(--moments-gray-100);
+  background: var(--pt-subtle, #f6f7f6);
 }
 
 .moments-image--single {
-  width: min(260px, 100%);
-  aspect-ratio: 4 / 3;
+  width: 100%;
+  aspect-ratio: 16 / 10;
 }
 
 .moments-image-grid {
   display: grid;
-  max-width: 320px;
-  gap: 4px;
+  width: 100%;
+  gap: 6px;
 }
 
 .moments-image-grid--2 {
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  max-width: 280px;
 }
 
 .moments-image-grid--3 {
@@ -195,7 +236,7 @@
   align-items: center;
   justify-content: center;
   border-radius: 8px;
-  background: #fff;
+  background: var(--moments-surface, #fff);
   color: var(--moments-primary);
 }
 
@@ -224,29 +265,89 @@
 .moments-trust-meta {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
+  margin-top: 6px;
+  color: var(--pt-muted, #8a9096);
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+
+.moments-trust-meta svg {
+  flex: 0 0 auto;
+}
+
+/* Prototype .ma-moment-foot: reaction summary and action cluster share one row.
+   The shared MomentReactionBar defaults to a stacked column; mobile refines
+   only its geometry inside the article (DOM/contract unchanged). */
+.moments-article .sk-post-actions {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
   margin-top: 10px;
-  color: var(--moments-gray-400);
-  font-size: 11px;
+}
+
+.moments-article .sk-react-summary {
+  flex: 1 1 auto;
+  min-width: 0;
+  flex-wrap: nowrap;
+  gap: 4px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.moments-article .sk-react-summary::-webkit-scrollbar {
+  display: none;
+}
+
+.moments-article .sk-post-action-buttons {
+  flex: 0 0 auto;
+  gap: 2px;
+  margin-left: auto;
+}
+
+.moments-article .sk-post-action-buttons .pt-button {
+  min-width: 34px;
+  min-height: 34px;
+  padding: 0 8px;
+  border-radius: var(--pt-radius-md, 11px);
+  transition: background var(--pt-motion-fast, 120ms) ease,
+    color var(--pt-motion-fast, 120ms) ease,
+    transform var(--pt-motion-fast, 120ms) ease;
+}
+
+.moments-article .sk-post-action-buttons .pt-button:active {
+  transform: scale(0.92);
 }
 
 .moments-action {
   position: relative;
   display: inline-flex;
-  width: var(--moments-action-size);
-  height: var(--moments-action-size);
-  min-width: var(--moments-action-size);
-  min-height: var(--moments-action-size);
-  flex: 0 0 var(--moments-action-size);
+  width: 34px;
+  height: 34px;
+  min-width: 34px;
+  min-height: 34px;
+  flex: 0 0 34px;
   align-items: center;
   justify-content: center;
   padding: 0;
   border: 0;
+  border-radius: var(--pt-radius-md, 11px);
   background: transparent;
-  color: var(--moments-gray-500);
+  color: var(--pt-secondary, #5d6368);
   font: inherit;
   font-size: 13px;
   font-weight: 500;
+  -webkit-tap-highlight-color: transparent;
+  transition: background var(--pt-motion-fast, 120ms) ease,
+    color var(--pt-motion-fast, 120ms) ease,
+    transform var(--pt-motion-fast, 120ms) ease;
+}
+
+.moments-action:hover {
+  background: var(--pt-subtle, #f6f7f6);
+  color: var(--pt-text, #171a1c);
 }
 
 .moments-action-count {
@@ -257,7 +358,7 @@
   height: 14px;
   padding: 0 2px;
   border-radius: 7px;
-  background: #fff;
+  background: var(--moments-surface);
   color: var(--moments-gray-500);
   font-size: 10px;
   font-variant-numeric: tabular-nums;
@@ -266,11 +367,13 @@
 }
 
 .moments-action.reacted {
-  color: #ef4444;
+  color: var(--pt-accent, #2f6a50);
 }
 
 .moments-action:active {
-  opacity: 0.6;
+  background: var(--pt-subtle, #f6f7f6);
+  transform: scale(0.92);
+  opacity: 1;
 }
 
 .moments-action:disabled {
@@ -366,7 +469,7 @@
   align-items: center;
   padding: 0 8px;
   border-bottom: 0.5px solid var(--moments-gray-200);
-  background: rgba(255, 255, 255, 0.96);
+  background: color-mix(in srgb, var(--moments-surface) 96%, transparent);
   text-align: center;
 }
 
@@ -416,7 +519,7 @@
 }
 
 .moments-comments-section--detail .moments-article {
-  margin: 0 -12px;
+  margin: 0;
 }
 
 .moments-detail-comments-title {
@@ -488,7 +591,7 @@
   border: 1px solid var(--moments-gray-200);
   border-radius: 10px;
   outline: 0;
-  background: #fff;
+  background: var(--moments-surface, #fff);
   color: var(--moments-gray-800);
   font: inherit;
   font-size: 13px;
@@ -536,7 +639,7 @@
   flex-direction: column;
   padding: 10px 12px calc(var(--safe-area-bottom) + 10px);
   border-top: 0.5px solid var(--moments-gray-200);
-  background: rgba(255, 255, 255, 0.97);
+  background: color-mix(in srgb, var(--moments-surface) 97%, transparent);
 }
 
 .moments-comments-section--detail
@@ -560,27 +663,85 @@
 
 .moments-state {
   display: flex;
-  min-height: 180px;
+  min-height: 220px;
   align-items: center;
   justify-content: center;
   flex-direction: column;
-  gap: 10px;
-  padding: 18px;
+  gap: 12px;
+  padding: 40px 28px;
   text-align: center;
+}
+
+.moments-state__icon {
+  display: inline-flex;
+  width: 64px;
+  height: 64px;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 2px;
+  border-radius: 20px;
+  background: var(--pt-subtle, #f6f7f6);
+  color: var(--pt-muted, #8a9096);
+}
+
+.moments-state--error .moments-state__icon {
+  background: var(--pt-danger-subtle, #fbeceb);
+  color: var(--pt-danger, #c0392f);
+}
+
+.moments-state--unavailable .moments-state__icon {
+  background: var(--pt-warning-subtle, #fbf3e2);
+  color: var(--pt-warning, #9a5f00);
+}
+
+.moments-state--policy .moments-state__icon {
+  background: var(--pt-danger-subtle, #fbeceb);
+  color: var(--pt-danger, #c0392f);
+}
+
+.moments-state--loading .moments-state__icon {
+  background: var(--moments-primary-light);
+  color: var(--moments-primary);
+}
+
+.moments-state__spinner {
+  color: var(--moments-primary);
+  animation: moments-spin 0.9s linear infinite;
+}
+
+@keyframes moments-spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 .moments-state__title {
   margin: 0;
   font-size: 16px;
-  font-weight: 600;
-  color: var(--pt-text);
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  color: var(--pt-text, #171a1c);
 }
 
 .moments-state__body {
-  color: var(--pt-secondary);
-  font-size: 13px;
-  line-height: 1.5;
-  max-width: 320px;
+  max-width: 300px;
+  color: var(--pt-secondary, #5d6368);
+  font-size: 13.5px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.moments-state .pt-button {
+  margin-top: 4px;
+  min-height: 40px;
+  padding: 0 20px;
+  border-radius: var(--pt-radius-md, 11px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .moments-state__spinner {
+    animation: none;
+  }
 }
 
 .moments-feed-load-more,
@@ -592,8 +753,102 @@
 }
 
 .moments-feed-state-copy {
-  color: var(--pt-secondary);
+  color: var(--pt-secondary, #5d6368);
   font-size: 12px;
+}
+
+/* Compact feed tool cluster — quiet tiles/pills aligned with the prototype
+   sort pill and flat back-to-top tile. Higher specificity than the shared
+   north-star layout rule so the moments module owns its geometry. */
+.mobile-moments-page .mobile-moments-header {
+  background: var(--moments-canvas);
+}
+
+.mobile-moments-page .mobile-moments-feed-tools {
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: nowrap;
+  gap: 8px;
+  padding: 2px 10px 6px;
+}
+
+.mobile-moments-page .mobile-moments-feed-tools .moments-feed-tools__cluster {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: 6px;
+  margin-inline-start: auto;
+}
+
+.mobile-moments-page .mobile-moments-feed-tools .pt-button {
+  min-height: 36px;
+  border-radius: var(--pt-radius-md, 11px);
+  transition: background var(--pt-motion-fast, 120ms) ease,
+    color var(--pt-motion-fast, 120ms) ease,
+    transform var(--pt-motion-fast, 120ms) ease;
+}
+
+.mobile-moments-page .mobile-moments-feed-tools .pt-button:active {
+  transform: scale(0.94);
+}
+
+.mobile-moments-page .mobile-moments-feed-tools [data-action-id='moments.feed.sort'] {
+  max-width: 100%;
+  padding-inline: 12px;
+  background: var(--moments-surface);
+  border-color: var(--moments-border);
+  box-shadow: var(--pt-shadow-rest, 0 1px 2px rgba(20, 24, 22, 0.05));
+  color: var(--pt-secondary, #5d6368);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.mobile-moments-page .mobile-moments-feed-tools [data-action-id='moments.feed.sort']:hover {
+  background: var(--pt-subtle, #f6f7f6);
+  color: var(--pt-text, #171a1c);
+}
+
+.mobile-moments-page .mobile-moments-feed-tools [data-action-id='moments.feed.top'],
+.mobile-moments-page .mobile-moments-feed-tools [data-action-id='moments.feed.refresh'] {
+  width: 36px;
+  min-width: 36px;
+  height: 36px;
+  min-height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--pt-radius-md, 11px);
+  background: var(--moments-surface);
+  color: var(--pt-secondary, #5d6368);
+  box-shadow: none;
+}
+
+.mobile-moments-page .mobile-moments-feed-tools [data-action-id='moments.feed.top']:hover,
+.mobile-moments-page .mobile-moments-feed-tools [data-action-id='moments.feed.refresh']:hover {
+  background: var(--pt-subtle, #f6f7f6);
+  color: var(--pt-text, #171a1c);
+}
+
+.moments-state--error.moments-feed-inline-failure {
+  min-height: 0;
+  flex-direction: row;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  margin: 0 10px 4px;
+  padding: 12px 14px;
+  border: 1px solid color-mix(in srgb, var(--pt-danger, #c0392f) 22%, transparent);
+  border-radius: var(--pt-radius-lg, 16px);
+  background: var(--pt-danger-subtle, #fbeceb);
+}
+
+.moments-state--error.moments-feed-inline-failure .moments-feed-state-copy {
+  color: var(--pt-danger, #c0392f);
+  font-size: 12.5px;
+}
+
+.moments-state--error.moments-feed-inline-failure .pt-button {
+  min-height: 34px;
+  margin: 0;
 }
 
 .moments-sheet-backdrop {
@@ -613,7 +868,7 @@
   overflow-x: hidden;
   overflow-y: auto;
   border-radius: 18px 18px 0 0;
-  background: #fff;
+  background: var(--moments-surface, #fff);
   box-shadow: 0 -12px 32px rgba(15, 23, 42, 0.14);
   animation: moments-sheet-in 0.28s cubic-bezier(0.32, 0.72, 0, 1);
 }
@@ -686,7 +941,7 @@
 .moments-audience-list {
   display: flex;
   flex-direction: column;
-  background: #fff;
+  background: var(--moments-surface, #fff);
 }
 
 .moments-choice-row {
@@ -699,7 +954,7 @@
   padding: 10px 16px;
   border: 0;
   border-top: 1px solid var(--moments-gray-100);
-  background: #fff;
+  background: var(--moments-surface, #fff);
   color: var(--moments-gray-700);
   text-align: left;
 }
@@ -725,7 +980,7 @@
 .moments-actions-group {
   overflow: hidden;
   border-radius: 12px;
-  background: #fff;
+  background: var(--moments-surface, #fff);
 }
 
 .moments-actions-group button,
@@ -737,7 +992,7 @@
   gap: 14px;
   padding: 13px 16px;
   border: 0;
-  background: #fff;
+  background: var(--moments-surface, #fff);
   color: var(--moments-gray-700);
   font: inherit;
   font-size: 15px;
@@ -905,7 +1160,7 @@
   padding: 14px;
   border: 1px solid var(--moments-gray-200);
   border-radius: 8px;
-  background: #fff;
+  background: var(--moments-surface, #fff);
 }
 
 .moments-fixture-card + .moments-fixture-card {
@@ -1038,7 +1293,7 @@
   padding: 16px 16px calc(var(--safe-area-bottom) + 16px);
   overflow-y: auto;
   border-radius: 18px 18px 0 0;
-  background: #fff;
+  background: var(--moments-surface, #fff);
   box-shadow: 0 -12px 36px rgba(12, 18, 32, 0.16);
 }
 
@@ -1051,7 +1306,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  background: #fff;
+  background: var(--moments-surface, #fff);
 }
 
 .moments-fixture-sheet-header h2 {
@@ -1070,7 +1325,7 @@
   padding: 8px 12px;
   border: 1px solid var(--moments-gray-200);
   border-radius: 8px;
-  background: #fff;
+  background: var(--moments-surface, #fff);
   color: inherit;
   font: inherit;
 }
@@ -1083,7 +1338,7 @@
   padding: 6px;
   border: 1px solid var(--moments-gray-200);
   border-radius: 8px;
-  background: #fff;
+  background: var(--moments-surface, #fff);
   box-shadow: 0 8px 24px rgba(12, 18, 32, 0.14);
 }
 

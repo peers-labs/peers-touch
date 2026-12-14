@@ -48,8 +48,13 @@ export const useAIStore = create<AIState>((set, get) => ({
   async select(id) {
     const request = ++selectionRequest;
     const auth = getAuthEpoch();
-    if (get().selected !== id) set({ selected: id, detail: null, models: [], access: null, credential: null, error: '' });
-    else set({ error: '' });
+    if (get().selected !== id) {
+      // Commit the selection immediately, but retain the previous detail and
+      // its sub-resources as stale-while-revalidate content. Clearing them here
+      // collapsed the whole editor to a placeholder and remounted the panel on
+      // every provider switch. The new snapshot replaces them atomically below.
+      set({ selected: id, error: '' });
+    } else set({ error: '' });
     try {
       const [detail, models, access, credential] = await Promise.all([
         ai.get(id), ai.models(id), ai.access(id), ai.credential(id),

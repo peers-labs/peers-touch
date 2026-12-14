@@ -28,6 +28,7 @@ import { useMobileNavigationStore } from '../app/navigation';
 import { chatSurfaceFixtureRouteKind, useChatSurfaceFixture } from '../acceptance/chatSurfaceFixture';
 import type { BoundedListHandle } from '../components/BoundedList';
 import { MobileNotice } from '../components/MobileNotice';
+import { useErrorToast } from '../app/feedback/useErrorToast';
 import { MobilePageLifetimeContext, useMobilePageDisposal } from '../components/mobilePageLifetime';
 import { MobileMessageAttachmentItem } from '../features/chat/MessageAttachment';
 import { AttachmentDetailHost } from '../features/chat/AttachmentDetailHost';
@@ -95,6 +96,7 @@ import {
 } from '../features/chat/threadTimeline';
 import { useChatReadCursor } from '../features/chat/useChatReadCursor';
 import { useMobileChatVoiceRecorder } from '../features/chat/useMobileChatVoiceRecorder';
+import { chatOperationFailureText } from '../features/chat/chatOperationError';
 import { mobileCallManager } from '../features/call/callState';
 import {
   mobileGroupCallManager, readMobileGroupCallRooms, subscribeMobileGroupCallRooms,
@@ -117,8 +119,8 @@ import {
   requestSocialFriendshipStatus,
   requestSocialPeerProfiles,
 } from '../features/social/socialRuntime';
-import { formatSocialError, useSocialStore } from '../features/social/socialStore';
-import { SocialApiError, readableErrorMessage, type SocialMessage, type SocialMessageAttachment } from '../features/social/socialTypes';
+import { useSocialStore } from '../features/social/socialStore';
+import { SocialApiError, type SocialMessage, type SocialMessageAttachment } from '../features/social/socialTypes';
 import { MemberRole } from '../gen/proto/domain/chat/conversation_pb';
 import { ChatStorageOperationState } from '../gen/proto/domain/chat/storage_pb';
 import { MobileDraftSurfaceKind } from '../gen/proto/domain/mobile/reliability_pb';
@@ -154,7 +156,7 @@ import {
   MessageCommandStatus,
   MessageDeliveryStatus,
 } from './chat/ChatMessagePresentation';
-import { MobileChatComposer } from './chat/MobileChatComposer';
+import { MobileChatComposer, type VoiceRecordStartMode } from './chat/MobileChatComposer';
 import {
   ChatMessageSectionBoundary,
   chatMessageSenderPtids,
@@ -210,6 +212,8 @@ type PendingComposerSubmission = {
   submittedText: string;
   replyToMessageId?: string;
   threadRootMessageId?: string;
+  /** Voice-only hold-to-send must not clear or overwrite typed composer text. */
+  preserveDraftText?: boolean;
 };
 
 type ForwardMessageSource = {
@@ -353,7 +357,7 @@ function ChatPageInner({
   // --- Narrow store selectors (batched via useShallow to prevent torn-read cascades) ---
   const {
     currentUserPtid,
-    loading,
+    initialLoading,
     error,
     currentUserProfile,
     friendshipStatus,
@@ -364,7 +368,6 @@ function ChatPageInner({
     selectedConversationId,
     selectSession,
     sendTypingState,
-    clearError: clearSocialError,
     updateConversationSettings: updateFriendConversationSettings,
     loadFriendThreadMessages,
     friendMessageCommandOutcomes,
@@ -372,7 +375,7 @@ function ChatPageInner({
     refreshFriendMessageCommandOutcomes,
   } = useSocialStore(useShallow((s) => ({
     currentUserPtid: s.currentUserPtid,
-    loading: s.loading,
+    initialLoading: s.initialLoading,
     error: s.error,
     currentUserProfile: s.currentUserProfile,
     friendshipStatus: s.friendshipStatus,
@@ -383,7 +386,6 @@ function ChatPageInner({
     selectedConversationId: s.activeSessionUlid,
     selectSession: s.selectSession,
     sendTypingState: s.sendTypingState,
-    clearError: s.clearError,
     updateConversationSettings: s.updateConversationSettings,
     loadFriendThreadMessages: s.loadThreadMessages,
     friendMessageCommandOutcomes: s.messageCommandOutcomes,
@@ -421,6 +423,15 @@ function ChatPageInner({
     messageFlagKind,
     activeConversationId,
   );
+
+  // Transient chat failures are announced through the single global floating
+  // toast host. The same state still drives the list surface marker and retry
+  // logic, but no in-flow banner is rendered (it pushed the thread layout).
+  const socialErrorText = error ? formatLocalSocialError(error, t) : '';
+  useErrorToast(localActionError);
+  useErrorToast(forwardError);
+  useErrorToast(socialErrorText);
+  useErrorToast(messageFlags.loadFailed ? t('mobile.chat.localFlagUnavailable') : '');
   const messages = useSocialStore((s) => (activeConversationId ? s.messages[activeConversationId] ?? EMPTY_MESSAGES : EMPTY_MESSAGES));
   const projectedThreadMessages = useSocialStore((s) => (
     threadRootMessageUlid
@@ -487,7 +498,7 @@ function ChatPageInner({
   );
   const readTarget = history.visible.at(-1);
   const reportReadCursorError = useCallback((readError: unknown) => {
-    setLocalActionError(formatChatOperationError(readError));
+    setLocalActionError(formatChatOperationError(readError, translateRef.current));
   }, []);
   useChatReadCursor({
     session: authSession,
@@ -695,7 +706,7 @@ function ChatPageInner({
         if (!currentSession || currentSession.stationPeerId !== stationPeerId
           || currentSession.actorRef.ptid !== actorPtid) return;
         setLocalActionError(
-          `${t('mobile.recovery.draftRestore.title')}: ${formatChatOperationError(draftError)}`,
+          `${t('mobile.recovery.draftRestore.title')}: ${formatChatOperationError(draftError, t)}`,
         );
       });
   }, [activeConversationId, authSession, draftPort, t]);
@@ -835,7 +846,7 @@ function ChatPageInner({
             };
           } catch (restoreError) {
             if (draftLoadGenerationRef.current === loadGeneration) {
-              setLocalActionError(`${translateRef.current('mobile.recovery.draftRestore.title')}: ${formatChatOperationError(restoreError)}`);
+              setLocalActionError(`${translateRef.current('mobile.recovery.draftRestore.title')}: ${formatChatOperationError(restoreError, translateRef.current)}`);
             }
             // Keep a removable failed item, preserving its native identity.
             return {
@@ -872,7 +883,7 @@ function ChatPageInner({
       .catch((draftError) => {
         if (draftLoadGenerationRef.current !== loadGeneration) return;
         setLocalActionError(
-          `${translateRef.current('mobile.recovery.draftRestore.title')}: ${formatChatOperationError(draftError)}`,
+          `${translateRef.current('mobile.recovery.draftRestore.title')}: ${formatChatOperationError(draftError, translateRef.current)}`,
         );
       });
     return () => {
@@ -920,7 +931,8 @@ function ChatPageInner({
     ) return;
     attachmentDrafts.forEach((item) => releaseDraftPreview(authSession, item));
     setAttachmentDrafts([]);
-    if (draftValueRef.current === pendingAttachmentSubmission.submittedText) {
+    if (!pendingAttachmentSubmission.preserveDraftText
+      && draftValueRef.current === pendingAttachmentSubmission.submittedText) {
       draftValueRef.current = '';
       replyToMessageUlidRef.current = '';
       encryptedAttachmentRefsRef.current = [];
@@ -1028,7 +1040,7 @@ function ChatPageInner({
   const runChatOperation = useCallback(async (operation: () => Promise<unknown>, failureKey: string) => {
     setLocalActionError('');
     try { await operation(); } catch (operationError) {
-      setLocalActionError(`${t(failureKey)}: ${formatChatOperationError(operationError)}`);
+      setLocalActionError(`${t(failureKey)}: ${formatChatOperationError(operationError, t)}`);
     }
   }, [t]);
 
@@ -1113,18 +1125,21 @@ function ChatPageInner({
     outcome: MessagingSubmitCommandResult,
     context: ChatMessageSendContext,
     submissionGeneration: number,
+    options: { readonly preserveDraftText?: boolean } = {},
   ) => {
     validateSendOutcome(outcome, attachments.length);
-    const submission = {
+    const preservedText = options.preserveDraftText ? draftValueRef.current : submittedText;
+    const submission: PendingComposerSubmission = {
       conversationId,
       messageId: outcome.messageId!,
       attachmentIds: outcome.attachmentIds,
       submittedText,
       replyToMessageId: context.replyToMessageId,
       threadRootMessageId: context.threadRootMessageId,
+      preserveDraftText: options.preserveDraftText,
     };
     enqueueDraftPersistence(conversationId, {
-      text: submittedText,
+      text: preservedText,
       replyToMessageId: context.replyToMessageId ?? '',
       threadRootMessageId: context.threadRootMessageId ?? '',
       encryptedAttachmentRefs: outcome.attachmentIds,
@@ -1236,7 +1251,7 @@ function ChatPageInner({
         updateEncryptedAttachmentRefs([]);
       }
     } catch (discardError) {
-      setLocalActionError(`${t('mobile.chat.attachmentUploadFailed')}: ${formatChatOperationError(discardError)}`);
+      setLocalActionError(`${t('mobile.chat.attachmentUploadFailed')}: ${formatChatOperationError(discardError, t)}`);
     }
   };
 
@@ -1254,8 +1269,8 @@ function ChatPageInner({
   const stageAttachmentDraft = async (
     item: MobileChatAttachmentDraft,
     uploadConversationKey: string,
-  ) => {
-    if (!authSession || !item.file) return;
+  ): Promise<MessagingAttachmentStageProjection | null> => {
+    if (!authSession || !item.file) return null;
     const uploadConversationId = activeConversationId;
     const uploadGeneration = draftLoadGenerationRef.current;
     const uploadScope = draftScopeKey;
@@ -1280,7 +1295,7 @@ function ChatPageInner({
       completedAttachment = attachment;
       if (discardedAttachmentDraftIdsRef.current.delete(item.id)) {
         await messagingDiscardAttachmentStage({ ...account, stageId: attachment.stageId });
-        return;
+        return null;
       }
       // This write is independent of the currently displayed route. Late
       // completion restores to its originating conversation and exact account.
@@ -1317,14 +1332,14 @@ function ChatPageInner({
             releaseDraftPreview(authSession, recovered);
           } else setAttachmentDrafts(current => [...current, recovered]);
         }
-        return;
+        return null;
       }
       const access = await messagingRestoreAttachmentStage({ ...account, stageId: attachment.stageId });
       if (uploadGeneration !== draftLoadGenerationRef.current
         || !attachmentDraftsRef.current.some(draft => draft.id === item.id)) {
         releaseDraftPreview(authSession, { ...item, previewUrl: access.assetUrl,
           previewHandle: access.accessHandle });
-        return;
+        return null;
       }
       releaseDraftPreview(authSession, item);
       setAttachmentDrafts((drafts) => patchChatAttachmentDraft(
@@ -1333,16 +1348,18 @@ function ChatPageInner({
         { status: 'ready', attachment, previewUrl: access.assetUrl,
           previewHandle: access.accessHandle },
       ));
+      return attachment;
     } catch (uploadError) {
       if (uploadGeneration !== draftLoadGenerationRef.current
         || uploadConversationKey !== activeConversationKeyRef.current
-        || !attachmentDraftsRef.current.some(draft => draft.id === item.id)) return;
+        || !attachmentDraftsRef.current.some(draft => draft.id === item.id)) return null;
       setAttachmentDrafts((drafts) => patchChatAttachmentDraft(
         drafts,
         item.id,
         { status: 'failed', attachment: completedAttachment },
       ));
-      setLocalActionError(`${t('mobile.chat.attachmentUploadFailed')}: ${formatChatOperationError(uploadError)}`);
+      setLocalActionError(`${t('mobile.chat.attachmentUploadFailed')}: ${formatChatOperationError(uploadError, t)}`);
+      return null;
     }
   };
 
@@ -1374,7 +1391,7 @@ function ChatPageInner({
           encryptedAttachmentRefs: encryptedAttachmentRefsRef.current,
         });
       } catch (error) {
-        if (draftLoadGenerationRef.current === generation) setLocalActionError(formatChatOperationError(error));
+        if (draftLoadGenerationRef.current === generation) setLocalActionError(formatChatOperationError(error, t));
       }
       return;
     }
@@ -1413,13 +1430,54 @@ function ChatPageInner({
     }
   };
 
+  const voiceRecordModeRef = useRef<VoiceRecordStartMode>('latch');
+
+  // Hold-to-talk releases straight into a send once the voice stage is ready.
+  // Failures leave the ready draft in place so the preview/retry entry remains.
+  const sendVoiceStageImmediately = async (
+    conversationId: string,
+    stage: MessagingAttachmentStageProjection,
+    context: ChatMessageSendContext,
+    submissionKey: string,
+  ) => {
+    if (!conversationId || composerSubmittingRef.current || pendingAttachmentSubmissionRef.current) return;
+    composerSubmittingRef.current = true;
+    setComposerSubmitting(true);
+    const submissionGeneration = draftLoadGenerationRef.current;
+    try {
+      const outcome = await dispatchSendMessage(conversationId, '', [stage], context);
+      if (outcome) {
+        applySendOutcome(
+          conversationId,
+          '',
+          [stage],
+          outcome,
+          context,
+          submissionGeneration,
+          { preserveDraftText: true },
+        );
+      }
+    } catch (error) {
+      setLocalActionError(`${t('mobile.chat.operationSendFailed')}: ${formatChatOperationError(error, t)}`);
+    } finally {
+      if (draftLoadGenerationRef.current === submissionGeneration
+        && activeConversationKeyRef.current === submissionKey) {
+        composerSubmittingRef.current = false;
+        setComposerSubmitting(false);
+      }
+    }
+  };
+
   const voiceRecorder = useMobileChatVoiceRecorder({
     disabled: !authSession
       || !activeConversationId
       || Boolean(editingMessage)
       || attachmentUploading
+      || composerSubmitting
       || Boolean(pendingAttachmentSubmission),
     onRecorded: ({ file, metadata }) => {
+      const mode = voiceRecordModeRef.current;
+      const conversationId = activeConversationId;
       const item: MobileChatAttachmentDraft = {
         id: secureRandomUuid('mobile.chat.attachmentIdentityUnavailable'),
         file,
@@ -1432,18 +1490,28 @@ function ChatPageInner({
       };
       const uploadConversationKey = activeConversationKeyRef.current;
       setAttachmentDrafts((current) => [...current, item]);
-      void stageAttachmentDraft(item, uploadConversationKey);
+      void (async () => {
+        const stage = await stageAttachmentDraft(item, uploadConversationKey);
+        if (mode !== 'hold' || !stage || !conversationId) return;
+        const context: ChatMessageSendContext = {
+          replyToMessageId: replyToMessageUlidRef.current || threadRootMessageUlidRef.current || undefined,
+          threadRootMessageId: threadRootMessageUlidRef.current || undefined,
+        };
+        await sendVoiceStageImmediately(conversationId, stage, context, uploadConversationKey);
+      })();
     },
     onDenied: () => setLocalActionError(t('chat.social.composer.voiceDenied')),
     onUnsupported: () => setLocalActionError(t('chat.social.composer.voiceUnsupported')),
     onFailed: () => setLocalActionError(t('chat.social.composer.voiceSendFailed')),
+    onTooShort: () => setLocalActionError(t('mobile.chat.voiceTooShort')),
   });
 
   useEffect(() => () => {
     voiceRecorder.stopRecording(true);
   }, [activeConversationKey, voiceRecorder.stopRecording]);
 
-  const startVoiceRecording = () => {
+  const startVoiceRecording = (mode: VoiceRecordStartMode = 'latch') => {
+    voiceRecordModeRef.current = mode;
     setComposerEmojiOpen(false);
     composerInputRef.current?.blur();
     setLocalActionError('');
@@ -1576,7 +1644,7 @@ function ChatPageInner({
         </>,
       );
     } catch (error) {
-      setLocalActionError(formatChatOperationError(error));
+      setLocalActionError(formatChatOperationError(error, t));
     } finally {
       setClearHistoryBusy(false);
     }
@@ -2126,11 +2194,6 @@ function ChatPageInner({
           ) : null}
         </ChatOverlayHost>
 
-        {messageFlags.loadFailed ? (
-          <MobileNotice>{t('mobile.chat.localFlagUnavailable')}</MobileNotice>
-        ) : null}
-        {localActionError ? <MobileNotice onClose={() => setLocalActionError('')}>{localActionError}</MobileNotice> : null}
-
         {selectionActive && (
           <ChatMessageSelectionToolbar count={selectedMessageIds.length} busy={selectionBusy}
             onForward={() => setForwardMessageSource({ conversationId: activeConversationId, messageIds: selectedMessageIds })}
@@ -2250,11 +2313,12 @@ function ChatPageInner({
                   text: t('mobile.chat.replyingTo', { message: replyTargetMessage ? messageContentForSearch(replyTargetMessage, t) : t('mobile.chat.noPreview') }),
                   onCancel: () => updateReplyContext(''),
                 } : undefined}
-            recording={voiceRecorder.recording ? {
+            recording={{
+              active: voiceRecorder.recording,
               seconds: voiceRecorder.recordingSeconds,
               cancel: () => voiceRecorder.stopRecording(true),
               finish: () => voiceRecorder.stopRecording(false),
-            } : undefined}
+            }}
             onChooseFile={openMobileFilePicker}
             onTakePhoto={openMobileCamera}
             onRecordVoice={startVoiceRecording}
@@ -2319,16 +2383,13 @@ function ChatPageInner({
       query={conversationQuery}
       items={filteredConversationSurfaceItems}
       conversationCount={baseConversations.length}
-      loading={loading}
+      loading={initialLoading}
       localError={localActionError}
-      socialError={error ? formatSocialError(error) : ''}
+      socialError={socialErrorText}
       groupError={''}
       onQueryChange={(nextQuery) => {
         setMessageQuery('chats', nextQuery);
       }}
-      onDismissLocalError={() => setLocalActionError('')}
-      onDismissSocialError={clearSocialError}
-      onDismissGroupError={() => undefined}
       onStartConversation={onStartConversation}
       onOpenConversation={openConversation}
       searchEntry={searchEntry}
@@ -2409,9 +2470,14 @@ function MobileMessageAttachments({ attachments, isOwn }: {
   );
 }
 
-function formatChatOperationError(error: unknown): string {
-  if (error instanceof SocialApiError) return formatSocialError(error);
-  return readableErrorMessage(error, 'operation_failed');
+function formatLocalSocialError(error: SocialApiError, t: (key: string) => string): string {
+  const code = error.context.code ? ` (${error.context.code})` : '';
+  return `${chatOperationFailureText(error, t)}${code}`;
+}
+
+function formatChatOperationError(error: unknown, t: (key: string) => string): string {
+  if (error instanceof SocialApiError) return formatLocalSocialError(error, t);
+  return chatOperationFailureText(error, t);
 }
 
 function formatReleasedBytes(value: bigint): string {

@@ -15,7 +15,7 @@ import shutil
 import subprocess
 import tempfile
 import time
-from typing import Any, Callable
+from typing import Any, Callable, Mapping
 
 
 def sha256(path: Path) -> str:
@@ -111,6 +111,108 @@ def frontend_identity(
         "configurationDigest": fingerprint(frontend_environment),
         "appletInputs": applets, "dependencies": dependencies,
     }
+
+
+# Content roots that can change the Desktop application or its native/shared
+# build. Everything outside this closure (website, docs, unrelated tooling)
+# must not invalidate a verified Desktop build. Toolchain/SDK bytes and build
+# environment are hashed separately by the build owner; HEAD/branch stay in the
+# key because vite.config injects them into the bundle.
+DESKTOP_BUILD_CLOSURE_PREFIXES: tuple[str, ...] = (
+    "apps/desktop",
+    "packages",
+    "model",
+    "tooling/distribution",
+)
+DESKTOP_BUILD_CLOSURE_ROOT_FILES: tuple[str, ...] = (
+    "Makefile",
+    "package.json",
+    "pnpm-lock.yaml",
+    "pnpm-workspace.yaml",
+    ".npmrc",
+    "rust-toolchain",
+    "rust-toolchain.toml",
+)
+
+# Bump when the REUSE key projection changes incompatibly. Old receipts without
+# buildInputKey never match and force one deliberate cold rebuild.
+DESKTOP_BUILD_INPUT_SCHEMA = "desktop-build-input/2"
+
+
+def _within_desktop_closure(name: str) -> bool:
+    normalized = name.replace("\\", "/").lstrip("./")
+    if normalized in DESKTOP_BUILD_CLOSURE_ROOT_FILES:
+        return True
+    return any(
+        normalized == prefix or normalized.startswith(prefix + "/")
+        for prefix in DESKTOP_BUILD_CLOSURE_PREFIXES
+    )
+
+
+def _git_stdout(root: Path, arguments: list[str]) -> bytes | None:
+    completed = subprocess.run(
+        ["git", *arguments], cwd=root, capture_output=True, check=False,
+    )
+    if completed.returncode != 0:
+        return None
+    return completed.stdout
+
+
+def closure_workspace_digest(root: Path) -> str:
+    """Working-tree changes scoped to the Desktop build closure.
+
+    Same semantics as ``evidence_store.source_workspace_digest`` (tracked diff
+    plus non-ignored untracked file bytes) but limited to
+    :data:`DESKTOP_BUILD_CLOSURE_PREFIXES`. Build outputs are git-ignored and
+    therefore excluded. A git failure fails closed by delegating to the broad
+    whole-workspace digest so an unreadable closure never enables a stale reuse.
+    """
+    pathspecs = [
+        *DESKTOP_BUILD_CLOSURE_PREFIXES,
+        *[name for name in DESKTOP_BUILD_CLOSURE_ROOT_FILES if (root / name).exists()],
+    ]
+    diff = _git_stdout(root, ["diff", "--binary", "HEAD", "--", *pathspecs])
+    untracked_raw = _git_stdout(
+        root, ["ls-files", "--others", "--exclude-standard", "-z", "--"],
+    )
+    if diff is None or untracked_raw is None:
+        from tooling.acceptance.core.attestation import source_workspace_digest
+
+        return source_workspace_digest(root)
+
+    untracked = sorted(
+        path.decode() for path in untracked_raw.split(b"\0")
+        if path and _within_desktop_closure(path.decode())
+    )
+    if not diff and not untracked:
+        return "clean"
+
+    digest = hashlib.sha256()
+    digest.update(diff)
+    for name in untracked:
+        path = root / name
+        digest.update(name.encode())
+        digest.update(b"\0")
+        if path.is_file():
+            digest.update(path.read_bytes())
+        digest.update(b"\0")
+    return "sha256:" + digest.hexdigest()
+
+
+def build_input_key(identity: Mapping[str, Any]) -> dict[str, Any]:
+    """Project full source identity onto the reusable build-input key.
+
+    The whole-repo ``workspaceDigest`` is replaced by the closure-scoped
+    ``closureDigest`` the owner already records. Every version, tool, SDK,
+    configuration, byte and nested frontend/applet dimension is retained, so
+    narrowing the key removes only irrelevant-repository noise.
+    """
+    key = {
+        name: value for name, value in identity.items()
+        if name != "workspaceDigest"
+    }
+    key["identitySchema"] = DESKTOP_BUILD_INPUT_SCHEMA
+    return key
 
 
 class WindowsDesktopStages:

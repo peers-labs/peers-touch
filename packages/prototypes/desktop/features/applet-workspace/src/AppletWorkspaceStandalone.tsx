@@ -1,13 +1,10 @@
-import { DesktopShell } from '@peers-touch/prototype-desktop-shell';
 import { AppletWorkspacePage } from './AppletWorkspacePrototype';
 
+// Legacy desktop-shell frame removed; the workspace surface is self-contained.
 export function AppletWorkspacePrototype() {
   return (
-    <DesktopShell
-      initialPage="applets"
-      pages={{
-        applets: () => <AppletWorkspacePage />,
-      }}
-    />
+    <div style={{ height: '100%', minHeight: 0 }}>
+      <AppletWorkspacePage />
+    </div>
   );
 }

@@ -70,10 +70,15 @@ input, textarea, [contenteditable="true"] {
 }
 
 /* One quiet scrollbar language across the whole shell: a transparent track so
-   no grey gutter box is ever painted, and a thin low-alpha rounded thumb.
-   Layout reservation is owned by `scrollbar-gutter` on each scroll container
-   (see .sc-settings-* / .sc-provider-detail), not by this visual skin, so the
-   content right edge stays constant whether or not a thumb is shown. */
+   no grey gutter box is ever painted, and a thin low-alpha rounded thumb that
+   only appears while the user is actually scrolling. The shared global
+   scroll-activity controller toggles `data-pt-scroll-active` on the scrolling
+   host (ScrollArea keeps its own higher-specificity `data-scrollbar-active`
+   contract). Layout reservation is owned by `scrollbar-gutter` on each scroll
+   container (see .sc-settings-* / .sc-provider-detail), not by this visual
+   skin, so the content right edge stays constant whether or not a thumb is
+   shown. The thumb fades on the shared fast motion token and never changes
+   geometry. */
 @supports selector(::-webkit-scrollbar) {
   /* Non-auto standard properties override the inset WebKit thumb. Neutralize
      the component-library reset inside the shell; explicit hidden bars remain
@@ -91,19 +96,38 @@ input, textarea, [contenteditable="true"] {
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: rgba(23, 26, 28, 0.14);
+  background-color: transparent;
   border-radius: 999px;
   /* Inset the thumb from both edges so it never sits flush on the 2px shell
      frame or reads as a solid content border. */
   border: 2px solid transparent;
   background-clip: padding-box;
+  transition: background-color var(--pt-motion-fast, 100ms) var(--pt-motion-out, ease-out);
 }
-::-webkit-scrollbar-thumb:hover {
-  background: rgba(23, 26, 28, 0.26);
+[data-pt-scroll-active='true']::-webkit-scrollbar-thumb {
+  background-color: rgba(23, 26, 28, 0.14);
+  background-clip: padding-box;
+}
+[data-pt-scroll-active='true']::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(23, 26, 28, 0.26);
   background-clip: padding-box;
 }
 ::-webkit-scrollbar-corner {
   background: transparent;
+}
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: transparent transparent;
+  }
+  [data-pt-scroll-active='true'] {
+    scrollbar-color: rgba(23, 26, 28, 0.18) transparent;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  ::-webkit-scrollbar-thumb {
+    transition: none;
+  }
 }
 
 .settings-tabs .ant-tabs-content {

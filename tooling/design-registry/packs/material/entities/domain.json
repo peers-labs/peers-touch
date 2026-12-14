@@ -1,0 +1,20 @@
+{
+  "schemaVersion": "1.0",
+  "pack": "material",
+  "kind": "domain",
+  "mode": "authored",
+  "entities": [
+    { "id": "domain.chat", "kind": "domain", "tier": "T1", "status": "active", "displayName": "Chat / messaging", "owner": "chat", "ownerStatus": "provisional", "partOf": "campus.peers-touch", "sourceOfTruth": { "registry": ["tooling/acceptance/domains/chat.yaml", "tooling/acceptance/domains/index.yaml"] }, "public": true },
+    { "id": "domain.agent", "kind": "domain", "tier": "T1", "status": "active", "displayName": "Agent runtime, tools, Browser and Computer Use", "owner": "agent", "ownerStatus": "provisional", "partOf": "campus.peers-touch", "sourceOfTruth": { "registry": ["tooling/acceptance/domains/agent.yaml"] }, "public": true },
+    { "id": "domain.mobile", "kind": "domain", "tier": "T1", "status": "active", "displayName": "Mobile client (iOS/Android)", "owner": "mobile", "ownerStatus": "provisional", "partOf": "campus.peers-touch", "sourceOfTruth": { "registry": ["tooling/acceptance/domains/mobile.yaml"] }, "public": true },
+    { "id": "domain.social", "kind": "domain", "tier": "T1", "status": "active", "displayName": "Social feed and private moments", "owner": "social", "ownerStatus": "provisional", "partOf": "campus.peers-touch", "sourceOfTruth": { "registry": ["tooling/acceptance/domains/social.yaml"] }, "public": true },
+    { "id": "domain.federation", "kind": "domain", "tier": "T1", "status": "active", "displayName": "Federation, trust and cross-Station delivery", "owner": "federation", "ownerStatus": "provisional", "partOf": "campus.peers-touch", "sourceOfTruth": { "registry": ["tooling/acceptance/domains/federation.yaml"] }, "public": true },
+    { "id": "domain.channel", "kind": "domain", "tier": "T1", "status": "active", "displayName": "External channels (Lark/Feishu)", "owner": "channel", "ownerStatus": "provisional", "partOf": "campus.peers-touch", "sourceOfTruth": { "registry": ["tooling/acceptance/domains/channel.yaml", "docs/architecture/domains/agent/lark/acceptance-matrix.md"] }, "attributes": { "indexGap": "channel.yaml exists but is not listed in domains/index.yaml" }, "public": true },
+    { "id": "domain.desktop-shell", "kind": "domain", "tier": "T1", "status": "active", "displayName": "Desktop shell and UI kernel", "owner": "desktop-shell", "ownerStatus": "provisional", "partOf": "campus.peers-touch", "sourceOfTruth": { "registry": ["tooling/acceptance/domains/desktop-shell.yaml"] }, "public": true },
+    { "id": "domain.station-dashboard", "kind": "domain", "tier": "T1", "status": "active", "displayName": "Station dashboard", "owner": "station-dashboard", "ownerStatus": "provisional", "partOf": "campus.peers-touch", "sourceOfTruth": { "registry": ["tooling/acceptance/domains/station-dashboard.yaml"] }, "public": false },
+    { "id": "domain.station-access", "kind": "domain", "tier": "T1", "status": "active", "displayName": "Station access and connectivity", "owner": "station-access", "ownerStatus": "provisional", "partOf": "campus.peers-touch", "sourceOfTruth": { "registry": ["tooling/acceptance/domains/station-access.yaml"] }, "public": false },
+    { "id": "domain.applet", "kind": "domain", "tier": "T1", "status": "active", "displayName": "Applets", "owner": "applet", "ownerStatus": "provisional", "partOf": "campus.peers-touch", "sourceOfTruth": { "registry": ["tooling/acceptance/domains/applet.yaml"] }, "public": true },
+    { "id": "domain.oauth-login-broker", "kind": "domain", "tier": "T1", "status": "active", "displayName": "OAuth login broker", "owner": "oauth-login-broker", "ownerStatus": "provisional", "partOf": "campus.peers-touch", "sourceOfTruth": { "registry": ["tooling/acceptance/domains/oauth-login-broker.yaml"] }, "public": false },
+    { "id": "domain.x-config", "kind": "domain", "tier": "T1", "status": "active", "displayName": "X-Config catalog", "owner": "x-config", "ownerStatus": "provisional", "partOf": "campus.peers-touch", "sourceOfTruth": { "registry": ["tooling/acceptance/domains/x-config.yaml"] }, "public": false }
+  ]
+}

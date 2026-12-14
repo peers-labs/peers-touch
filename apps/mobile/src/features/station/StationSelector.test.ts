@@ -201,7 +201,8 @@ describe('Station entry visual contract', () => {
   it('keeps the entry task compact and unframed', () => {
     expect(entrySource).toContain('className="launch-content"');
     expect(entrySource).toContain('className="launch-brand-logo"');
-    expect(entrySource).toContain('className="launch-panel"');
+    expect(entrySource).toContain('launch-panel');
+    expect(entrySource).toContain('launch-panel--changing');
     expect(entrySource).not.toContain('<Card');
     expect(entrySource).not.toContain('launch-hero');
   });

@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 import { theme } from 'antd';
-import { geometry, ScrollArea } from '@peers-touch/ui';
+import { ScrollArea } from '@peers-touch/ui';
 import {
   AlertTriangle,
   Compass,
@@ -17,19 +17,16 @@ import { projectConversationIndex } from '../components/chat/conversationIndexPr
 import { useConversationIndexSelection } from '../components/chat/useConversationIndexSelection';
 import { TurnQueueTray } from '../components/chat/TurnQueueTray';
 import { DocumentArtifactPanel } from '../components/agent/workbench/DocumentArtifactPanel';
-import { conversationContentWidth, CONVERSATION_DOCK_WIDTH, CONVERSATION_TOOL_LANE_WIDTH } from './conversationLayout';
+import {
+  conversationContentWidth, conversationHorizontalInsets, CONVERSATION_INDEX_LANE_WIDTH,
+  conversationScrollRowRightPadding,
+} from './conversationLayout';
 import { useAgentStore } from '../store/agent';
 import { extractMessageArtifacts, useChatStore } from '../store/chat';
 import { ComputerUseTaskEntry } from '../components/agent/computer-use/ComputerUseTaskEntry';
 import { WorkbenchRail } from '../components/agent/workbench/WorkbenchRail';
+import { AgentConversationTitleBar } from '../components/agent/AgentConversationTitleBar';
 import { useWorkbenchTabsStore } from '../store/workbenchTabs';
-
-// User-initiated scroll keys release the explicit index pin so the rail goes
-// back to following the scroll-spy reading position.
-const SCROLL_INTENT_KEYS = new Set([
-  'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight',
-  'PageUp', 'PageDown', 'Home', 'End', ' ',
-]);
 
 export function ChatPage({ narrow }: { onOpenProfile?: () => void; narrow?: boolean }) {
   const { t } = useTranslation('agent');
@@ -56,7 +53,7 @@ export function ChatPage({ narrow }: { onOpenProfile?: () => void; narrow?: bool
   const {
     activeId: conversationIndexActiveId,
     pinNavigation: pinConversationIndex,
-    releasePin: releaseConversationIndexPin,
+    handleUserScroll: releaseConversationIndexPin,
   } = useConversationIndexSelection(readingMessageId, currentSessionKey);
   // The floating WorkbenchRail is the collapsed launcher for the right work
   // area. Once the panel is open (tab strip / launcher / overlay), the rail
@@ -69,6 +66,9 @@ export function ChatPage({ narrow }: { onOpenProfile?: () => void; narrow?: bool
 
   const selectedAgentData = agents.find((agent) => agent.name === selectedAgent);
   const contentWidth = conversationContentWidth(narrow);
+  const toolRailVisible = !workbenchPanelOpen;
+  const indexLaneVisible = conversationIndex.length > 0;
+  const horizontalInsets = conversationHorizontalInsets(toolRailVisible, indexLaneVisible);
   const currentRevisionFailure = revisionCommandFailure?.conversationId === currentSessionKey
     ? revisionCommandFailure
     : null;
@@ -133,10 +133,17 @@ export function ChatPage({ narrow }: { onOpenProfile?: () => void; narrow?: bool
         position: 'relative',
       }}
     >
-      {/* The Agent reading surface has no visible header or top reservation,
-          but the macOS titlebar band still needs a native drag region. This
-          invisible out-of-flow strip is the drag target for the top edge;
-          the floating WorkbenchRail is a later positioned sibling and keeps
+      {/* Compact top-left topic title + rename/pin menu. It owns its own drag
+          region and sits above the legacy invisible strip layer; the strip
+          stays mounted as the top-edge drag fallback. */}
+      <AgentConversationTitleBar
+        leftInset={horizontalInsets.left}
+        rightInset={horizontalInsets.right}
+      />
+      {/* The Agent reading surface has no large header reservation, but the
+          macOS titlebar band still needs a native drag region. This invisible
+          out-of-flow strip is the drag target for the top edge; the floating
+          WorkbenchRail is a later positioned sibling and keeps
           its own controls interactive. */}
       <WindowDragRegion mode="self">
         <div
@@ -172,14 +179,17 @@ export function ChatPage({ narrow }: { onOpenProfile?: () => void; narrow?: bool
             messageNavigationRef.current?.locateMessage(id, { focus: false });
           }} />
       )}
-      <div style={{ flex: 1, minHeight: 0, display: 'flex', position: 'relative', overflow: 'hidden', paddingRight: workbenchPanelOpen ? 0 : CONVERSATION_TOOL_LANE_WIDTH }}>
+      <div style={{ flex: 1, minHeight: 0, display: 'flex', position: 'relative', overflow: 'hidden', paddingRight: conversationScrollRowRightPadding(toolRailVisible) }}>
       {conversationIndex.length > 0 && <div
-        style={{ width: 22, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+        data-pt-conversation-index-lane
+        style={{ width: CONVERSATION_INDEX_LANE_WIDTH, flexShrink: 0, minHeight: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}
       >
         <RequestIndex key={currentSessionKey}
           items={conversationIndex} activeId={conversationIndexActiveId}
           label={t('agent.chat.navigation.label')}
           listLabel={t('agent.chat.navigation.list')}
+          placement="right"
+          appearance="glass"
           onNavigate={id => {
             setSearchQuery('');
             pinConversationIndex(id);
@@ -195,19 +205,6 @@ export function ChatPage({ narrow }: { onOpenProfile?: () => void; narrow?: bool
           flex: 1,
           minHeight: 0,
           boxSizing: 'border-box',
-        }}
-        onWheel={releaseConversationIndexPin}
-        onTouchMove={releaseConversationIndexPin}
-        onKeyDown={(event) => {
-          if (SCROLL_INTENT_KEYS.has(event.key)) releaseConversationIndexPin();
-        }}
-        onPointerDown={(event) => {
-          // Scrollbar drags produce scroll events without wheel/key events;
-          // only a press inside either gutter counts as a scroll intent.
-          const bounds = event.currentTarget.getBoundingClientRect();
-          const inVerticalGutter = event.clientX >= bounds.right - geometry.scrollbar.gutter;
-          const inHorizontalGutter = event.clientY >= bounds.bottom - geometry.scrollbar.gutter;
-          if (inVerticalGutter || inHorizontalGutter) releaseConversationIndexPin();
         }}
       >
         {messages.length === 0 ? (
@@ -282,6 +279,7 @@ export function ChatPage({ narrow }: { onOpenProfile?: () => void; narrow?: bool
               highlightedMessageId={highlightedMessageId}
               navigationRef={messageNavigationRef}
               onReadingMessageChange={setReadingMessageId}
+              onUserScrollIntent={releaseConversationIndexPin}
             />
           </div>
         )}
@@ -298,8 +296,8 @@ export function ChatPage({ narrow }: { onOpenProfile?: () => void; narrow?: bool
       >
         <div
           style={{
-            width: CONVERSATION_DOCK_WIDTH,
-            margin: '0 auto',
+            marginLeft: horizontalInsets.left,
+            marginRight: horizontalInsets.right,
             display: 'flex',
             flexDirection: 'column',
             gap: 8,

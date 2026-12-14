@@ -21,6 +21,16 @@ impl MobileDeviceLinkRuntime {
     ) -> MobileResult<()> {
         let response = protocol::material(flow)?;
         let status = response.status.ok_or_else(|| error("invalidResponse"))?;
+        log::debug!(
+            target: "device-link",
+            "material resp state={} rev={} profile_rev={} proved_profile={} id_env={} cred_env={}",
+            status.state,
+            status.revision,
+            status.current_profile_revision,
+            flow.proved_profile,
+            response.identity_material.is_some(),
+            response.credential_material.is_some(),
+        );
         self.update(storage, flow, status.clone(), epoch)?;
         if status.selected_claim_id != flow.claim_id {
             return Err(error("claimNotSelected"));
@@ -50,16 +60,35 @@ impl MobileDeviceLinkRuntime {
         flow.comparison_transcript = envelope.transcript_bytes.clone();
         let existing =
             identity_keys::existing_identity(storage, &flow.actor_scope(), &flow.actor_ptid)?;
-        let public = existing.as_ref().map(|i| i.verifying_key.to_bytes());
+        // The delivered identity is fully authenticated inside open_identity:
+        // the per-scan HPKE receiver key, the Desktop approval signature and
+        // the offer/transcript/actor binding all verify. Pass None for the
+        // built-in local-conflict rejection; the local policy is reconciled
+        // explicitly below so an authorized Station identity reset/re-anchor
+        // does not leave the phone looping on identityConflict forever.
         let seed = core(material::open_identity(
             &receiver,
             &offer,
             &approval,
             &envelope,
             &response.desktop_transcript_signature,
-            public.as_ref().map(|v| v.as_slice()),
+            None,
             device_link_core::bootstrap::unix_ms(),
         ))?;
+        if let Some(old) = existing.as_ref() {
+            if old.signing_key.to_bytes() != *seed {
+                log::warn!(
+                    target: "device-link",
+                    "local actor identity differs from desktop-approved material; replacing stale identity for authorized relink (station identity reset)"
+                );
+                identity_keys::replace_identity_seed(
+                    storage,
+                    &flow.actor_scope(),
+                    &flow.actor_ptid,
+                    &seed,
+                )?;
+            }
+        }
         flow.identity_seed = seed.to_vec();
         self.save(storage, flow, epoch)?;
         if status.state == DeviceLinkState::IdentityDelivery as i32
@@ -75,6 +104,7 @@ impl MobileDeviceLinkRuntime {
             )?;
             return Ok(());
         }
+        log::debug!(target: "device-link", "skip prove: state={} profile_rev={} proved={} cred_env={}", status.state, status.current_profile_revision, flow.proved_profile, response.credential_material.is_some());
         if let Some(credential) = response.credential_material {
             let transcript: DeviceLinkCredentialTranscript =
                 core(canonical(&credential.transcript_bytes))?;

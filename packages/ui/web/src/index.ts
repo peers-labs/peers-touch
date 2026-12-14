@@ -23,13 +23,20 @@ export * from './selection';
 export * from './form';
 export * from './overlays';
 export * from './layout';
+export { installGlobalScrollbarActivity, SCROLL_ACTIVE_ATTRIBUTE } from './scrollbar-activity';
+export type { ScrollbarActivityHandle } from './scrollbar-activity';
 export { TurnTranscript, MessageActions } from './turn-transcript';
 export type { TurnTranscriptProps } from './turn-transcript';
 export * from './list';
 export * from './feedback';
 export * from './data';
 export * from './navigation';
-export { ConversationIndex, ConversationIndexTarget } from './conversation-index';
+export {
+  ConversationIndex, ConversationIndexTarget, DotRail,
+  activeDotTrackY, clampIndex,
+  CONVERSATION_INDEX_ROW_H, CONVERSATION_INDEX_DOT_PITCH,
+  CONVERSATION_INDEX_MAX_H,
+} from './conversation-index';
 export type { ConversationIndexItem, ConversationIndexProps } from './conversation-index';
 export { ConversationTools } from './conversation-tools';
 export { ComposerResourceControls, ComposerResourcePicker, ComposerResourceStrip, ComposerExecutionSpace } from './composer-resource-controls';

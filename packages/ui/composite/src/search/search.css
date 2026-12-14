@@ -428,8 +428,8 @@
 /* Business states use the same fixed rails in every grammar. */
 .ptc-search-overlay *, .ptc-search-overlay *::before, .ptc-search-overlay *::after { box-sizing: border-box; }
 .ptc-search-overlay[data-closing='true'] { pointer-events: none; }
-.ptc-search-panel[data-search-entering='true'] { animation: ptc-search-in 200ms cubic-bezier(.22, 1, .36, 1); }
-.ptc-search-overlay:has([data-search-entering='true']) .ptc-search-scrim { animation: ptc-search-scrim-in 200ms cubic-bezier(.22, 1, .36, 1); }
+.ptc-search-panel[data-search-entering='true'] { animation: ptc-search-in var(--pt-motion-overlay, 240ms) var(--pt-motion-overlayEase, cubic-bezier(.22, 1, .36, 1)); }
+.ptc-search-overlay:has([data-search-entering='true']) .ptc-search-scrim { animation: ptc-search-scrim-in var(--pt-motion-overlay, 240ms) var(--pt-motion-overlayEase, cubic-bezier(.22, 1, .36, 1)); }
 .ptc-search-field-area { flex: none; }
 .ptc-search-field { min-height: 53px; }
 .ptc-search-loading-slot { display: grid; place-items: center; width: 16px; height: 16px; flex: none; }

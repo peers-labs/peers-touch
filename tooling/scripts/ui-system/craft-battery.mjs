@@ -1110,15 +1110,34 @@ export function craftBatterySource(rootSelector) {
       }
     }
 
-    // Conversation index geometry remains bounded even for a long history.
+    // Conversation index is strictly 1:1 with requests. A long history is
+    // bounded by the rail's own scroll window, while every visual dot keeps
+    // the 4px lens; the hit row may be taller for pointer targeting.
     for (const index of document.querySelectorAll('[data-pt-conversation-index]')) {
       if (!visible(index)) continue;
+      const rail = index.querySelector('.pt-conversation-index-rail');
       const ticks = index.querySelectorAll('.pt-conversation-index-tick');
-      if (ticks.length > 24) flag('conversation-index-unbounded-ticks', describe(index), { count: ticks.length });
-      for (const tick of ticks) {
-        if (Math.abs(tick.offsetHeight - 4) > .5 || Math.abs(tick.offsetWidth - 4) > .5)
-          flag('conversation-index-layout-changing-lens', describe(tick),
-            { height: tick.offsetHeight, width: tick.offsetWidth });
+      const dots = index.querySelectorAll('.pt-conversation-index-dot');
+      if (rail) {
+        const railStyle = cs(rail);
+        const scrollable = rail.scrollHeight > rail.clientHeight + 1;
+        // The lens redesign bounds long histories with an overflow-hidden
+        // viewport plus a translated inner track (no scrollTop); that is a
+        // valid bounded rail even though overflowY is not auto/scroll.
+        const transformTrack = rail.querySelector('.pt-conversation-index-rail-track');
+        const boundedByTransform = !!transformTrack
+          && ['hidden', 'clip'].includes(railStyle.overflowY);
+        if (scrollable && !['auto', 'scroll'].includes(railStyle.overflowY) && !boundedByTransform) {
+          flag('conversation-index-rail-unbounded', describe(rail), { overflowY: railStyle.overflowY });
+        }
+      }
+      if (dots.length !== ticks.length) {
+        flag('conversation-index-tick-dot-mismatch', describe(index), { ticks: ticks.length, dots: dots.length });
+      }
+      for (const dot of dots) {
+        if (Math.abs(dot.offsetHeight - 4) > .5 || Math.abs(dot.offsetWidth - 4) > .5)
+          flag('conversation-index-layout-changing-lens', describe(dot),
+            { height: dot.offsetHeight, width: dot.offsetWidth });
       }
     }
     for (const row of document.querySelectorAll('.pt-conversation-index-row')) {

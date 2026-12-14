@@ -8,8 +8,13 @@ import { useCallback, useState } from 'react';
  * previous turn: a tall preceding assistant answer still crosses the spy's
  * top threshold band while the destination prompt is already in view. An
  * explicit click is a stronger user intent, so the navigated id is pinned as
- * the single active id until the reader scrolls again (wheel / touch /
- * keyboard / scrollbar) or the conversation changes.
+ * the single active id until the reader scrolls again on the REAL virtualized
+ * scroll element (wheel / touch / scrollbar drag / keyboard) or the
+ * conversation changes.
+ *
+ * Programmatic `locateMessage` scrolling never calls {@link handleUserScroll}:
+ * the intent is emitted only from genuine user input gestures attached to the
+ * scroll element, so a smooth programmatic glide cannot release the pin.
  */
 export function useConversationIndexSelection(
   readingMessageId: string | null,
@@ -32,10 +37,16 @@ export function useConversationIndexSelection(
     setPinnedId(null);
   }, []);
 
+  // Stable event/callback boundary for MessageList's real-scroll intent.
+  const handleUserScroll = useCallback(() => {
+    setPinnedId(null);
+  }, []);
+
   return {
     activeId: pinnedId ?? readingMessageId,
     pinned: pinnedId !== null,
     pinNavigation,
     releasePin,
+    handleUserScroll,
   };
 }

@@ -76,7 +76,7 @@ export default function AIPage() {
           <Segmented aria-label={t('ai.connectionMethod')} value={method}
             options={[{ value: 'http', label: t('ai.dmMethod') }, { value: 'cli', label: t('ai.cliMethod') }]}
             onChange={changeMethod} />
-          <AIProviderSelect key={method} method={method} />
+          <AIProviderSelect method={method} />
         </div>
         <div className="ai-actions">
           <Button loading={loading} icon={<RefreshCw size={14} />} onClick={() => void refresh()}
@@ -86,8 +86,12 @@ export default function AIPage() {
       </div>
       <main className="ai-provider-editor">
         {currentDetail ? (
-          <div key={currentDetail.id}>
-            {method === 'cli' && <AICLIProfiles provider={currentDetail} />}
+          // The frame stays mounted across provider switches; the store keeps
+          // the previous snapshot until the new one resolves, so the content
+          // swaps in place instead of collapsing to a placeholder. Stateful
+          // editors key themselves by provider to reset their local state.
+          <div data-ai-provider-detail={currentDetail.id}>
+            {method === 'cli' && <AICLIProfiles key={`cli:${currentDetail.id}`} provider={currentDetail} />}
             <Tabs activeKey={section} onChange={setSection} items={[
               { key: 'connection', label: t('ai.connection') },
               { key: 'models', label: t('ai.models') },
@@ -97,7 +101,7 @@ export default function AIPage() {
             <div hidden={section !== 'connection'}>
               <AIProviderSettings provider={currentDetail} />
             </div>
-            {section === 'models' && <AIModelEditor provider={currentDetail} />}
+            {section === 'models' && <AIModelEditor key={`models:${currentDetail.id}`} provider={currentDetail} />}
             {section === 'access' && access && (Number(currentDetail.version) > 0
               ? <AIGrantEditor key={`${currentDetail.id}:${access.revision}`} provider={currentDetail} access={access} />
               : <Typography.Paragraph type="secondary">{t('ai.configureBeforeGrant')}</Typography.Paragraph>)}

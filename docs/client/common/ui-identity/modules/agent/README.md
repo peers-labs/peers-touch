@@ -1,9 +1,9 @@
 ---
 status: active
 owner: Client Platform Team
-updated: 2026-12-03
+updated: 2026-12-11
 review-cadence: semiannual
-next-review: 2027-06-03
+next-review: 2027-06-11
 ---
 
 # Agent UI Identity
@@ -23,8 +23,9 @@ Conversation 操作。Pin 与 Unpin 分区各自读取 `meta.sort_order`：数�
 链接动作不另建窗口或独立浏览器状态。
 
 会话正文使用公共 `ScrollArea` 的操作显示模式：内容未溢出时不出现滚动条；
-只有用户实际滚动时显示细滚动条，停止滚动 600ms 后隐藏。鼠标经过、移动、聚焦与自动定位不唤出滚动条。
-隐藏只影响绘制，保留原滚动容器、消息定位和内容宽度。输入区上方不画横向分隔线。
+只有用户实际滚动时细滚动条以短过渡动画出现，停止滚动 600ms 后动画隐藏。鼠标经过、移动、聚焦与自动定位不唤出滚动条。
+隐藏只影响绘制，保留原滚动容器、消息定位、内容宽度与 `scrollbar-gutter` 占位；
+全局普通滚动区域遵循同一自动隐藏规则（见 `ui-identity/layout.md §9.1`）。输入区上方不画横向分隔线。
 
 资源默认用于下一轮发送。空输入不常驻“用于当前输入”；在资源选择器中选择用途，
 已有资源或编辑待执行/运行中轮次时才在输入区显示用途。运行空间仍由初始化固定。
@@ -247,15 +248,27 @@ Desktop Shell
   chevron rotates to signal state. Narrow containers keep the live line at
   one row height rather than wrapping into a tall block.
 - Conversation navigation groups submitted requests into one compact vertical
-  track beside the reading column. At rest, only the dots are visible: the track
-  has no capsule border or filled shell. Its hit target keeps the same footprint.
-  Dots remain close together; a short history
-  does not stretch them across the available height. Hovering or focusing that
-  same track opens the request list, and selecting a row locates its original
-  message. Escape closes the list; a navigation key reopens it while focus
-  remains on the track. The borderless list shows at most 25 graphemes per request,
-  followed by literal `...` when truncated; original labels remain accessible. There is
-  no separate list button or per-message navigation control.
+  track at the LEFT edge of the reading column (the floating right tool rail
+  keeps its own reserved lane; the opened list opens toward the reading column
+  and uses the glass surface).
+  There is exactly one dot per request — no rounding or compression — and the
+  track scrolls internally with a hidden bar when history is long. At rest,
+  only the dots are visible: the track has no capsule border or filled shell.
+  Its hit target keeps the same footprint. Dots remain close together; a short
+  history does not stretch them across the available height. There is exactly
+  one emphasized dot at a time: the single effective index is
+  `previewIndex ?? activeIndex`; the committed dot stays a quiet gray marker
+  while a preview differs. The active dot is the magnifying lens (scaled with a
+  soft halo), and the dot and highlighted list row are always vertically
+  center-aligned by one owner routine that clamps to the scroll range. The dots
+  and the request list share one highlight state through callbacks: hovering or
+  moving across dots highlights and scrolls the corresponding row, and hovering
+  a row scales/colors its dot. Hovering or focusing that same track opens the
+  request list toward the reading column, and selecting a row locates its
+  original message. Escape closes the list; a navigation key reopens it while
+  focus remains on the track. The borderless list shows at most 25 graphemes
+  per request, followed by literal `...` when truncated; original labels remain
+  accessible. There is no separate list button or per-message navigation control.
 - The composer has no slash toolbar button. `/` remains ordinary draft text,
   including when it is the entire message. Suggestions require a non-empty
   prefix matching an available command at the cursor; unknown commands,

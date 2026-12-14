@@ -138,15 +138,29 @@ button.pt-link:hover:not(:disabled){background:var(--pt-subtle)}
    BottomSheet already owned this; dialog/menu/popover/drawer share the same
    raised-surface contract, so the blur lives on the base class. */
 .pt-overlay{position:fixed;background:var(--pt-raised);color:var(--pt-text);border:1px solid var(--pt-glass-border,var(--pt-border));border-radius:var(--pt-radius-md);box-shadow:var(--pt-shadow-float);max-width:calc(100vw - var(--pt-space-xs));overflow:auto;-webkit-backdrop-filter:blur(var(--pt-glass-blur,0));backdrop-filter:blur(var(--pt-glass-blur,0))}
-/* Floating layers enter as one continuous surface: fade + 2px rise + a
-   hair of scale, with the shared surface-out easing. This is the motion
-   signature of raised layers; it lives on the primitive so every menu,
-   popover and dialog inherits it instead of animating per page. */
-@keyframes pt-surface-in{from{opacity:0;transform:translateY(2px) scale(.985)}to{opacity:1;transform:none}}
-.pt-overlay.pt-popover,.pt-overlay.pt-menu{animation:pt-surface-in var(--pt-motion-surface) var(--pt-motion-out) both}
-.pt-modal-layer{animation:pt-scrim-in var(--pt-motion-surface) var(--pt-motion-out) both}
+/* Arrow host: unclipped fixed layer wrapping the scroll-clipped surface so the
+   caret can protrude past the panel edge without being cut by overflow:auto. */
+.pt-overlay-anchor{position:fixed;z-index:inherit}
+.pt-overlay--with-arrow{position:relative}
+/* Universal directional caret. A rotated square shares the surface fill and
+   inherits a neutral text-derived hairline; override --pt-overlay-arrow-bg /
+   --pt-overlay-arrow-border on a custom surface to match it exactly. */
+.pt-overlay-arrow{position:absolute;width:12px;height:12px;pointer-events:none;z-index:3;background:var(--pt-overlay-arrow-bg,var(--pt-raised));border-color:var(--pt-overlay-arrow-border,color-mix(in srgb,var(--pt-text,#171a1c) 24%,transparent))}
+.pt-overlay-arrow[data-placement^="left"]{right:-6px;transform:translateY(-50%) rotate(45deg);border-top:1px solid;border-right:1px solid}
+.pt-overlay-arrow[data-placement^="right"]{left:-6px;transform:translateY(-50%) rotate(-135deg);border-top:1px solid;border-right:1px solid}
+.pt-overlay-arrow[data-placement^="top"]{bottom:-6px;transform:translateX(-50%) rotate(-45deg);border-top:1px solid;border-right:1px solid}
+.pt-overlay-arrow[data-placement^="bottom"]{top:-6px;transform:translateX(-50%) rotate(135deg);border-top:1px solid;border-right:1px solid}
+@media (prefers-reduced-motion: reduce){.pt-overlay-arrow{transition:none}}
+/* Floating layers enter as one continuous surface: fade + a short rise + a
+   hair of scale, on the canonical overlay motion (240ms emphasized decel).
+   This is the single motion signature of raised layers; it lives on the
+   primitive so every menu, popover, dialog, drawer and flyout inherits the
+   exact same entrance instead of each page writing its own. */
+@keyframes pt-surface-in{from{opacity:0;transform:translateY(5px) scale(.985)}to{opacity:1;transform:translateY(0) scale(1)}}
+.pt-overlay.pt-popover,.pt-overlay.pt-menu{animation:pt-surface-in var(--pt-motion-overlay,240ms) var(--pt-motion-overlayEase,cubic-bezier(.22,1,.36,1)) both}
+.pt-modal-layer{animation:pt-scrim-in var(--pt-motion-overlay,240ms) var(--pt-motion-overlayEase,cubic-bezier(.22,1,.36,1)) both}
 @keyframes pt-scrim-in{from{opacity:0}to{opacity:1}}
-.pt-overlay.pt-dialog,.pt-overlay.pt-drawer{animation:pt-surface-in var(--pt-motion-surface) var(--pt-motion-out) both}
+.pt-overlay.pt-dialog,.pt-overlay.pt-drawer{animation:pt-surface-in var(--pt-motion-overlay,240ms) var(--pt-motion-overlayEase,cubic-bezier(.22,1,.36,1)) both}
 @media (prefers-reduced-motion: reduce){
   .pt-overlay.pt-popover,.pt-overlay.pt-menu,.pt-overlay.pt-dialog,.pt-overlay.pt-drawer,.pt-modal-layer{animation:none}
 }
@@ -233,7 +247,7 @@ button.pt-link:hover:not(:disabled){background:var(--pt-subtle)}
 @keyframes pt-sheet-in{from{transform:translateY(100%)}to{transform:none}}
 .pt-sheet-layer{padding:0;align-items:flex-end;justify-content:flex-end}
 .pt-overlay.pt-bottom-sheet{
-  animation:pt-sheet-in var(--pt-motion-normal) var(--pt-motion-out) both;
+  animation:pt-sheet-in var(--pt-motion-overlay,240ms) var(--pt-motion-overlayEase,cubic-bezier(.22,1,.36,1)) both;
   position:absolute;left:0;right:0;bottom:0;top:auto;
   width:100%;max-width:none;max-height:88dvh;
   border:0;border-top:1px solid var(--pt-glass-border,var(--pt-border));

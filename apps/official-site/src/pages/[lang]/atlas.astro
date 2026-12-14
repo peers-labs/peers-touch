@@ -1,0 +1,1629 @@
+---
+import Base from '../../layouts/Base.astro';
+import RecipeExplorer from '../../components/atlas/RecipeExplorer';
+import GraphExplorer from '../../components/atlas/GraphExplorer';
+import { getDict, localeParams, isLocale, DEFAULT_LOCALE, type Locale } from '../../i18n';
+import enRaw from '../../data/product-atlas.en.json';
+import zhRaw from '../../data/product-atlas.zh.json';
+
+export function getStaticPaths() {
+  return localeParams();
+}
+
+interface AtlasFeature {
+  id: string;
+  name: string;
+  summary?: string;
+  releaseState?: string;
+  platforms?: string[];
+  counts: { gates: number; requirements?: number };
+  gateIds?: string[];
+}
+
+interface AtlasCapability {
+  id: string;
+  name: string;
+  platforms?: string[];
+  counts: { features: number; gates: number };
+  gateIds?: string[];
+  features: AtlasFeature[];
+}
+
+interface AtlasDomain {
+  id: string;
+  name: string;
+  summary: string;
+  releaseState?: string;
+  engineering?: boolean;
+  platforms?: string[];
+  counts: {
+    capabilities: number;
+    features: number;
+    gates: number;
+    requirements: number;
+  };
+  capabilities: AtlasCapability[];
+  features?: AtlasFeature[];
+}
+
+interface AtlasApp {
+  id: string;
+  name: string;
+  summary: string;
+  releaseState?: string;
+  platforms: string[];
+}
+
+interface AtlasModule {
+  id: string;
+  name: string;
+  releaseState?: string;
+  counts: { capabilities: number };
+}
+
+interface AtlasData {
+  totals: {
+    productDomains: number;
+    domains: number;
+    capabilities: number;
+    features: number;
+    gatesCatalog: number;
+    gatesReferencedUnique: number;
+    requirements: number;
+    apps: number;
+    architectureModules: number;
+  };
+  apps: AtlasApp[];
+  domains: AtlasDomain[];
+  modules: AtlasModule[];
+  links: { architecture: string; product: string; docs: string };
+  contractNote: string;
+}
+
+const { lang } = Astro.params;
+const locale: Locale = isLocale(lang) ? lang : DEFAULT_LOCALE;
+const t = getDict(locale);
+const atlas = (locale === 'zh' ? zhRaw : enRaw) as unknown as AtlasData;
+const other = (locale === 'zh' ? enRaw : zhRaw) as unknown as AtlasData;
+const otherNameById = new Map(other.domains.map((domain) => [domain.id, domain.name]));
+
+const PLATFORM_FILTERS = ['desktop', 'mobile', 'ios', 'android', 'station', 'web'];
+const platformOptions = PLATFORM_FILTERS.filter((platform) =>
+  atlas.domains.some((domain) => {
+    const inCap = domain.capabilities.some((cap) =>
+      cap.features.some((feature) => feature.platforms?.includes(platform)),
+    );
+    const inUngrouped = domain.features?.some((feature) =>
+      feature.platforms?.includes(platform),
+    );
+    return inCap || inUngrouped;
+  }),
+);
+
+const platformLabel = (platform: string): string =>
+  t.atlas.platforms[platform as keyof typeof t.atlas.platforms] ?? platform;
+
+const domainSearchText = (domain: AtlasDomain): string =>
+  [
+    domain.id,
+    domain.name,
+    domain.summary,
+    otherNameById.get(domain.id) || '',
+    ...domain.capabilities.map((cap) => `${cap.id} ${cap.name}`),
+  ]
+    .join(' ')
+    .toLowerCase();
+
+const featureSearchText = (
+  feature: AtlasFeature,
+  cap: { id: string; name: string },
+  domain: AtlasDomain,
+): string =>
+  [
+    feature.id,
+    feature.name,
+    feature.summary || '',
+    ...(feature.gateIds || []),
+    cap.id,
+    cap.name,
+    domain.id,
+    domain.name,
+  ]
+    .join(' ')
+    .toLowerCase();
+
+const stats = [
+  { value: atlas.totals.productDomains, label: t.atlas.stats.domains },
+  { value: atlas.totals.capabilities, label: t.atlas.stats.capabilities },
+  { value: atlas.totals.features, label: t.atlas.stats.features },
+  { value: atlas.totals.gatesCatalog, label: t.atlas.stats.gates },
+  { value: atlas.totals.requirements, label: t.atlas.stats.requirements },
+];
+---
+
+<Base locale={locale} page="atlas" currentPath={`/${locale}/atlas`}>
+  <section class="pt-shell atlas-hero">
+    <p class="atlas-eyebrow">
+      <span class="atlas-eyebrow__dot" aria-hidden="true"></span>
+      {t.atlas.eyebrow}
+    </p>
+    <h1>{t.atlas.title}</h1>
+    <p class="atlas-hero__lead">{t.atlas.subtitle}</p>
+
+    <ol class="atlas-flow" aria-label="Material hierarchy">
+      {t.atlas.flow.map((step, index) => (
+        <li class="atlas-flow__item">
+          <span class="atlas-flow__node">{step}</span>
+          {index < t.atlas.flow.length - 1 && (
+            <span class="atlas-flow__arrow" aria-hidden="true">→</span>
+          )}
+        </li>
+      ))}
+    </ol>
+
+    <dl class="atlas-stats">
+      {stats.map((stat) => (
+        <div class="atlas-stat">
+          <dd class="atlas-stat__value">{stat.value}</dd>
+          <dt class="atlas-stat__label">{stat.label}</dt>
+        </div>
+      ))}
+    </dl>
+  </section>
+
+  <section class="pt-shell atlas-apps" id="platforms">
+    <header class="atlas-section-head">
+      <h2>{t.atlas.appsTitle}</h2>
+      <p>{t.atlas.appsSubtitle}</p>
+    </header>
+    <div class="atlas-app-grid">
+      {atlas.apps.map((app) => (
+        <article class="atlas-app" data-recipe-key={`app:${app.id}`}>
+          <div class="atlas-app__top">
+            <h3 class="atlas-app__name">
+              <button
+                type="button"
+                class="atlas-title-btn"
+                data-recipe-key={`app:${app.id}`}
+                aria-label={`${t.atlas.recipeButton}: ${app.name}`}
+              >
+                {app.name}
+              </button>
+            </h3>
+            {app.releaseState === 'active' && (
+              <span class="atlas-state" title={t.atlas.contractActive}>
+                <span class="atlas-state__dot" aria-hidden="true"></span>
+                {t.atlas.contractActive}
+              </span>
+            )}
+          </div>
+          <p class="atlas-app__summary">{app.summary}</p>
+          <ul class="atlas-badges" aria-label="Platforms">
+            {app.platforms.map((platform) => (
+              <li class={`atlas-badge atlas-badge--${platform}`}>{platformLabel(platform)}</li>
+            ))}
+          </ul>
+        </article>
+      ))}
+    </div>
+  </section>
+
+  <section class="pt-shell atlas-explorer" id="explorer" data-atlas-root data-atlas-view="graph">
+    <header class="atlas-section-head">
+      <h2>{t.atlas.explorerTitle}</h2>
+      <p>{t.atlas.explorerSubtitle}</p>
+    </header>
+
+    <div class="atlas-viewbar">
+      <div class="atlas-viewswitch" role="tablist" aria-label={t.atlas.graph.viewGraph}>
+        <button
+          type="button"
+          class="atlas-viewswitch__btn is-active"
+          data-atlas-view-btn="graph"
+          role="tab"
+          aria-pressed="true"
+        >
+          <svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="5.5" cy="6" r="2.4" fill="currentColor" />
+            <circle cx="18.5" cy="7" r="2.4" fill="currentColor" />
+            <circle cx="12" cy="18" r="2.6" fill="currentColor" />
+            <path d="M7.6 7.2 10.2 16M16.4 8.8 13.6 16M8 6.4l8.2.5" fill="none" stroke="currentColor" stroke-width="1.5" />
+          </svg>
+          {t.atlas.graph.viewGraph}
+        </button>
+        <button
+          type="button"
+          class="atlas-viewswitch__btn"
+          data-atlas-view-btn="list"
+          role="tab"
+          aria-pressed="false"
+        >
+          <svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M8 6h12M8 12h12M8 18h12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+            <circle cx="4" cy="6" r="1.4" fill="currentColor" />
+            <circle cx="4" cy="12" r="1.4" fill="currentColor" />
+            <circle cx="4" cy="18" r="1.4" fill="currentColor" />
+          </svg>
+          {t.atlas.graph.viewList}
+        </button>
+      </div>
+
+      <div class="atlas-search">
+        <svg class="atlas-search__icon" viewBox="0 0 24 24" width="17" height="17" aria-hidden="true">
+          <circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2" />
+          <path d="m20 20-3.5-3.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+        </svg>
+        <input
+          type="search"
+          class="atlas-search__input"
+          data-atlas-search
+          placeholder={t.atlas.searchPlaceholder}
+          aria-label={t.atlas.searchPlaceholder}
+          autocomplete="off"
+        />
+      </div>
+    </div>
+
+    <div class="atlas-graph-view" data-atlas-graph-view>
+      <GraphExplorer client:only="react" locale={locale} />
+    </div>
+
+    <div class="atlas-list-view" data-atlas-list-view>
+    <div class="atlas-controls">
+      <div class="atlas-chips" role="group" aria-label={t.atlas.stats.domains}>
+        <button type="button" class="atlas-chip is-active" data-domain-filter="all" aria-pressed="true">
+          {t.atlas.allDomains}
+        </button>
+        {atlas.domains.map((domain) => (
+          <button
+            type="button"
+            class={`atlas-chip${domain.engineering ? ' atlas-chip--eng' : ''}`}
+            data-domain-filter={domain.id}
+            aria-pressed="false"
+          >
+            {domain.name}
+          </button>
+        ))}
+      </div>
+
+      <div class="atlas-chips atlas-chips--platform" role="group" aria-label={t.atlas.allPlatforms}>
+        <button type="button" class="atlas-chip is-active" data-platform-filter="all" aria-pressed="true">
+          {t.atlas.allPlatforms}
+        </button>
+        {platformOptions.map((platform) => (
+          <button
+            type="button"
+            class="atlas-chip"
+            data-platform-filter={platform}
+            aria-pressed="false"
+          >
+            {platformLabel(platform)}
+          </button>
+        ))}
+      </div>
+
+      <div class="atlas-controls__foot">
+        <p class="atlas-results" aria-live="polite">
+          <strong data-atlas-count>{atlas.totals.features}</strong>{' '}
+          <span
+            data-atlas-suffix
+            data-singular={t.atlas.resultsSingular}
+            data-plural={t.atlas.resultsSuffix}
+          >
+            {t.atlas.resultsSuffix}
+          </span>
+        </p>
+        <button type="button" class="atlas-clear" data-atlas-clear>
+          {t.atlas.clear}
+        </button>
+      </div>
+    </div>
+
+    <div class="atlas-empty" data-atlas-empty hidden>
+      <h3>{t.atlas.emptyTitle}</h3>
+      <p>{t.atlas.emptyBody}</p>
+    </div>
+
+    <div class="atlas-tree">
+      {atlas.domains.map((domain, domainIndex) => (
+        <section
+          class={`atlas-domain${domain.engineering ? ' atlas-domain--engineering' : ''}`}
+          id={`domain-${domain.id}`}
+          data-atlas-domain
+          data-domain={domain.id}
+          data-recipe-key={`domain:${domain.id}`}
+          data-search={domainSearchText(domain)}
+        >
+          <header class="atlas-domain__head">
+            <div class="atlas-domain__title-row">
+              <span class="atlas-domain__index" aria-hidden="true">
+                {String(domainIndex + 1).padStart(2, '0')}
+              </span>
+              <div class="atlas-domain__titles">
+                <h2 class="atlas-domain__name">
+                  <button
+                    type="button"
+                    class="atlas-title-btn atlas-title-btn--domain"
+                    data-recipe-key={`domain:${domain.id}`}
+                    aria-label={`${t.atlas.recipeButton}: ${domain.name}`}
+                  >
+                    {domain.name}
+                  </button>
+                  {domain.engineering && (
+                    <span class="atlas-eng-tag">{t.atlas.engineeringBadge}</span>
+                  )}
+                </h2>
+                <p class="atlas-domain__alt">{otherNameById.get(domain.id)}</p>
+              </div>
+            </div>
+            <p class="atlas-domain__summary">
+              {domain.engineering ? t.atlas.engineeringSummary : domain.summary}
+            </p>
+            <div class="atlas-domain__meta">
+              <ul class="atlas-metrics">
+                <li class="atlas-metric">
+                  <strong>{domain.counts.capabilities}</strong>
+                  <span>{t.atlas.capabilities}</span>
+                </li>
+                <li class="atlas-metric">
+                  <strong>{domain.counts.features}</strong>
+                  <span>{t.atlas.features}</span>
+                </li>
+                <li class="atlas-metric">
+                  <strong>{domain.counts.gates}</strong>
+                  <span>{t.atlas.gates}</span>
+                </li>
+                {domain.counts.requirements > 0 && (
+                  <li class="atlas-metric">
+                    <strong>{domain.counts.requirements}</strong>
+                    <span>{t.atlas.requirements}</span>
+                  </li>
+                )}
+              </ul>
+              {domain.platforms && domain.platforms.length > 0 && (
+                <ul class="atlas-badges atlas-badges--domain" aria-label="Platforms">
+                  {domain.platforms.map((platform) => (
+                    <li class={`atlas-badge atlas-badge--${platform}`}>{platformLabel(platform)}</li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </header>
+
+          <div class="atlas-cap-list">
+            {domain.capabilities.map((capability) => (
+              <div
+                class="atlas-cap"
+                data-atlas-cap
+                data-recipe-key={`capability:${capability.id}`}
+                data-search={[capability.id, capability.name, domain.id, domain.name].join(' ').toLowerCase()}
+              >
+                <header class="atlas-cap__head">
+                  <h3 class="atlas-cap__name">
+                    <button
+                      type="button"
+                      class="atlas-title-btn atlas-title-btn--cap"
+                      data-recipe-key={`capability:${capability.id}`}
+                      aria-label={`${t.atlas.recipeButton}: ${capability.name}`}
+                    >
+                      {capability.name}
+                    </button>
+                  </h3>
+                  <p class="atlas-cap__counts">
+                    <span>{capability.counts.features} {t.atlas.features}</span>
+                    <span aria-hidden="true">·</span>
+                    <span>{capability.counts.gates} {t.atlas.gates}</span>
+                  </p>
+                </header>
+                <div class="atlas-feature-list">
+                  {capability.features.map((feature) => (
+                    <details
+                      class="atlas-feature"
+                      data-atlas-feature
+                      data-domain={domain.id}
+                      data-recipe-key={`feature:${feature.id}`}
+                      data-platforms={(feature.platforms || []).join(' ')}
+                      data-search={featureSearchText(feature, capability, domain)}
+                    >
+                      <summary class="atlas-feature__summary">
+                        <span class="atlas-feature__main">
+                          <span class="atlas-feature__title-line">
+                            <span class="atlas-feature__name">{feature.name}</span>
+                            {feature.releaseState === 'active' && (
+                              <span class="atlas-feature__state" title={t.atlas.contractActive}></span>
+                            )}
+                          </span>
+                          <span class="atlas-feature__id">{feature.id}</span>
+                          {feature.summary && (
+                            <span class="atlas-feature__desc">{feature.summary}</span>
+                          )}
+                        </span>
+                        <span class="atlas-feature__side">
+                          {feature.platforms && feature.platforms.length > 0 && (
+                            <span class="atlas-badges atlas-badges--row">
+                              {feature.platforms.map((platform) => (
+                                <span class={`atlas-badge atlas-badge--${platform}`}>
+                                  {platformLabel(platform)}
+                                </span>
+                              ))}
+                            </span>
+                          )}
+                          <span class="atlas-feature__counts">
+                            <span class="atlas-row-count">
+                              <strong>{feature.counts.gates}</strong> {t.atlas.gates}
+                            </span>
+                            {feature.counts.requirements ? (
+                              <span class="atlas-row-count">
+                                <strong>{feature.counts.requirements}</strong> {t.atlas.requirements}
+                              </span>
+                            ) : null}
+                          </span>
+                          <span class="atlas-feature__chevron" aria-hidden="true">⌄</span>
+                        </span>
+                      </summary>
+                      <div class="atlas-feature__detail">
+                        <div class="atlas-feature__trace">
+                          <div class="atlas-feature__trace-head">
+                            <p class="atlas-feature__trace-title">{t.atlas.traceability}</p>
+                            <button
+                              type="button"
+                              class="atlas-recipe-btn"
+                              data-recipe-key={`feature:${feature.id}`}
+                              aria-label={`${t.atlas.recipeButton}: ${feature.name}`}
+                            >
+                              <svg width="13" height="13" viewBox="0 0 24 24" aria-hidden="true">
+                                <path
+                                  d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5v-15Z"
+                                  fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"
+                                />
+                                <path d="M4 20.5A2.5 2.5 0 0 1 6.5 18H20v3H6.5A2.5 2.5 0 0 1 4 18.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" />
+                              </svg>
+                              {t.atlas.recipeButton}
+                            </button>
+                          </div>
+                          {feature.gateIds && feature.gateIds.length > 0 ? (
+                            <>
+                              <p class="atlas-feature__gate-label">{t.atlas.gateIdsLabel}</p>
+                              <ul class="atlas-gate-list">
+                                {feature.gateIds.map((gateId) => (
+                                  <li class="atlas-gate-id">{gateId}</li>
+                                ))}
+                              </ul>
+                            </>
+                          ) : (
+                            <p class="atlas-feature__no-gates">—</p>
+                          )}
+                        </div>
+                      </div>
+                    </details>
+                  ))}
+                </div>
+              </div>
+            ))}
+
+            {domain.features && domain.features.length > 0 && (
+              <div class="atlas-cap atlas-cap--ungrouped" data-atlas-cap>
+                <header class="atlas-cap__head">
+                  <h3 class="atlas-cap__name">{t.atlas.features}</h3>
+                </header>
+                <div class="atlas-feature-list">
+                  {domain.features.map((feature) => (
+                    <details
+                      class="atlas-feature"
+                      data-atlas-feature
+                      data-domain={domain.id}
+                      data-recipe-key={`feature:${feature.id}`}
+                      data-platforms={(feature.platforms || []).join(' ')}
+                      data-search={featureSearchText(feature, { id: '', name: '' }, domain)}
+                    >
+                      <summary class="atlas-feature__summary">
+                        <span class="atlas-feature__main">
+                          <span class="atlas-feature__title-line">
+                            <span class="atlas-feature__name">{feature.name}</span>
+                            {feature.releaseState === 'active' && (
+                              <span class="atlas-feature__state" title={t.atlas.contractActive}></span>
+                            )}
+                          </span>
+                          <span class="atlas-feature__id">{feature.id}</span>
+                          {feature.summary && (
+                            <span class="atlas-feature__desc">{feature.summary}</span>
+                          )}
+                        </span>
+                        <span class="atlas-feature__side">
+                          {feature.platforms && feature.platforms.length > 0 && (
+                            <span class="atlas-badges atlas-badges--row">
+                              {feature.platforms.map((platform) => (
+                                <span class={`atlas-badge atlas-badge--${platform}`}>
+                                  {platformLabel(platform)}
+                                </span>
+                              ))}
+                            </span>
+                          )}
+                          <span class="atlas-feature__counts">
+                            <span class="atlas-row-count">
+                              <strong>{feature.counts.gates}</strong> {t.atlas.gates}
+                            </span>
+                          </span>
+                          <span class="atlas-feature__chevron" aria-hidden="true">⌄</span>
+                        </span>
+                      </summary>
+                      <div class="atlas-feature__detail">
+                        <div class="atlas-feature__trace">
+                          <div class="atlas-feature__trace-head">
+                            <p class="atlas-feature__trace-title">{t.atlas.traceability}</p>
+                            <button
+                              type="button"
+                              class="atlas-recipe-btn"
+                              data-recipe-key={`feature:${feature.id}`}
+                              aria-label={`${t.atlas.recipeButton}: ${feature.name}`}
+                            >
+                              <svg width="13" height="13" viewBox="0 0 24 24" aria-hidden="true">
+                                <path
+                                  d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5v-15Z"
+                                  fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"
+                                />
+                                <path d="M4 20.5A2.5 2.5 0 0 1 6.5 18H20v3H6.5A2.5 2.5 0 0 1 4 18.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" />
+                              </svg>
+                              {t.atlas.recipeButton}
+                            </button>
+                          </div>
+                          {feature.gateIds && feature.gateIds.length > 0 ? (
+                            <>
+                              <p class="atlas-feature__gate-label">{t.atlas.gateIdsLabel}</p>
+                              <ul class="atlas-gate-list">
+                                {feature.gateIds.map((gateId) => (
+                                  <li class="atlas-gate-id">{gateId}</li>
+                                ))}
+                              </ul>
+                            </>
+                          ) : (
+                            <p class="atlas-feature__no-gates">—</p>
+                          )}
+                        </div>
+                      </div>
+                    </details>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        </section>
+      ))}
+    </div>
+    </div>
+  </section>
+
+  <section class="pt-shell atlas-modules">
+    <header class="atlas-section-head">
+      <h2>{t.atlas.modulesTitle}</h2>
+      <p>{t.atlas.modulesSubtitle}</p>
+    </header>
+    <div class="atlas-module-grid">
+      {atlas.modules.map((module) => (
+        <article class="atlas-module" data-recipe-key={`module:${module.id}`}>
+          <h3 class="atlas-module__name">
+            <button
+              type="button"
+              class="atlas-title-btn atlas-title-btn--module"
+              data-recipe-key={`module:${module.id}`}
+              aria-label={`${t.atlas.recipeButton}: ${module.name}`}
+            >
+              {module.name}
+            </button>
+          </h3>
+          <p class="atlas-module__count">
+            {module.counts.capabilities} {module.counts.capabilities === 1
+              ? t.atlas.moduleCapabilitySingular
+              : t.atlas.moduleCapabilities}
+          </p>
+        </article>
+      ))}
+    </div>
+  </section>
+
+  <section class="pt-shell atlas-note">
+    <article class="pt-trust-item atlas-note__card">
+      <h2 class="pt-trust-item__title">{t.atlas.dataNoteTitle}</h2>
+      <p class="pt-trust-item__body">{t.atlas.dataNote}</p>
+      <div class="atlas-note__links">
+        <a class="pt-btn pt-btn--primary" href={atlas.links.architecture}>{t.atlas.viewArchitecture}</a>
+        <a class="pt-btn pt-btn--ghost" href={atlas.links.product}>{t.atlas.viewProduct}</a>
+        <a class="pt-btn pt-btn--ghost" href={atlas.links.docs}>{t.atlas.viewDocs}</a>
+      </div>
+    </article>
+  </section>
+
+  <RecipeExplorer client:only="react" locale={locale} />
+</Base>
+
+<script>
+  const root = document.querySelector<HTMLElement>('[data-atlas-root]');
+  if (root) {
+    /* Graph (default) / List view switch. The choice is persisted; the
+       server-rendered default is always graph so the flagship view is first. */
+    const viewButtons = Array.from(
+      root.querySelectorAll<HTMLButtonElement>('[data-atlas-view-btn]'),
+    );
+    const VIEW_STORAGE_KEY = 'atlas-view-mode';
+    const applyView = (mode: 'graph' | 'list') => {
+      root.dataset.atlasView = mode;
+      for (const button of viewButtons) {
+        const active = button.dataset.atlasViewBtn === mode;
+        button.classList.toggle('is-active', active);
+        button.setAttribute('aria-pressed', active ? 'true' : 'false');
+      }
+    };
+    let storedView: 'graph' | 'list' = 'graph';
+    try {
+      storedView = window.localStorage.getItem(VIEW_STORAGE_KEY) === 'list' ? 'list' : 'graph';
+    } catch {
+      storedView = 'graph';
+    }
+    applyView(storedView);
+    viewButtons.forEach((button) => {
+      button.addEventListener('click', () => {
+        const mode = button.dataset.atlasViewBtn === 'list' ? 'list' : 'graph';
+        applyView(mode);
+        try {
+          window.localStorage.setItem(VIEW_STORAGE_KEY, mode);
+        } catch {
+          /* storage unavailable — session-only switch still works */
+        }
+        // The graph island measures its container on resize; a view toggle
+        // changes layout, so nudge a resize observation cycle.
+        window.dispatchEvent(new Event('resize'));
+      });
+    });
+
+    const searchInput = root.querySelector<HTMLInputElement>('[data-atlas-search]');
+    const countEl = root.querySelector<HTMLElement>('[data-atlas-count]');
+    const suffixEl = root.querySelector<HTMLElement>('[data-atlas-suffix]');
+    const emptyEl = root.querySelector<HTMLElement>('[data-atlas-empty]');
+    const clearBtn = root.querySelector<HTMLButtonElement>('[data-atlas-clear]');
+    const domainButtons = Array.from(root.querySelectorAll<HTMLButtonElement>('[data-domain-filter]'));
+    const platformButtons = Array.from(
+      root.querySelectorAll<HTMLButtonElement>('[data-platform-filter]'),
+    );
+    const rows = Array.from(root.querySelectorAll<HTMLElement>('[data-atlas-feature]'));
+    const caps = Array.from(root.querySelectorAll<HTMLElement>('[data-atlas-cap]'));
+    const domains = Array.from(root.querySelectorAll<HTMLElement>('[data-atlas-domain]'));
+
+    const state = { query: '', domain: 'all', platform: 'all' };
+    const singularSuffix = suffixEl?.dataset.singular ?? '';
+    const pluralSuffix = suffixEl?.dataset.plural ?? '';
+
+    function applyFilters(): void {
+      const query = state.query.trim().toLowerCase();
+      let visibleCount = 0;
+
+      for (const row of rows) {
+        const haystack = row.dataset.search ?? '';
+        const domainMatch = state.domain === 'all' || row.dataset.domain === state.domain;
+        const platformTokens = (row.dataset.platforms ?? '').split(' ').filter(Boolean);
+        const platformMatch =
+          state.platform === 'all' || platformTokens.includes(state.platform);
+        const queryMatch = query.length === 0 || haystack.includes(query);
+        const visible = domainMatch && platformMatch && queryMatch;
+        row.hidden = !visible;
+        if (visible) visibleCount += 1;
+      }
+
+      for (const cap of caps) {
+        const hasVisible = cap.querySelector('[data-atlas-feature]:not([hidden])') !== null;
+        cap.hidden = !hasVisible;
+      }
+
+      for (const domain of domains) {
+        const hasVisible = domain.querySelector('[data-atlas-feature]:not([hidden])') !== null;
+        domain.hidden = !hasVisible;
+      }
+
+      if (countEl) countEl.textContent = String(visibleCount);
+      if (suffixEl) suffixEl.textContent = visibleCount === 1 ? singularSuffix : pluralSuffix;
+      if (emptyEl) emptyEl.hidden = visibleCount !== 0;
+    }
+
+    function setActive(buttons: HTMLButtonElement[], value: string, attribute: string): void {
+      for (const button of buttons) {
+        const active = button.getAttribute(attribute) === value;
+        button.classList.toggle('is-active', active);
+        button.setAttribute('aria-pressed', active ? 'true' : 'false');
+      }
+    }
+
+    searchInput?.addEventListener('input', () => {
+      state.query = searchInput.value;
+      applyFilters();
+    });
+
+    domainButtons.forEach((button) => {
+      button.addEventListener('click', () => {
+        state.domain = button.dataset.domainFilter ?? 'all';
+        setActive(domainButtons, state.domain, 'data-domain-filter');
+        applyFilters();
+      });
+    });
+
+    platformButtons.forEach((button) => {
+      button.addEventListener('click', () => {
+        state.platform = button.dataset.platformFilter ?? 'all';
+        setActive(platformButtons, state.platform, 'data-platform-filter');
+        applyFilters();
+      });
+    });
+
+    clearBtn?.addEventListener('click', () => {
+      state.query = '';
+      state.domain = 'all';
+      state.platform = 'all';
+      if (searchInput) searchInput.value = '';
+      setActive(domainButtons, 'all', 'data-domain-filter');
+      setActive(platformButtons, 'all', 'data-platform-filter');
+      applyFilters();
+      searchInput?.focus();
+    });
+
+    applyFilters();
+  }
+</script>
+
+<style>
+  .atlas-hero {
+    padding-block: clamp(40px, 5vw, 60px) var(--pt-space-lg);
+  }
+  .atlas-eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0 0 var(--pt-space-sm);
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--pt-accent-strong);
+  }
+  .atlas-eyebrow__dot {
+    width: 8px;
+    height: 8px;
+    border-radius: var(--pt-radius-full);
+    background: var(--pt-accent);
+    box-shadow: 0 0 0 4px var(--pt-surface-subtle);
+  }
+  .atlas-hero h1 {
+    max-width: 16em;
+    font-size: clamp(2rem, 4.4vw, 2.9rem);
+    font-weight: 800;
+    line-height: 1.12;
+    letter-spacing: -0.015em;
+    background: linear-gradient(120deg, var(--pt-text-primary), var(--pt-relay));
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+  .atlas-hero__lead {
+    max-width: 46em;
+    margin-top: var(--pt-space-md);
+    color: var(--pt-text-secondary);
+    font-size: clamp(0.98rem, 1.4vw, 1.1rem);
+    line-height: 1.75;
+  }
+
+  .atlas-flow {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    list-style: none;
+    margin: var(--pt-space-lg) 0 0;
+    padding: 0;
+  }
+  .atlas-flow__item {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .atlas-flow__node {
+    display: inline-flex;
+    align-items: center;
+    height: 32px;
+    padding-inline: 14px;
+    border-radius: var(--pt-radius-full);
+    background: var(--pt-surface-card);
+    border: 1px solid var(--pt-border-hairline);
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--pt-text-secondary);
+    box-shadow: var(--pt-shadow-soft);
+  }
+  .atlas-flow__arrow {
+    color: var(--pt-accent);
+    font-weight: 700;
+  }
+
+  .atlas-stats {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: var(--pt-space-sm);
+    margin: var(--pt-space-xl) 0 0;
+    padding: 0;
+  }
+  .atlas-stat {
+    padding: var(--pt-space-md) var(--pt-space-lg);
+    border-radius: var(--pt-radius-lg);
+    background: var(--pt-surface-card);
+    border: 1px solid var(--pt-border-hairline);
+    box-shadow: var(--pt-shadow-soft);
+    backdrop-filter: blur(6px);
+  }
+  .atlas-stat__value {
+    margin: 0;
+    font-size: clamp(1.7rem, 2.6vw, 2.2rem);
+    font-weight: 800;
+    line-height: 1.1;
+    letter-spacing: -0.02em;
+    color: var(--pt-accent-strong);
+    font-variant-numeric: tabular-nums;
+  }
+  .atlas-stat__label {
+    margin: 6px 0 0;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--pt-text-secondary);
+  }
+
+  .atlas-section-head {
+    max-width: 760px;
+    margin-bottom: var(--pt-space-lg);
+  }
+  .atlas-section-head h2 {
+    font-size: clamp(1.5rem, 2.6vw, 2rem);
+    font-weight: 700;
+    letter-spacing: -0.01em;
+  }
+  .atlas-section-head p {
+    margin-top: var(--pt-space-xs);
+    color: var(--pt-text-secondary);
+    font-size: 0.96rem;
+    line-height: 1.7;
+  }
+
+  .atlas-apps,
+  .atlas-explorer,
+  .atlas-modules {
+    margin-top: var(--pt-space-2xl);
+  }
+
+  /* Graph / List view switch */
+  .pt-shell.atlas-explorer {
+    width: min(100%, 1360px);
+    max-width: 1360px;
+  }
+  .atlas-viewbar {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px 18px;
+    margin-bottom: 18px;
+  }
+  .atlas-viewswitch {
+    display: inline-flex;
+    gap: 3px;
+    padding: 4px;
+    border-radius: var(--pt-radius-full);
+    background: var(--pt-surface-subtle);
+    border: 1px solid var(--pt-border-hairline);
+  }
+  .atlas-viewswitch__btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    height: 36px;
+    padding-inline: 18px;
+    border: 0;
+    border-radius: var(--pt-radius-full);
+    background: transparent;
+    color: var(--pt-text-secondary);
+    font: inherit;
+    font-size: 13.5px;
+    font-weight: 750;
+    cursor: pointer;
+    transition: color var(--pt-motion-fast) var(--pt-ease),
+      background var(--pt-motion-normal) var(--pt-ease),
+      box-shadow var(--pt-motion-normal) var(--pt-ease);
+  }
+  .atlas-viewswitch__btn:hover {
+    color: var(--pt-text-primary);
+  }
+  .atlas-viewswitch__btn.is-active {
+    background: var(--pt-accent);
+    color: var(--pt-text-on-accent);
+    box-shadow: 0 6px 16px rgba(102, 126, 234, 0.34);
+  }
+  .atlas-viewbar .atlas-search {
+    flex: 1 1 320px;
+    min-width: 240px;
+    max-width: 460px;
+    margin-left: auto;
+  }
+  .atlas-list-view {
+    display: block;
+  }
+  [data-atlas-view='graph'] .atlas-list-view {
+    display: none;
+  }
+  [data-atlas-view='list'] .atlas-graph-view {
+    display: none;
+  }
+
+  .atlas-app-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(208px, 1fr));
+    gap: var(--pt-space-md);
+  }
+  .atlas-app {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: var(--pt-space-md) var(--pt-space-lg);
+    background: var(--pt-surface-card);
+    border: 1px solid var(--pt-border-hairline);
+    border-radius: var(--pt-radius-lg);
+    box-shadow: var(--pt-shadow-soft);
+    transition: transform var(--pt-motion-normal) var(--pt-ease),
+      border-color var(--pt-motion-fast) var(--pt-ease),
+      box-shadow var(--pt-motion-fast) var(--pt-ease);
+  }
+  .atlas-app:hover {
+    transform: translateY(-3px);
+    border-color: var(--pt-accent);
+    box-shadow: var(--pt-shadow-float);
+  }
+  .atlas-app__top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .atlas-app__name {
+    font-size: 1.05rem;
+    font-weight: 700;
+  }
+  .atlas-app__summary {
+    flex: 1;
+    color: var(--pt-text-secondary);
+    font-size: 0.9rem;
+    line-height: 1.6;
+  }
+  .atlas-state {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex: 0 0 auto;
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--pt-accent-strong);
+    white-space: nowrap;
+  }
+  .atlas-state__dot,
+  .atlas-feature__state {
+    width: 7px;
+    height: 7px;
+    border-radius: var(--pt-radius-full);
+    background: #34a877;
+    box-shadow: 0 0 0 3px rgba(52, 168, 119, 0.14);
+  }
+
+  .atlas-badges {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .atlas-badge {
+    display: inline-flex;
+    align-items: center;
+    height: 22px;
+    padding-inline: 9px;
+    border-radius: var(--pt-radius-full);
+    background: var(--pt-surface-subtle);
+    border: 1px solid var(--pt-border-hairline);
+    color: var(--pt-text-secondary);
+    font-size: 11.5px;
+    font-weight: 600;
+    line-height: 1;
+    white-space: nowrap;
+  }
+  .atlas-badge--ios {
+    color: #3b6fd4;
+    border-color: rgba(59, 111, 212, 0.28);
+    background: rgba(59, 111, 212, 0.07);
+  }
+  .atlas-badge--android {
+    color: #2e8b6f;
+    border-color: rgba(46, 139, 111, 0.28);
+    background: rgba(46, 139, 111, 0.07);
+  }
+  .atlas-badge--station {
+    color: var(--pt-relay);
+    border-color: rgba(118, 90, 162, 0.28);
+    background: rgba(118, 90, 162, 0.07);
+  }
+
+  .atlas-controls {
+    padding: var(--pt-space-md);
+    border-radius: var(--pt-radius-lg);
+    background: var(--pt-surface-card);
+    border: 1px solid var(--pt-border-hairline);
+    box-shadow: var(--pt-shadow-soft);
+    display: flex;
+    flex-direction: column;
+    gap: var(--pt-space-sm);
+  }
+  .atlas-search {
+    position: relative;
+    display: flex;
+    align-items: center;
+  }
+  .atlas-search__icon {
+    position: absolute;
+    left: 14px;
+    color: var(--pt-text-muted);
+    pointer-events: none;
+  }
+  .atlas-search__input {
+    width: 100%;
+    height: 44px;
+    padding-inline: 42px 16px;
+    border-radius: var(--pt-radius-md);
+    border: 1px solid var(--pt-border-hairline);
+    background: var(--pt-canvas-1);
+    color: var(--pt-text-primary);
+    font: inherit;
+    font-size: 14.5px;
+    outline: none;
+    transition: border-color var(--pt-motion-fast) var(--pt-ease),
+      box-shadow var(--pt-motion-fast) var(--pt-ease);
+  }
+  .atlas-search__input:focus {
+    border-color: var(--pt-accent);
+    box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.16);
+  }
+  .atlas-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .atlas-chip {
+    height: 32px;
+    padding-inline: 14px;
+    border-radius: var(--pt-radius-full);
+    border: 1px solid var(--pt-border-hairline);
+    background: var(--pt-surface-base);
+    color: var(--pt-text-secondary);
+    font: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: color var(--pt-motion-fast) var(--pt-ease),
+      background var(--pt-motion-fast) var(--pt-ease),
+      border-color var(--pt-motion-fast) var(--pt-ease);
+  }
+  .atlas-chip:hover {
+    border-color: var(--pt-accent);
+    color: var(--pt-text-primary);
+  }
+  .atlas-chip.is-active {
+    background: var(--pt-accent);
+    border-color: var(--pt-accent);
+    color: var(--pt-text-on-accent);
+  }
+  .atlas-chip--eng:not(.is-active) {
+    border-style: dashed;
+  }
+  .atlas-controls__foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--pt-space-sm);
+  }
+  .atlas-results {
+    margin: 0;
+    font-size: 13.5px;
+    color: var(--pt-text-secondary);
+  }
+  .atlas-results strong {
+    color: var(--pt-text-primary);
+    font-variant-numeric: tabular-nums;
+  }
+  .atlas-clear {
+    border: 0;
+    background: none;
+    padding: 4px 6px;
+    color: var(--pt-accent-strong);
+    font: inherit;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    border-radius: var(--pt-radius-sm);
+  }
+  .atlas-clear:hover {
+    background: var(--pt-surface-subtle);
+  }
+
+  .atlas-empty {
+    margin-top: var(--pt-space-lg);
+    padding: var(--pt-space-xl) var(--pt-space-lg);
+    text-align: center;
+    border: 1px dashed var(--pt-border-hairline);
+    border-radius: var(--pt-radius-lg);
+    background: var(--pt-surface-subtle);
+  }
+  .atlas-empty h3 {
+    font-size: 1.15rem;
+  }
+  .atlas-empty p {
+    margin-top: 6px;
+    color: var(--pt-text-secondary);
+    font-size: 0.94rem;
+  }
+
+  .atlas-tree {
+    display: flex;
+    flex-direction: column;
+    gap: var(--pt-space-lg);
+    margin-top: var(--pt-space-lg);
+  }
+  .atlas-domain {
+    overflow: hidden;
+    border-radius: var(--pt-radius-xl);
+    background: var(--pt-surface-card);
+    border: 1px solid var(--pt-border-hairline);
+    box-shadow: var(--pt-shadow-soft);
+    backdrop-filter: blur(6px);
+    scroll-margin-top: 88px;
+  }
+  .atlas-domain--engineering {
+    background: linear-gradient(180deg, rgba(118, 90, 162, 0.045), var(--pt-surface-card) 180px);
+  }
+  .atlas-domain__head {
+    padding: var(--pt-space-lg) var(--pt-space-lg) var(--pt-space-md);
+    border-bottom: 1px solid var(--pt-border-hairline);
+  }
+  .atlas-domain__title-row {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--pt-space-md);
+  }
+  .atlas-domain__index {
+    display: inline-grid;
+    place-items: center;
+    flex: 0 0 auto;
+    width: 40px;
+    height: 40px;
+    border-radius: var(--pt-radius-md);
+    background: var(--pt-surface-subtle);
+    border: 1px solid var(--pt-border-hairline);
+    color: var(--pt-accent-strong);
+    font-size: 14px;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+  }
+  .atlas-domain__titles {
+    min-width: 0;
+  }
+  .atlas-domain__name {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    font-size: clamp(1.25rem, 2.2vw, 1.55rem);
+    font-weight: 700;
+    line-height: 1.25;
+  }
+  .atlas-domain__alt {
+    margin-top: 2px;
+    font-size: 13px;
+    color: var(--pt-text-muted);
+  }
+  .atlas-eng-tag {
+    display: inline-flex;
+    align-items: center;
+    height: 22px;
+    padding-inline: 9px;
+    border-radius: var(--pt-radius-full);
+    background: rgba(118, 90, 162, 0.1);
+    color: var(--pt-relay);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+  }
+  .atlas-domain__summary {
+    max-width: 72ch;
+    margin-top: var(--pt-space-sm);
+    color: var(--pt-text-secondary);
+    font-size: 0.95rem;
+    line-height: 1.7;
+  }
+  .atlas-domain__meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--pt-space-sm);
+    margin-top: var(--pt-space-md);
+  }
+  .atlas-metrics {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .atlas-metric {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 6px;
+    padding: 6px 12px;
+    border-radius: var(--pt-radius-full);
+    background: var(--pt-canvas-1);
+    border: 1px solid var(--pt-border-hairline);
+    font-size: 12.5px;
+    color: var(--pt-text-secondary);
+  }
+  .atlas-metric strong {
+    font-size: 14px;
+    color: var(--pt-text-primary);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .atlas-cap-list {
+    padding: 0 var(--pt-space-lg) var(--pt-space-md);
+  }
+  .atlas-cap {
+    padding-block: var(--pt-space-md);
+    border-bottom: 1px solid var(--pt-border-hairline);
+  }
+  .atlas-cap:last-child {
+    border-bottom: 0;
+  }
+  .atlas-cap__head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 6px 16px;
+    margin-bottom: 6px;
+  }
+  .atlas-cap__name {
+    font-size: 1.02rem;
+    font-weight: 700;
+  }
+  .atlas-cap__counts {
+    display: inline-flex;
+    gap: 8px;
+    margin: 0;
+    font-size: 12.5px;
+    color: var(--pt-text-muted);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .atlas-feature-list {
+    display: flex;
+    flex-direction: column;
+  }
+  .atlas-feature {
+    border-top: 1px solid rgba(102, 126, 234, 0.1);
+  }
+  .atlas-feature:first-child {
+    border-top: 0;
+  }
+  .atlas-feature[hidden],
+  .atlas-cap[hidden],
+  .atlas-domain[hidden] {
+    display: none !important;
+  }
+  .atlas-feature__summary {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 12px 24px;
+    align-items: start;
+    padding: 14px 10px;
+    border-radius: var(--pt-radius-md);
+    cursor: pointer;
+    list-style: none;
+    transition: background var(--pt-motion-fast) var(--pt-ease);
+  }
+  .atlas-feature__summary::-webkit-details-marker {
+    display: none;
+  }
+  .atlas-feature__summary:hover {
+    background: var(--pt-surface-subtle);
+  }
+  .atlas-feature__summary:focus-visible {
+    outline: 2px solid var(--pt-accent);
+    outline-offset: -2px;
+  }
+  .atlas-feature__main {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+  .atlas-feature__title-line {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+  }
+  .atlas-feature__name {
+    font-size: 14.5px;
+    font-weight: 650;
+    color: var(--pt-text-primary);
+  }
+  .atlas-feature__state {
+    width: 6px;
+    height: 6px;
+    box-shadow: none;
+    flex: 0 0 auto;
+  }
+  .atlas-feature__id {
+    font-family: var(--pt-font-mono);
+    font-size: 11.5px;
+    color: var(--pt-text-muted);
+    overflow-wrap: anywhere;
+  }
+  .atlas-feature__desc {
+    margin-top: 2px;
+    color: var(--pt-text-secondary);
+    font-size: 13.5px;
+    line-height: 1.6;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .atlas-feature__side {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: 8px 12px;
+    max-width: 380px;
+  }
+  .atlas-badges--row {
+    justify-content: flex-end;
+  }
+  .atlas-feature__counts {
+    display: inline-flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 4px 12px;
+    font-size: 12px;
+    color: var(--pt-text-muted);
+  }
+  .atlas-row-count strong {
+    color: var(--pt-text-primary);
+    font-variant-numeric: tabular-nums;
+  }
+  .atlas-feature__chevron {
+    color: var(--pt-text-muted);
+    font-size: 16px;
+    line-height: 1;
+    transition: transform var(--pt-motion-fast) var(--pt-ease);
+  }
+  .atlas-feature[open] .atlas-feature__chevron {
+    transform: rotate(180deg);
+  }
+  .atlas-feature__detail {
+    padding: 0 10px 16px;
+  }
+  .atlas-feature__trace {
+    padding: 14px 16px;
+    border-radius: var(--pt-radius-md);
+    background: var(--pt-canvas-1);
+    border: 1px solid var(--pt-border-hairline);
+  }
+  .atlas-feature__trace-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-bottom: 8px;
+  }
+  .atlas-feature__trace-head .atlas-feature__trace-title {
+    margin-bottom: 0;
+  }
+  .atlas-recipe-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex: 0 0 auto;
+    height: 28px;
+    padding-inline: 12px;
+    border-radius: var(--pt-radius-full);
+    border: 1px solid var(--pt-border-hairline);
+    background: var(--pt-surface-base);
+    color: var(--pt-accent-strong);
+    font: inherit;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background var(--pt-motion-fast) var(--pt-ease),
+      color var(--pt-motion-fast) var(--pt-ease),
+      border-color var(--pt-motion-fast) var(--pt-ease);
+  }
+  .atlas-recipe-btn:hover {
+    background: var(--pt-accent);
+    border-color: var(--pt-accent);
+    color: var(--pt-text-on-accent);
+  }
+  .atlas-recipe-btn:focus-visible {
+    outline: 2px solid var(--pt-accent);
+    outline-offset: 2px;
+  }
+  .atlas-title-btn {
+    display: inline;
+    padding: 0;
+    border: 0;
+    background: none;
+    font: inherit;
+    color: inherit;
+    text-align: left;
+    cursor: pointer;
+    border-radius: 6px;
+    transition: color var(--pt-motion-fast) var(--pt-ease);
+  }
+  .atlas-title-btn:hover {
+    color: var(--pt-accent-strong);
+  }
+  .atlas-title-btn:focus-visible {
+    outline: 2px solid var(--pt-accent);
+    outline-offset: 3px;
+  }
+  .atlas-domain__name .atlas-title-btn {
+    font-size: inherit;
+    font-weight: inherit;
+    line-height: inherit;
+    letter-spacing: inherit;
+  }
+  .atlas-app__name .atlas-title-btn,
+  .atlas-cap__name .atlas-title-btn,
+  .atlas-module__name .atlas-title-btn {
+    display: block;
+    width: 100%;
+  }
+  .atlas-feature__trace-title {
+    font-size: 12px;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--pt-accent-strong);
+    margin-bottom: 8px;
+  }
+  .atlas-feature__gate-label {
+    margin: 0 0 8px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--pt-text-secondary);
+  }
+  .atlas-gate-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .atlas-gate-id {
+    padding: 3px 9px;
+    border-radius: var(--pt-radius-sm);
+    background: var(--pt-surface-base);
+    border: 1px solid var(--pt-border-hairline);
+    font-family: var(--pt-font-mono);
+    font-size: 11.5px;
+    color: var(--pt-text-secondary);
+  }
+  .atlas-feature__no-gates {
+    margin: 0;
+    color: var(--pt-text-muted);
+  }
+
+  .atlas-module-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: var(--pt-space-sm);
+  }
+  .atlas-module {
+    padding: var(--pt-space-md);
+    border-radius: var(--pt-radius-md);
+    background: var(--pt-surface-subtle);
+    border: 1px solid var(--pt-border-hairline);
+  }
+  .atlas-module__name {
+    font-size: 0.95rem;
+    font-weight: 700;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+  }
+  .atlas-module__count {
+    margin-top: 4px;
+    font-size: 12.5px;
+    color: var(--pt-text-secondary);
+  }
+
+  .atlas-note {
+    margin-top: var(--pt-space-2xl);
+  }
+  .atlas-note__card {
+    padding: var(--pt-space-lg);
+  }
+  .atlas-note__links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--pt-space-sm);
+    margin-top: var(--pt-space-md);
+  }
+
+  @media (max-width: 960px) {
+    .atlas-stats {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+    .atlas-feature__summary {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .atlas-feature__side {
+      justify-content: flex-start;
+      max-width: none;
+    }
+    .atlas-badges--row,
+    .atlas-feature__counts {
+      justify-content: flex-start;
+    }
+  }
+  @media (max-width: 640px) {
+    .atlas-stats {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .atlas-viewbar {
+      gap: 10px;
+    }
+    .atlas-viewswitch {
+      width: 100%;
+    }
+    .atlas-viewswitch__btn {
+      flex: 1 1 0;
+      justify-content: center;
+      padding-inline: 10px;
+    }
+    .atlas-viewbar .atlas-search {
+      max-width: none;
+      margin-left: 0;
+    }
+    .atlas-flow {
+      flex-wrap: nowrap;
+      overflow-x: auto;
+      scrollbar-width: none;
+      padding-bottom: 6px;
+    }
+    .atlas-flow::-webkit-scrollbar {
+      display: none;
+    }
+    .atlas-flow__item {
+      flex: 0 0 auto;
+    }
+    .atlas-domain__head,
+    .atlas-cap-list {
+      padding-inline: var(--pt-space-md);
+    }
+    .atlas-controls {
+      padding: var(--pt-space-sm);
+    }
+    .atlas-domain__meta {
+      align-items: flex-start;
+      flex-direction: column;
+    }
+  }
+</style>

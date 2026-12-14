@@ -87,13 +87,29 @@ def equip_station_profile(
     def capture(stdout: str, stderr: str) -> None:
         if not environment.get("PT_ACCEPTANCE_RUN_ID"):
             return
+        combined = stdout + stderr
+        if combined:
+            payload = combined.encode()
+        else:
+            # A timed-out cold deploy can be silent on the inherited pipes
+            # (the Local Dev CLI emits its JSON result only on completion).
+            # Never leave an unexplained 0-byte artifact on the timeout path;
+            # the marker keeps the budget and identity actionable.
+            payload = (
+                "[acceptance-station-equipment] no child stdout/stderr was "
+                f"captured before the launch ended profile={profile_name} "
+                f"commit={source_commit} budgetSeconds={int(seconds)}; "
+                "inspect the Profile deployment owner logs for the remote "
+                "deploy progress.\n"
+            ).encode()
         write_current_artifact(
-            log_relative, (stdout + stderr).encode(), repo_root=repo_root,
+            log_relative, payload, repo_root=repo_root,
             environment=environment,
         )
         observation["log"] = current_artifact_ref(
             log_relative, repo_root=repo_root, environment=environment,
         ).to_dict()
+        observation["capturedBytes"] = len(combined.encode())
 
     try:
         completed = GateProcessLauncher(

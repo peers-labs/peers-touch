@@ -25,6 +25,9 @@
 /qa/
 /tooling/*
 !/tooling/scripts/
+!/tooling/design-registry/
+!/tooling/material-atlas/
+!/tooling/acceptance/
 /tooling/scripts/*
 !/tooling/scripts/architecture/
 /apps/applets/

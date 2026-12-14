@@ -24,7 +24,6 @@ const railKeys: Record<string, string> = {
   'agent.date.yesterday': 'agent.sidebar.dateGroup.yesterday',
   'agent.date.week': 'agent.sidebar.dateGroup.thisWeek',
   'agent.date.month': 'agent.sidebar.dateGroup.thisMonth',
-  'agent.topic.title': 'agent.sidebar.topicsCount',
   'agent.topic.count': 'agent.sidebar.topicsCount',
   'agent.topic.new': 'agent.sidebar.newTopic',
   'agent.topic.empty': 'agent.sidebar.noTopics',
@@ -42,7 +41,13 @@ const railKeys: Record<string, string> = {
 };
 
 /** Only projects the existing runtime stores and forwards original commands. */
-export function AgentSidebar({ onNavigateChat }: { onNavigateChat?: () => void }) {
+export function AgentSidebar({
+  onNavigateChat,
+  onToggleTopicRail,
+}: {
+  onNavigateChat?: () => void;
+  onToggleTopicRail?: () => void;
+}) {
   const { t } = useTranslation(['agent', 'common']);
   const currentAgent = useActiveAgentSlice(state => state.agents.find(agent => agent.name === state.selectedAgent));
   const { currentSessionKey, sessions, selectSession } = useActiveChatSlice(state => ({
@@ -88,7 +93,9 @@ export function AgentSidebar({ onNavigateChat }: { onNavigateChat?: () => void }
     selectedTopicId={currentSessionKey}
     collapsed={false} fullWidth
     comparePlacement={compareAgentTaskPlacement}
-    syncingLabel={loading ? t('agent.sidebar.topicSyncing') : undefined}
+    // The sync line is in-flow and would push established rows; only show it
+    // for the very first projection when there is no list to preserve.
+    syncingLabel={loading && topics.length === 0 ? t('agent.sidebar.topicSyncing') : undefined}
     errorLabel={loadError ? `${t('agent.sidebar.topicLoadFailed')} · ${t('agent.sidebar.retryTopicLoad')}` : undefined}
     onRetry={() => {
       if (currentAgent) void openAgentChatSession(currentAgent, {
@@ -100,7 +107,7 @@ export function AgentSidebar({ onNavigateChat }: { onNavigateChat?: () => void }
       return t(translated, { count: topics.length, ...vars,
         ns: translated.startsWith('common.') ? 'common' : 'agent' });
     }}
-    onToggle={() => {}}
+    onToggle={onToggleTopicRail ?? (() => {})}
     onSelect={id => {
       const topic = sessions.find(item => item.key === id) ?? topics.find(item => item.key === id);
       if (topic) void selectSession(topic.key, topic);

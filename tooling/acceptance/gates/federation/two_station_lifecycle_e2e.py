@@ -873,11 +873,10 @@ class FederationTwoStationLifecycleGate(AcceptanceGate):
         if session is None:
             raise GateError(f"Desktop client {client_id!r} is not active")
         self._open_federation_contexts(session)
-        selector = f'[data-chat-find-people-federation-id="{federation_id}"]'
-        self.runtime.wait_until(
-            lambda: self._visible_element(session, selector),
+        self._wait_visible_federation_scope(
+            session,
+            federation_id,
             f"{client_id} visible Federation context {federation_id}",
-            timeout_seconds=STEP_TIMEOUT,
         )
         if (
             session.find_elements(
@@ -916,6 +915,9 @@ class FederationTwoStationLifecycleGate(AcceptanceGate):
             f"{client_id} visible Federation discovery contexts",
             timeout_seconds=STEP_TIMEOUT,
         )
+        # Expand the overflow so removal is judged against the full catalog;
+        # a chip sliced out of the collapsed row would otherwise read as absent.
+        self._expand_federation_scopes(session)
         selector = f'[data-chat-find-people-federation-id="{federation_id}"]'
         self.runtime.wait_until(
             lambda: self._visible_element(session, selector) is None,
@@ -934,11 +936,17 @@ class FederationTwoStationLifecycleGate(AcceptanceGate):
     def _open_federation_contexts(self, session: Any) -> None:
         if self._visible_element(session, '[data-chat-find-people]'):
             return
+        chat_nav = (
+            '[data-pt-primary-nav="chat"] [role="button"], '
+            '[data-pt-primary-nav="chat"] button, '
+            '[data-action-id="primary-nav.chat"]'
+        )
+        if not self._click_nav_or_fallback(session, chat_nav, "Chat navigation"):
+            raise GateError(
+                "timed out waiting for visible Chat navigation; "
+                + self._navigation_diagnostic(session)
+            )
         for selector, description in (
-            (
-                '[data-pt-primary-nav="chat"] [role="button"]',
-                "visible Chat navigation",
-            ),
             (
                 '[data-chat-new-menu]',
                 "visible new Chat menu",
@@ -948,15 +956,8 @@ class FederationTwoStationLifecycleGate(AcceptanceGate):
                 "visible Find People action",
             ),
         ):
-            element = self.runtime.wait_until(
-                lambda selector=selector: self._visible_element(
-                    session,
-                    selector,
-                ),
-                description,
-                timeout_seconds=STEP_TIMEOUT,
-            )
-            element.click()
+            if not self._click_nav_or_fallback(session, selector, description):
+                raise GateError(f"timed out waiting for {description}")
         self.runtime.wait_until(
             lambda: self._visible_element(
                 session,
@@ -965,6 +966,123 @@ class FederationTwoStationLifecycleGate(AcceptanceGate):
             "visible Federation discovery context",
             timeout_seconds=STEP_TIMEOUT,
         )
+
+    def _expand_federation_scopes(self, session: Any) -> bool:
+        """Reveal chips collapsed behind the Find People ``More`` toggle.
+
+        The North Star scope row renders only the first three federation chips
+        while collapsed and slices the rest out of the DOM. A long-lived
+        federation catalog legitimately exceeds that cap, so the lifecycle
+        flow reveals the overflow exactly as a user would before asserting on
+        a specific chip. Idempotent: clicks only while the row is collapsed.
+        """
+        driver = self._js_driver(session)
+        if driver is None:
+            return False
+        script = """
+        const row = document.querySelector('[data-chat-find-people-scopes]');
+        const more = document.querySelector('[data-chat-find-people-scope-more]');
+        if (!more) return 'no-more';
+        if (row && row.getAttribute('data-chat-find-people-scopes-expanded') === 'true') {
+          return 'expanded';
+        }
+        more.click();
+        return 'clicked';
+        """
+        try:
+            return str(driver.execute_script(script)) == "clicked"
+        except Exception:  # noqa: BLE001 - strict chip wait decides the result
+            return False
+
+    def _wait_visible_federation_scope(
+        self,
+        session: Any,
+        federation_id: str,
+        description: str,
+    ) -> Any:
+        selector = f'[data-chat-find-people-federation-id="{federation_id}"]'
+
+        def reveal_and_check() -> Any:
+            element = self._visible_element(session, selector)
+            if element is not None:
+                return element
+            # The catalog can still be loading; expand whenever overflow exists.
+            self._expand_federation_scopes(session)
+            return None
+
+        return self.runtime.wait_until(
+            reveal_and_check,
+            description,
+            timeout_seconds=STEP_TIMEOUT,
+        )
+
+    def _click_nav_or_fallback(self, session: Any, selector: str, description: str) -> bool:
+        try:
+            element = self.runtime.wait_until(
+                lambda: self._visible_element(session, selector),
+                description,
+                timeout_seconds=STEP_TIMEOUT,
+            )
+            element.click()
+            return True
+        except GateError:
+            # WKWebView in the shared host session can report the native rail
+            # button as non-displayed even though it is laid out and handles
+            # clicks. A DOM click reaches the same React handler; the strict
+            # Federation-context assertion below still proves the result.
+            return bool(self._js_click(session, selector))
+
+    @staticmethod
+    def _js_driver(session: Any) -> Any | None:
+        driver = getattr(session, "driver", None)
+        if driver is not None and hasattr(driver, "execute_script"):
+            return driver
+        if hasattr(session, "execute_script"):
+            return session
+        return None
+
+    def _js_click(self, session: Any, selector: str) -> bool:
+        driver = self._js_driver(session)
+        if driver is None:
+            return False
+        script = (
+            "const el = document.querySelector(arguments[0]);"
+            "if (!el) return false;"
+            "el.click();"
+            "return true;"
+        )
+        try:
+            return bool(driver.execute_script(script, selector))
+        except Exception:  # noqa: BLE001 - diagnostic fallback
+            return False
+
+    def _navigation_diagnostic(self, session: Any) -> str:
+        driver = self._js_driver(session)
+        if driver is None:
+            return "no js driver available"
+        script = """
+        const nav = document.querySelector('[data-pt-primary-nav="chat"]');
+        const btn = document.querySelector('[data-action-id="primary-nav.chat"], [data-pt-primary-nav="chat"] button');
+        const rect = btn ? btn.getBoundingClientRect() : null;
+        const style = btn ? getComputedStyle(btn) : null;
+        return JSON.stringify({
+          visibilityState: document.visibilityState,
+          hasNav: !!nav,
+          navDisplay: nav ? getComputedStyle(nav).display : null,
+          hasButton: !!btn,
+          buttonTag: btn ? btn.tagName : null,
+          buttonRect: rect ? {x: rect.x, y: rect.y, w: rect.width, h: rect.height} : null,
+          buttonDisplay: style ? style.display : null,
+          buttonVisibility: style ? style.visibility : null,
+          buttonDisabled: btn ? btn.disabled : null,
+          newMenu: !!document.querySelector('[data-chat-new-menu]'),
+          url: location.href,
+        });
+        """
+        try:
+            return str(driver.execute_script(script))
+        except Exception as error:  # noqa: BLE001
+            return f"diagnostic failed: {type(error).__name__}: {error}"
 
     @staticmethod
     def _visible_element(session: Any, selector: str) -> Any | None:

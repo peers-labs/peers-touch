@@ -1,12 +1,13 @@
 ---
 status: active
 owner: Client Platform Team
-updated: 2026-10-27
+updated: 2026-12-11
 review-cadence: quarterly
-next-review: 2027-01-27
+next-review: 2027-03-11
 related:
   - docs/client/common/ui-identity/review-checklist.md
   - docs/client/common/ui-identity/components.md
+  - docs/knowledge/pitfalls/loud-ua-scrollbar-in-quiet-frame.md
 ---
 
 # UI Identity Layout
@@ -165,7 +166,37 @@ Out of scope:
 - Module-specific content ordering.
 - Detailed keyboard accessibility, which is covered by component and platform contracts.
 
-## 9. AI Agent Checklist
+## 9. Scroll Chrome
+
+### 9.1 Auto-hide scrollbars
+
+整个应用体系的滚动条在不滚动时自动动画隐藏，滚动时动画出现；动画使用
+`--pt-motion-fast` / `--pt-motion-out` 令牌，并遵守
+`prefers-reduced-motion`（降低动态偏好下只切换可见性、不做过渡）。
+
+The rule is scroll-driven, not hover-driven: pointer hover, focus, pointer
+motion and programmatic anchoring alone MUST NOT reveal a thumb. Actual
+wheel, keyboard, touch, scrollbar-drag and programmatic scroll events reveal
+it briefly; the idle timer hides only paint. An active thumb drag MUST stay
+painted until the drag ends and the idle delay elapses.
+
+- Hiding paint MUST NOT change layout size: keep the reserved lane via
+  `scrollbar-gutter: stable` (or an equivalent placeholder) on the scroll
+  host, or keep the lane occupied with a transparent thumb. Never toggle
+  `display`/`width`/`overflow` or replace the scrolling element to hide it,
+  because that moves the reading track and content width.
+- The shared `ScrollArea scrollbarVisibility="activity"` is the canonical
+  host for product surfaces and owns `data-scrollbar-active` through its
+  viewport ref/timer. Plain (non-`ScrollArea`) scroll regions use the shared
+  global scroll-activity controller (`data-pt-scroll-active`) plus the same
+  thin, low-alpha skin. WebKit and the standard `scrollbar-color` fallback
+  must stay geometrically identical; see
+  [`loud-ua-scrollbar-in-quiet-frame`](../../../knowledge/pitfalls/loud-ua-scrollbar-in-quiet-frame.md).
+- The thumb fades (and, where the engine supports it, eases) in/out with a
+  short token transition. No thick track, no arrow buttons, no grey gutter
+  box.
+
+## 10. AI Agent Checklist
 
 - [ ] Can I draw the content rail and action rail before looking at component code?
 - [ ] Are page title, tabs, CTA, composer, and feed aligned by one system?
@@ -173,3 +204,4 @@ Out of scope:
 - [ ] Are gutters intentional and proportionate?
 - [ ] Are floating layers bounded to the source surface?
 - [ ] Does the narrow-window state preserve the same semantic hierarchy?
+- [ ] Do scrollbars reveal only on real scrolling, fade on idle, and never shift content width?

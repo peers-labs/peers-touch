@@ -2,7 +2,7 @@
 
 > Status: proposed baseline
 > Owner: Architecture / Acceptance Infrastructure
-> Last updated: 2026-12-10
+> Last updated: 2026-12-11
 
 ## Purpose
 
@@ -25,7 +25,7 @@ The program is not a documentation portal only. It is the source model for:
 | Layer | Source of truth | Audience |
 | --- | --- | --- |
 | Product and architecture meaning | `docs/architecture/` | Engineers, agents, reviewers |
-| Material ID cards and graph schema | `tooling/material-atlas/` | Tooling, CI, agents |
+| Entity registry, ID cards and graph schema | `tooling/design-registry/` (material pack); scanner code `tooling/material-atlas/` | Tooling, CI, agents |
 | Acceptance contracts and evidence | `tooling/acceptance/`, Evidence Store | Acceptance owners and runners |
 | Operational resource state | machine registry and OS leases | Local operators and agents |
 | Public Product Atlas | Generated projection in `apps/official-site/` | Product users and public readers |
@@ -38,10 +38,12 @@ redacted, public projection generated from the canonical material graph.
 - [Architecture design: ontology, graph, lifecycle, CLI, gates](./design.md)
 - [Design decisions (ADR-lite)](./decisions.md)
 - [Data model: ID grammar, card/graph schema, tiers, ratchet](./data-model.md)
+- [Git-managed entity registry storage](../../../../tooling/design-registry/README.md)
 - [ID contract and no-legacy migration](./id-contract.md)
 - [Acceptance process refactor and technique matrix](./acceptance-process.md)
 - [Website and dashboard projections](./projections.md)
-- [Execution plan](./execution-plan.md)
+- [Execution sequence (draft phases)](./execution-plan.md)
+- [Frozen Plan Version: acceptance cost and reuse `MAT-ACCEPT-COST-20261211`](./execution-plans/20261211-acceptance-cost-reuse/plan.md)
 
 The ontology is a building hierarchy — campus → app/building → module/floor →
 capability·feature·surface/room → action·contract·gate/furniture — with
@@ -73,8 +75,9 @@ they are different material kinds. There are also dynamic UI ID templates that
 must be represented as patterns rather than static IDs.
 
 The raw inventory is a working artifact under `.local/reports/` during
-discovery. Once the canonical scanner exists, the reproducible baseline and graph
-will be promoted into `tooling/material-atlas/generated/`.
+discovery. Once the canonical scanner exists, the reproducible baseline and
+graph will be promoted into `tooling/design-registry/packs/material/generated/`
+and the federated entity shards into `packs/material/entities/`.
 
 ## Non-goals
 

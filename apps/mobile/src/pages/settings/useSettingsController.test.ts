@@ -16,6 +16,7 @@ import {
   profileDraftFromReadback,
   reconcileEditableProfileDraft,
   reconcileNotificationPreferenceDraft,
+  resolveProfileAvailability,
 } from './useSettingsController';
 
 describe('blocked-user settings projection', () => {
@@ -52,6 +53,46 @@ describe('blocked-user settings projection', () => {
         homeStationPeerId: '',
       },
     ]);
+  });
+});
+
+describe('profile availability offline cache', () => {
+  const base = {
+    hasSession: true,
+    hasProfileRuntime: true,
+    hasProjectionState: true,
+    projectionAvailable: false,
+    projectionReason: 'mobile.profile.projectionFailed',
+  };
+
+  it('opens from a cached profile when the network projection is unavailable offline', () => {
+    expect(resolveProfileAvailability({ ...base, hasCachedProfile: true })).toEqual({
+      available: true,
+      unavailableReason: null,
+    });
+  });
+
+  it('blocks with the projection reason when there is no cache', () => {
+    expect(resolveProfileAvailability({ ...base, hasCachedProfile: false })).toEqual({
+      available: false,
+      unavailableReason: 'mobile.profile.projectionFailed',
+    });
+  });
+
+  it('prefers the available network projection even without a cache', () => {
+    expect(resolveProfileAvailability({
+      ...base,
+      projectionAvailable: true,
+      hasCachedProfile: false,
+    })).toEqual({ available: true, unavailableReason: null });
+  });
+
+  it('requires a session and profile runtime even with a cache', () => {
+    expect(resolveProfileAvailability({ ...base, hasSession: false, hasCachedProfile: true }).available).toBe(false);
+    expect(resolveProfileAvailability({ ...base, hasProfileRuntime: false, hasCachedProfile: true })).toEqual({
+      available: false,
+      unavailableReason: 'mobile.settings.profileUnavailable',
+    });
   });
 });
 

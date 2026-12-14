@@ -6,8 +6,43 @@
  */
 
 import { Button, Icon } from '@peers-touch/ui';
+import { ShieldCheck } from 'lucide-react';
 
 import { useMobileI18n } from '../../app/mobileI18n';
+
+export type MomentErrorTranslator = (
+  key: string,
+  params?: Record<string, string | number>,
+) => string;
+
+const MOMENT_I18N_KEY_PATTERN = /^(?:mobile\.)?moments\.[A-Za-z0-9_.]+$/;
+const MACHINE_CODE_PATTERN = /^[A-Z][A-Z0-9_]{2,}$/;
+
+/**
+ * Gateway/runtime failures can arrive as i18n keys (for example
+ * `moments.publicFeed.writerRequired`) or raw native error codes. The UI must
+ * never paint a bare key or machine code: known keys are translated, while
+ * unrecognized codes collapse to a localized explanation. Human-readable
+ * messages pass through unchanged.
+ */
+export function resolveMomentErrorText(
+  t: MomentErrorTranslator,
+  raw: string | null | undefined,
+  fallbackKey = 'mobile.moments.feed.errorHint',
+): string {
+  const value = (raw ?? '').trim();
+  if (!value) return t(fallbackKey);
+  if (MOMENT_I18N_KEY_PATTERN.test(value)) {
+    const translated = t(value);
+    return translated !== value ? translated : t(fallbackKey);
+  }
+  if (MACHINE_CODE_PATTERN.test(value)) return t(fallbackKey);
+  return value;
+}
+
+export function isWriterRequiredReason(raw: string | null | undefined): boolean {
+  return typeof raw === 'string' && raw.includes('writerRequired');
+}
 
 export function MomentsFeedEmpty() {
   const { t } = useMobileI18n();
@@ -18,7 +53,9 @@ export function MomentsFeedEmpty() {
       data-product-surface="moments.feed-empty"
       role="status"
     >
-      <Icon iconId="inbox" size={48} strokeWidth={1.5} />
+      <span className="moments-state__icon" aria-hidden="true">
+        <Icon iconId="inbox" size={28} strokeWidth={1.5} />
+      </span>
       <h3 className="moments-state__title">{t('mobile.moments.feed.empty')}</h3>
       <span className="moments-state__body">{t('mobile.moments.feed.emptyHint')}</span>
     </div>
@@ -38,7 +75,9 @@ export function MomentsFeedLoading({
       data-product-surface={productSurface}
       role="status"
     >
-      <Icon iconId="refresh-cw" size={24} className="moments-state__spinner" />
+      <span className="moments-state__icon" aria-hidden="true">
+        <Icon iconId="refresh-cw" size={26} className="moments-state__spinner" />
+      </span>
       <span className="moments-state__body">{t('mobile.moments.feed.loading')}</span>
     </div>
   );
@@ -51,6 +90,7 @@ interface MomentsFeedErrorProps {
 
 export function MomentsFeedError({ message: errorMessage, onRetry }: MomentsFeedErrorProps) {
   const { t } = useMobileI18n();
+  const body = resolveMomentErrorText(t, errorMessage);
 
   return (
     <div
@@ -58,9 +98,11 @@ export function MomentsFeedError({ message: errorMessage, onRetry }: MomentsFeed
       data-product-surface="moments.feed-error"
       role="alert"
     >
-      <Icon iconId="wifi-off" size={36} strokeWidth={1.5} />
+      <span className="moments-state__icon" aria-hidden="true">
+        <Icon iconId="wifi-off" size={28} strokeWidth={1.5} />
+      </span>
       <h3 className="moments-state__title">{t('mobile.moments.feed.error')}</h3>
-      {errorMessage ? <span className="moments-state__body">{errorMessage}</span> : null}
+      <span className="moments-state__body">{body}</span>
       <Button
         actionId="moments.feed.retry"
         leading={<Icon iconId="refresh-cw" size={14} />}
@@ -84,18 +126,33 @@ export function MomentsUnavailable({
   productSurface = 'moments.unavailable',
 }: MomentsUnavailableProps) {
   const { t } = useMobileI18n();
+  const writerRequired = isWriterRequiredReason(reason);
+  const body = resolveMomentErrorText(
+    t,
+    reason,
+    'mobile.moments.unavailable.description',
+  );
 
   return (
     <div
       className="moments-state moments-state--unavailable"
       data-product-surface={productSurface}
+      data-reason-kind={writerRequired ? 'writer-required' : undefined}
       role="alert"
     >
-      <Icon iconId="warning" size={48} strokeWidth={1.5} />
-      <h3 className="moments-state__title">{t('mobile.moments.unavailable.title')}</h3>
-      <span className="moments-state__body">
-        {reason || t('mobile.moments.unavailable.description')}
+      <span className="moments-state__icon" aria-hidden="true">
+        {writerRequired ? (
+          <ShieldCheck size={28} strokeWidth={1.6} />
+        ) : (
+          <Icon iconId="warning" size={28} strokeWidth={1.5} />
+        )}
       </span>
+      <h3 className="moments-state__title">
+        {writerRequired
+          ? t('mobile.moments.unavailable.writerTitle')
+          : t('mobile.moments.unavailable.title')}
+      </h3>
+      <span className="moments-state__body">{body}</span>
       <Button actionId="moments.unavailable.retry" onActivate={onRetry}>
         {t('mobile.moments.unavailable.retry')}
       </Button>
@@ -120,7 +177,9 @@ export function MomentsPolicyViolation({
       data-product-surface={productSurface}
       role="alert"
     >
-      <Icon iconId="shield-alert" size={48} strokeWidth={1.5} />
+      <span className="moments-state__icon" aria-hidden="true">
+        <Icon iconId="shield-alert" size={28} strokeWidth={1.5} />
+      </span>
       <h3 className="moments-state__title">
         {blocked
           ? t('mobile.moments.policy.blocked')

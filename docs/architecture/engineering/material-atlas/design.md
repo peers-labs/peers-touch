@@ -77,39 +77,100 @@ CLI, and gates. The acceptance process refactor
 - the public website visual design (see [`projections.md`](./projections.md));
 - execution sequencing (owned by the execution methodology / plan).
 
-## 3. Material ontology: campus, building, floor, room, furniture
+## 3. Material taxonomy: six role classes (primary trunk)
 
-The building metaphor is the primary viewpoint (Module Map + Authority Map).
-Every material answers four questions: what it is, where it is contained, who
-owns it, and how it is proven.
+The canonical atlas is a **faceted ontology with one primary classification
+tree**, not a literal city/building/room ladder. The building metaphor
+(campus → building → floor → room → furniture) is retained only as an
+explanatory analogy for *containment depth*; it is **not** the UI taxonomy and
+its labels are not user-facing (decision D-12).
+
+A valid classification rank must split its siblings by **one differentia**, be
+mutually exclusive and collectively exhaustive (MECE), and keep a uniform grain.
+Three structures that were previously collapsed into one drill ladder are kept
+separate:
+
+- **Taxonomy (`is-a`)** — the role class of a material; the primary trunk.
+- **Mereology (`part-of`)** — strict containment BOM; one parent per node.
+- **Relation graph** — `realizes` / `verifiedBy` / `visibleOn` / `implements` /
+  `dependsOn`, many-to-many; never rendered as a containment depth.
+- **Facets** — orthogonal single/multi-valued descriptors (`runtimeLayer`,
+  `domain`, `platforms`, `characteristics`, status); used for the secondary
+  partition inside a class and for filtering, never as competing tree ranks.
+
+The only axis that is single-valued and exhaustive for every material kind is
+**ontological role**; it also matches the identity grammar whose first segment
+is always `kind`. The closed kind set is therefore grouped into six disjoint
+role classes. Every node belongs to exactly one class.
 
 ```text
-Campus        Peers-Touch product portfolio
-└─ Building   deployable app / runtime unit
-   apps/desktop · apps/mobile · apps/station · apps/official-site · packages/*
-   └─ Floor   domain / architecture module
-      chat · agent · lark · federation · social · acceptance · identity …
-      └─ Room   capability / feature / UI surface / requirement area
-         Lark binding dialog · conversation page · agent queue · …
-         └─ Furniture   independently referenceable parts
-            action/control · input · gate · fixture · driver · technique
-            · proto message/RPC · API route · error code · i18n key · ADR · skill
+Peers-Touch material全集 (root/campus:peers-touch)
+├─ C1 Contract 契约与语义      contract · api-route · error-code · i18n-key · event-topic
+├─ C2 Structure 结构与运行单元  app · module · driver · external-service · config-profile
+│     secondary rank = runtimeLayer: client · contract-build · station-frame ·
+│                       station-app · relay · external · control
+├─ C3 Capability 产品能力与体验 domain · capability · feature · ui-surface · ui-action
+│     secondary rank = domain → capability → feature → surface/action
+├─ C4 Intent 意图与决策        requirement · journey · decision · design-doc · plan
+├─ C5 Verification 验证与证据  gate · technique · fixture · test · run/evidence(instance)
+└─ C6 Control 工程治理         skill · registry/tooling · workflow · release
 ```
 
-Construction documents and acceptance records are first-class materials too:
+Counts at the 2026-12-11 public projection (schema 1.1, 771 nodes): C2 = 30
+(app 5 + module 25), C3 = 368 (domain 13 + capability 131 + feature 137 +
+surface 78 + action 9), C4 = 116 (requirement), C5 = 256 (gate); C1 and C6
+are defined but not yet projected into the public graph and render an explicit
+"not projected yet" state rather than fake nodes.
 
-| Metaphor | Material kind | Examples |
-| --- | --- | --- |
-| Construction drawings | `requirement`, `design-doc`, `plan` | `LARK-JAUTH`, `V04`, `P5-08` as sourceRefs; canonical `requirement.agent.computer-use-stop-readback` |
-| Building | `app` | `app.desktop`, `app.station` |
-| Floor | `module` / `domain` | `module.messaging-core`, `domain.chat` |
-| Room | `capability`, `feature`, `ui-surface` | `capability.chat.device-search`, `ui-surface.chat.composer` |
-| Furniture | `ui-action`, `contract`, `api-route`, `gate`, `journey`, `fixture`, `driver`, `technique`, `skill`, `decision` | `ui-action.agent.stop-retry`, `gate.chat.native-two-client` |
-| Building materials / utilities | `contract` message, `i18n-key`, `error-code`, shared crate/package | `contract.chat.receipt.DeviceConsumptionReceipt` |
-| Acceptance certificate | `evidenceRefs` / run instances (immutable, not canonical kinds) | Evidence Store ArtifactRef, Run ID |
-| Property ledger | the atlas graph itself | BOM, ID cards |
+### 3.0 Why runtime boundary is not the global trunk
 
-### 3.1 Requirements are first-class materials
+`architecture.md` defines the Client / Model / Station-Frame / Station-App /
+Relay / External topology, but a capability or requirement is inherently
+cross-runtime (Direct messaging is realized by Client chat, Station App chat and
+the Model contract). Assigning such nodes to one runtime boundary would violate
+MECE or force duplication. Runtime boundary is therefore the **first secondary
+partition of C2 (Structure)** and a `runtimeLayer` facet on every realizing
+node; the architecture topology diagram is a **viewpoint projection** over C2
+plus `implements` edges, not a second taxonomy tree. This stays consistent
+with the accepted `docs/architecture/{domains,platform,shared,engineering}`
+split: `platform/*` maps to C2 runtime layers, `domains/*` to the C3 domain
+facet, `engineering/*` to C6, and `shared/*` to C1/C2.
+
+### 3.1 Corrections enforced by the taxonomy
+
+The schema-1.1 `contains` transitions mixed ranks and relations; the taxonomy
+removes those category errors:
+
+- `root` must not contain `app` and `domain` as same-rank siblings. App/module
+  belong to C2; domain/capability/feature belong to C3. The root links to the six
+  class hubs; classes link to their secondary partitions.
+- `requirement` is intent (C4), **not** a structural part of `domain`. The
+  `domain → requirement contains` edge is removed; requirements carry a
+  `domain` facet and connect to features/gates via `realizes`/`verifiedBy`.
+- `gate`, `surface`, `action` are not a fourth containment depth of a feature.
+  They stay on typed `verifiedBy` / `visibleOn` / `controls` edges and are
+  explored through the C5/C3 class views and the evidence lane.
+- The public explorer's four real-estate tabs (城市/小区/房间/陈设) are
+  replaced by the six role classes plus the canonical secondary drill; the
+  real-estate words are removed from UI copy and generated root text.
+
+### 3.2 Building metaphor (analogy only)
+
+| Analogy | Material kind |
+| --- | --- |
+| Campus | `campus`/root `peers-touch` (the whole product portfolio) |
+| Building | `app` (C2 deployable/runtime unit) |
+| Floor | `module` (C2) or `domain` (C3 functional partition) — these are different facets, not one rank |
+| Room | `capability` / `feature` / `ui-surface` (C3) |
+| Furniture | `ui-action`, `contract`, `api-route`, `gate`, `journey`, `fixture`, `driver`, `technique`, `skill`, `decision` (C1/C4/C5/C6) |
+| Construction drawing | `requirement`, `design-doc`, `plan` (C4) |
+| Acceptance certificate | `evidenceRefs` / run instances (immutable, not canonical kinds) |
+| Property ledger | the atlas graph / BOM itself |
+
+The metaphor explains containment to a first-time reader in prose only; the
+graph, IDs, gates and UI use the role taxonomy and architecture vocabulary.
+
+### 3.3 Requirements are first-class materials
 
 A requirement is the drawing that authorizes a room and its furniture.
 Requirements become `requirement.<domain>.<slug>` nodes. A review of the
@@ -191,12 +252,14 @@ new master registry:
 | UI surface/action/selector | code (`data-action-id`, `data-pt-*`, `data-testid`) + ui-identity docs | extract static + pattern |
 | skill | `tooling/skills/*/SKILL.md` | extract |
 | requirement | business-owned tracked ledger `tooling/acceptance/requirements/` (D-10) | extract + validate mapping |
-| owner / semantic relationship / technique | ID cards in `tooling/material-atlas/cards/` | **authored assertion only** |
+| owner / semantic relationship / technique | ID cards in `tooling/design-registry/packs/material/cards/` | **authored assertion only** |
 
 A card may assert what no source can express (confirmed owner, semantic
 parent, technique, non-testable rationale). It must not duplicate fields the
 scanner already derives. Generated output is deterministic and committed under
-`tooling/material-atlas/generated/`; cards are reviewed source.
+`tooling/design-registry/packs/material/generated/`; cards are reviewed source.
+The scanner/gate code lives in `tooling/material-atlas/`; the neutral data
+store is `tooling/design-registry/`.
 
 Owner resolution: T1 cards carry an explicit owner token that must exist in
 the domain→owner map (seeded from `architecture-modules.json` owners and

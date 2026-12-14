@@ -349,8 +349,9 @@ func (s *native) initComponents(ctx context.Context) (err error) {
 		return err
 	}
 	ingress, err := securehttp.NewIngress(securehttp.IngressConfig{
-		BackendURL: backendURL,
-		Identity:   nodeIdentity,
+		BackendURL:   backendURL,
+		Identity:     nodeIdentity,
+		PublicOrigin: bootstrapNative.PublicBootstrapOrigin(),
 	})
 	if err != nil {
 		return fmt.Errorf("create secure HTTP ingress: %w", err)

@@ -316,28 +316,39 @@ export function useSettingsController(
   }, []);
 
   useEffect(() => {
-    if (!profileProjectionState?.availability.available) return;
+    // The authoritative projection only becomes available after a network
+    // reconcile. When offline we still have a persisted profile cache in the
+    // social store; use it so the Me/Profile page opens from local data
+    // instead of being replaced by a blocking "unavailable" panel.
+    const projectionAvailable = Boolean(profileProjectionState?.availability.available);
+    if (!projectionAvailable && !currentProfile) return;
     const next = reconcileEditableProfileDraft(
       serverProfileRef.current,
       draftProfileRef.current,
-      profileProjectionState.currentProfile ?? currentProfile,
+      profileProjectionState?.currentProfile ?? currentProfile,
     );
     setServerProfile(next.server);
     setDraftProfile(next.draft);
     setProfileConflict(next.conflict);
   }, [currentProfile, profileProjectionState]);
 
-  const profileAvailable = Boolean(
-    authSession
-    && profileRuntime
-    && profileProjectionState?.availability.available,
-  );
-  const profileUnavailableReason = profileProjectionState
-    && !profileProjectionState.availability.available
-    ? profileProjectionState.availability.reason
-    : profileRuntime
-      ? null
-      : 'mobile.settings.profileUnavailable';
+  // A cached profile is enough to open and view the page offline. The
+  // authoritative projection flag only gates the network-backed read path;
+  // saving still goes through the gateway and surfaces an error when offline.
+  const projectionAvailability = profileProjectionState?.availability;
+  const projectionReason = projectionAvailability && !projectionAvailability.available
+    ? projectionAvailability.reason
+    : null;
+  const profileAvailability = resolveProfileAvailability({
+    hasSession: Boolean(authSession),
+    hasProfileRuntime: Boolean(profileRuntime),
+    hasProjectionState: Boolean(profileProjectionState),
+    projectionAvailable: Boolean(projectionAvailability?.available),
+    projectionReason,
+    hasCachedProfile: Boolean(currentProfile),
+  });
+  const profileAvailable = profileAvailability.available;
+  const profileUnavailableReason = profileAvailability.unavailableReason;
 
   const profileDirty = !shallowEqual(serverProfile, draftProfile);
   const devicePreferencesDirty = !shallowEqual(
@@ -896,6 +907,52 @@ function shallowEqual<T>(a: T, b: T): boolean {
   const recordA = a as Record<string, unknown>;
   const recordB = b as Record<string, unknown>;
   return keysA.every((key) => recordA[key] === recordB[key]);
+}
+
+export interface ProfileAvailabilityInput {
+  readonly hasSession: boolean;
+  readonly hasProfileRuntime: boolean;
+  /** Whether a projection state object exists (vs. the descriptor not wired). */
+  readonly hasProjectionState: boolean;
+  /** Authoritative network projection availability. */
+  readonly projectionAvailable: boolean;
+  /** Reason carried by an unavailable projection, when present. */
+  readonly projectionReason?: string | null;
+  /** Locally persisted profile hydrated from cache. */
+  readonly hasCachedProfile: boolean;
+}
+
+export interface ProfileAvailability {
+  readonly available: boolean;
+  readonly unavailableReason: string | null;
+}
+
+/**
+ * A logged-in device can open and view Me/Profile from its persisted profile
+ * cache even when the network projection has not reconciled (offline). The
+ * network projection only gates the authoritative read path; writes still
+ * fail through the gateway when offline.
+ */
+export function resolveProfileAvailability(input: ProfileAvailabilityInput): ProfileAvailability {
+  const {
+    hasSession,
+    hasProfileRuntime,
+    hasProjectionState,
+    projectionAvailable,
+    projectionReason,
+    hasCachedProfile,
+  } = input;
+  const available = Boolean(
+    hasSession && hasProfileRuntime && (projectionAvailable || hasCachedProfile),
+  );
+  if (available) return { available: true, unavailableReason: null };
+  if (hasProjectionState && !projectionAvailable && !hasCachedProfile && projectionReason) {
+    return { available: false, unavailableReason: projectionReason };
+  }
+  if (!hasProfileRuntime) {
+    return { available: false, unavailableReason: 'mobile.settings.profileUnavailable' };
+  }
+  return { available: false, unavailableReason: null };
 }
 
 export function patchNotificationPreferences(
