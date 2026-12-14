@@ -70,11 +70,10 @@ import {
 import { MomentsHeader } from './moments/MomentsHeader';
 import { SocialCirclesContent } from './moments/SocialCirclesContent';
 import {
-  MomentsPullIndicator,
-  useMomentsPullToRefresh,
-} from './moments/MomentsPullToRefresh';
+  PullToRefreshIndicator,
+  usePullToRefresh,
+} from '../components/pull-to-refresh';
 import './moments/Moments.css';
-import './moments/moments-refresh.css';
 
 const MOMENTS_FEED_WINDOW_SIZE = 100;
 
@@ -443,7 +442,7 @@ function MomentsPageInner({
     refreshing: retrying,
     armed: pullArmed,
     triggerRefresh,
-  } = useMomentsPullToRefresh(scrollElement, runMomentsRetry);
+  } = usePullToRefresh(scrollElement, runMomentsRetry);
 
   const handleRetry = useCallback(() => {
     triggerRefresh();
@@ -667,11 +666,13 @@ function MomentsPageInner({
           setShowNewPost(true);
       })}
       <div className="page-container mobile-moments-scroll" ref={setScrollElement}>
-      <MomentsPullIndicator
+      <PullToRefreshIndicator
         distance={pullDistance}
         dragging={pullDragging}
         refreshing={retrying}
         armed={pullArmed}
+        label={t('mobile.moments.feed.refresh')}
+        refreshingLabel={t('mobile.moments.feed.refreshing')}
       />
       <div className="mobile-moments-feed-tools">
         <span className="moments-feed-tools__cluster">

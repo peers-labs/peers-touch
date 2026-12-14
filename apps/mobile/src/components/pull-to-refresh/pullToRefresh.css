@@ -1,8 +1,7 @@
-/* moments-refresh.css — Pull-to-refresh indicator for the Moments feed.
-   The strip is a zero-height flex child until a touch pull reveals it; it does
-   not occupy layout when idle. Visual grammar matches the compact tool tiles. */
+/* Generic pull-to-refresh indicator. The strip is a zero-height flex child
+   until a touch pull reveals it; it does not occupy layout when idle. */
 
-.moments-pull {
+.ptr-indicator {
   display: flex;
   flex: 0 0 auto;
   align-items: flex-end;
@@ -11,7 +10,7 @@
   pointer-events: none;
 }
 
-.moments-pull__chip {
+.ptr-indicator__chip {
   display: inline-flex;
   width: 36px;
   height: 36px;
@@ -20,8 +19,8 @@
   justify-content: center;
   border: 0;
   border-radius: var(--pt-radius-md, 11px);
-  background: var(--moments-surface, #ffffff);
-  color: var(--moments-primary, #2f6a50);
+  background: var(--pt-surface, #ffffff);
+  color: var(--pt-primary, #2f6a50);
   box-shadow: var(--pt-shadow-rest, 0 1px 2px rgba(20, 24, 22, 0.08));
   transition:
     background var(--pt-motion-fast, 120ms) ease,
@@ -29,36 +28,36 @@
     transform var(--pt-motion-fast, 120ms) ease;
 }
 
-.moments-pull__chip--armed {
-  background: var(--moments-primary, #2f6a50);
+.ptr-indicator__chip--armed {
+  background: var(--pt-primary, #2f6a50);
   color: #ffffff;
 }
 
-.moments-pull__arrow {
+.ptr-indicator__arrow {
   transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.moments-pull__arrow--armed {
+.ptr-indicator__arrow--armed {
   transform: rotate(180deg);
 }
 
-.moments-pull__spinner {
-  animation: moments-pull-spin 0.9s linear infinite;
+.ptr-indicator__spinner {
+  animation: ptr-spin 0.9s linear infinite;
 }
 
-@keyframes moments-pull-spin {
+@keyframes ptr-spin {
   to {
     transform: rotate(360deg);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .moments-pull__arrow,
-  .moments-pull__chip {
+  .ptr-indicator__arrow,
+  .ptr-indicator__chip {
     transition: none;
   }
 
-  .moments-pull__spinner {
+  .ptr-indicator__spinner {
     animation: none;
   }
 }

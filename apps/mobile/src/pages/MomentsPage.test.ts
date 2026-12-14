@@ -126,11 +126,11 @@ describe('Moments feed-first interaction source contract', () => {
     'utf8',
   );
   const pullRefreshSource = readFileSync(
-    new URL('./moments/MomentsPullToRefresh.tsx', import.meta.url),
+    new URL('../components/pull-to-refresh/usePullToRefresh.ts', import.meta.url),
     'utf8',
   );
   const refreshCss = readFileSync(
-    new URL('./moments/moments-refresh.css', import.meta.url),
+    new URL('../components/pull-to-refresh/pullToRefresh.css', import.meta.url),
     'utf8',
   );
 
@@ -214,8 +214,8 @@ describe('Moments feed-first interaction source contract', () => {
 
   it('replaces the standalone refresh button with pull-to-refresh and keeps sort/top', () => {
     expect(source).not.toContain('actionId="moments.feed.refresh"');
-    expect(source).toContain('useMomentsPullToRefresh');
-    expect(source).toContain('<MomentsPullIndicator');
+    expect(source).toContain('usePullToRefresh');
+    expect(source).toContain('<PullToRefreshIndicator');
     expect(source).toContain('ref={setScrollElement}');
     expect(source).toContain('actionId="moments.feed.sort"');
     expect(source).toContain('actionId="moments.feed.top"');
@@ -223,7 +223,7 @@ describe('Moments feed-first interaction source contract', () => {
     expect(source).toContain("closest('.page-container')?.scrollTo");
     expect(pullRefreshSource).toContain("addEventListener('touchmove'");
     expect(pullRefreshSource).toContain('passive: false');
-    expect(refreshCss).toContain('.moments-pull__chip');
+    expect(refreshCss).toContain('.ptr-indicator__chip');
   });
 });
 

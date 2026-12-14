@@ -1,38 +1,32 @@
 /**
- * MomentsPullToRefresh.tsx — Lightweight touch pull-to-refresh for the
- * Moments scroll surface.
+ * Generic touch pull-to-refresh hook.
  *
- * No third-party gesture library: the scroll container owns native momentum
- * scrolling, and this hook adds a small resistance-scaled pull indicator at
- * the top. Once released past the threshold it runs the same runtime retry as
- * the blocking error panel's "Try again" action.
+ * The scroll container keeps native momentum scrolling; this hook adds a
+ * resistance-scaled pull at the top and invokes `onRefresh` once the pull
+ * passes the threshold. The touchmove listener is non-passive only while a pull
+ * is tracked at scrollTop === 0 so the native rubber-band does not fight the
+ * indicator; ordinary scrolling is untouched.
  *
- * The gesture listener is registered non-passive so an active pull can
- * suppress the native rubber-band; ordinary scrolling is untouched.
+ * Framework-agnostic of product copy: callers own the indicator labels and the
+ * refresh action. Used by Moments and any future mobile scroll surface.
  */
+import { useCallback, useEffect, useRef, useState } from 'react';
 
-import {
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-} from 'react';
-import { Icon } from '@peers-touch/ui';
+export const PULL_TO_REFRESH_THRESHOLD = 56;
+export const PULL_TO_REFRESH_SETTLED_HEIGHT = 44;
+export const PULL_TO_REFRESH_MAX_DISTANCE = 76;
+export const PULL_TO_REFRESH_RESISTANCE = 0.45;
 
-import { useMobileI18n } from '../../app/mobileI18n';
-
-export const PULL_REFRESH_THRESHOLD = 56;
-export const PULL_REFRESH_SETTLED_HEIGHT = 44;
-const PULL_MAX_DISTANCE = 76;
-const PULL_RESISTANCE = 0.45;
-
-/** Resistance-scaled pull distance in px; never negative or beyond the cap. */
+/** Resistance-scaled pull distance in px; never negative or above the cap. */
 export function resistPullDistance(rawDeltaY: number): number {
   if (!Number.isFinite(rawDeltaY) || rawDeltaY <= 0) return 0;
-  return Math.min(PULL_MAX_DISTANCE, rawDeltaY * PULL_RESISTANCE);
+  return Math.min(
+    PULL_TO_REFRESH_MAX_DISTANCE,
+    rawDeltaY * PULL_TO_REFRESH_RESISTANCE,
+  );
 }
 
-export interface MomentsPullToRefreshApi {
+export interface PullToRefreshApi {
   readonly distance: number;
   readonly dragging: boolean;
   readonly refreshing: boolean;
@@ -40,10 +34,10 @@ export interface MomentsPullToRefreshApi {
   readonly triggerRefresh: () => void;
 }
 
-export function useMomentsPullToRefresh(
+export function usePullToRefresh(
   scrollElement: HTMLElement | null,
-  refresh: () => Promise<boolean> | boolean,
-): MomentsPullToRefreshApi {
+  onRefresh: () => Promise<boolean | void> | boolean | void,
+): PullToRefreshApi {
   const [distance, setDistance] = useState(0);
   const [dragging, setDragging] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -51,8 +45,8 @@ export function useMomentsPullToRefresh(
   const refreshingRef = useRef(false);
   const trackingRef = useRef(false);
   const startYRef = useRef(0);
-  const refreshRef = useRef(refresh);
-  refreshRef.current = refresh;
+  const refreshRef = useRef(onRefresh);
+  refreshRef.current = onRefresh;
 
   const applyDistance = useCallback((next: number) => {
     distanceRef.current = next;
@@ -63,7 +57,7 @@ export function useMomentsPullToRefresh(
     if (refreshingRef.current) return;
     refreshingRef.current = true;
     setRefreshing(true);
-    applyDistance(PULL_REFRESH_SETTLED_HEIGHT);
+    applyDistance(PULL_TO_REFRESH_SETTLED_HEIGHT);
     void Promise.resolve()
       .then(() => refreshRef.current())
       .catch(() => false)
@@ -100,8 +94,6 @@ export function useMomentsPullToRefresh(
         applyDistance(0);
         return;
       }
-      // The pull is at the scroll boundary: own the gesture to avoid the
-      // native rubber-band fighting the indicator.
       event.preventDefault();
       setDragging(true);
       applyDistance(resistPullDistance(rawDelta));
@@ -111,7 +103,7 @@ export function useMomentsPullToRefresh(
       if (!trackingRef.current) return;
       trackingRef.current = false;
       setDragging(false);
-      if (distanceRef.current >= PULL_REFRESH_THRESHOLD) {
+      if (distanceRef.current >= PULL_TO_REFRESH_THRESHOLD) {
         triggerRefresh();
       } else {
         applyDistance(0);
@@ -140,58 +132,7 @@ export function useMomentsPullToRefresh(
     distance,
     dragging,
     refreshing,
-    armed: distance >= PULL_REFRESH_THRESHOLD,
+    armed: distance >= PULL_TO_REFRESH_THRESHOLD,
     triggerRefresh,
   };
-}
-
-interface MomentsPullIndicatorProps {
-  readonly distance: number;
-  readonly dragging: boolean;
-  readonly refreshing: boolean;
-  readonly armed: boolean;
-}
-
-export function MomentsPullIndicator({
-  distance,
-  dragging,
-  refreshing,
-  armed,
-}: MomentsPullIndicatorProps) {
-  const { t } = useMobileI18n();
-  const label = refreshing
-    ? t('mobile.moments.feed.refreshing')
-    : t('mobile.moments.feed.refresh');
-
-  return (
-    <div
-      className="moments-pull"
-      data-refreshing={refreshing || undefined}
-      style={{
-        height: `${distance}px`,
-        transition: dragging ? 'none' : 'height 220ms cubic-bezier(0.22, 1, 0.36, 1)',
-      }}
-      aria-hidden={distance === 0 && !refreshing}
-    >
-      <span
-        className={[
-          'moments-pull__chip',
-          refreshing ? 'moments-pull__chip--refreshing' : '',
-          armed ? 'moments-pull__chip--armed' : '',
-        ].filter(Boolean).join(' ')}
-        role="status"
-        aria-label={label}
-      >
-        {refreshing ? (
-          <Icon iconId="refresh-cw" size={18} className="moments-pull__spinner" />
-        ) : (
-          <Icon
-            iconId="chevron-down"
-            size={18}
-            className={`moments-pull__arrow${armed ? ' moments-pull__arrow--armed' : ''}`}
-          />
-        )}
-      </span>
-    </div>
-  );
 }
