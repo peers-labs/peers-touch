@@ -843,6 +843,8 @@
   "mobile.launch.fieldsRequired": "请完善必填项后继续",
   "mobile.launch.helperAutoSave": "最近使用会自动保存",
   "mobile.launch.helperHttpWarning": "HTTP 未加密，仅限可信网络",
+  "mobile.launch.helperPathPrefix": "该地址包含路径（例如 /station）。移动端发现使用根地址；请改用根源，通过直连或中继连接该 Station。",
+  "mobile.launch.useRootAddress": "使用根地址",
   "mobile.launch.offlineBody": "无网络连接，请重试或选择其他站点。",
   "mobile.launch.offlineMode": "离线模式",
   "mobile.launch.placeholder": "http://station.local:18080",

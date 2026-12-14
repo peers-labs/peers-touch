@@ -136,9 +136,15 @@
   flex: 1 1 96px;
   width: calc(100% - 32px);
   min-height: 96px;
+  /* Cap the field so long posts scroll INSIDE the textarea instead of growing
+     unbounded and letting the outer sheet capture the vertical drag. */
+  max-height: 38vh;
   margin: 10px 16px 8px;
   padding: 0;
   resize: none;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
   border: 0;
   outline: 0;
   background: transparent;

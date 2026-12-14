@@ -4,6 +4,7 @@ import { Button, Dialog, Icon, IconButton, Spin, Text, TextField } from '@peers-
 import { useMobileI18n } from '../../app/mobileI18n';
 import {
   buildStationUrl,
+  describeStationAddress,
   type MobileStationEntry,
 } from './stationRegistry';
 import { stationDisplayName } from './stationDisplayName';
@@ -60,7 +61,12 @@ export function StationSelector({
   const hasEntries = entries.length > 0;
   const showStationInput = !hasEntries || addingStation;
   const normalizedUrl = useMemo(() => buildStationUrl(stationUrl), [stationUrl]);
+  const addressGuidance = useMemo(() => describeStationAddress(stationUrl), [stationUrl]);
   const canAdd = Boolean(normalizedUrl);
+  const showPathPrefixHint = showStationInput
+    && stationUrl.trim().length > 0
+    && addressGuidance.hasPath
+    && Boolean(addressGuidance.rootOrigin);
   const visibleSuggestions = visibleXConfigSuggestions(entries, suggestions);
 
   useEffect(() => {
@@ -203,6 +209,21 @@ export function StationSelector({
           <Icon iconId="warning" size={12} />
           <span>{t('mobile.launch.helperHttpWarning')}</span>
         </Text>
+      ) : null}
+
+      {showPathPrefixHint ? (
+        <div className="station-field-helper station-path-hint" role="status">
+          <Icon iconId="warning" size={12} />
+          <span className="station-path-hint-text">{t('mobile.launch.helperPathPrefix')}</span>
+          <Button
+            actionId="station.use-root-address"
+            emphasis="inline"
+            density="compact"
+            onActivate={() => setStationUrl(addressGuidance.rootOrigin ?? '')}
+          >
+            {t('mobile.launch.useRootAddress')}
+          </Button>
+        </div>
       ) : null}
 
       {error ? (

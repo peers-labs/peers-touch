@@ -4,6 +4,7 @@ import type { NativeStationRouteCandidate } from '../../services/mobileCommands'
 import {
   addStationRoute,
   buildStationUrl,
+  describeStationAddress,
   emptyStationRegistry,
   replaceStationEntryIdentity,
   type StoredStationRegistry,
@@ -23,6 +24,27 @@ describe('Station registry trust boundary', () => {
     expect(buildStationUrl('https://station.example?redirect=other')).toBeNull();
     expect(buildStationUrl('https://station.example#fragment')).toBeNull();
     expect(buildStationUrl('station.example:443')).toBeNull();
+  });
+
+  it('strips trailing punctuation commonly appended while typing/pasting', () => {
+    expect(buildStationUrl('https://peers.shux.me:28443,')).toBe('https://peers.shux.me:28443');
+    expect(buildStationUrl('https://peers.shux.me:28443，')).toBe('https://peers.shux.me:28443');
+    expect(buildStationUrl('https://peers.shux.me:28443; ')).toBe('https://peers.shux.me:28443');
+    expect(buildStationUrl('https://peers.shux.me:28443。')).toBe('https://peers.shux.me:28443');
+  });
+
+  it('describes a path-prefixed address and exposes its root origin', () => {
+    const guidance = describeStationAddress('https://peers.shux.me:28443/station/');
+    expect(guidance.hasPath).toBe(true);
+    expect(guidance.rootOrigin).toBe('https://peers.shux.me:28443');
+
+    const comma = describeStationAddress('https://peers.shux.me:28443/station,');
+    expect(comma.hasPath).toBe(true);
+    expect(comma.rootOrigin).toBe('https://peers.shux.me:28443');
+
+    const root = describeStationAddress('https://peers.shux.me:28443');
+    expect(root.hasPath).toBe(false);
+    expect(root.rootOrigin).toBe('https://peers.shux.me:28443');
   });
 
   it('replaces only the explicitly confirmed Station identity at that origin', () => {

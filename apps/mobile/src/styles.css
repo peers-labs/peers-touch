@@ -73,6 +73,24 @@ select {
   font-size: 16px !important;
 }
 
+/* The shell disables text selection globally for app-like feel, but editable
+   fields must keep native caret drag, selection handles and callout on iOS.
+   Without this, dragging the caret inside long inputs is unreliable. */
+input,
+textarea,
+[contenteditable='true'] {
+  -webkit-user-select: text;
+  user-select: text;
+  -webkit-touch-callout: default;
+}
+
+/* Long multiline fields scroll their own content; iOS needs momentum
+   scrolling for the inner pan to feel native. */
+textarea {
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+}
+
 .full-width {
   width: 100%;
 }
@@ -1144,6 +1162,30 @@ select {
 
 .station-field-helper.warning {
   color: var(--pt-warning);
+}
+
+.station-path-hint {
+  flex-wrap: wrap;
+  align-items: flex-start;
+  white-space: normal;
+  color: var(--pt-warning);
+  padding-block: 2px;
+}
+
+.station-path-hint > svg {
+  flex: 0 0 auto;
+  margin-top: 2px;
+}
+
+.station-path-hint-text {
+  flex: 1 1 220px;
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+}
+
+.station-path-hint .pt-button {
+  flex: 0 0 auto;
 }
 
 .station-field-helper span {
