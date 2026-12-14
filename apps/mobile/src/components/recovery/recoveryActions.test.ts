@@ -110,6 +110,23 @@ describe('Mobile reliability recovery surfaces', () => {
     expect(visibleRecoveryStates([identity, degraded], 'shell')).toEqual([identity]);
   });
 
+  it('does not occupy the global view with the aggregate draft restore prompt', () => {
+    const draftRestore = {
+      kind: 'draft-restore-pending',
+      drafts: [],
+    } as const;
+    const commandRecovery = {
+      kind: 'command-recovery',
+      commands: [],
+    } as const;
+
+    // Drafts are restored by their entity owner; the global aggregate is hidden.
+    expect(visibleRecoveryStates([draftRestore], 'shell')).toEqual([]);
+    // Other genuine recovery surfaces still render alongside the exclusion.
+    expect(visibleRecoveryStates([draftRestore, commandRecovery], 'shell'))
+      .toEqual([commandRecovery]);
+  });
+
   it('keeps deferred capability recovery synchronized with every kernel update', () => {
     let current = { launchState: 'shell', revision: 1 };
     let listener: (() => void) | null = null;

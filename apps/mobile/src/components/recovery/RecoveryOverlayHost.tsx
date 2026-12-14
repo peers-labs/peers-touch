@@ -76,6 +76,12 @@ export function visibleRecoveryStates(
   const appLevelStates = states.filter((state) => !(
     state.kind === 'event-overflow-reconcile'
     || state.kind === 'deferred-capability'
+    // Drafts are owned by their entity (a conversation composer, a Moment
+    // composer or a specific Agent task). The startup aggregate must not occupy
+    // the global view; each owner restores its own draft on open via the
+    // DraftRestorationPort. The overlay itself remains reachable through the
+    // acceptance fixture path. See UX methodology §2.10.
+    || state.kind === 'draft-restore-pending'
     || (
       state.kind === 'write-revocation'
       && !state.admission.open
