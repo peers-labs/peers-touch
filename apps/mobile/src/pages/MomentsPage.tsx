@@ -34,7 +34,7 @@ import {
 } from '../app/navigation';
 import { useMomentsSurfaceFixture } from '../acceptance/momentsSurfaceFixture';
 import { BoundedList } from '../components/BoundedList';
-import { MobileNotice } from '../components/MobileNotice';
+import { useErrorToast } from '../app/feedback/useErrorToast';
 import { MobileNavigationHost } from '../components/MobileNavigationHost';
 import { useAuthStore } from '../features/auth/authStore';
 import { useSocialExperience } from '../features/social/useSocialExperience';
@@ -265,6 +265,9 @@ function MomentsPageInner({
 
   // Local UI state
   const [noticeError, setNoticeError] = useState('');
+  // Reaction/delete/media-preview failures are transient action failures and
+  // are announced through the global floating toast instead of an in-flow bar.
+  useErrorToast(noticeError);
   const [showNewPost, setShowNewPost] = useState(false);
   const [showSort, setShowSort] = useState(false);
   const [selectedThreadPostId, setSelectedThreadPostId] = useState<
@@ -372,6 +375,7 @@ function MomentsPageInner({
   const handleReact = useCallback(
     async (postId: string, reactionKind: number) => {
       if (!facade) return;
+      setNoticeError('');
       if (!(await facade.intents.react(postId, reactionKind))) {
         setNoticeError(t('mobile.moments.reaction.error'));
       }
@@ -397,6 +401,7 @@ function MomentsPageInner({
     async (postId: string) => {
       if (!facade || deletingPostId) return;
       setDeletingPostId(postId);
+      setNoticeError('');
       try {
         if (!(await facade.intents.deleteMoment(postId))) {
           throw new Error('mobile.moments.delete.error');
@@ -659,12 +664,6 @@ function MomentsPageInner({
           onActivate={(event) => event.currentTarget.closest('.page-container')?.scrollTo({ top: 0, behavior: 'auto' })} />
         </span>
       </div>
-
-      {noticeError ? (
-        <MobileNotice onClose={() => setNoticeError('')}>
-          {noticeError}
-        </MobileNotice>
-      ) : null}
 
       {/* Unavailable state: projection failure */}
       {isUnavailable && (

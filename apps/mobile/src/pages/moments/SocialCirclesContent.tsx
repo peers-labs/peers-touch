@@ -2,9 +2,9 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { Button, Dialog, Empty, Icon, IconButton, Spin, Text, TextArea, TextField } from '@peers-touch/ui';
 
 import { useMobileI18n } from '../../app/mobileI18n';
+import { useErrorToast } from '../../app/feedback/useErrorToast';
 import type { MobileDetailRoute } from '../../app/navigation';
 import { BoundedList } from '../../components/BoundedList';
-import { MobileNotice } from '../../components/MobileNotice';
 import { useSocialCirclesStore } from '../../features/social/socialCircles';
 import { useSocialStore } from '../../features/social/socialStore';
 import type { Circle } from '../../gen/proto/domain/social/circle_pb';
@@ -26,7 +26,6 @@ export function SocialCirclesContent({ query, header, onOpenCircle }: SocialCirc
   const loading = useSocialCirclesStore(state => state.loading);
   const error = useSocialCirclesStore(state => state.error);
   const hasMore = useSocialCirclesStore(state => state.hasMore);
-  const refresh = useSocialCirclesStore(state => state.refreshCircles);
   const loadMore = useSocialCirclesStore(state => state.loadMoreCircles);
   const create = useSocialCirclesStore(state => state.createCircle);
   const [createOpen, setCreateOpen] = useState(false);
@@ -34,6 +33,11 @@ export function SocialCirclesContent({ query, header, onOpenCircle }: SocialCirc
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [createError, setCreateError] = useState('');
+  // Circle list load and create failures are transient action/load failures;
+  // announce through the global toast instead of in-flow banners. The create
+  // dialog stays open so the user can correct and resubmit.
+  useErrorToast(error ? t(error) : '');
+  useErrorToast(createError ? t(createError) : '');
   const visible = useMemo(() => {
     const q = query.trim().toLocaleLowerCase();
     if (!q) return circles;
@@ -65,12 +69,6 @@ export function SocialCirclesContent({ query, header, onOpenCircle }: SocialCirc
     {header(() => { setCreateError(''); setCreateOpen(true); })}
     <div className="circle-page-body">
       <Text tone="secondary">{t('mobile.social.circles.privateHint')}</Text>
-      {error ? <MobileNotice tone="error">
-        {t(error)}
-        <Button actionId="circles.retry" density="comfortable" onActivate={() => void refresh()}>
-          {t('common.action.retry')}
-        </Button>
-      </MobileNotice> : null}
       <Spin active={loading && !circles.length}>
         <BoundedList items={visible} itemKey={circleKey} surfaceKey={`moments:circles:${query}`} size={80}>
           {rows => <div className="circle-list">{rows.map(circle => (
@@ -116,7 +114,6 @@ export function SocialCirclesContent({ query, header, onOpenCircle }: SocialCirc
         <TextArea value={description} density="comfortable" data-acceptance-id="social-circle-create-description"
           aria-label={t('mobile.social.circles.description')} maxLength={500} minimumRows={3} maximumRows={6}
           placeholder={t('mobile.social.circles.description')} onValueChange={setDescription} />
-        {createError ? <MobileNotice tone="error">{t(createError)}</MobileNotice> : null}
       </div>
     </Dialog>
   </div>;

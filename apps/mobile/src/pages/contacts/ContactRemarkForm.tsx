@@ -1,6 +1,5 @@
 import { Button, Field, Text, TextArea, TextField } from '@peers-touch/ui';
 import { useMobileI18n } from '../../app/mobileI18n';
-import { MobileNotice } from '../../components/MobileNotice';
 
 export function ContactRemarkForm(props: {
   nickname: string;
@@ -22,7 +21,6 @@ export function ContactRemarkForm(props: {
         maxLength={1000} readOnly={props.saving} rows={4} onValueChange={props.onNoteChange} />
     </Field>
     <Text tone="secondary">{t('mobile.contacts.remarkLocal')}</Text>
-    {props.error ? <MobileNotice tone="error">{props.error}</MobileNotice> : null}
     <Button actionId="contact-remark-save" fullWidth emphasis="primary" density="comfortable"
       execution={props.saving ? 'pending' : 'idle'} onActivate={props.onSave}>
       {t('common.action.save')}
