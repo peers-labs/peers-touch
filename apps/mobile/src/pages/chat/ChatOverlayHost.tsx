@@ -375,6 +375,7 @@ export function ForwardMessageSheet({
 export function ChatActionSheet({
   open,
   state,
+  title,
   onClose,
   onSearch,
   onToggleMute,
@@ -392,6 +393,8 @@ export function ChatActionSheet({
 }: {
   readonly open: boolean;
   readonly state: ChatActionState;
+  /** Current conversation name shown as the sheet heading. */
+  readonly title?: string;
   readonly onClose: () => void;
   readonly onSearch: () => void;
   readonly onToggleMute: () => void;
@@ -429,8 +432,10 @@ export function ChatActionSheet({
       <aside className="chat-action-sheet" role="dialog" aria-modal="true" aria-labelledby="chat-action-sheet-title">
         <div className="chat-action-sheet-handle" aria-hidden="true" />
         <div className="chat-action-sheet-header">
-          <Text strong id="chat-action-sheet-title">{t('mobile.chat.moreActions')}</Text>
-          <button className="header-action" type="button" aria-label={t('common.action.close')} onClick={onClose}><Icon iconId="close" size={18} /></button>
+          <Text strong id="chat-action-sheet-title" className="chat-action-sheet-title">
+            {title?.trim() || t('mobile.chat.moreActions')}
+          </Text>
+          <button className="chat-action-sheet-close" type="button" aria-label={t('common.action.close')} onClick={onClose}><Icon iconId="close" size={17} /></button>
         </div>
         <div className="chat-action-list">
           <ConversationSettingsFeedbackNotice
