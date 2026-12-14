@@ -1658,6 +1658,30 @@ select {
   z-index: 50;
 }
 
+/* Pushed detail pages keep the safe-area inset on the scroll container so the
+   bar rests below the status bar. WKWebView resolves a sticky `top: 0` child
+   against the content edge *inside* that top padding, so the safe-area strip
+   stays scroll-through space: the first card splits and its title slides above
+   the bar (the reported "header shakes / content passes over it"). Extend the
+   opaque bar through that strip with a matching cover. The bar background is
+   already opaque canvas, so the blur is a no-op that still forces a backdrop
+   layer and jitters during momentum scroll; drop it on these bars. */
+.mobile-detail-page .page-header {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.mobile-detail-page .page-header::before {
+  content: "";
+  position: absolute;
+  top: calc(-1 * var(--safe-area-top));
+  left: 0;
+  right: 0;
+  height: var(--safe-area-top);
+  background-color: inherit;
+  pointer-events: none;
+}
+
 .header-logo {
   display: block;
   width: 54px;
