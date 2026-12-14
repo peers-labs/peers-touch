@@ -256,8 +256,14 @@ class MessagingPlatformContractTest(unittest.TestCase):
             "pub(crate) fn reconcile_conversation_authority_scope",
             mobile_store,
         )
+        # The batch authority-scope hydration was merged into projection
+        # hydration; the merged path must still reconcile authority scope.
         self.assertIn(
-            "hydrate_conversation_authority_scopes",
+            "pub fn hydrate_conversation_projections",
+            mobile_engine,
+        )
+        self.assertIn(
+            "self.store.reconcile_conversation_authority_scope(",
             mobile_engine,
         )
         self.assertIn(
@@ -265,7 +271,7 @@ class MessagingPlatformContractTest(unittest.TestCase):
             mobile_engine,
         )
         self.assertIn(
-            "engine.hydrate_conversation_authority_scopes()?",
+            "engine.hydrate_conversation_projections()",
             mobile_lifecycle,
         )
         self.assertIn(
