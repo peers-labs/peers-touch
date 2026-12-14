@@ -140,6 +140,16 @@ services:
       # StationDomain from the URL host. Without this set, federation
       # publishing degrades silently — set it in every .env.<environment>.
       PEERS_NODE_SERVER_BASEURL: ${PEERS_NODE_SERVER_BASEURL:-}
+      # MSL-D08 endpoint-scoped SPKI pinning. The in-container path points at
+      # the leaf certificate mounted from PEERS_NODE_PUBLIC_TLS_CERT_MOUNT.
+      # entrypoint.sh projects it into the server_host overlay; empty leaves
+      # pinning disabled (system roots only).
+      PEERS_NODE_PUBLIC_TLS_CERT_FILE: ${PEERS_NODE_PUBLIC_TLS_CERT_FILE:-}
+      # Dedicated phone-facing bootstrap/retrieval origin for device-link
+      # locators. May be an https TLS edge distinct from the http
+      # PEERS_NODE_SERVER_BASEURL that binds identity/access-endpoint
+      # statements and existing Desktop clients. Empty falls back to baseurl.
+      PEERS_NODE_PUBLIC_BOOTSTRAP_ORIGIN: ${PEERS_NODE_PUBLIC_BOOTSTRAP_ORIGIN:-}
       # Standard Circuit Relay target and signed control plane.
       STATION_RELAY_ENABLED: ${STATION_RELAY_ENABLED:-false}
       STATION_RELAY_PEER_ID: ${STATION_RELAY_PEER_ID:-}
@@ -208,6 +218,10 @@ services:
       # existing login and persists across container recreate.
       - ${PEERS_HOST_CLI_HOME_MOUNT:-/dev/null}:/root/.host-cli-home
       - ${STATION_RELAY_CA_FILE_MOUNT:-/dev/null}:/app/relay-ca/relay.crt:ro
+      # MSL-D08: exact public TLS leaf the edge terminates with. The same file
+      # is mounted into the TLS edge sidecar so Station hashes the served leaf
+      # SPKI. Defaults to /dev/null (empty => no pin) when not configured.
+      - ${PEERS_NODE_PUBLIC_TLS_CERT_MOUNT:-/dev/null}:/app/public-tls/leaf.pem:ro
     depends_on:
       postgres:
         condition: service_healthy

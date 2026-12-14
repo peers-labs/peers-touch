@@ -19,6 +19,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Button, Dialog, Empty, Icon, IconButton, ListSection, Spin, Text, type IconId } from '@peers-touch/ui';
 
 import { confirmDestructive, notifyError, notifySuccess } from '../app/feedback/mobileFeedback';
+import { useErrorToast } from '../app/feedback/useErrorToast';
 import { useMobileI18n } from '../app/mobileI18n';
 import {
   registerSettingsExitGuard,
@@ -36,7 +37,6 @@ import {
   type StoredStationRegistry,
 } from '../features/station/stationRegistry';
 import { stationDisplayName } from '../features/station/stationDisplayName';
-import { MobileNotice } from '../components/MobileNotice';
 import { mobileClipboard } from '../services/platform/mobileClipboard';
 import { mobileProfileImages, useProfileImage } from '../runtimes/profileImageRuntime';
 import { MeIdentityHeader } from './settings/MeIdentityHeader';
@@ -183,6 +183,10 @@ function SettingsPageContent({
   const [exitSaving, setExitSaving] = useState(false);
   const [copyingField, setCopyingField] = useState<'username' | 'ptid' | null>(null);
   const image = useProfileImage();
+  // Failed avatar/header uploads are transient operation failures; announce
+  // them through the global toast. The failed draft stays owned by the image
+  // runtime and is retried/discarded via the exit guard or a new pick.
+  useErrorToast(image.errorKey ? t(image.errorKey) : '');
 
   const activeStation = activeStationEntry(stationRegistry);
   const unavailableLabel = t('mobile.launch.unavailable');
@@ -569,13 +573,6 @@ function SettingsPageContent({
         onPickImage={field => void mobileProfileImages.pick(field)}
       />
       <div className="settings-body">
-        {image.errorKey ? <MobileNotice tone="error">
-          {t(image.errorKey)}
-          {image.draft ? <Button actionId="settings.image.retry" density="comfortable"
-            onActivate={() => void mobileProfileImages.retry()}>{t('common.action.retry')}</Button> : null}
-          <Button actionId="settings.image.discard" density="comfortable" emphasis="quiet"
-            onActivate={mobileProfileImages.discard}>{t('common.action.cancel')}</Button>
-        </MobileNotice> : null}
         <ListSection inset aria-label={t('mobile.settings.credentials.title')}>
           <SettingsNavigationRow actionId="me.credentials" settingId="credentials" label={t('mobile.settings.credentials.title')}
             description={[credentialUsername, activeStationLabel].filter(Boolean).join(' · ')}

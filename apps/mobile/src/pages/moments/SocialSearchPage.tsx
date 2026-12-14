@@ -11,6 +11,7 @@ import {
 } from '@peers-touch/ui';
 
 import { useMobileI18n } from '../../app/mobileI18n';
+import { useErrorToast } from '../../app/feedback/useErrorToast';
 import type { MobileDetailRoute } from '../../app/navigation';
 import {
   readListAnchor,
@@ -18,7 +19,6 @@ import {
   saveListAnchor,
   saveRouteQuery,
 } from '../../app/navigation/scrollRestoration';
-import { MobileNotice } from '../../components/MobileNotice';
 import { SocialActorAvatar } from '../../features/social/SocialActorAvatar';
 import { actorDisplayName } from '../../features/social/socialProjection';
 import { classifyPeopleSearchFeedback } from '../../features/social/contactInteractionState';
@@ -65,6 +65,10 @@ export function SocialSearchPage({
   useEffect(() => {
     void refreshFederations();
   }, [refreshFederations]);
+
+  // Federation context load failure is a transient load error; announce it
+  // through the global toast while keeping the station scope selector usable.
+  useErrorToast(federationsError ? t('mobile.contacts.federationsFailed') : '');
 
   const federationId = useMemo(() => {
     if (
@@ -157,28 +161,22 @@ export function SocialSearchPage({
           </Button>
         </div>
 
-        {federationsError ? (
-          <MobileNotice tone="error">
-            {t('mobile.contacts.federationsFailed')}
-          </MobileNotice>
-        ) : (
-          <fieldset>
-            <legend>{t('mobile.contacts.searchScope')}</legend>
-            <RadioGroup<string>
-              label={t('mobile.contacts.searchScope')}
-              value={federationId}
-              options={[{ label: t('mobile.contacts.currentStation'), value: '' }, ...federations.map((federation) => ({
-                label: federation.name || federation.federationId,
-                value: federation.federationId,
-              }))]}
-              onValueChange={(value) => {
-                setSelectedFederationId(String(value));
-                setSubmittedQuery('');
-                clearPeopleSearch();
-              }}
-            />
-          </fieldset>
-        )}
+        <fieldset>
+          <legend>{t('mobile.contacts.searchScope')}</legend>
+          <RadioGroup<string>
+            label={t('mobile.contacts.searchScope')}
+            value={federationId}
+            options={[{ label: t('mobile.contacts.currentStation'), value: '' }, ...federations.map((federation) => ({
+              label: federation.name || federation.federationId,
+              value: federation.federationId,
+            }))]}
+            onValueChange={(value) => {
+              setSelectedFederationId(String(value));
+              setSubmittedQuery('');
+              clearPeopleSearch();
+            }}
+          />
+        </fieldset>
 
         <Spin active={loading && results.length === 0}>
           <div className="people-result-list" data-search-state={feedback}>

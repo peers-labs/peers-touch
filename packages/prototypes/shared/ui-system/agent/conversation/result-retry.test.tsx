@@ -34,6 +34,22 @@ afterEach(async () => {
 });
 
 describe('saved result regeneration through the real conversation owner', () => {
+  it('places the request index to the left of the message list and opens right', async () => {
+    const catalog = { providers: structuredClone(INITIAL_PROVIDERS), defaultModel: modelKey('openai', 'gpt-5.4') };
+    function Host() {
+      const controller = useConversations('agent-dogfood', [], catalog);
+      return <UIProvider><ConversationPane topicId={controller.topicId} topicTitle="Result"
+        controller={controller} extensions={[]} catalog={catalog} /></UIProvider>;
+    }
+    await act(async () => root.render(<Host />));
+    const reading = mount.querySelector<HTMLElement>('.pa-conversation-reading')!;
+    const index = reading.querySelector<HTMLElement>('[data-pt-conversation-index]')!;
+    const messageList = reading.querySelector<HTMLElement>('.pa-message-list')!;
+    expect(index).not.toBeNull();
+    expect(index.dataset.placement).toBe('right');
+    // The dot lane is the in-flow predecessor of the message scroll area.
+    expect(index.compareDocumentPosition(messageList) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
   it.each(['zh-CN', 'en'] as const)('explains the disabled legacy result in %s without queueing a replacement', async locale => {
     setPrefs({ locale });
     const catalog = { providers: structuredClone(INITIAL_PROVIDERS), defaultModel: modelKey('openai', 'gpt-5.4') };

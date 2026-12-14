@@ -34,7 +34,7 @@ import {
 } from '../app/navigation';
 import { useMomentsSurfaceFixture } from '../acceptance/momentsSurfaceFixture';
 import { BoundedList } from '../components/BoundedList';
-import { MobileNotice } from '../components/MobileNotice';
+import { useErrorToast } from '../app/feedback/useErrorToast';
 import { MobileNavigationHost } from '../components/MobileNavigationHost';
 import { useAuthStore } from '../features/auth/authStore';
 import { useSocialExperience } from '../features/social/useSocialExperience';
@@ -65,10 +65,16 @@ import {
   MomentsFeedLoading,
   MomentsPolicyViolation,
   MomentsUnavailable,
+  resolveMomentErrorText,
 } from './moments/MomentsFeedStates';
 import { MomentsHeader } from './moments/MomentsHeader';
 import { SocialCirclesContent } from './moments/SocialCirclesContent';
+import {
+  MomentsPullIndicator,
+  useMomentsPullToRefresh,
+} from './moments/MomentsPullToRefresh';
 import './moments/Moments.css';
+import './moments/moments-refresh.css';
 
 const MOMENTS_FEED_WINDOW_SIZE = 100;
 
@@ -264,6 +270,9 @@ function MomentsPageInner({
 
   // Local UI state
   const [noticeError, setNoticeError] = useState('');
+  // Reaction/delete/media-preview failures are transient action failures and
+  // are announced through the global floating toast instead of an in-flow bar.
+  useErrorToast(noticeError);
   const [showNewPost, setShowNewPost] = useState(false);
   const [showSort, setShowSort] = useState(false);
   const [selectedThreadPostId, setSelectedThreadPostId] = useState<
@@ -282,6 +291,7 @@ function MomentsPageInner({
   const [privateActionErrors, setPrivateActionErrors] = useState<
     ReadonlySet<string>
   >(() => new Set());
+  const [scrollElement, setScrollElement] = useState<HTMLDivElement | null>(null);
   const privateStateScopeKey = [
     projection?.scope?.stationPeerId ?? '',
     projection?.scope?.actorPtid ?? '',
@@ -371,6 +381,7 @@ function MomentsPageInner({
   const handleReact = useCallback(
     async (postId: string, reactionKind: number) => {
       if (!facade) return;
+      setNoticeError('');
       if (!(await facade.intents.react(postId, reactionKind))) {
         setNoticeError(t('mobile.moments.reaction.error'));
       }
@@ -396,6 +407,7 @@ function MomentsPageInner({
     async (postId: string) => {
       if (!facade || deletingPostId) return;
       setDeletingPostId(postId);
+      setNoticeError('');
       try {
         if (!(await facade.intents.deleteMoment(postId))) {
           throw new Error('mobile.moments.delete.error');
@@ -418,10 +430,24 @@ function MomentsPageInner({
     [deletingPostId, facade, t],
   );
 
-  const handleRetry = useCallback(() => {
-    if (!facade) return;
-    void retryMomentsRuntime(facade.intents);
+  const runMomentsRetry = useCallback(async () => {
+    if (!facade) return false;
+    return retryMomentsRuntime(facade.intents);
   }, [facade]);
+
+  // Pull-to-refresh and the blocking panel's "Try again" share one retry path
+  // and one busy state.
+  const {
+    distance: pullDistance,
+    dragging: pullDragging,
+    refreshing: retrying,
+    armed: pullArmed,
+    triggerRefresh,
+  } = useMomentsPullToRefresh(scrollElement, runMomentsRetry);
+
+  const handleRetry = useCallback(() => {
+    triggerRefresh();
+  }, [triggerRefresh]);
 
   const handleExploreSort = useCallback(
     (sort: TimelineSort) => {
@@ -621,6 +647,7 @@ function MomentsPageInner({
             <MomentsUnavailable
               reason={t('mobile.social.notAuthenticated')}
               onRetry={handleRetry}
+              busy={retrying}
             />
           </>
         )}
@@ -639,33 +666,33 @@ function MomentsPageInner({
           setReactionPickerPostId(null);
           setShowNewPost(true);
       })}
-      <div className="page-container mobile-moments-scroll">
+      <div className="page-container mobile-moments-scroll" ref={setScrollElement}>
+      <MomentsPullIndicator
+        distance={pullDistance}
+        dragging={pullDragging}
+        refreshing={retrying}
+        armed={pullArmed}
+      />
       <div className="mobile-moments-feed-tools">
-        <Button actionId="moments.feed.refresh" emphasis="quiet" density="comfortable"
-          leading={<Icon iconId="refresh-cw" size={16} />} onActivate={feed.refresh}>
-          {t('mobile.moments.feed.refresh')}
-        </Button>
+        <span className="moments-feed-tools__cluster">
         <Button actionId="moments.feed.sort" emphasis="quiet" density="comfortable"
-          leading={<Icon iconId="sliders-horizontal" size={16} />}
+          leading={<Icon iconId="sliders-horizontal" size={15} />}
           onActivate={() => { setReactionPickerPostId(null); setShowSort(true); }}>
-          {t(feedScope === 'explore' ? 'mobile.moments.scope.explore' : 'mobile.moments.panes.feed')}
-          {' · '}{t(facade?.feeds?.[feedScope].sort() === TimelineSort.HOT
-            ? 'mobile.moments.sort.hot' : 'mobile.moments.sort.recent')}
+          {feedScope === 'explore'
+            ? `${t('mobile.moments.scope.explore')} · ${t(facade?.feeds?.[feedScope].sort() === TimelineSort.HOT
+              ? 'mobile.moments.sort.hot' : 'mobile.moments.sort.recent')}`
+            : t(facade?.feeds?.[feedScope].sort() === TimelineSort.HOT
+              ? 'mobile.moments.sort.hot' : 'mobile.moments.sort.recent')}
         </Button>
         <IconButton actionId="moments.feed.top" density="comfortable" emphasis="quiet"
           iconId="arrow-up" label={t('mobile.moments.feed.backToTop')}
           onActivate={(event) => event.currentTarget.closest('.page-container')?.scrollTo({ top: 0, behavior: 'auto' })} />
+        </span>
       </div>
-
-      {noticeError ? (
-        <MobileNotice onClose={() => setNoticeError('')}>
-          {noticeError}
-        </MobileNotice>
-      ) : null}
 
       {/* Unavailable state: projection failure */}
       {isUnavailable && (
-        <MomentsUnavailable reason={unavailableReason} onRetry={handleRetry} />
+        <MomentsUnavailable reason={unavailableReason} onRetry={handleRetry} busy={retrying} />
       )}
 
       {/* Composer: toggled by the header ImagePlus button */}
@@ -692,26 +719,28 @@ function MomentsPageInner({
           />
         )}
 
+      {/* A background refresh ('refreshing') must keep the retained empty
+          state mounted instead of blanking it every periodic reconcile. */}
       {!isUnavailable &&
-        feed.loadState === 'idle' &&
+        (feed.loadState === 'idle' || feed.loadState === 'refreshing') &&
         feed.posts.length === 0 &&
         orphanBlockingPrivateStates.length === 0 &&
         !isPolicyFilteredEmpty && <MomentsFeedEmpty />}
 
       {!isUnavailable &&
-        feed.loadState === 'idle' &&
+        (feed.loadState === 'idle' || feed.loadState === 'refreshing') &&
         feed.posts.length === 0 &&
         orphanBlockingPrivateStates.length === 0 &&
         isPolicyFilteredEmpty && <MomentsPolicyViolation />}
 
       {!isUnavailable && feed.posts.length > 0 && feed.failure && (
         <div
-          className="moments-state moments-state--error"
+          className="moments-state moments-state--error moments-feed-inline-failure"
           data-feed-failure={feed.failure.kind}
           role="alert"
         >
           <span className="moments-feed-state-copy">
-            {feed.failure.message}
+            {resolveMomentErrorText(t, feed.failure.message)}
           </span>
           <Button
             actionId="moments-feed-retry-failure"
@@ -824,7 +853,7 @@ function MomentsPageInner({
 
                   {isRetainedTailWindow &&
                     feed.hasMore &&
-                    feed.loadState === 'idle' && (
+                    (feed.loadState === 'idle' || feed.loadState === 'refreshing') && (
                       <div className="moments-feed-load-more">
                         <Button
                           actionId="moments-feed-load-more"

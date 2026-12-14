@@ -144,6 +144,8 @@ export interface SocialConversation {
   peerOnline: boolean;
   unread: number;
   lastMessage?: SocialMessage;
+  /** True for the viewer's direct-self (note-to-self) conversation. */
+  isSelfConversation?: boolean;
 }
 
 export interface FriendshipStatus {

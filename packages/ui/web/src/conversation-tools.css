@@ -1,5 +1,23 @@
-.pt-conversation-tools{position:absolute;top:var(--pt-space-md);right:var(--pt-space-md);z-index:20;display:flex;flex-direction:column;align-items:center;gap:var(--pt-space-xxs);padding:var(--pt-space-xxs);border:1px solid var(--pt-glass-border,var(--pt-border));border-radius:var(--pt-radius-lg);background:var(--pt-glass-surface,var(--pt-raised));box-shadow:var(--pt-shadow-soft);-webkit-backdrop-filter:blur(var(--pt-glass-blur,0));backdrop-filter:blur(var(--pt-glass-blur,0))}
-.pt-overlay.pt-conversation-search-drawer{width:min(340px,calc(100vw - 64px));min-width:0;padding:var(--pt-space-sm);box-sizing:border-box;transform-origin:right top;animation:pt-conversation-search-in var(--pt-motion-surface) var(--pt-motion-out) both}
+/* Resting rail: a deliberately sheer frosted pill. It floats over transcript
+   rows and user bubbles, so the covered content must stay partially readable
+   through the fill. Derived from the theme glass token (works in both light and
+   dark) but stepped down in alpha and blur versus a normal raised card. */
+.pt-conversation-tools{position:absolute;top:var(--pt-space-md);right:var(--pt-space-md);z-index:20;display:flex;flex-direction:column;align-items:center;gap:var(--pt-space-xxs);padding:var(--pt-space-xxs);border:1px solid var(--pt-glass-border,var(--pt-border));border-radius:var(--pt-radius-lg);background:color-mix(in srgb,var(--pt-glass-surface,var(--pt-raised,#ffffff)) 60%,transparent);box-shadow:var(--pt-shadow-soft);-webkit-backdrop-filter:blur(15px) saturate(1.28);backdrop-filter:blur(15px) saturate(1.28);transition:background-color var(--pt-motion-fast,140ms) var(--pt-motion-out,ease-out)}
+/* While the transcript is actively scrolling beneath the floating rail, step
+   the fill up slightly so moving text stays legible; it remains translucent.
+   The activity attribute is owned by ScrollArea/global scroll controller. */
+[data-pt-agent-conversation]:has([data-scrollbar-active='true']) .pt-conversation-tools,
+[data-pt-agent-conversation]:has([data-pt-scroll-active='true']) .pt-conversation-tools{background:color-mix(in srgb,var(--pt-glass-surface,var(--pt-raised,#ffffff)) 72%,transparent)}
+@media(prefers-reduced-motion:reduce){.pt-conversation-tools{transition:none}}
+/* Leading top-action cluster (reserved Share + panel expand) groups above
+   the search/tool tiles with a hairline separator. */
+.pt-conversation-tools-separator{width:18px;height:1px;flex:0 0 auto;margin:1px 0;background:var(--pt-border,var(--pt-glass-border));opacity:.8}
+/* The shared Button sets pointer-events:none on aria-disabled controls so
+   the reason title stays unreachable by mouse; the wrapper carries the
+   hover tooltip and not-allowed cursor instead. */
+.pt-conversation-tools-reserved{display:inline-flex;align-items:center;justify-content:center;line-height:0;cursor:not-allowed}
+.pt-conversation-tools-reserved .pt-icon-button{cursor:not-allowed}
+.pt-overlay.pt-conversation-search-drawer{width:min(340px,calc(100vw - 64px));min-width:0;padding:var(--pt-space-sm);box-sizing:border-box;transform-origin:right top;animation:pt-conversation-search-in var(--pt-motion-overlay,240ms) var(--pt-motion-overlayEase,cubic-bezier(.22,1,.36,1)) both}
 .pt-conversation-search-input{display:flex;align-items:center;gap:var(--pt-space-xxs)}
 .pt-conversation-search-input>.pt-field-frame{flex:1;min-width:0}
 .pt-conversation-search-status{padding:var(--pt-space-xs) var(--pt-space-xxs);font-size:11px;color:var(--pt-muted)}
@@ -9,5 +27,5 @@
 .pt-conversation-search-result-label{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px}
 .pt-conversation-search-result-meta{font-size:10px;color:var(--pt-muted)}
 .pt-conversation-search-empty{padding:var(--pt-space-lg) var(--pt-space-xs);font-size:12px;color:var(--pt-muted)}
-@keyframes pt-conversation-search-in{from{opacity:0;transform:translateX(12px) scaleX(.96)}to{opacity:1;transform:translateX(0) scaleX(1)}}
+@keyframes pt-conversation-search-in{from{opacity:0;transform:translateX(10px) scale(.985)}to{opacity:1;transform:translateX(0) scale(1)}}
 @media(prefers-reduced-motion:reduce){.pt-overlay.pt-conversation-search-drawer{animation:none}}

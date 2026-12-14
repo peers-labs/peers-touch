@@ -12,7 +12,7 @@ import {
 } from '@peers-touch/ui';
 
 import { useMobileI18n } from '../../app/mobileI18n';
-import { MobileNotice } from '../../components/MobileNotice';
+import { useErrorToast } from '../../app/feedback/useErrorToast';
 import { useMobilePageDisposal } from '../../components/mobilePageLifetime';
 import { SocialActorAvatar } from '../../features/social/SocialActorAvatar';
 import { actorDisplayName } from '../../features/social/socialProjection';
@@ -60,6 +60,11 @@ export function SocialCircleMemberPickerPage({
     () => new Set(members.map((member) => member.actorPtid)),
     [members],
   );
+
+  // Search/add-member failures share one error presentation; announce the
+  // highest-priority message once through the global toast.
+  const pickerErrorText = t(actionError || mutationError || error || '');
+  useErrorToast(pickerErrorText);
 
   useEffect(() => {
     void Promise.all([refreshMembers(circleId), refreshFederations()]);
@@ -151,11 +156,6 @@ export function SocialCircleMemberPickerPage({
             onActivate={() => void searchPeople(query, federationId)}
           />
         </div>
-        {error || mutationError || actionError ? (
-          <MobileNotice tone="error">
-            {t(actionError || mutationError || error || '')}
-          </MobileNotice>
-        ) : null}
 
         <Spin active={loading && results.length === 0}>
           <div className="circle-picker-results">

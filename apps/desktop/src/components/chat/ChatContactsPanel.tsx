@@ -400,9 +400,11 @@ export function ChatContactsPanel({
           <div className="sc-request-card__name-row">
             <strong className="sc-request-card__name">{peerLabel}</strong>
             <span className="sc-request-card__tags">
-              <PtTag tone={directionTone}>
-                {t(`chat.social.contacts.direction.${direction}`)}
-              </PtTag>
+              {!isSettled ? (
+                <PtTag tone={directionTone}>
+                  {t(`chat.social.contacts.direction.${direction}`)}
+                </PtTag>
+              ) : null}
               {statusTag(request.status)}
               {!isSettled && attemptsLabel ? (
                 <PtTag>{attemptsLabel}</PtTag>

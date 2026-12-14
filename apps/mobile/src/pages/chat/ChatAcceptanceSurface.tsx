@@ -503,7 +503,7 @@ function ChatFixtureThread({
         inputDisabled={false} editing={false}
         emojiOpen={emojiOpen} onEmojiOpenChange={setEmojiOpen} recentEmojis={[]} onEmojiUsed={() => undefined}
         onChooseFile={() => undefined} onTakePhoto={() => undefined} onRecordVoice={() => undefined}
-        recording={surfaceId === 'chat.voice-recording' ? { seconds: 8, cancel: () => undefined, finish: () => undefined } : undefined}
+        recording={surfaceId === 'chat.voice-recording' ? { active: true, seconds: 8, cancel: () => undefined, finish: () => undefined } : undefined}
         attachments={<>
           {voicePreviewVisible && <AttachmentDraftChip draft={{
             id: 'voice-preview', filename: 'voice-note.wav', mimeType: 'audio/wav',

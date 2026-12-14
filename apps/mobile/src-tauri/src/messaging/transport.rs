@@ -1210,10 +1210,10 @@ impl StationConversationTransport {
         peer_ptid: &str,
         command_id: &str,
     ) -> Result<CreateDirectConversationResponse, String> {
-        if peer_ptid.trim().is_empty()
-            || peer_ptid == self.endpoint.ptid
-            || command_id.trim().is_empty()
-        {
+        // peer_ptid == own ptid is the self-direct (Saved Messages)
+        // conversation; the Station derives the deterministic
+        // direct-self-* identity and treats it as a one-member Direct.
+        if peer_ptid.trim().is_empty() || command_id.trim().is_empty() {
             return Err("mobile messaging direct peer identity is invalid".to_string());
         }
         post_proto(

@@ -21,6 +21,50 @@ func WantsStationPresentation(ctx context.Context) bool {
 	return requested
 }
 
+type requestOriginKey struct{}
+
+// RequestOrigin returns the externally-reachable origin the client used to
+// reach the access endpoint, derived from forwarding headers/Host. It is
+// empty when the request carries no usable host.
+func RequestOrigin(ctx context.Context) string {
+	origin, _ := ctx.Value(requestOriginKey{}).(string)
+	return origin
+}
+
+// RequestOriginContext reflects the origin the client dialed so a station
+// reachable on multiple origins (plain HTTP control plane + HTTPS TLS edge)
+// can sign endpoint/identity statements matching the caller's requested
+// origin. The bootstrap layer still constrains the value to configured
+// origins.
+func RequestOriginContext(next server.EndpointHandler) server.EndpointHandler {
+	return func(ctx context.Context, req server.Request, resp server.Response) error {
+		headers := req.Header()
+		header := func(name string) string {
+			for key, value := range headers {
+				if strings.EqualFold(key, name) {
+					return strings.TrimSpace(value)
+				}
+			}
+			return ""
+		}
+		host := header("X-Forwarded-Host")
+		if host == "" {
+			host = header("Host")
+		}
+		if host != "" {
+			scheme := strings.ToLower(header("X-Forwarded-Proto"))
+			if scheme == "" {
+				scheme = "http"
+			}
+			if comma := strings.IndexByte(scheme, ','); comma >= 0 {
+				scheme = strings.TrimSpace(scheme[:comma])
+			}
+			ctx = context.WithValue(ctx, requestOriginKey{}, scheme+"://"+host)
+		}
+		return next(ctx, req, resp)
+	}
+}
+
 func stationPresentation(next server.EndpointHandler) server.EndpointHandler {
 	return func(ctx context.Context, req server.Request, resp server.Response) error {
 		for name, value := range req.Header() {
@@ -69,6 +113,6 @@ func Handler(provider Provider, wrappers ...server.Wrapper) server.Handler {
 				)
 			},
 		},
-		append([]server.Wrapper{stationPresentation}, wrappers...)...,
+		append([]server.Wrapper{RequestOriginContext, stationPresentation}, wrappers...)...,
 	)
 }

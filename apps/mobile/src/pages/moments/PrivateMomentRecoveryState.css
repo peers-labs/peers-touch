@@ -6,18 +6,20 @@
   gap: 10px;
   margin: 12px 16px;
   padding: 12px;
-  border: 0;
-  border-radius: 8px;
-  background: rgba(102, 126, 234, 0.1);
-  color: rgba(51, 56, 69, 0.92);
+  border: 1px solid color-mix(in srgb, var(--pt-accent, #2f6a50) 22%, transparent);
+  border-radius: var(--pt-radius-lg, 16px);
+  background: var(--pt-accent-subtle, #e7f1ec);
+  color: var(--pt-text, #171a1c);
 }
 
 .private-moment-recovery[data-private-moment-state='INTEGRITY_FAILURE'] {
-  background: rgba(245, 158, 11, 0.1);
+  border-color: color-mix(in srgb, var(--pt-warning, #9a5f00) 24%, transparent);
+  background: var(--pt-warning-subtle, #fbf3e2);
 }
 
 .private-moment-recovery[data-private-moment-state='DELETED_OR_REVOKED'] {
-  background: rgba(239, 68, 68, 0.09);
+  border-color: color-mix(in srgb, var(--pt-danger, #c0392f) 22%, transparent);
+  background: var(--pt-danger-subtle, #fbeceb);
 }
 
 .private-moment-recovery__icon {
@@ -26,14 +28,14 @@
   height: 34px;
   align-items: center;
   justify-content: center;
-  border-radius: 8px;
-  background: #fff;
-  color: var(--pt-accent);
+  border-radius: 10px;
+  background: var(--pt-surface, #fff);
+  color: var(--pt-accent, #2f6a50);
 }
 
 .private-moment-recovery[data-private-moment-state='DELETED_OR_REVOKED']
   .private-moment-recovery__icon {
-  color: #ef4444;
+  color: var(--pt-danger, #c0392f);
 }
 
 .private-moment-recovery__copy {
@@ -42,19 +44,20 @@
 
 .private-moment-recovery__copy strong {
   display: block;
-  color: rgba(19, 22, 32, 0.96);
+  color: var(--pt-text, #171a1c);
   font-size: 13px;
+  font-weight: 650;
 }
 
 .private-moment-recovery__copy p {
   margin: 3px 0 0;
-  color: rgba(107, 112, 128, 0.92);
-  font-size: 11px;
-  line-height: 1.45;
+  color: var(--pt-secondary, #5d6368);
+  font-size: 11.5px;
+  line-height: 1.5;
 }
 
 .private-moment-recovery__copy .private-moment-recovery__error {
-  color: #dc2626;
+  color: var(--pt-danger, #c0392f);
 }
 
 .private-moment-recovery > button {
@@ -65,19 +68,26 @@
   justify-content: center;
   gap: 6px;
   justify-self: start;
-  padding: 0 12px;
+  padding: 0 14px;
   border: 0;
-  border-radius: 8px;
-  background: #fff;
-  color: var(--pt-accent);
+  border-radius: var(--pt-radius-md, 11px);
+  background: var(--pt-surface, #fff);
+  color: var(--pt-accent, #2f6a50);
   font: inherit;
   font-size: 12px;
   font-weight: 700;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform var(--pt-motion-fast, 120ms) ease,
+    background var(--pt-motion-fast, 120ms) ease;
+}
+
+.private-moment-recovery > button:active:not(:disabled) {
+  transform: scale(0.96);
 }
 
 .private-moment-recovery[data-private-moment-state='DELETED_OR_REVOKED']
   > button {
-  color: #ef4444;
+  color: var(--pt-danger, #c0392f);
 }
 
 .private-moment-recovery > button:disabled {

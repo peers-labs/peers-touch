@@ -44,10 +44,20 @@ vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }));
 vi.mock('@peers-touch/ui-composite', () => ({
-  AgentTopicRail: ({ topics }: { topics: readonly { id: string; title: string }[] }) => (
-    <aside data-testid="rail">{topics.map(topic => (
-      <span key={topic.id} data-topic={topic.id}>{topic.title}</span>
-    ))}</aside>
+  AgentTopicRail: (props: {
+    topics: readonly { id: string; title: string }[];
+    onToggle?: () => void;
+    syncingLabel?: string;
+  }) => (
+    <aside data-testid="rail">
+      <button type="button" data-testid="rail-toggle" aria-label="toggle rail" onClick={props.onToggle} />
+      {props.syncingLabel
+        ? <span data-testid="syncing-label">{props.syncingLabel}</span>
+        : null}
+      {props.topics.map(topic => (
+        <span key={topic.id} data-topic={topic.id}>{topic.title}</span>
+      ))}
+    </aside>
   ),
 }));
 
@@ -101,4 +111,38 @@ it('projects arriving and retired topics through the original active-page subscr
   expect(host.querySelector('[data-topic]')).toBeNull();
   expect(host.querySelector('[data-testid="rail"]')).toBe(rail);
   expect(useAgentTopicStore.getState().loadTopicsForAgent).not.toHaveBeenCalled();
+});
+
+it('forwards the real topic-rail collapse toggle into the composite rail', async () => {
+  const onToggleTopicRail = vi.fn();
+  await act(async () => root.render(
+    <StrictMode><AgentSidebar onToggleTopicRail={onToggleTopicRail} /></StrictMode>,
+  ));
+  await act(async () => {
+    host.querySelector<HTMLButtonElement>('[data-testid="rail-toggle"]')!.click();
+  });
+  expect(onToggleTopicRail).toHaveBeenCalledOnce();
+});
+
+it('never inserts the in-flow sync line while an established topic list exists', async () => {
+  await render();
+  await act(async () => useAgentTopicStore.setState({
+    topicsByAgentId: {
+      agent: [{
+        id: 'topic', key: 'topic', title: 'Existing topic', agent_name: 'agent',
+        message_count: 0, created_at: '2026-12-11', updated_at: '2026-12-11',
+        titleState: 'manual',
+      }],
+    },
+    loadingAgentIds: { agent: true },
+  }));
+  expect(host.querySelector('[data-topic="topic"]')).not.toBeNull();
+  expect(host.querySelector('[data-testid="syncing-label"]')).toBeNull();
+});
+
+it('shows the sync line only for the empty first projection', async () => {
+  await render();
+  await act(async () => useAgentTopicStore.setState({ loadingAgentIds: { agent: true } }));
+  expect(host.querySelector('[data-testid="syncing-label"]')?.textContent)
+    .toBe('agent.sidebar.topicSyncing');
 });

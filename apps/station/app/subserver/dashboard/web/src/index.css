@@ -11,17 +11,47 @@ html, body, #root {
   width: 100%;
 }
 
+/* Quiet auto-hide scrollbar language: the thumb is transparent at rest and
+   fades in only while the shared global scroll-activity controller marks the
+   scrolling host (`data-pt-scroll-active`). Geometry (6px lane) is unchanged,
+   so the content width never shifts. */
 ::-webkit-scrollbar {
   width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(0, 0, 0, 0.1);
+  background-color: transparent;
   border-radius: 3px;
+  transition: background-color var(--pt-motion-fast, 100ms) var(--pt-motion-out, ease-out);
 }
 
-::-webkit-scrollbar-thumb:hover {
-  background: rgba(0, 0, 0, 0.2);
+[data-pt-scroll-active='true']::-webkit-scrollbar-thumb {
+  background-color: rgba(0, 0, 0, 0.1);
+}
+
+[data-pt-scroll-active='true']::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(0, 0, 0, 0.2);
+}
+
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: transparent transparent;
+  }
+  [data-pt-scroll-active='true'] {
+    scrollbar-color: rgba(0, 0, 0, 0.18) transparent;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::-webkit-scrollbar-thumb {
+    transition: none;
+  }
 }
 
 .ai-page { padding: 24px; max-width: 1040px; margin: 0 auto; width: 100%; }
@@ -32,12 +62,14 @@ html, body, #root {
 .ai-section-heading h5 { margin: 0; }
 .ai-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 12px 0; }
 .ai-actor-select { min-width: 180px; flex: 1; }
-.ai-provider-toolbar, .ai-provider-controls { display: flex; align-items: flex-start; gap: 12px; }
+.ai-provider-toolbar, .ai-provider-controls { display: flex; align-items: center; gap: 12px; }
 .ai-provider-toolbar { justify-content: space-between; flex-wrap: wrap; }
 .ai-provider-toolbar > .ai-actions { margin: 0; }
-.ai-provider-controls { flex: 1; min-width: 0; flex-wrap: wrap; }
-.ai-provider-picker { flex: 1; min-width: 240px; max-width: 460px; }
-.ai-provider-select { width: 100%; }
+.ai-provider-controls { flex: 1 1 auto; min-width: 0; flex-wrap: wrap; }
+/* The picker grows to fill available room but never stretches across the whole
+   toolbar; the refresh/add actions stay pinned to the right. */
+.ai-provider-picker { flex: 1 1 280px; min-width: 220px; max-width: 420px; }
+.ai-provider-select { width: 100%; min-width: 0; }
 .ai-provider-popup .ant-select-item-option { padding: 0; }
 .ai-provider-select-option { position: relative; overflow: hidden; padding: 8px 12px; min-height: 36px; }
 .ai-option-progress { position: absolute; inset: 0 auto 0 0; transition: width .3s ease; pointer-events: none; }

@@ -147,7 +147,16 @@ export function ProfileIdentityHeader({
           <span className="mobile-me-cover-action mobile-me-edit-chip">{imageAction('header')}</span>
         ) : null}
       </div>
-      <div className="mobile-me-identity-body">
+      <div className="mobile-me-hero-identity">
+        <div className="mobile-me-name-row">
+          <Text strong className="mobile-me-name" data-hero-name>{displayName}</Text>
+          {!self && tags?.[0] ? <Tag data-hero-tag>{tags[0]}</Tag> : null}
+          {!self && typeof online === 'boolean' ? (
+            <Tag tone={online ? 'success' : 'neutral'}>
+              {online ? t('mobile.social.online') : t('mobile.social.offline')}
+            </Tag>
+          ) : null}
+        </div>
         <div className="mobile-me-avatar" data-hero-avatar {...(editable ? avatarHold : {})}>
           <MobileAvatar
             self={self}
@@ -160,16 +169,15 @@ export function ProfileIdentityHeader({
             <span className="mobile-me-avatar-action mobile-me-edit-chip">{imageAction('avatar')}</span>
           ) : null}
         </div>
-        <div className="mobile-me-name-row">
-          <Text strong className="mobile-me-name" data-hero-name>{displayName}</Text>
-          {tags?.[0] ? <Tag data-hero-tag>{tags[0]}</Tag> : null}
-          {!self && typeof online === 'boolean' ? (
-            <Tag tone={online ? 'success' : 'neutral'}>
-              {online ? t('mobile.social.online') : t('mobile.social.offline')}
-            </Tag>
-          ) : null}
-        </div>
-        {handle ? <Text tone="secondary" data-hero-handle>{handle}</Text> : null}
+      </div>
+      <div className="mobile-me-identity-body">
+        {self && tags?.[0] ? (
+          <div className="mobile-me-meta-row">
+            <Tag data-hero-tag>{tags[0]}</Tag>
+            {handle ? <Text tone="secondary" data-hero-handle>{handle}</Text> : null}
+          </div>
+        ) : null}
+        {!self && handle ? <Text tone="secondary" data-hero-handle>{handle}</Text> : null}
         {stats ? (
           <div className="mobile-me-statistics" data-hero-stats>
             {([['posts', stats.posts], ['following', stats.following], ['followers', stats.followers]] as const).map(([key, count]) => (
@@ -177,7 +185,7 @@ export function ProfileIdentityHeader({
                 <Text tone="secondary">{t(`mobile.settings.stats.${key}`)}</Text></span>
             ))}
             {self && joinedLabel ? (
-              <Text tone="secondary">{t('mobile.settings.profile.joined', { date: joinedLabel })}</Text>
+              <Text tone="secondary" className="mobile-me-joined">{t('mobile.settings.profile.joined', { date: joinedLabel })}</Text>
             ) : null}
           </div>
         ) : null}

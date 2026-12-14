@@ -2,8 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Button, Empty, Icon, Spin, Tag, Text } from '@peers-touch/ui';
 
 import { useMobileI18n } from '../../app/mobileI18n';
+import { useErrorToast } from '../../app/feedback/useErrorToast';
 import type { MobileChatDetailRoute } from '../../app/navigation';
-import { MobileNotice } from '../../components/MobileNotice';
 import { ProfileIdentityHeader } from '../../components/ProfileIdentityHeader';
 import {
   dispatchBlockUser,
@@ -24,7 +24,26 @@ import {
   requestSocialPeerProfile,
 } from '../../features/social/socialRuntime';
 import { useSocialExperience } from '../../features/social/useSocialExperience';
+import { resolveTransportErrorText } from '../../utils/networkError';
+import type { MobileTranslationFn } from '../../app/mobileError';
 import { MomentFeedItem } from './MomentFeedItem';
+
+const RELATIONSHIP_FAILURE_KEY = 'mobile.social.relationshipActionFailed';
+
+function resolveRelationshipActionError(
+  actionError: string,
+  t: MobileTranslationFn,
+): string {
+  const transportText = resolveTransportErrorText(
+    t,
+    actionError,
+    RELATIONSHIP_FAILURE_KEY,
+  );
+  if (transportText) return transportText;
+  if (!actionError.startsWith('mobile.')) return t(RELATIONSHIP_FAILURE_KEY);
+  const translated = t(actionError);
+  return translated !== actionError ? translated : t(RELATIONSHIP_FAILURE_KEY);
+}
 
 interface SocialProfilePageProps {
   readonly actorPtid: string;
@@ -90,6 +109,16 @@ export function SocialProfilePage({
     : contact?.federationIds.length === 1
       ? contact.federationIds[0]
       : '';
+
+  // Profile/feed loads and relationship actions are transient failures; the
+  // whole profile and feed remain rendered, so announce via global toast
+  // instead of in-flow banners that push the identity header/actions.
+  const actionErrorText = actionError
+    ? resolveRelationshipActionError(actionError, t)
+    : '';
+  useErrorToast(profileError ? formatSocialError(profileError, t) : '');
+  useErrorToast(actionErrorText);
+  useErrorToast(authoredFeed?.error ? formatSocialError(authoredFeed.error, t) : '');
 
   useEffect(() => {
     if (requestedProfile.current === actorPtid) return;
@@ -220,22 +249,8 @@ export function SocialProfilePage({
             <Text className="contact-profile-note">{profile.note}</Text>
           ) : null}
 
-          {profileError ? (
-            <MobileNotice tone="error">
-              {formatSocialError(profileError)}
-            </MobileNotice>
-          ) : null}
           {relationship?.blocked ? (
             <Tag tone="danger">{t('mobile.contacts.blocked')}</Tag>
-          ) : null}
-          {actionError ? (
-            <MobileNotice tone="error">
-              {t(
-                actionError.startsWith('mobile.')
-                  ? actionError
-                  : 'mobile.social.relationshipActionFailed',
-              )}
-            </MobileNotice>
           ) : null}
 
           {!isSelf ? (
@@ -316,11 +331,6 @@ export function SocialProfilePage({
             </div>
           ))}
           {authoredFeed?.loading ? <Spin /> : null}
-          {authoredFeed?.error ? (
-            <MobileNotice tone="error">
-              {formatSocialError(authoredFeed.error)}
-            </MobileNotice>
-          ) : null}
           {!authoredFeed?.loading && (authoredFeed?.posts.length ?? 0) === 0 ? (
             <Empty description={t('mobile.social.profile.noPosts')} />
           ) : null}

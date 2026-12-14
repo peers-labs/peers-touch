@@ -113,6 +113,12 @@ import {
   type ActorSearchResult,
   type PeopleSearchScope,
 } from './socialTypes';
+import {
+  isSyntheticGatewayCode,
+  resolveTransportErrorText,
+  transportErrorLocaleKey,
+} from '../../utils/networkError';
+import type { MobileTranslationFn } from '../../app/mobileError';
 
 const FEDERATED_HANDLE_RE = /^@?([a-zA-Z0-9._-]+)(?:@([a-zA-Z0-9.-]+(?::\d+)?))?$/;
 
@@ -171,7 +177,16 @@ export interface SocialState {
   peopleSearchError: SocialApiError | null;
   authoredFeeds: Record<string, SocialAuthoredFeedState>;
   activeSessionUlid: string | null;
-  loading: boolean;
+  /**
+   * First-screen load flag. True only for the session-scoped initial
+   * reconcile before it settles; periodic/background reconciles never arm it
+   * so populated pages stay mounted and never flash a full-screen spinner.
+   */
+  initialLoading: boolean;
+  /** True while a background/periodic reconcile is in flight. Presentation may use it for subtle indicators only. */
+  backgroundRefreshing: boolean;
+  /** Whether the initial session reconcile has settled at least once. */
+  initialReconcileSettled: boolean;
   error: SocialApiError | null;
   lastReconcileAt: number | null;
   bindSession: (session: MobileAuthSession | null) => void;
@@ -360,7 +375,9 @@ export const useSocialStore = create<SocialState>((set, get) => ({
   peopleSearchError: null,
   authoredFeeds: {},
   activeSessionUlid: null,
-  loading: false,
+  initialLoading: false,
+  backgroundRefreshing: false,
+  initialReconcileSettled: false,
   error: null,
   lastReconcileAt: null,
 
@@ -413,7 +430,9 @@ export const useSocialStore = create<SocialState>((set, get) => ({
         peopleSearchError: null,
         authoredFeeds: {},
         activeSessionUlid: null,
-        loading: false,
+        initialLoading: false,
+        backgroundRefreshing: false,
+        initialReconcileSettled: false,
         error: null,
         lastReconcileAt: null,
       });
@@ -460,7 +479,9 @@ export const useSocialStore = create<SocialState>((set, get) => ({
       peopleSearchError: null,
       authoredFeeds: {},
       activeSessionUlid: null,
-      loading: false,
+      initialLoading: false,
+      backgroundRefreshing: false,
+      initialReconcileSettled: false,
       error: null,
       lastReconcileAt: null,
     });
@@ -486,9 +507,14 @@ export const useSocialStore = create<SocialState>((set, get) => ({
       refreshNotifications,
       refreshFederationContexts,
     } = get();
-    const coldStart = get().friendRequests.length === 0
-      && get().notifications.length === 0;
-    set({ loading: coldStart, error: null });
+    // Only the first session-scoped pass owns the full-screen loading flag.
+    // Every later pass (30s periodic, host wakeup, reconnect) is a silent
+    // background refresh: existing arrays stay mounted and are replaced only
+    // after fresh data arrives.
+    const isInitialPass = !get().initialReconcileSettled;
+    set(isInitialPass
+      ? { initialLoading: true, error: null }
+      : { backgroundRefreshing: true, error: null });
     try {
       await Promise.all([
         refreshFriendRequests(),
@@ -497,10 +523,22 @@ export const useSocialStore = create<SocialState>((set, get) => ({
         refreshFederationContexts(),
       ]);
       if (!isCurrent()) return;
-      set({ lastReconcileAt: Date.now(), loading: false });
+      set({
+        lastReconcileAt: Date.now(),
+        initialLoading: false,
+        backgroundRefreshing: false,
+        initialReconcileSettled: true,
+      });
     } catch (error) {
       if (!isCurrent()) return;
-      set({ error: normalizeError(error), loading: false });
+      // A failed initial pass settles the flag so periodic retries stay
+      // silent; the retained snapshot and error notice remain visible.
+      set({
+        error: normalizeError(error),
+        initialLoading: false,
+        backgroundRefreshing: false,
+        initialReconcileSettled: true,
+      });
     }
   },
 
@@ -2148,8 +2186,27 @@ export function unreadNotificationCount(state: SocialState): number {
   return projectUnreadNotificationCount({ notifications: state.notifications, unreadTotal: state.unreadCounts.total });
 }
 
-export function formatSocialError(error: SocialApiError): string {
-  const code = error.context.code ? ` (${error.context.code})` : '';
+/**
+ * Formats a social error for UI surfaces. Transport/gateway diagnostics are
+ * collapsed to localized generic copy; the synthetic `GATEWAY_ERROR` code is
+ * never appended. When no translator is supplied the stable locale key is
+ * returned so callers can translate it at the view boundary.
+ */
+export function formatSocialError(
+  error: SocialApiError,
+  t?: MobileTranslationFn,
+): string {
+  const transportKey = transportErrorLocaleKey(error);
+  if (transportKey) {
+    if (t) {
+      return resolveTransportErrorText(t, error) ?? t(transportKey);
+    }
+    return transportKey;
+  }
+  const code = error.context.code
+    && !isSyntheticGatewayCode(error.context.code)
+    ? ` (${error.context.code})`
+    : '';
   return `${error.context.message}${code}`;
 }
 
@@ -2339,7 +2396,15 @@ function relationshipTargetHomeStationPeerId(
 }
 
 function normalizeError(error: unknown): SocialApiError {
-  if (error instanceof SocialApiError) return error;
+  if (error instanceof SocialApiError) {
+    // The gateway tags transport failures with a synthetic GATEWAY_ERROR code
+    // that older renderers append verbatim. Strip it at the store boundary so
+    // every view formats the localized message without the machine suffix.
+    if (isSyntheticGatewayCode(error.context.code) && transportErrorLocaleKey(error)) {
+      return new SocialApiError({ ...error.context, code: undefined });
+    }
+    return error;
+  }
   return new SocialApiError({ method: 'GET', path: '/social', message: readableErrorMessage(error) });
 }
 
@@ -2381,7 +2446,13 @@ function sessionFromMessaging(
   currentActorPtid: string,
   previous?: FriendChatSession,
 ): FriendChatSession {
-  const peerPtid = conversation.memberPtids.find((ptid) => ptid !== currentActorPtid) ?? '';
+  // A Direct conversation normally has one distinct peer. The self-direct
+  // (Saved Messages) conversation has only the viewer as its sole member;
+  // represent it with both sides set to the current actor so downstream
+  // peer resolution and the self profile branch recognize it instead of
+  // collapsing the peer to an empty PTID.
+  const distinctPeerPtid = conversation.memberPtids.find((ptid) => ptid !== currentActorPtid);
+  const peerPtid = distinctPeerPtid ?? currentActorPtid;
   const timestamp = socialTimestampFromUnixMs(conversation.updatedAtUnixMs);
   return {
     ulid: conversation.conversationId,

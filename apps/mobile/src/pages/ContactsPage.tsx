@@ -7,7 +7,7 @@
  * lists are bounded.
  */
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   Button,
   Checkbox,
@@ -24,6 +24,7 @@ import {
 } from '@peers-touch/ui';
 
 import { confirm, confirmDestructive } from '../app/feedback/mobileFeedback';
+import { useErrorToast } from '../app/feedback/useErrorToast';
 import { useMobileI18n } from '../app/mobileI18n';
 import { useMobileNavigationStore } from '../app/navigation';
 import type {
@@ -38,6 +39,7 @@ import { useContactsSurfaceFixture } from '../acceptance/contactsSurfaceFixture'
 import { formatSocialError, useSocialStore } from '../features/social/socialStore';
 import {
   actorDisplayName,
+  peerPtidFromSession,
   projectAcceptedContacts,
   projectOutgoingRequests,
   projectPendingInboundRequests,
@@ -143,13 +145,13 @@ function ContactsPageInner({
   // --- Narrow store selectors ---
   const authSession = useSocialStore((s) => s.authSession);
   const currentUserPtid = useSocialStore((s) => s.currentUserPtid);
+  const currentUserProfile = useSocialStore((s) => s.currentUserProfile);
   const friendRequests = useSocialStore((s) => s.friendRequests);
   const messagingConversations = useSocialStore((s) => s.messagingConversations);
   const groupCommandOutcomes = useSocialStore((s) => s.groupCommandOutcomes);
   const clearGroupCommandOutcome = useSocialStore((s) => s.clearGroupCommandOutcome);
-  const loading = useSocialStore((s) => s.loading);
+  const initialLoading = useSocialStore((s) => s.initialLoading);
   const error = useSocialStore((s) => s.error);
-  const clearSocialError = useSocialStore((s) => s.clearError);
   const selectSession = useSocialStore((s) => s.selectSession);
   const sessions = useSocialStore((s) => s.sessions);
   const conversationSettings = useSocialStore((s) => s.conversationSettings);
@@ -189,6 +191,55 @@ function ContactsPageInner({
     () => contacts.find((contact) => contact.peerPtid === activeContactPtid) ?? null,
     [activeContactPtid, contacts],
   );
+
+  // All transient contact/group/remark failures share one global floating
+  // toast. The state stays owned here for retry/clear and surface markers;
+  // the in-flow banners that pushed the layout are removed.
+  const socialErrorText = error ? formatSocialError(error, t) : '';
+  const preferencesErrorText = preferences.errorKey ? t(preferences.errorKey) : '';
+  useErrorToast(localActionError);
+  useErrorToast(socialErrorText);
+  useErrorToast(preferencesErrorText);
+
+  // The viewer's own entry opens the direct-self (note-to-self) conversation,
+  // matching Desktop and making the self chat discoverable from Contacts.
+  const selfDisplayName = displayPeerName(
+    currentUserProfile?.displayName || currentUserProfile?.username || '',
+    currentUserPtid ?? '',
+    t,
+  );
+  const selfQuery = contactQuery.trim().toLowerCase();
+  const selfMatchesQuery = !selfQuery
+    || `${selfDisplayName} ${currentUserProfile?.username ?? ''} ${currentUserPtid ?? ''}`
+      .toLowerCase().includes(selfQuery);
+  const findSelfSessionUlid = useCallback(
+    () => sessions.find(session => peerPtidFromSession(session, currentUserPtid) === currentUserPtid)?.ulid ?? null,
+    [sessions, currentUserPtid],
+  );
+  const [openingSelfChat, setOpeningSelfChat] = useState(false);
+  const openSelfChat = useCallback(async () => {
+    if (!currentUserPtid || openingSelfChat) return;
+    setOpeningSelfChat(true);
+    try {
+      let sessionUlid = findSelfSessionUlid();
+      // The direct-self conversation can take a moment to land in the session
+      // list after creation; retry briefly instead of forcing a second tap.
+      for (let attempt = 0; attempt < 4 && !sessionUlid; attempt += 1) {
+        try {
+          sessionUlid = await dispatchOpenContactChat(currentUserPtid);
+        } catch {
+          await new Promise(resolve => setTimeout(resolve, 350));
+          sessionUlid = findSelfSessionUlid();
+        }
+      }
+      if (!sessionUlid) throw new Error('mobile.contacts.conversationPreparing');
+      onOpenChat({ routeId: 'detail:chat-conversation', sessionUlid });
+    } catch {
+      setLocalActionError(t('mobile.contacts.conversationPreparing'));
+    } finally {
+      setOpeningSelfChat(false);
+    }
+  }, [currentUserPtid, openingSelfChat, findSelfSessionUlid, onOpenChat, t]);
 
   // --- Bounded windowing ---
   const windowedContacts = useMemo(
@@ -460,14 +511,8 @@ function ContactsPageInner({
               {preferences.contacts[selectedContact.peerPtid]?.nickname && selectedProfile?.displayName
                 ? <Text tone="secondary">{selectedProfile.displayName}</Text> : null}
               {selectedProfile?.note ? <Text className="contact-profile-note">{selectedProfile.note}</Text> : null}
-              {selectedProfileError ? <Text tone="danger">{formatSocialError(selectedProfileError)}</Text> : null}
+              {selectedProfileError ? <Text tone="danger">{formatSocialError(selectedProfileError, t)}</Text> : null}
               {selectedBlocked ? <Tag tone="danger">{t('mobile.contacts.blocked')}</Tag> : null}
-              {localActionError ? <MobileNotice tone="error">{localActionError}</MobileNotice> : null}
-              {preferences.errorKey ? <MobileNotice tone="error">
-                {t(preferences.errorKey)}
-                <Button actionId="contact-preferences-retry" density="comfortable"
-                  onActivate={() => void mobileContactPreferences.load()}>{t('common.action.retry')}</Button>
-              </MobileNotice> : null}
               {preferences.contacts[selectedContact.peerPtid]?.note
                 ? <Text>{preferences.contacts[selectedContact.peerPtid].note}</Text> : null}
               <div className="contact-setting-row">
@@ -578,11 +623,8 @@ function ContactsPageInner({
       </div>
       </>}
 
-      {localActionError ? <MobileNotice onClose={() => setLocalActionError('')}>{localActionError}</MobileNotice> : null}
-      {error ? <MobileNotice onClose={clearSocialError}>{formatSocialError(error)}</MobileNotice> : null}
-
       <section className="contacts-body">
-        <Spin active={loading && windowedContacts.length === 0 && inboundRequests.length === 0 && sentRequests.length === 0}>
+        <Spin active={initialLoading && windowedContacts.length === 0 && inboundRequests.length === 0 && sentRequests.length === 0}>
           {/* --- Friend requests --- */}
           {inboundRequests.length > 0 ? (
             <div className="contact-section">
@@ -653,6 +695,27 @@ function ContactsPageInner({
           {/* --- Contacts section with alphabetical letter grouping --- */}
           <div className="contact-section">
             <div className="section-header"><span>{t('mobile.contacts.friends')}</span></div>
+            {currentUserPtid && selfMatchesQuery ? (
+              <div className="contact-list">
+                <div className="contact-item-row" data-scroll-anchor-id={currentUserPtid}>
+                  <Button actionId="contacts.open.self" fullWidth emphasis="quiet"
+                    density="comfortable" className="contact-row-button"
+                    availability={openingSelfChat ? { kind: 'disabled', reason: t('mobile.contacts.conversationPreparing') } : undefined}
+                    onActivate={() => { void openSelfChat(); }}>
+                    <span className="conversation-avatar-frame">
+                      <MobileAvatar src={currentUserProfile?.avatar} self size={44}
+                        name={selfDisplayName} identityKey={currentUserPtid}>
+                        {selfDisplayName.slice(0, 1)}
+                      </MobileAvatar>
+                    </span>
+                    <div className="contact-info">
+                      <Text strong>{selfDisplayName}</Text>
+                      <Text tone="secondary">{t('mobile.contacts.self')}</Text>
+                    </div>
+                  </Button>
+                </div>
+              </div>
+            ) : null}
             {windowedContacts.length > 0 ? (
               <div className="contact-list">
                 <BoundedList surfaceKey={`contacts:friends:${contactQuery}`} items={windowedContacts} itemKey={(contact) => contact.peerPtid} size={CONTACT_WINDOW_SIZE}>
@@ -748,11 +811,6 @@ function ContactsPageInner({
           {pendingGroupConversationId ? (
             <MobileNotice>
               {t('mobile.recovery.command.state.pending')}
-            </MobileNotice>
-          ) : null}
-          {localActionError ? (
-            <MobileNotice tone="error" onClose={() => setLocalActionError('')}>
-              {localActionError}
             </MobileNotice>
           ) : null}
           <TextField

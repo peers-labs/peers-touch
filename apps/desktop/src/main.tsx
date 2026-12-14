@@ -2,7 +2,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ThemeProvider, ToastHost } from '@lobehub/ui';
 import { I18nextProvider } from 'react-i18next';
-import { UIProvider } from '@peers-touch/ui';
+import { UIProvider, installGlobalScrollbarActivity } from '@peers-touch/ui';
 import { feedbackChannel } from './ui/feedback';
 import './ui/northstar.css';
 import './ui/chat.css';
@@ -50,6 +50,9 @@ if (!computerUseWindow) {
   installRuntimeDiagnostics();
   configureFrontendTelemetryUploader(uploadFrontendTelemetryEvents);
 }
+// Global scrollbars for plain (non-ScrollArea) regions fade with real scroll
+// activity; the shared primitive keeps its own higher-fidelity contract.
+installGlobalScrollbarActivity();
 
 if (import.meta.hot) {
   import.meta.hot.dispose(() => {

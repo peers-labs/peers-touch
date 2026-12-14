@@ -84,8 +84,10 @@ def overlay_geometry(runner: AgentNativeJourney, selector: str) -> dict[str, Any
         const r=p.getBoundingClientRect();
         const rows=[...p.querySelectorAll('[role=option]')];
         const text=[...p.querySelectorAll('.pt-conversation-index-row-text')];
+        const menu=p.querySelector('.pt-conversation-index-menu') || p;
         return {within:r.left>=-1&&r.right<=innerWidth+1&&r.top>=-1&&r.bottom<=innerHeight+1,
           width:r.width,height:r.height,rows:rows.length,
+          scrollable:menu.scrollHeight>menu.clientHeight+1,
           rowHeight:rows[0]?.getBoundingClientRect().height,
           layoutHeight:rows[0]?.offsetHeight,
           truncated:text.some(e=>e.scrollWidth>e.clientWidth),
@@ -174,7 +176,7 @@ def inspect_palette(runner: AgentNativeJourney, selector: str, theme: str) -> di
 
 
 def history_visuals(
-    runner: AgentNativeJourney, hover: Callable[[AgentNativeJourney, float], None],
+    runner: AgentNativeJourney, open_index: Callable[[AgentNativeJourney], None],
 ) -> list[dict[str, Any]]:
     """Review both themes at actual wide, compact and narrow window sizes."""
     observations = []
@@ -186,12 +188,12 @@ def history_visuals(
                 runner.driver.execute_script(
                     "document.querySelector('[data-pt-agent-composer-input]').focus();",
                 )
-                hover(runner, .65)
+                open_index(runner)
                 runner.wait_visible_element(".pt-conversation-index-list [role=listbox]", "themed task list")
                 capture_layout(runner, f"task-index-{theme}-{width}-pointer-list")
                 pointer_listing = overlay_geometry(runner, ".pt-conversation-index-list")
                 pointer_listing["palette"] = inspect_palette(runner, ".pt-conversation-index-list", theme)
-                require(not pointer_listing["focused"], "Pointer task list stole reading focus")
+                require(pointer_listing["focused"], "Click-opened task list did not own focus")
                 runner.press_native_key(NativeKey.ESCAPE)
                 wait_until(lambda: runner.driver.execute_script(
                     "return !document.querySelector('.pt-conversation-index-list')"
@@ -211,10 +213,10 @@ def history_visuals(
                                "pointerList": pointer_listing, "list": listing}
                 observations.append(observation)
                 runner.dom_evidence["layoutHistoryVisuals"] = observations
-                require(listing["focused"] and listing["rows"] < 20
+                require(listing["focused"] and listing["rows"] >= 20 and listing["scrollable"]
                         and abs(listing["rowHeight"] - 34) <= .5
                         and abs(listing["layoutHeight"] - 34) <= .5 and listing["textBounded"],
-                        "Themed task list lost focus, row geometry or bounded text")
+                        "Themed task list lost focus, scroll completeness, row geometry or bounded text")
                 require(listing["truncated"], "Long original task labels did not exercise truncation")
                 runner.press_native_key(NativeKey.ESCAPE)
                 wait_until(lambda: runner.driver.execute_script(

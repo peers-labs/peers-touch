@@ -150,6 +150,9 @@ export function EntryScreen({
               <span className="entry-active-station-name">
                 {activeStationDisplayName}
               </span>
+              <span className="entry-active-station-origin">
+                {displayStationOrigin(activeStation.url)}
+              </span>
               <span className={`entry-active-station-status ${activeStatus}`}>
                 {verifyingActive || checking
                   ? t('mobile.launch.validating')
@@ -186,7 +189,7 @@ export function EntryScreen({
         ) : null}
 
         {showSelector ? (
-          <div className="launch-panel">
+          <div className={`launch-panel${changing ? ' launch-panel--changing' : ''}`}>
             <StationSelector
               activeStationPeerId={registry.activeStationPeerId}
               entries={registry.entries}

@@ -47,6 +47,11 @@ export type RealtimeWireEvent = RealtimeWireMetadata & (
   }
   | { kind: 'resync'; newestEventId: string; reason: string }
   | {
+    kind: 'actor-profile-changed';
+    actorPtid: string;
+    changedTsUnixMs: number;
+  }
+  | {
     kind: 'group-call-room';
     roomKind: 'room_active' | 'room_ended';
     groupUlid: string;
@@ -186,6 +191,18 @@ function decodeRealtimeEvent(bytes: Uint8Array): RealtimeWireEvent {
       newestEventId: frame.value.newestEventId,
       reason: frame.value.reason,
       cursor: frame.value.newestEventId || metadata.cursor,
+    };
+  }
+  if (frame.case === 'actorProfileChanged') {
+    // The Station publishes this to every authenticated device of the
+    // actor after a profile/avatar commit (including server-side avatar
+    // mirroring). Map it to the profile domain so the projection refetches
+    // the authoritative profile instead of dropping the event.
+    return {
+      ...metadata,
+      kind: 'actor-profile-changed',
+      actorPtid: frame.value.actorPtid,
+      changedTsUnixMs: safeTimestamp(frame.value.changedTsUnixMs),
     };
   }
   if (frame.case === 'signaling') {

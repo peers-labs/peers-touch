@@ -695,6 +695,16 @@ function toIngressEvents(event: RealtimeWireEvent): SocialIngressEvent[] {
         ? [socialEvent, notificationEvent, profileEvent, wakeMessagingEvent]
         : [socialEvent, notificationEvent, profileEvent];
     }
+    case 'actor-profile-changed': {
+      const profileEvent: ProfileDataEvent = {
+        ...base,
+        domain: 'profile',
+        kind: 'profile-updated',
+        actorPtid: event.actorPtid,
+        payload: { changedTsUnixMs: event.changedTsUnixMs },
+      };
+      return [profileEvent];
+    }
     case 'resync':
       return [{
         ...base,

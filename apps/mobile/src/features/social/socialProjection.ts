@@ -113,14 +113,23 @@ export function projectConversations(input: {
   currentUserPtid: string | null;
   peerOnline: Record<string, boolean>;
   peerProfiles?: Readonly<Record<string, PeerProfile | null>>;
+  currentUserProfile?: PeerProfile | null;
 }): SocialConversation[] {
   return input.sessions
     .map((session) => {
       const peerPtid = peerPtidFromSession(session, input.currentUserPtid);
-      const profile = input.peerProfiles?.[peerPtid];
+      // A direct-self conversation (note-to-self) has the viewer as both
+      // participants; the canonical profile lives under currentUserProfile,
+      // not peerProfiles, so resolve it explicitly instead of rendering a
+      // blank unnamed row.
+      const isSelfConversation = !!input.currentUserPtid && peerPtid === input.currentUserPtid;
+      const profile = isSelfConversation
+        ? (input.currentUserProfile ?? input.peerProfiles?.[peerPtid])
+        : input.peerProfiles?.[peerPtid];
       return {
         session,
         peerPtid,
+        isSelfConversation,
         peerName: actorDisplayName(profile?.displayName || profile?.username, peerPtid)
           || peerNameFromSession(session, input.currentUserPtid),
         peerAvatar: profile?.avatar || peerAvatarFromSession(session, input.currentUserPtid),
@@ -220,7 +229,11 @@ export function applyPresenceToMap(
 }
 
 export function peerPtidFromSession(session: FriendChatSession, currentUserPtid: string | null): string {
-  if (session.participantAPtid === currentUserPtid) return session.participantBPtid;
+  if (session.participantAPtid === currentUserPtid) {
+    // A one-member self-direct can be mapped with an empty B by older
+    // session normalization; the viewer is then its own peer.
+    return session.participantBPtid || currentUserPtid || '';
+  }
   return session.participantAPtid;
 }
 
