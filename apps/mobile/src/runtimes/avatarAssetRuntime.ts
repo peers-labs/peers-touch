@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useSyncExternalStore } from 'react';
-import { convertFileSrc, invoke } from '@tauri-apps/api/core';
+import { invoke } from '@tauri-apps/api/core';
 
 import type { MobileAuthSession } from '../features/auth/authSession';
 import { useAuthStore } from '../features/auth/authStore';
@@ -21,7 +21,8 @@ interface EnsureAvatarInput {
 }
 
 interface AvatarResolveResponse {
-  path: string;
+  fileName: string;
+  url: string;
   cached: boolean;
 }
 
@@ -136,10 +137,9 @@ async function ensureAvatarAsset({ displayUrl, session }: EnsureAvatarInput): Pr
   inflight.add(displayUrl);
   try {
     const resolved = await resolveAvatarLocal(displayUrl, session);
-    const src = convertFileSrc(resolved.path);
     setAvatarProjection(displayUrl, {
       source: displayUrl,
-      src,
+      src: resolved.url,
       status: resolved.cached ? 'cached' : 'ready',
       stale: false,
       error: null,

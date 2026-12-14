@@ -102,6 +102,87 @@ pub(crate) fn store_bytes(dir: &Path, identity: &str, bytes: &[u8]) -> MobileRes
     Ok(dest)
 }
 
+/// Build the `avatar-cache://localhost/<file>` URL the WebView loads. The
+/// dedicated scheme is registered in lib.rs (the built-in `asset` protocol is
+/// not enabled on mobile), mirroring the proven `profile-image` scheme.
+pub(crate) fn cache_url(file_name: &str) -> String {
+    format!("avatar-cache://localhost/{file_name}")
+}
+
+/// Serve a cached file for the `avatar-cache` URI scheme. Only the bare,
+/// content-addressed file name is accepted — never a path or `..` segment.
+pub(crate) fn serve_cached<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    request: &tauri::http::Request<Vec<u8>>,
+) -> tauri::http::Response<Vec<u8>> {
+    use tauri::Manager;
+    fn not_found() -> tauri::http::Response<Vec<u8>> {
+        tauri::http::Response::builder()
+            .status(tauri::http::StatusCode::NOT_FOUND)
+            .body(Vec::new())
+            .unwrap_or_else(|_| tauri::http::Response::new(Vec::new()))
+    }
+
+    if request.method() != tauri::http::Method::GET && request.method() != tauri::http::Method::HEAD
+    {
+        return not_found();
+    }
+    let name = request.uri().path().trim_start_matches('/');
+    if !is_cached_file_name(name) {
+        return not_found();
+    }
+    let directory = match app.path().app_data_dir() {
+        Ok(dir) => dir.join("files").join("avatars"),
+        Err(_) => return not_found(),
+    };
+    let path = directory.join(name);
+    if !path.is_file() {
+        return not_found();
+    }
+    let bytes = match fs::read(&path) {
+        Ok(bytes) => bytes,
+        Err(_) => return not_found(),
+    };
+    tauri::http::Response::builder()
+        .header("Content-Type", mime_for(name))
+        .header("Cache-Control", "public, max-age=31536000, immutable")
+        .body(bytes)
+        .unwrap_or_else(|_| not_found())
+}
+
+/// Our stored names are `16 hex chars + "." + 1..4 alphanumeric extension`.
+fn is_cached_file_name(name: &str) -> bool {
+    if name.is_empty() || name.contains('/') || name.contains('\\') || name.contains("..") {
+        return false;
+    }
+    let mut parts = name.split('.');
+    let stem = parts.next().unwrap_or("");
+    let extension = parts.next().unwrap_or("");
+    let no_more = parts.next().is_none();
+    no_more
+        && stem.len() == 16
+        && stem.bytes().all(|b| b.is_ascii_hexdigit())
+        && !extension.is_empty()
+        && extension.len() <= 4
+        && extension.bytes().all(|b| b.is_ascii_alphanumeric())
+}
+
+fn mime_for(name: &str) -> &'static str {
+    match Path::new(name)
+        .extension()
+        .and_then(|ext| ext.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase()
+        .as_str()
+    {
+        "png" => "image/png",
+        "webp" => "image/webp",
+        "gif" => "image/gif",
+        "jpg" | "jpeg" => "image/jpeg",
+        _ => "application/octet-stream",
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -168,5 +249,16 @@ mod tests {
         ));
         assert!(store_bytes(&dir, "x", b"").is_err());
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn cached_file_name_accepts_content_names_and_rejects_traversal() {
+        assert!(is_cached_file_name("0123456789abcdef.jpg"));
+        assert!(is_cached_file_name("abcdef0123456789.png"));
+        assert!(!is_cached_file_name("../etc/passwd"));
+        assert!(!is_cached_file_name("0123456789abcdef/../../x.jpg"));
+        assert!(!is_cached_file_name("0123456789abcdef.jpeg.exe"));
+        assert!(!is_cached_file_name("short.jpg"));
+        assert!(!is_cached_file_name("0123456789abcdef"));
     }
 }

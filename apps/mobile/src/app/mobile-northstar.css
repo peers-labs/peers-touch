@@ -146,17 +146,22 @@ body,
   margin-top: 8px;
 }
 
-/* Self Me tab — prototype .ma-hero editorial right-aligned composition. */
+/* Self Me tab — left-symmetric composition: avatar leads on the left and
+   the name/stats share the same left baseline as the rest of the page. This
+   keeps the avatar edit chip (left) and cover edit chip (right) apart. */
 .mobile-me-identity.is-self .mobile-me-hero-identity {
-  justify-content: flex-end;
-  align-items: flex-end;
-  gap: 12px;
-  padding: 0 16px;
+  justify-content: flex-start;
+  align-items: center;
+  gap: 14px;
+  padding: 0 20px;
   margin-top: -34px;
 }
+.mobile-me-identity.is-self .mobile-me-avatar {
+  order: -1;
+}
 .mobile-me-identity.is-self .mobile-me-name-row {
-  justify-content: flex-end;
-  margin: 0 0 10px;
+  justify-content: flex-start;
+  margin: 0;
 }
 .mobile-me-identity.is-self .mobile-me-avatar .mobile-user-avatar {
   /* The shell-wide avatar radius is 8px !important; the hero uses the
@@ -164,15 +169,15 @@ body,
   border-radius: 18px !important;
 }
 .mobile-me-identity.is-self .mobile-me-identity-body {
-  align-items: flex-end;
+  align-items: flex-start;
   gap: 10px;
-  padding: 14px 16px 22px;
+  padding: 14px 20px 22px;
 }
 .mobile-me-meta-row {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  justify-content: flex-end;
+  justify-content: flex-start;
   gap: 10px;
   width: 100%;
 }
@@ -181,7 +186,7 @@ body,
   gap: 16px;
 }
 .mobile-me-joined {
-  margin-left: auto;
+  margin-left: 0;
 }
 .mobile-me-name {
   font-size: var(--pt-type-title-size, 24px);
