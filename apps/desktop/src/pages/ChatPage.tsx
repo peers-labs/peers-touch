@@ -25,6 +25,7 @@ import { useAgentStore } from '../store/agent';
 import { extractMessageArtifacts, useChatStore } from '../store/chat';
 import { ComputerUseTaskEntry } from '../components/agent/computer-use/ComputerUseTaskEntry';
 import { WorkbenchRail } from '../components/agent/workbench/WorkbenchRail';
+import { WorkbenchRailTopActions } from '../components/agent/workbench/WorkbenchRailTopActions';
 import { AgentConversationTitleBar } from '../components/agent/AgentConversationTitleBar';
 import { useWorkbenchTabsStore } from '../store/workbenchTabs';
 
@@ -161,6 +162,7 @@ export function ChatPage({ narrow }: { onOpenProfile?: () => void; narrow?: bool
       </WindowDragRegion>
       {!workbenchPanelOpen && (
         <WorkbenchRail key={`search:${currentSessionKey}`}
+          topActions={<WorkbenchRailTopActions />}
           searchOpen={searchOpen}
           onSearchOpenChange={open => {
             setSearchOpen(open);
