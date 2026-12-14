@@ -11,9 +11,9 @@ Declared Features: 140. Core self-validation Features: 1.
 |--------|----------|-------|--------|----------|
 | Chat | 30 | 30 | 0 | 0% |
 | Mobile | 16 | 16 | 0 | 0% |
-| Federation | 5 | 5 | 0 | 0% |
+| Federation | 5 | 5 | 2 | 40% |
 | Applet | 1 | 1 | 0 | 0% |
-| Station Dashboard | 2 | 2 | 0 | 0% |
+| Station Dashboard | 2 | 2 | 2 | 100% |
 | agent | 46 | 46 | 0 | 0% |
 | channel | 1 | 1 | 0 | 0% |
 | desktop-shell | 6 | 6 | 0 | 0% |
@@ -22,12 +22,14 @@ Declared Features: 140. Core self-validation Features: 1.
 | social | 6 | 6 | 0 | 0% |
 | station-access | 16 | 16 | 0 | 0% |
 | x-config | 6 | 6 | 0 | 0% |
-| **Total** | 139 | 138 | 0 | 0% |
+| **Total** | 139 | 138 | 4 | 3% |
 
-> Reviewed declaration snapshot refreshed 2026-12-14 from the generator. The
-> `identity` row (`identity-device-link-scan-pairing`) is an explicit DECLARED /
-> UNPROVEN marker with zero Gates; it is tracked here until Device-Link Gate
-> onboarding. Regenerate the live projection with `make acceptance-coverage-report`.
+> Reviewed declaration snapshot refreshed 2026-12-14 from the generator at
+> `62a38fa66`. The `identity` row (`identity-device-link-scan-pairing`) is an
+> explicit DECLARED / UNPROVEN marker with zero Gates; it is tracked here until
+> Device-Link Gate onboarding. Station Dashboard is fully COMPLETE and two
+> Federation features are COMPLETE from current-source sealed unit Gates.
+> Regenerate the live projection with `make acceptance-coverage-report`.
 
 ## How to read Wired vs Proven
 
@@ -103,10 +105,10 @@ Declared Features: 140. Core self-validation Features: 1.
 | Feature | Required Gates | Registered | Proven | Status | Domain relationships |
 |---------|---------------|------------|--------|--------|----------------------|
 | `desktop-federation-surfaces` | `desktop-check`, `station-access-federation-boundary-e2e` | 2/2 | 0/2 | WIRED | federation |
-| `federation-discovery-network` | `station-federation-unit` | 1/1 | 0/1 | WIRED | federation |
-| `federation-full-lifecycle` | `station-federation-unit`, `station-access-federation-boundary-e2e`, `federation-two-station-lifecycle-e2e` | 3/3 | 0/3 | WIRED | federation |
-| `federation-governance` | `station-federation-unit` | 1/1 | 0/1 | WIRED | federation |
-| `federation-ledger` | `proto-build`, `station-federation-unit` | 2/2 | 0/2 | WIRED | federation |
+| `federation-discovery-network` | `station-federation-unit` | 1/1 | 1/1 | COMPLETE | federation |
+| `federation-full-lifecycle` | `station-federation-unit`, `station-access-federation-boundary-e2e`, `federation-two-station-lifecycle-e2e` | 3/3 | 1/3 | WIRED | federation |
+| `federation-governance` | `station-federation-unit` | 1/1 | 1/1 | COMPLETE | federation |
+| `federation-ledger` | `proto-build`, `station-federation-unit` | 2/2 | 1/2 | WIRED | federation |
 
 ## Applet
 
@@ -118,8 +120,8 @@ Declared Features: 140. Core self-validation Features: 1.
 
 | Feature | Required Gates | Registered | Proven | Status | Domain relationships |
 |---------|---------------|------------|--------|--------|----------------------|
-| `station-dashboard-auth` | `station-dashboard-unit`, `station-dashboard-web-check` | 2/2 | 0/2 | WIRED | station-dashboard |
-| `station-dashboard-operations` | `station-dashboard-unit`, `station-dashboard-web-check` | 2/2 | 0/2 | WIRED | station-dashboard |
+| `station-dashboard-auth` | `station-dashboard-unit`, `station-dashboard-web-check` | 2/2 | 2/2 | COMPLETE | station-dashboard |
+| `station-dashboard-operations` | `station-dashboard-unit`, `station-dashboard-web-check` | 2/2 | 2/2 | COMPLETE | station-dashboard |
 
 ## agent
 
@@ -199,7 +201,7 @@ Declared Features: 140. Core self-validation Features: 1.
 
 | Feature | Required Gates | Registered | Proven | Status | Domain relationships |
 |---------|---------------|------------|--------|--------|----------------------|
-| `oauth-live-login` | `oauth-login-broker-handoff-contract`, `oauth-login-broker-provider-identity` | 2/2 | 0/2 | WIRED | oauth-login-broker |
+| `oauth-live-login` | `oauth-login-broker-handoff-contract`, `oauth-login-broker-provider-identity` | 2/2 | 1/2 | WIRED | oauth-login-broker |
 | `oauth2-client-durability` | `oauth-login-broker-durable-login`, `oauth-login-broker-refresh-idempotency`, `oauth-login-broker-key-rotation`, `oauth-login-broker-operator` | 4/4 | 0/4 | WIRED | oauth-login-broker |
 | `oauth2-client-vercel-publication` | `oauth2-client-vercel-publication` | 1/1 | 0/1 | WIRED | oauth-login-broker |
 
@@ -225,7 +227,7 @@ Declared Features: 140. Core self-validation Features: 1.
 | `station-access-authentication` | `station-access-capability-contract`, `station-access-desktop-oauth-native-e2e`, `station-access-auth-e2e` | 3/3 | 0/3 | WIRED | station-access |
 | `station-access-desktop-relay-binding` | `station-access-desktop-relay-native-e2e`, `station-access-desktop-relay-windows-e2e` | 2/2 | 0/2 | WIRED | station-access |
 | `station-access-endpoint-discovery` | `proto-build`, `station-api-ownership`, `NCP-G01`, `NCP-G07` | 4/4 | 0/4 | WIRED | station-access |
-| `station-access-federation-boundary` | `station-federation-unit`, `station-api-ownership`, `station-access-federation-boundary-e2e` | 3/3 | 0/3 | WIRED | station-access |
+| `station-access-federation-boundary` | `station-federation-unit`, `station-api-ownership`, `station-access-federation-boundary-e2e` | 3/3 | 1/3 | WIRED | station-access |
 | `station-access-interface-contract` | `station-access-capability-contract`, `desktop-release-build`, `mobile-native-build`, `station-access-lifecycle-aggregate-e2e` | 4/4 | 0/4 | WIRED | station-access |
 | `station-access-mobile-relay-binding` | `station-access-mobile-relay-native-e2e` | 1/1 | 0/1 | WIRED | station-access |
 | `station-access-relay-attachment-lifecycle` | `RAL-G01`, `RAL-G02`, `RAL-G03`, `RAL-G04`, `RAL-G05`, `RAL-G06`, `RAL-G07`, `RAL-G08` | 8/8 | 0/8 | WIRED | station-access |
