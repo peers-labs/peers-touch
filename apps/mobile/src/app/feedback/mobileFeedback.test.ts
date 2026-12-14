@@ -45,4 +45,22 @@ describe('mobile feedback seam', () => {
     expect(seen.map((e: any) => e.tone)).toEqual(['success', 'danger']);
     unsubscribe();
   });
+
+  it('coalesces the same localized error from multiple channels into one card', () => {
+    const message = 'Could not open the conversation. Try again.';
+    notifyError(message);
+    notifyError(message);
+    notifyError(message);
+    const matches = mobileFeedbackChannel.notices.getSnapshot()
+      .filter(n => n.message === message);
+    expect(matches).toHaveLength(1);
+    expect(matches[0].id.startsWith('mobile.toast.auto.')).toBe(true);
+  });
+
+  it('keeps distinct errors as separate cards but bounds the stack', () => {
+    for (let i = 0; i < 6; i += 1) notifyError(`distinct-error-${i}`);
+    const auto = mobileFeedbackChannel.notices.getSnapshot()
+      .filter(n => typeof n.id === 'string' && n.id.startsWith('mobile.toast.auto.'));
+    expect(auto.length).toBeLessThanOrEqual(3);
+  });
 });
