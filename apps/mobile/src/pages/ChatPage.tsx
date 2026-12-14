@@ -2316,6 +2316,7 @@ function ChatPageInner({
             recording={{
               active: voiceRecorder.recording,
               seconds: voiceRecorder.recordingSeconds,
+              meter: voiceRecorder.meter,
               cancel: () => voiceRecorder.stopRecording(true),
               finish: () => {
                 // Inline record-mode send goes straight to the outgoing path.

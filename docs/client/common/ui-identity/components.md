@@ -28,6 +28,32 @@ Implementation order:
    of Desktop/Mobile Presentation Policy; otherwise share headless logic and
    keep separate shells.
 
+### 2.1 Base Component Locations (先找基础组件)
+
+When building UI/UX, never invent a control/gesture that already exists.
+Check these canonical locations in order, then register any new reusable
+primitive here:
+
+- **Cross-client primitives** — `packages/ui/web/src` (exported from
+  `@peers-touch/ui`): Button, Icon, TextField/TextArea, Select, Dialog,
+  BottomSheet, Toast/feedback channel, Spin, Empty, Avatar, Tabs, etc.
+- **Mobile base components** — `apps/mobile/src/components/<name>/` with an
+  `index.ts` barrel (co-located `.css` + tests): touch/gesture and mobile-shell
+  primitives that do not fit the cross-client package.
+- **Headless mobile logic** — `apps/mobile/src/features/<domain>/` for pure
+  state machines/hooks (e.g. `features/chat/composerInputMode`,
+  `features/chat/voiceMeter`).
+- **Business/module components** — `apps/<client>/src/pages/<module>/` only for
+  module-specific composition.
+
+A pattern used by a second module/client MUST be extracted from the page into
+one of the base locations above (see priority 5). New base components add a
+row to this list and follow the token/reduced-motion/accessible-label rules.
+
+| Base component | Location | Purpose / contract |
+| --- | --- | --- |
+| `PullToRefresh` / `usePullToRefresh` / `PullToRefreshIndicator` | `apps/mobile/src/components/pull-to-refresh/` | Generic touch pull-to-refresh for scroll containers. Resistance 0.45, threshold 56px, capped 76px; non-passive `touchmove` only at `scrollTop===0`; zero-height indicator when idle; reduced-motion safe. Caller injects i18n labels and `onRefresh`; no product copy inside. First consumer: Moments feed. |
+
 ## 3. Buttons
 
 Button roles:

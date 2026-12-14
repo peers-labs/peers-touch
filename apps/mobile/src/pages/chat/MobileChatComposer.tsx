@@ -10,6 +10,7 @@ import {
   composerInputModeReducer,
   initialComposerInputMode,
 } from '../../features/chat/composerInputMode';
+import type { VoiceLevelMeter } from '../../features/chat/voiceMeter';
 import { ComposerRecordingSurface } from './ComposerRecordingSurface';
 
 export type VoiceRecordStartMode = 'hold' | 'latch';
@@ -35,6 +36,7 @@ export interface MobileChatComposerProps {
   readonly recording?: {
     readonly active?: boolean;
     readonly seconds: number;
+    readonly meter?: VoiceLevelMeter;
     readonly cancel: () => void;
     readonly finish: () => void;
   };
@@ -177,7 +179,10 @@ export function MobileChatComposer(props: MobileChatComposerProps) {
                 label={t('common.action.cancel')} tone="danger" emphasis="quiet" density="comfortable"
                 onActivate={cancelRecording} />
               <span className="message-composer-input-frame">
-                <ComposerRecordingSurface seconds={props.recording?.seconds ?? 0} />
+                <ComposerRecordingSurface
+                  seconds={props.recording?.seconds ?? 0}
+                  meter={props.recording?.meter}
+                />
               </span>
               <IconButton actionId="chat.voice.finish" iconId="send" iconSize={18}
                 aria-label={t('common.action.send')} label={t('common.action.send')}

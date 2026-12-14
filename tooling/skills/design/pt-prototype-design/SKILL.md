@@ -62,6 +62,7 @@ description: 创建、修改和审查 Peers-Touch UI/交互原型。用户要求
   expression envelope 内使用一个由产品意义驱动的 signature feature。
 - **Token role 先于 raw CSS**：颜色、边框、阴影、圆角、间距、字体必须能解释成 `surface.*` / `text.*` / `action.*` / `border.*` / `radius.*` / `type.*` 等角色；不得随手写“看起来像”的 raw value。
 - **组件库默认值不等于 UI ID**：LobeUI / antd 必须被归一到 Peers Touch 的 token 和组件角色；不能混用多个库的默认视觉。
+- **先找基础组件，禁止重造交互**：写任何控件/手势前，先查 `docs/client/common/ui-identity/components.md` §2.1 的“Base Component Locations”。跨端原语在 `packages/ui/web/src`（`@peers-touch/ui`），Mobile 基础件在 `apps/mobile/src/components/<name>/`（带 `index.ts`/css/测试），纯状态机在 `apps/mobile/src/features/<domain>/`。例如下拉刷新一律用 `components/pull-to-refresh`，不要在业务页再写一份。同一模式被第二个模块/客户端需要时，必须抽到基础位置并在 components.md §2.1 登记。
 - **边界先于样式**：先声明 page canvas、content rail、action rail、floating layer、recovery layer，再决定搜索框、菜单、弹窗、tile 的视觉。
 - **模块合同优先**：若存在模块 UI ID 或平台 UX contract，原型必须实现其信息层级和禁用模式；若没有，必须在 README 的“已知差异 / 待补”里写明。
 
