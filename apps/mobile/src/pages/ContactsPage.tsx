@@ -49,6 +49,7 @@ import {
   requestSocialFriendshipStatus,
   requestSocialPeerProfiles,
 } from '../features/social/socialRuntime';
+import { selectMissingPeerProfilePtids } from '../features/chat/chatSelectors';
 import {
   friendRequestDecisionFence,
   type FriendRequestDecisionAction,
@@ -306,6 +307,20 @@ function ContactsPageInner({
         .catch(() => undefined);
     }
   }, [activeContactPtid]);
+
+  // Warm avatars for every contact row; otherwise only the selected contact
+  // is fetched and federated peers stay on the letter fallback in the list.
+  const requestedContactProfilesRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    const missing = selectMissingPeerProfilePtids(
+      contacts.map((contact) => contact.peerPtid),
+      peerProfiles,
+      requestedContactProfilesRef.current,
+    );
+    if (missing.length === 0) return;
+    missing.forEach((ptid) => requestedContactProfilesRef.current.add(ptid));
+    void requestSocialPeerProfiles(missing);
+  }, [contacts, peerProfiles]);
 
   useEffect(() => {
     friendRequestDecisionFence.syncAuthoritativeRequests(

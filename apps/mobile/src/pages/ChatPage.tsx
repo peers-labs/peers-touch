@@ -36,6 +36,7 @@ import type { MobileAuthSession } from '../features/auth/authSession';
 import { useAuthStore } from '../features/auth/authStore';
 import {
   chatActionKey,
+  defaultChatActionState,
   loadChatActionStates,
   saveChatActionStates,
   type ChatActionState,
@@ -113,6 +114,7 @@ import {
   useChatHistoryProjection,
   conversationPreferenceState,
   selectConversationTypingPeers,
+  selectMissingPeerProfilePtids,
   type MobileConversation,
 } from '../features/chat/chatSelectors';
 import {
@@ -991,6 +993,23 @@ function ChatPageInner({
     });
   }, [activeConversation?.peerPtid, currentUserPtid, groupMembers, messages]);
 
+  // The conversation list renders each peer avatar from the projected profile.
+  // Profiles are otherwise only fetched for the open conversation, so a
+  // federated peer (e.g. a phone-number handle) stays on the letter fallback
+  // in the list until its detail page is opened. Warm every list peer once;
+  // the ref + store map dedupe across re-renders and the runtime cache.
+  useEffect(() => {
+    const known = useSocialStore.getState().peerProfiles;
+    const missing = selectMissingPeerProfilePtids(
+      conversations.map((conversation) => conversation.peerPtid),
+      known,
+      requestedProfilesRef.current,
+    );
+    if (missing.length === 0) return;
+    missing.forEach((ptid) => requestedProfilesRef.current.add(ptid));
+    void requestSocialPeerProfiles(missing);
+  }, [conversations]);
+
   useEffect(() => {
     if (activeConversation?.peerPtid) {
       void requestSocialFriendshipStatus(activeConversation.peerPtid)
@@ -1518,7 +1537,74 @@ function ChatPageInner({
     return voiceRecorder.startRecording();
   };
 
+  // Device-local row actions (mark unread / hide) persist through the same
+  // chat-preferences repository as mute/pin/background, but never dispatch to
+  // Station. Keeping one record avoids a parallel preference store.
+  const patchLocalChatActionState = (key: string, patch: Partial<ChatActionState>) => {
+    const next: Record<string, ChatActionState> = {
+      ...chatActionStatesRef.current,
+      [key]: {
+        ...defaultChatActionState(),
+        ...chatActionStatesRef.current[key],
+        ...patch,
+      },
+    };
+    chatActionStatesRef.current = next;
+    setChatActionStates(next);
+    if (!authSession) return;
+    const write = chatActionStateWriteQueueRef.current
+      .then(() => saveChatActionStates(authSession, next))
+      .catch(() => undefined);
+    chatActionStateWriteQueueRef.current = write;
+  };
+
+  const conversationStorageId = (conversation: MobileConversation): string => (
+    conversation.kind === 'friend'
+      ? conversation.conversation.session.ulid
+      : conversation.conversation.projection.conversationId
+  );
+
+  const handleMarkConversationUnread = (conversation: MobileConversation) => {
+    patchLocalChatActionState(conversation.key, { manualUnread: true });
+  };
+
+  const handleHideConversation = (conversation: MobileConversation) => {
+    patchLocalChatActionState(conversation.key, { hidden: true, hiddenAt: Date.now() });
+  };
+
+  const handleDeleteConversation = (conversation: MobileConversation) => {
+    void confirmDestructive({
+      title: t('mobile.chat.deleteConversationConfirmTitle'),
+      description: t('mobile.chat.deleteConversationConfirmBody'),
+      confirmLabel: t('mobile.chat.swipeDelete'),
+      cancelLabel: t('common.action.cancel'),
+      onConfirm: async () => {
+        const result = await mobileChatStorageProjectionRuntime
+          .clearConversation(conversationStorageId(conversation));
+        if (
+          !result
+          || result.error
+          || result.operation?.state !== ChatStorageOperationState.SUCCEEDED
+        ) {
+          throw new Error(t('mobile.chat.deleteConversationFailed'));
+        }
+        // Delete also removes the row until a new message arrives; clear the
+        // manual-unread marker since the local history is gone.
+        patchLocalChatActionState(conversation.key, {
+          manualUnread: false,
+          hidden: true,
+          hiddenAt: Date.now(),
+        });
+      },
+    });
+  };
+
   const openConversation = (conversation: MobileConversation) => {
+    // Opening consumes the manual unread marker; the real read baseline is
+    // cleared by selectSession below.
+    if (chatActionStatesRef.current[conversation.key]?.manualUnread) {
+      patchLocalChatActionState(conversation.key, { manualUnread: false });
+    }
     if (conversation.kind === 'group') {
       const groupUlid = conversation.conversation.projection.conversationId;
       onOpenConversation({
@@ -1555,7 +1641,7 @@ function ChatPageInner({
       const readProjectedActionState = () => {
         const projected = useSocialStore.getState().conversationSettings[conversationId];
         return projected
-          ? friendSettingsToActionState(projected, undefined)
+          ? friendSettingsToActionState(projected, chatActionStatesRef.current[key])
           : undefined;
       };
 
@@ -1932,7 +2018,7 @@ function ChatPageInner({
 
         <ChatOverlayHost>
           <ChatActionSheet
-            open={actionSheetOpen} state={actionState} onClose={() => setActionSheetOpen(false)}
+            open={actionSheetOpen} state={actionState} title={title} onClose={() => setActionSheetOpen(false)}
             settingsFeedback={conversationSettingsState.conversationKey === activeKey
               ? conversationSettingsState
               : IDLE_CONVERSATION_SETTINGS_FEEDBACK}
@@ -2397,6 +2483,9 @@ function ChatPageInner({
       }}
       onStartConversation={onStartConversation}
       onOpenConversation={openConversation}
+      onMarkConversationUnread={handleMarkConversationUnread}
+      onHideConversation={handleHideConversation}
+      onDeleteConversation={handleDeleteConversation}
       searchEntry={searchEntry}
       listHeader={listHeader}
     />

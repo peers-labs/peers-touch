@@ -1,6 +1,7 @@
 pub mod agent;
 pub mod agent_capability;
 pub mod agent_artifact;
+pub mod avatar;
 pub mod build_identity;
 pub mod device_link;
 pub mod draft;
@@ -202,6 +203,7 @@ pub fn handlers<R: tauri::Runtime>() -> impl Fn(Invoke<R>) -> bool + Send + Sync
         platform_bridge::moment_media_discard,
         platform_bridge::profile_image_preview,
         platform_bridge::profile_image_upload,
+        avatar::avatar_resolve_local,
         platform_bridge::profile_image_discard,
         platform_bridge::profile_image_preview_release,
     ]
@@ -408,6 +410,7 @@ pub fn handlers<R: tauri::Runtime>() -> impl Fn(Invoke<R>) -> bool + Send + Sync
         platform_bridge::moment_media_discard,
         platform_bridge::profile_image_preview,
         platform_bridge::profile_image_upload,
+        avatar::avatar_resolve_local,
         platform_bridge::profile_image_discard,
         platform_bridge::profile_image_preview_release,
     ]

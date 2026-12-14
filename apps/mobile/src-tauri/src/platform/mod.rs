@@ -1,3 +1,4 @@
+pub mod avatar_cache;
 pub mod background_bridge;
 pub mod browser;
 pub mod deep_link;

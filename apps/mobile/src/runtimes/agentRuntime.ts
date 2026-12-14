@@ -119,6 +119,8 @@ export function createAgentRuntime(deps: RuntimeDependencies = {
   let reconcileInFlight: Promise<void> | null = null;
   let directoryDirty = false;
   let eventTimer: ReturnType<typeof setTimeout> | null = null;
+  let liveRetryTimer: ReturnType<typeof setTimeout> | null = null;
+  let liveRetryAttempt = 0;
   let eventWrites: Promise<void> = Promise.resolve();
   let viewWrites: Promise<void> = Promise.resolve();
   const readerCheckpoints = new Map<string, AgentReaderCheckpoint & { conversationId: string }>();
@@ -148,6 +150,55 @@ export function createAgentRuntime(deps: RuntimeDependencies = {
   const errorText = (error: unknown) => error instanceof Error ? error.message : 'mobile.agent.requestFailed';
   const markStale = (generation: number, error: unknown) => {
     if (current(generation)) publish({ phase: 'stale', error: errorText(error), submitting: false });
+  };
+  const clearLiveRetry = () => {
+    if (liveRetryTimer) clearTimeout(liveRetryTimer);
+    liveRetryTimer = null;
+  };
+  // Backoff only resets when a realtime frame proves the stream is healthy.
+  // A successful REST reconcile must NOT reset it: on deployments where SSE
+  // opens and closes immediately, resetting there would pin reconnects to the
+  // minimum interval and flood the station with directory/list calls.
+  const markLiveStreamHealthy = () => { liveRetryAttempt = 0; };
+  // A background realtime stream dropping after the directory is ready must not
+  // revoke REST read/write readiness: commands still travel over HTTP. Keep the
+  // runtime ready, surface a dismissible live warning, and reconnect with
+  // bounded backoff while a REST reconcile catches the missed changes.
+  const scheduleLiveReconnect = (generation: number) => {
+    if (liveRetryTimer || !current(generation) || snapshot.phase !== 'ready') return;
+    const delayMs = Math.min(1000 * 2 ** liveRetryAttempt, 15_000);
+    liveRetryAttempt += 1;
+    liveRetryTimer = setTimeout(() => {
+      liveRetryTimer = null;
+      void reconnectLive(generation);
+    }, delayMs);
+  };
+  const reconnectLive = async (generation: number) => {
+    if (!current(generation) || snapshot.phase !== 'ready') return;
+    try {
+      await readDirectory();
+      if (!current(generation)) return;
+      await requireCommands().reconcile();
+      if (snapshot.selectedConversationId) await readConversation(snapshot.selectedConversationId);
+      if (!current(generation)) return;
+      publish({ error: '' });
+      tailDirectory(snapshot.selectedAgentId);
+      const messages = snapshot.messages[snapshot.selectedConversationId] ?? [];
+      const activeTurn = [...messages].reverse()
+        .find(item => item.turnId && ['pending', 'streaming'].includes(item.status ?? ''));
+      if (activeTurn?.turnId) tailTurn(snapshot.selectedConversationId, activeTurn.turnId);
+    } catch (error) {
+      if (current(generation) && snapshot.phase === 'ready') {
+        publish({ error: errorText(error) });
+        scheduleLiveReconnect(generation);
+      }
+    }
+  };
+  const reportLiveStreamFailure = (generation: number, error: unknown) => {
+    if (!current(generation)) return;
+    if (snapshot.phase !== 'ready') { markStale(generation, error); return; }
+    publish({ error: errorText(error) });
+    scheduleLiveReconnect(generation);
   };
   const materials = createAgentMaterials({
     drafts, active: requireActive, current, report: error => publish({ error: errorText(error) }),
@@ -197,6 +248,8 @@ export function createAgentRuntime(deps: RuntimeDependencies = {
     },
   });
   const closeReaders = () => {
+    clearLiveRetry();
+    liveRetryAttempt = 0;
     directoryEvents.stop();
     turnReader?.abort(); directoryReader?.abort();
     turnReader = null; directoryReader = null;
@@ -635,7 +688,7 @@ export function createAgentRuntime(deps: RuntimeDependencies = {
         await readConversation(conversationId, selection);
       }
     }).catch(error => {
-      if (!reader.signal.aborted) { flushEvents(); reader.abort(); markStale(active.generation, error); }
+      if (!reader.signal.aborted) { flushEvents(); reader.abort(); reportLiveStreamFailure(active.generation, error); }
     });
   }
 
@@ -661,15 +714,18 @@ export function createAgentRuntime(deps: RuntimeDependencies = {
             await saveAgentDirectoryCursor(active.cache, drafts, taskId, through, snapshot.selectedConversationId,
               () => current(active.generation) && !reader.signal.aborted);
           }
-        })().catch(error => markStale(active.generation, error))
+        })().catch(error => reportLiveStreamFailure(active.generation, error))
           .finally(() => {
             if (!current(active.generation)) return;
             reconcileInFlight = null;
             if (directoryDirty && !reader.signal.aborted) reconcile();
           });
     };
-    directoryEvents.start(active.session, () => current(active.generation), reconcile,
-      error => markStale(active.generation, error));
+    directoryEvents.start(active.session, () => current(active.generation), name => {
+      if (name !== 'connected') markLiveStreamHealthy();
+      reconcile();
+    },
+      error => reportLiveStreamFailure(active.generation, error));
     void (async () => {
       cursor = taskId ? await active.cache.loadTaskCursor?.(taskId) ?? 0n : 0n;
       if (!current(active.generation) || reader.signal.aborted) return;
@@ -677,6 +733,9 @@ export function createAgentRuntime(deps: RuntimeDependencies = {
         after_event_seq: cursor.toString() }, reader.signal, (name, payload) => {
         if (!current(active.generation) || reader.signal.aborted) return;
         if (name === 'error') throw new Error('mobile.agent.directoryStreamFailed');
+        // The 'connected' handshake proves the transport opened, not that the
+        // stream stays alive; do not use it to reset reconnect backoff.
+        if (name !== 'connected') markLiveStreamHealthy();
         if (payload && typeof payload === 'object' && !Array.isArray(payload)) {
           const raw = payload as Record<string, unknown>;
           if (raw.agent_id && raw.agent_id !== agentId) throw new Error('mobile.agent.eventScopeMismatch');
@@ -694,9 +753,9 @@ export function createAgentRuntime(deps: RuntimeDependencies = {
         }
         reconcile();
       }).catch(error => {
-        if (!reader.signal.aborted) markStale(active.generation, error);
+        if (!reader.signal.aborted) reportLiveStreamFailure(active.generation, error);
       });
-    })().catch(error => { if (!reader.signal.aborted) markStale(active.generation, error); });
+    })().catch(error => { if (!reader.signal.aborted) reportLiveStreamFailure(active.generation, error); });
   }
 
   async function controlQueue(conversationId: string, action: TurnQueueControlAction, options: {

@@ -21,20 +21,34 @@ Declared Features: 140. Core self-validation Features: 1.
 | oauth-login-broker | 3 | 3 | 1 | 33% |
 | social | 6 | 6 | 0 | 0% |
 | station-access | 16 | 16 | 0 | 0% |
-| x-config | 6 | 6 | 0 | 0% |
-| **Total** | 139 | 138 | 6 | 4% |
+| x-config | 6 | 6 | 2 | 33% |
+| **Total** | 139 | 138 | 8 | 6% |
 
 > Reviewed declaration snapshot refreshed 2026-12-14 from the generator at
-> `ca89008`, with every counted Gate re-sealed at that same source identity.
-> COMPLETE features: `chat-realtime-delivery` (station-messaging-unit +
-> messaging-platform-contract + desktop-check), `oauth-live-login`
-> (handoff-contract + provider-identity), two Federation features
-> (`federation-discovery-network`, `federation-governance` via
-> station-federation-unit), and both Station Dashboard features. The `identity`
-> row (`identity-device-link-scan-pairing`) remains an explicit DECLARED /
-> UNPROVEN marker with zero Gates until Device-Link Gate onboarding. The Chat
-> native two-client Journey is PROVEN separately (run `f48363f7…` at `9bb57a0`,
-> 36/36) but its feature rows still require the remaining native/unit Gates.
+> `d367b6bd7`, with every counted Gate re-sealed at that same source identity
+> (the prior `ca89008` six-feature snapshot went stale after master advanced;
+> all six were re-run here and remain COMPLETE). COMPLETE features (8):
+> `chat-realtime-delivery`, `oauth-live-login`,
+> `federation-discovery-network`, `federation-governance`,
+> `station-dashboard-auth`, `station-dashboard-operations`, plus the two new
+> x-config closures `x-config-operator-login`
+> (`x-config-operator-login-contract` + real-Home
+> `x-config-home-operator-login-e2e`, run `f93e8ebf…`, 25 segmented OAuth
+> redeems / restart continuity / CSRF + replay denial / zero `admin-auth`
+> Git mutation) and `x-config-snapshot-core`
+> (`x-config-snapshot-core-contract`). The remaining x-config rows are partial:
+> `x-config-publication` and `x-config-admin-console` each have their contract
+> Gate current but still need the live `home-publication-e2e`
+> (blocked by Home-host IPv4 NAT hairpin + no container global IPv6, not a
+> seed defect — the relay seed passes an external real probe) and
+> `console-admin-e2e`; `x-config-client-adapters` still need the heavy
+> desktop/mobile adapter contracts at this identity; `x-config-api-closure`
+> stays aggregate-blocked until all ten of its Gates pass. The `identity` row
+> (`identity-device-link-scan-pairing`) remains an explicit DECLARED / UNPROVEN
+> marker with zero Gates until Device-Link Gate onboarding. The Chat native
+> two-client Journey is PROVEN separately at `9bb57a0` (run `f48363f7…`,
+> 36/36) and its disposable Station was redeployed to `d367`; a fresh
+> master-bound native rerun is still required to count it here.
 > Regenerate with `make acceptance-coverage-report`.
 
 ## How to read Wired vs Proven
@@ -248,8 +262,8 @@ Declared Features: 140. Core self-validation Features: 1.
 | Feature | Required Gates | Registered | Proven | Status | Domain relationships |
 |---------|---------------|------------|--------|--------|----------------------|
 | `x-config-admin-console` | `x-config-admin-api-contract`, `x-config-console-admin-e2e` | 2/2 | 1/2 | WIRED | x-config |
-| `x-config-api-closure` | `x-config-home-operator-login-e2e`, `x-config-home-publication-e2e`, `x-config-api-aggregate-e2e` | 3/3 | 0/3 | WIRED | x-config |
+| `x-config-api-closure` | `x-config-home-operator-login-e2e`, `x-config-home-publication-e2e`, `x-config-api-aggregate-e2e` | 3/3 | 1/3 | WIRED | x-config |
 | `x-config-client-adapters` | `x-config-desktop-adapter-contract`, `x-config-mobile-adapter-contract` | 2/2 | 0/2 | WIRED | x-config |
-| `x-config-operator-login` | `x-config-operator-login-contract`, `x-config-home-operator-login-e2e` | 2/2 | 0/2 | WIRED | x-config |
+| `x-config-operator-login` | `x-config-operator-login-contract`, `x-config-home-operator-login-e2e` | 2/2 | 2/2 | COMPLETE | x-config |
 | `x-config-publication` | `x-config-snapshot-publication-contract`, `x-config-home-publication-e2e` | 2/2 | 1/2 | WIRED | x-config |
-| `x-config-snapshot-core` | `x-config-snapshot-core-contract` | 1/1 | 0/1 | WIRED | x-config |
+| `x-config-snapshot-core` | `x-config-snapshot-core-contract` | 1/1 | 1/1 | COMPLETE | x-config |

@@ -24,6 +24,10 @@ let restoreView = false;
 // pass. Later checkpoint applications (runtime graph restart within the same
 // process) still restore the user's place.
 let consumeColdBootCheckpoint = true;
+// A dismissed error is hidden until a different error arrives. The runtime may
+// re-emit the same stale error on every snapshot; without this the notice X
+// would appear to do nothing because projection re-adds runtime.error.
+let dismissedError = '';
 const pendingStops = new Map<string, string>();
 const listeners = new Set<() => void>();
 const publish = (next: Partial<MobileAgentModel>) => {
@@ -33,7 +37,7 @@ const publish = (next: Partial<MobileAgentModel>) => {
 mobileAgentRuntime.subscribe(() => {
   const snapshot = mobileAgentRuntime.getSnapshot();
   const key = snapshot.session ? `${snapshot.session.stationPeerId}|${snapshot.session.actorRef.ptid}` : '';
-  if (key !== identity) { identity = key; navigationEpoch += 1; model = emptyAgentView(); pendingStops.clear(); restoreView = !!key; }
+  if (key !== identity) { identity = key; navigationEpoch += 1; model = emptyAgentView(); pendingStops.clear(); restoreView = !!key; dismissedError = ''; }
   model = projectAgentView(snapshot, model);
   if (restoreView && snapshot.phase === 'ready') {
     restoreView = false;
@@ -64,6 +68,14 @@ mobileAgentRuntime.subscribe(() => {
     }
     return topic;
   }) };
+  if (model.error) {
+    if (dismissedError && model.error === dismissedError) model = { ...model, error: '' };
+    else if (model.error !== dismissedError) dismissedError = '';
+  } else {
+    // The runtime recovered and cleared the error; re-arm so a later
+    // recurrence of the same code is shown again.
+    dismissedError = '';
+  }
   listeners.forEach(listener => listener());
 });
 type AgentLocation = Pick<MobileAgentModel, 'page' | 'agentId' | 'topicId' | 'profileAgentId'>;
@@ -325,7 +337,14 @@ export function dispatchMobileAgent(action: MobileAgentAction): void {
     }
     case 'confirm-command': command(() => mobileAgentRuntime.recover()); return;
     case 'draft': editOrDraft('text', action.value); return;
-    case 'notice': publish({ notice: action.value }); return;
+    case 'notice':
+      if (action.value === '') {
+        // The surface close button sends an empty notice. When an error backs
+        // the banner, remember it so re-projection does not resurrect it.
+        if (model.error) dismissedError = model.error;
+        publish({ notice: '', error: '' });
+      } else publish({ notice: action.value });
+      return;
     case 'model': {
       const topic = model.topics.find(item => item.id === model.topicId);
       if (topic?.queueEdit) editOrDraft('modelId', action.value);
@@ -339,22 +358,37 @@ export function dispatchMobileAgent(action: MobileAgentAction): void {
     case 'open-agent': {
       const intent = navigationIntent();
       command(async () => {
-        await mobileAgentRuntime.selectAgent(action.id);
+        let failure: unknown;
+        try { await mobileAgentRuntime.selectAgent(action.id); }
+        catch (error) { failure = error; }
         if (!navigationCurrent(intent)) return;
         const recent = [...model.topics].filter(topic => topic.agentId === action.id && !topic.archived)
           .sort((a, b) => b.updatedAt - a.updatedAt)[0];
         if (recent) {
-          await mobileAgentRuntime.selectConversation(recent.id);
-          if (navigationCurrent(intent)) navigate({ page: 'conversation' }, intent.origin);
+          try { await mobileAgentRuntime.selectConversation(recent.id); }
+          catch (error) { failure ??= error; }
+          if (!navigationCurrent(intent)) return;
+          navigate({ page: 'conversation' }, intent.origin);
+          if (failure) report(failure);
+        } else {
+          publish({ overlay: { kind: 'new-task' } });
+          if (failure) report(failure);
         }
-        else publish({ overlay: { kind: 'new-task' } });
       }); return;
     }
     case 'open-topic': {
       const intent = navigationIntent();
-      command(async () => { await mobileAgentRuntime.selectConversation(action.id, action.turnId);
+      command(async () => {
+        let failure: unknown;
+        try { await mobileAgentRuntime.selectConversation(action.id, action.turnId); }
+        catch (error) { failure = error; }
+        // Navigation must not be gated on the read settling: a failing or slow
+        // selection still opens the page from cached state and shows the error.
         if (!navigationCurrent(intent)) return;
-        navigate({ page: 'conversation' }, intent.origin); publish({ searchTurnId: action.turnId ?? '', searchMessageId: '' }); }); return;
+        navigate({ page: 'conversation' }, intent.origin);
+        publish({ searchTurnId: action.turnId ?? '', searchMessageId: '' });
+        if (failure) report(failure);
+      }); return;
     }
     case 'start-task': {
       const intent = navigationIntent();
@@ -427,14 +461,18 @@ export function dispatchMobileAgent(action: MobileAgentAction): void {
       const intent = navigationIntent();
       const stack = model.navigation.slice(0, -1);
       if (next) command(async () => {
-        if (next.topicId && next.topicId !== mobileAgentRuntime.getSnapshot().selectedConversationId) {
-          await mobileAgentRuntime.selectConversation(next.topicId);
-        } else if (!next.topicId && next.agentId && next.agentId !== mobileAgentRuntime.getSnapshot().selectedAgentId) {
-          await mobileAgentRuntime.selectAgent(next.agentId);
-        }
+        let failure: unknown;
+        try {
+          if (next.topicId && next.topicId !== mobileAgentRuntime.getSnapshot().selectedConversationId) {
+            await mobileAgentRuntime.selectConversation(next.topicId);
+          } else if (!next.topicId && next.agentId && next.agentId !== mobileAgentRuntime.getSnapshot().selectedAgentId) {
+            await mobileAgentRuntime.selectAgent(next.agentId);
+          }
+        } catch (error) { failure = error; }
         if (navigationCurrent(intent)) {
           publish({ ...next, navigation: stack, searchTurnId: '', searchMessageId: '', error: '' }); persistView();
           if (next.page === 'reminders') await mobileAgentRuntime.readReminders();
+          if (failure) report(failure);
         }
       });
       else { publish({ page: 'home', searchTurnId: '', searchMessageId: '', error: '' }); persistView(); }

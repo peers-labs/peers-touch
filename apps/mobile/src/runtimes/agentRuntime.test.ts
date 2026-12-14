@@ -48,7 +48,7 @@ function harness(materialPort?: AgentMaterialPort, platformChanged?: (session: M
   const decisionDispatches: commandWire.AgentCommand[] = [];
   const readers: {
     subscription: Parameters<typeof readAgentStream>[1]; signal: AbortSignal;
-    onFrame: Parameters<typeof readAgentStream>[3];
+    onFrame: Parameters<typeof readAgentStream>[3]; fail: (error: unknown) => void;
   }[] = [];
   const conversation = create(wire.ConversationSchema, {
     conversationId: 'c1', agentId: 'a1', actorPtid: session.actorRef.ptid, status: 'active', version: 1n, taskId: 'task-1',
@@ -153,10 +153,15 @@ function harness(materialPort?: AgentMaterialPort, platformChanged?: (session: M
     }
   });
   const stream = vi.fn<typeof readAgentStream>(async (_session, subscription, signal, onFrame) => {
-    readers.push({ subscription, signal, onFrame });
-    await new Promise<void>(resolve => {
-      if (signal.aborted) resolve(); else signal.addEventListener('abort', () => resolve(), { once: true });
-    });
+    let fail!: (error: unknown) => void;
+    const failed = new Promise<never>((_resolve, reject) => { fail = reject; });
+    readers.push({ subscription, signal, onFrame, fail });
+    await Promise.race([
+      new Promise<void>(resolve => {
+        if (signal.aborted) resolve(); else signal.addEventListener('abort', () => resolve(), { once: true });
+      }),
+      failed,
+    ]);
   });
   const runtime = createAgentRuntime({
     materialPort,
@@ -892,6 +897,45 @@ describe('Mobile original Agent runtime', () => {
     expect(lists).toBe(2);
     expect(runtime.getSnapshot().drafts.c1?.directoryEventSequence).toBe(12n);
     runtime.fence();
+  });
+
+  it('keeps REST read/write readiness when a background realtime stream drops after ready', async () => {
+    const { runtime, readers } = harness();
+    await runtime.activate(session);
+    await runtime.selectConversation('c1');
+    await vi.waitFor(() => expect(readers.some(item => item.subscription.purpose === 'agent_directory')).toBe(true));
+    const directory = readers.find(item => item.subscription.purpose === 'agent_directory')!;
+    directory.fail(new Error('mobile.agent.directoryStreamFailed'));
+    await vi.waitFor(() => expect(runtime.getSnapshot().error).toBe('mobile.agent.directoryStreamFailed'));
+    // A background stream outage must not downgrade the runtime to stale/offline.
+    expect(runtime.getSnapshot().phase).toBe('ready');
+    // The write gate stays open: submit must reach admission, not reconcileRequired.
+    await expect(runtime.submit('c1', '断线后仍可发送', 'provider-1', 'model-1', 'live-after-drop'))
+      .resolves.toBeUndefined();
+    expect(runtime.getSnapshot().phase).toBe('ready');
+    runtime.fence();
+  });
+
+  it('does not pin reconnects to one second when every realtime stream closes immediately', async () => {
+    vi.useFakeTimers();
+    try {
+      const setup = harness();
+      // Mirror the broken proxy: each SSE subscription rejects at once.
+      setup.stream.mockImplementation(async () => { throw new Error('mobile.agent.streamUnavailable'); });
+      await setup.runtime.activate(session);
+      await setup.runtime.selectConversation('c1');
+      const directoryCalls = () => setup.stream.mock.calls
+        .filter(([, subscription]) => (subscription as { purpose?: string })?.purpose === 'agent_directory').length;
+      const baseline = directoryCalls();
+      await vi.advanceTimersByTimeAsync(30_000);
+      // One agent_directory subscription per reconnect round. Exponential
+      // backoff (1,2,4,8,15s...) allows ~5 rounds in 30s; a reset-on-success/
+      // handshake 1s loop would allow ~30.
+      expect(directoryCalls() - baseline).toBeLessThan(12);
+      setup.runtime.fence();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('binds subject-owned identity and preserves selection/history during credential refresh', async () => {
