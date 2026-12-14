@@ -2475,8 +2475,9 @@ function MobileMessageAttachments({ attachments, isOwn }: {
 }
 
 function formatLocalSocialError(error: SocialApiError, t: (key: string) => string): string {
-  const code = error.context.code ? ` (${error.context.code})` : '';
-  return `${chatOperationFailureText(error, t)}${code}`;
+  // The shared formatter already collapses transport/gateway diagnostics to
+  // localized copy; do not append the raw HTTP/gateway code to user-facing text.
+  return chatOperationFailureText(error, t);
 }
 
 function formatChatOperationError(error: unknown, t: (key: string) => string): string {

@@ -195,7 +195,7 @@ function ContactsPageInner({
   // All transient contact/group/remark failures share one global floating
   // toast. The state stays owned here for retry/clear and surface markers;
   // the in-flow banners that pushed the layout are removed.
-  const socialErrorText = error ? formatSocialError(error) : '';
+  const socialErrorText = error ? formatSocialError(error, t) : '';
   const preferencesErrorText = preferences.errorKey ? t(preferences.errorKey) : '';
   useErrorToast(localActionError);
   useErrorToast(socialErrorText);
@@ -511,7 +511,7 @@ function ContactsPageInner({
               {preferences.contacts[selectedContact.peerPtid]?.nickname && selectedProfile?.displayName
                 ? <Text tone="secondary">{selectedProfile.displayName}</Text> : null}
               {selectedProfile?.note ? <Text className="contact-profile-note">{selectedProfile.note}</Text> : null}
-              {selectedProfileError ? <Text tone="danger">{formatSocialError(selectedProfileError)}</Text> : null}
+              {selectedProfileError ? <Text tone="danger">{formatSocialError(selectedProfileError, t)}</Text> : null}
               {selectedBlocked ? <Tag tone="danger">{t('mobile.contacts.blocked')}</Tag> : null}
               {preferences.contacts[selectedContact.peerPtid]?.note
                 ? <Text>{preferences.contacts[selectedContact.peerPtid].note}</Text> : null}

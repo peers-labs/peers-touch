@@ -69,7 +69,12 @@ import {
 } from './moments/MomentsFeedStates';
 import { MomentsHeader } from './moments/MomentsHeader';
 import { SocialCirclesContent } from './moments/SocialCirclesContent';
+import {
+  MomentsPullIndicator,
+  useMomentsPullToRefresh,
+} from './moments/MomentsPullToRefresh';
 import './moments/Moments.css';
+import './moments/moments-refresh.css';
 
 const MOMENTS_FEED_WINDOW_SIZE = 100;
 
@@ -286,6 +291,7 @@ function MomentsPageInner({
   const [privateActionErrors, setPrivateActionErrors] = useState<
     ReadonlySet<string>
   >(() => new Set());
+  const [scrollElement, setScrollElement] = useState<HTMLDivElement | null>(null);
   const privateStateScopeKey = [
     projection?.scope?.stationPeerId ?? '',
     projection?.scope?.actorPtid ?? '',
@@ -424,10 +430,24 @@ function MomentsPageInner({
     [deletingPostId, facade, t],
   );
 
-  const handleRetry = useCallback(() => {
-    if (!facade) return;
-    void retryMomentsRuntime(facade.intents);
+  const runMomentsRetry = useCallback(async () => {
+    if (!facade) return false;
+    return retryMomentsRuntime(facade.intents);
   }, [facade]);
+
+  // Pull-to-refresh and the blocking panel's "Try again" share one retry path
+  // and one busy state.
+  const {
+    distance: pullDistance,
+    dragging: pullDragging,
+    refreshing: retrying,
+    armed: pullArmed,
+    triggerRefresh,
+  } = useMomentsPullToRefresh(scrollElement, runMomentsRetry);
+
+  const handleRetry = useCallback(() => {
+    triggerRefresh();
+  }, [triggerRefresh]);
 
   const handleExploreSort = useCallback(
     (sort: TimelineSort) => {
@@ -627,6 +647,7 @@ function MomentsPageInner({
             <MomentsUnavailable
               reason={t('mobile.social.notAuthenticated')}
               onRetry={handleRetry}
+              busy={retrying}
             />
           </>
         )}
@@ -645,10 +666,14 @@ function MomentsPageInner({
           setReactionPickerPostId(null);
           setShowNewPost(true);
       })}
-      <div className="page-container mobile-moments-scroll">
+      <div className="page-container mobile-moments-scroll" ref={setScrollElement}>
+      <MomentsPullIndicator
+        distance={pullDistance}
+        dragging={pullDragging}
+        refreshing={retrying}
+        armed={pullArmed}
+      />
       <div className="mobile-moments-feed-tools">
-        <IconButton actionId="moments.feed.refresh" emphasis="quiet" density="comfortable"
-          iconId="refresh-cw" label={t('moments.action.refresh')} onActivate={feed.refresh} />
         <span className="moments-feed-tools__cluster">
         <Button actionId="moments.feed.sort" emphasis="quiet" density="comfortable"
           leading={<Icon iconId="sliders-horizontal" size={15} />}
@@ -667,7 +692,7 @@ function MomentsPageInner({
 
       {/* Unavailable state: projection failure */}
       {isUnavailable && (
-        <MomentsUnavailable reason={unavailableReason} onRetry={handleRetry} />
+        <MomentsUnavailable reason={unavailableReason} onRetry={handleRetry} busy={retrying} />
       )}
 
       {/* Composer: toggled by the header ImagePlus button */}

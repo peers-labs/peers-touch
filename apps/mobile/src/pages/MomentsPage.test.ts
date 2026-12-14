@@ -125,6 +125,14 @@ describe('Moments feed-first interaction source contract', () => {
     new URL('../styles.css', import.meta.url),
     'utf8',
   );
+  const pullRefreshSource = readFileSync(
+    new URL('./moments/MomentsPullToRefresh.tsx', import.meta.url),
+    'utf8',
+  );
+  const refreshCss = readFileSync(
+    new URL('./moments/moments-refresh.css', import.meta.url),
+    'utf8',
+  );
 
   it('keeps one selected inline thread without ordinary Detail navigation', () => {
     expect(source).toContain('selectedThreadPostId');
@@ -204,12 +212,18 @@ describe('Moments feed-first interaction source contract', () => {
     expect(moduleStyles).not.toContain('#6366f1');
   });
 
-  it('keeps every feed tool action id and puts sort/top in one cluster', () => {
-    expect(source).toContain('actionId="moments.feed.refresh"');
+  it('replaces the standalone refresh button with pull-to-refresh and keeps sort/top', () => {
+    expect(source).not.toContain('actionId="moments.feed.refresh"');
+    expect(source).toContain('useMomentsPullToRefresh');
+    expect(source).toContain('<MomentsPullIndicator');
+    expect(source).toContain('ref={setScrollElement}');
     expect(source).toContain('actionId="moments.feed.sort"');
     expect(source).toContain('actionId="moments.feed.top"');
     expect(source).toContain('moments-feed-tools__cluster');
     expect(source).toContain("closest('.page-container')?.scrollTo");
+    expect(pullRefreshSource).toContain("addEventListener('touchmove'");
+    expect(pullRefreshSource).toContain('passive: false');
+    expect(refreshCss).toContain('.moments-pull__chip');
   });
 });
 

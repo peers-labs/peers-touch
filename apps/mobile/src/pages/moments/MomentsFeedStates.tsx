@@ -9,6 +9,7 @@ import { Button, Icon } from '@peers-touch/ui';
 import { ShieldCheck } from 'lucide-react';
 
 import { useMobileI18n } from '../../app/mobileI18n';
+import { resolveTransportErrorText } from '../../utils/networkError';
 
 export type MomentErrorTranslator = (
   key: string,
@@ -21,9 +22,10 @@ const MACHINE_CODE_PATTERN = /^[A-Z][A-Z0-9_]{2,}$/;
 /**
  * Gateway/runtime failures can arrive as i18n keys (for example
  * `moments.publicFeed.writerRequired`) or raw native error codes. The UI must
- * never paint a bare key or machine code: known keys are translated, while
- * unrecognized codes collapse to a localized explanation. Human-readable
- * messages pass through unchanged.
+ * never paint a bare key or machine code: transport diagnostics collapse to the
+ * generic network copy, known keys are translated, while unrecognized codes
+ * fall back to a localized explanation. Human-readable messages pass through
+ * unchanged.
  */
 export function resolveMomentErrorText(
   t: MomentErrorTranslator,
@@ -32,6 +34,8 @@ export function resolveMomentErrorText(
 ): string {
   const value = (raw ?? '').trim();
   if (!value) return t(fallbackKey);
+  const transportText = resolveTransportErrorText(t, value, fallbackKey);
+  if (transportText) return transportText;
   if (MOMENT_I18N_KEY_PATTERN.test(value)) {
     const translated = t(value);
     return translated !== value ? translated : t(fallbackKey);
@@ -117,12 +121,14 @@ export function MomentsFeedError({ message: errorMessage, onRetry }: MomentsFeed
 interface MomentsUnavailableProps {
   readonly reason?: string;
   readonly onRetry: () => void;
+  readonly busy?: boolean;
   readonly productSurface?: string;
 }
 
 export function MomentsUnavailable({
   reason,
   onRetry,
+  busy = false,
   productSurface = 'moments.unavailable',
 }: MomentsUnavailableProps) {
   const { t } = useMobileI18n();
@@ -153,8 +159,13 @@ export function MomentsUnavailable({
           : t('mobile.moments.unavailable.title')}
       </h3>
       <span className="moments-state__body">{body}</span>
-      <Button actionId="moments.unavailable.retry" onActivate={onRetry}>
-        {t('mobile.moments.unavailable.retry')}
+      <Button
+        actionId="moments.unavailable.retry"
+        execution={busy ? 'pending' : 'idle'}
+        executionLabel={t('mobile.moments.feed.refreshing')}
+        onActivate={onRetry}
+      >
+        {busy ? t('mobile.moments.feed.refreshing') : t('mobile.moments.unavailable.retry')}
       </Button>
     </div>
   );

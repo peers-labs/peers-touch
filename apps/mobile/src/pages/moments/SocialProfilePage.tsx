@@ -24,7 +24,26 @@ import {
   requestSocialPeerProfile,
 } from '../../features/social/socialRuntime';
 import { useSocialExperience } from '../../features/social/useSocialExperience';
+import { resolveTransportErrorText } from '../../utils/networkError';
+import type { MobileTranslationFn } from '../../app/mobileError';
 import { MomentFeedItem } from './MomentFeedItem';
+
+const RELATIONSHIP_FAILURE_KEY = 'mobile.social.relationshipActionFailed';
+
+function resolveRelationshipActionError(
+  actionError: string,
+  t: MobileTranslationFn,
+): string {
+  const transportText = resolveTransportErrorText(
+    t,
+    actionError,
+    RELATIONSHIP_FAILURE_KEY,
+  );
+  if (transportText) return transportText;
+  if (!actionError.startsWith('mobile.')) return t(RELATIONSHIP_FAILURE_KEY);
+  const translated = t(actionError);
+  return translated !== actionError ? translated : t(RELATIONSHIP_FAILURE_KEY);
+}
 
 interface SocialProfilePageProps {
   readonly actorPtid: string;
@@ -95,13 +114,11 @@ export function SocialProfilePage({
   // whole profile and feed remain rendered, so announce via global toast
   // instead of in-flow banners that push the identity header/actions.
   const actionErrorText = actionError
-    ? t(actionError.startsWith('mobile.')
-      ? actionError
-      : 'mobile.social.relationshipActionFailed')
+    ? resolveRelationshipActionError(actionError, t)
     : '';
-  useErrorToast(profileError ? formatSocialError(profileError) : '');
+  useErrorToast(profileError ? formatSocialError(profileError, t) : '');
   useErrorToast(actionErrorText);
-  useErrorToast(authoredFeed?.error ? formatSocialError(authoredFeed.error) : '');
+  useErrorToast(authoredFeed?.error ? formatSocialError(authoredFeed.error, t) : '');
 
   useEffect(() => {
     if (requestedProfile.current === actorPtid) return;

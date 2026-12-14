@@ -113,6 +113,12 @@ import {
   type ActorSearchResult,
   type PeopleSearchScope,
 } from './socialTypes';
+import {
+  isSyntheticGatewayCode,
+  resolveTransportErrorText,
+  transportErrorLocaleKey,
+} from '../../utils/networkError';
+import type { MobileTranslationFn } from '../../app/mobileError';
 
 const FEDERATED_HANDLE_RE = /^@?([a-zA-Z0-9._-]+)(?:@([a-zA-Z0-9.-]+(?::\d+)?))?$/;
 
@@ -2180,8 +2186,27 @@ export function unreadNotificationCount(state: SocialState): number {
   return projectUnreadNotificationCount({ notifications: state.notifications, unreadTotal: state.unreadCounts.total });
 }
 
-export function formatSocialError(error: SocialApiError): string {
-  const code = error.context.code ? ` (${error.context.code})` : '';
+/**
+ * Formats a social error for UI surfaces. Transport/gateway diagnostics are
+ * collapsed to localized generic copy; the synthetic `GATEWAY_ERROR` code is
+ * never appended. When no translator is supplied the stable locale key is
+ * returned so callers can translate it at the view boundary.
+ */
+export function formatSocialError(
+  error: SocialApiError,
+  t?: MobileTranslationFn,
+): string {
+  const transportKey = transportErrorLocaleKey(error);
+  if (transportKey) {
+    if (t) {
+      return resolveTransportErrorText(t, error) ?? t(transportKey);
+    }
+    return transportKey;
+  }
+  const code = error.context.code
+    && !isSyntheticGatewayCode(error.context.code)
+    ? ` (${error.context.code})`
+    : '';
   return `${error.context.message}${code}`;
 }
 
@@ -2371,7 +2396,15 @@ function relationshipTargetHomeStationPeerId(
 }
 
 function normalizeError(error: unknown): SocialApiError {
-  if (error instanceof SocialApiError) return error;
+  if (error instanceof SocialApiError) {
+    // The gateway tags transport failures with a synthetic GATEWAY_ERROR code
+    // that older renderers append verbatim. Strip it at the store boundary so
+    // every view formats the localized message without the machine suffix.
+    if (isSyntheticGatewayCode(error.context.code) && transportErrorLocaleKey(error)) {
+      return new SocialApiError({ ...error.context, code: undefined });
+    }
+    return error;
+  }
   return new SocialApiError({ method: 'GET', path: '/social', message: readableErrorMessage(error) });
 }
 
