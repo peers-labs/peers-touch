@@ -9,7 +9,7 @@ Declared Features: 140. Core self-validation Features: 1.
 
 | Domain | Features | Wired | Proven | Coverage |
 |--------|----------|-------|--------|----------|
-| Chat | 30 | 30 | 0 | 0% |
+| Chat | 30 | 30 | 1 | 3% |
 | Mobile | 16 | 16 | 0 | 0% |
 | Federation | 5 | 5 | 2 | 40% |
 | Applet | 1 | 1 | 0 | 0% |
@@ -22,14 +22,17 @@ Declared Features: 140. Core self-validation Features: 1.
 | social | 6 | 6 | 0 | 0% |
 | station-access | 16 | 16 | 0 | 0% |
 | x-config | 6 | 6 | 0 | 0% |
-| **Total** | 139 | 138 | 4 | 3% |
+| **Total** | 139 | 138 | 5 | 4% |
 
 > Reviewed declaration snapshot refreshed 2026-12-14 from the generator at
-> `62a38fa66`. The `identity` row (`identity-device-link-scan-pairing`) is an
-> explicit DECLARED / UNPROVEN marker with zero Gates; it is tracked here until
-> Device-Link Gate onboarding. Station Dashboard is fully COMPLETE and two
-> Federation features are COMPLETE from current-source sealed unit Gates.
-> Regenerate the live projection with `make acceptance-coverage-report`.
+> `da76db2`. Current-source sealed unit Gates make Station Dashboard 2/2 and two
+> Federation features COMPLETE, and `chat-realtime-delivery` is the first fully
+> COMPLETE Chat feature (station-messaging-unit + messaging-platform-contract +
+> desktop-check). The `identity` row (`identity-device-link-scan-pairing`) is an
+> explicit DECLARED / UNPROVEN marker with zero Gates until Device-Link Gate
+> onboarding. The Chat native two-client Journey is PROVEN separately
+> (run `f48363f7…` at `9bb57a0`, 36/36) but its feature rows still require the
+> remaining native/unit Gates. Regenerate with `make acceptance-coverage-report`.
 
 ## How to read Wired vs Proven
 
@@ -51,21 +54,21 @@ Declared Features: 140. Core self-validation Features: 1.
 | `chat-client-unification-integrity` | `chat-lifecycle-tree-zero-reference-e2e` | 1/1 | 0/1 | WIRED | chat |
 | `chat-details-panel-boundary` | `chat-native-single-station-two-client-e2e` | 1/1 | 0/1 | WIRED | chat |
 | `chat-device-search` | `chat-device-search-contract`, `chat-device-search-native-e2e` | 2/2 | 0/2 | WIRED | chat |
-| `chat-direct-delivered-receipt` | `station-messaging-unit`, `messaging-platform-contract`, `desktop-check`, `chat-native-visible-static`, `chat-native-current-profile-two-client-e2e`, `chat-native-submitted-command-recovery-e2e`, `chat-native-two-client-e2e` | 7/7 | 0/7 | WIRED | chat |
-| `chat-group-live` | `desktop-check`, `chat-native-visible-static`, `chat-lifecycle-group-live-e2e` | 3/3 | 0/3 | WIRED | chat |
-| `chat-group-mentions` | `station-messaging-unit`, `messaging-platform-contract`, `desktop-check`, `chat-native-visible-static`, `chat-native-mentions-e2e` | 5/5 | 0/5 | WIRED | chat |
-| `chat-live-voice-video` | `desktop-check`, `chat-native-visible-static`, `chat-lifecycle-live-voice-e2e` | 3/3 | 0/3 | WIRED | chat |
-| `chat-message-interactions` | `station-messaging-unit`, `messaging-platform-contract`, `desktop-check`, `chat-native-visible-static`, `chat-native-interactions-e2e`, `chat-lifecycle-interactions-group-e2e` | 6/6 | 0/6 | WIRED | chat |
-| `chat-message-publishing` | `proto-build`, `station-api-ownership`, `station-messaging-unit`, `messaging-platform-contract`, `desktop-check`, `chat-message-publishing-native-e2e` | 6/6 | 0/6 | WIRED | chat |
+| `chat-direct-delivered-receipt` | `station-messaging-unit`, `messaging-platform-contract`, `desktop-check`, `chat-native-visible-static`, `chat-native-current-profile-two-client-e2e`, `chat-native-submitted-command-recovery-e2e`, `chat-native-two-client-e2e` | 7/7 | 3/7 | WIRED | chat |
+| `chat-group-live` | `desktop-check`, `chat-native-visible-static`, `chat-lifecycle-group-live-e2e` | 3/3 | 1/3 | WIRED | chat |
+| `chat-group-mentions` | `station-messaging-unit`, `messaging-platform-contract`, `desktop-check`, `chat-native-visible-static`, `chat-native-mentions-e2e` | 5/5 | 3/5 | WIRED | chat |
+| `chat-live-voice-video` | `desktop-check`, `chat-native-visible-static`, `chat-lifecycle-live-voice-e2e` | 3/3 | 1/3 | WIRED | chat |
+| `chat-message-interactions` | `station-messaging-unit`, `messaging-platform-contract`, `desktop-check`, `chat-native-visible-static`, `chat-native-interactions-e2e`, `chat-lifecycle-interactions-group-e2e` | 6/6 | 3/6 | WIRED | chat |
+| `chat-message-publishing` | `proto-build`, `station-api-ownership`, `station-messaging-unit`, `messaging-platform-contract`, `desktop-check`, `chat-message-publishing-native-e2e` | 6/6 | 3/6 | WIRED | chat |
 | `chat-mixed-client-convergence` | `chat-lifecycle-mixed-client-cross-station-e2e`, `chat-lifecycle-mixed-client-multi-device-e2e`, `chat-lifecycle-call-resolution-e2e`, `chat-lifecycle-mixed-client-group-mls-e2e` | 4/4 | 0/4 | WIRED | chat |
 | `chat-mixed-client-same-station` | `chat-lifecycle-mixed-client-same-station-e2e` | 1/1 | 0/1 | WIRED | chat |
 | `chat-mobile-device-search` | `chat-device-search-contract`, `chat-mobile-device-search-native-e2e` | 2/2 | 0/2 | WIRED | chat |
-| `chat-native-friendship-projection` | `proto-build`, `desktop-check`, `chat-native-visible-static`, `chat-native-group-mls-e2e` | 4/4 | 0/4 | WIRED | chat |
+| `chat-native-friendship-projection` | `proto-build`, `desktop-check`, `chat-native-visible-static`, `chat-native-group-mls-e2e` | 4/4 | 1/4 | WIRED | chat |
 | `chat-native-visible-clients` | `chat-native-visible-static`, `chat-lifecycle-onboarding-e2e`, `chat-lifecycle-direct-e2e`, `chat-native-current-profile-two-client-e2e`, `chat-native-two-client-e2e`, `chat-native-multi-device-e2e`, `chat-native-recovery-e2e`, `chat-native-group-mls-e2e` | 8/8 | 0/8 | WIRED | chat |
 | `chat-presence-layout-stability` | `chat-native-visible-static`, `chat-presence-layout-e2e` | 2/2 | 0/2 | WIRED | chat |
-| `chat-realtime-delivery` | `station-messaging-unit`, `messaging-platform-contract`, `desktop-check` | 3/3 | 0/3 | WIRED | chat |
-| `chat-rich-media-recorded-voice` | `proto-build`, `messaging-platform-contract`, `desktop-check`, `chat-native-visible-static`, `chat-lifecycle-rich-voice-e2e`, `mobile-simulator-chat-e2e` | 6/6 | 0/6 | WIRED | chat |
-| `chat-service-contract` | `proto-build`, `station-api-ownership`, `station-messaging-unit`, `messaging-platform-contract` | 4/4 | 0/4 | WIRED | chat |
+| `chat-realtime-delivery` | `station-messaging-unit`, `messaging-platform-contract`, `desktop-check` | 3/3 | 3/3 | COMPLETE | chat |
+| `chat-rich-media-recorded-voice` | `proto-build`, `messaging-platform-contract`, `desktop-check`, `chat-native-visible-static`, `chat-lifecycle-rich-voice-e2e`, `mobile-simulator-chat-e2e` | 6/6 | 2/6 | WIRED | chat |
+| `chat-service-contract` | `proto-build`, `station-api-ownership`, `station-messaging-unit`, `messaging-platform-contract` | 4/4 | 2/4 | WIRED | chat |
 | `chat-storage-batch-clear` | `chat-storage-zero-legacy-e2e`, `chat-storage-desktop-batch-clear-e2e`, `chat-storage-mobile-batch-clear-e2e` | 3/3 | 0/3 | WIRED | chat |
 | `chat-storage-cache-cleanup` | `chat-storage-cache-clear-e2e` | 1/1 | 0/1 | WIRED | chat |
 | `chat-storage-conversation-clear` | `chat-storage-delete-reclaim-e2e`, `chat-storage-dead-contract-zero-e2e` | 2/2 | 0/2 | WIRED | chat |
@@ -73,8 +76,8 @@ Declared Features: 140. Core self-validation Features: 1.
 | `chat-storage-observability` | `chat-storage-contract`, `chat-storage-accounting-e2e` | 2/2 | 0/2 | WIRED | chat |
 | `chat-storage-redaction-recovery` | `chat-storage-redaction-recovery-e2e` | 1/1 | 0/1 | WIRED | chat |
 | `chat-storage-retention` | `chat-storage-retention-e2e` | 1/1 | 0/1 | WIRED | chat |
-| `chat-typing-presence` | `station-messaging-unit`, `messaging-platform-contract`, `desktop-check`, `chat-native-visible-static`, `chat-native-typing-e2e` | 5/5 | 0/5 | WIRED | chat |
-| `desktop-chat-surface` | `desktop-check`, `chat-contact-message-resilience-e2e`, `chat-native-current-profile-two-client-e2e`, `agent-workspace-order-native-e2e` | 4/4 | 0/4 | WIRED | chat |
+| `chat-typing-presence` | `station-messaging-unit`, `messaging-platform-contract`, `desktop-check`, `chat-native-visible-static`, `chat-native-typing-e2e` | 5/5 | 3/5 | WIRED | chat |
+| `desktop-chat-surface` | `desktop-check`, `chat-contact-message-resilience-e2e`, `chat-native-current-profile-two-client-e2e`, `agent-workspace-order-native-e2e` | 4/4 | 1/4 | WIRED | chat |
 | `unified-client-messaging-core` | `unified-client-messaging-core-contract` | 1/1 | 0/1 | WIRED | chat |
 | `unified-client-messaging-runtime` | `messaging-owner-hard-cut-zero`, `unified-client-messaging-e2e` | 2/2 | 0/2 | WIRED | chat |
 | `unified-client-shared-semantics` | `unified-client-shared-semantics` | 1/1 | 0/1 | WIRED | chat |
@@ -104,7 +107,7 @@ Declared Features: 140. Core self-validation Features: 1.
 
 | Feature | Required Gates | Registered | Proven | Status | Domain relationships |
 |---------|---------------|------------|--------|--------|----------------------|
-| `desktop-federation-surfaces` | `desktop-check`, `station-access-federation-boundary-e2e` | 2/2 | 0/2 | WIRED | federation |
+| `desktop-federation-surfaces` | `desktop-check`, `station-access-federation-boundary-e2e` | 2/2 | 1/2 | WIRED | federation |
 | `federation-discovery-network` | `station-federation-unit` | 1/1 | 1/1 | COMPLETE | federation |
 | `federation-full-lifecycle` | `station-federation-unit`, `station-access-federation-boundary-e2e`, `federation-two-station-lifecycle-e2e` | 3/3 | 1/3 | WIRED | federation |
 | `federation-governance` | `station-federation-unit` | 1/1 | 1/1 | COMPLETE | federation |
