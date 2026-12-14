@@ -76,6 +76,9 @@ pub fn run() {
             let storage = app.state::<platform::secure_storage::SecureStorage>();
             runtime.asset_response(&storage, context.webview_label(), &request)
         })
+        .register_uri_scheme_protocol("avatar-cache", |context, request| {
+            platform::avatar_cache::serve_cached(context.app_handle(), &request)
+        })
         .plugin(
             tauri_plugin_log::Builder::new()
                 .level(log::LevelFilter::Off)

@@ -30,7 +30,8 @@ pub struct AvatarResolveInput {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AvatarResolveOutput {
-    pub path: String,
+    pub file_name: String,
+    pub url: String,
     pub cached: bool,
 }
 
@@ -49,18 +50,29 @@ pub async fn avatar_resolve_local<R: tauri::Runtime>(
         .join("avatars");
 
     if let Some(path) = avatar_cache::lookup(&directory, &identity) {
+        let file_name = file_name_from_path(&path);
         return Ok(AvatarResolveOutput {
-            path: path.to_string_lossy().into_owned(),
+            url: avatar_cache::cache_url(&file_name),
+            file_name,
             cached: true,
         });
     }
 
     let bytes = download(&identity, &input, &storage).await?;
     let path = avatar_cache::store_bytes(&directory, &identity, &bytes)?;
+    let file_name = file_name_from_path(&path);
     Ok(AvatarResolveOutput {
-        path: path.to_string_lossy().into_owned(),
+        url: avatar_cache::cache_url(&file_name),
+        file_name,
         cached: false,
     })
+}
+
+fn file_name_from_path(path: &std::path::Path) -> String {
+    path.file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or("")
+        .to_string()
 }
 
 async fn download(
