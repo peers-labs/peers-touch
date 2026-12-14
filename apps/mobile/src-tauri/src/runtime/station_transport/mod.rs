@@ -723,7 +723,7 @@ pub(crate) async fn execute_native_json(
 /// Native only; no renderer-supplied route, account, credentials or headers.
 pub(crate) async fn execute_native_protobuf(
     session: &AuthenticatedNativeSession,
-    path: &'static str,
+    path: &str,
     query: &[(&str, &str)],
     body: Option<Vec<u8>>,
 ) -> MobileResult<StationTransportResponse> {
