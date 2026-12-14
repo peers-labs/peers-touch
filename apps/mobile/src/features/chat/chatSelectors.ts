@@ -251,6 +251,28 @@ export function conversationAvatar(conversation: MobileConversation): string {
     : '';
 }
 
+/**
+ * Peer ptids that still need a profile fetch for list avatars. Profiles are
+ * keyed in the social store (including explicit nulls for failed lookups),
+ * and `requested` tracks in-flight/issued fetches so re-renders never repeat.
+ */
+export function selectMissingPeerProfilePtids(
+  ptids: readonly string[],
+  knownProfiles: Readonly<Record<string, unknown>>,
+  requested: ReadonlySet<string>,
+): string[] {
+  const missing: string[] = [];
+  const seen = new Set<string>();
+  for (const raw of ptids) {
+    const ptid = raw?.trim();
+    if (!ptid || seen.has(ptid)) continue;
+    seen.add(ptid);
+    if (ptid in knownProfiles || requested.has(ptid)) continue;
+    missing.push(ptid);
+  }
+  return missing;
+}
+
 export function conversationUnread(conversation: MobileConversation): number {
   return conversation.conversation.unread;
 }

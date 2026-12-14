@@ -113,6 +113,7 @@ import {
   useChatHistoryProjection,
   conversationPreferenceState,
   selectConversationTypingPeers,
+  selectMissingPeerProfilePtids,
   type MobileConversation,
 } from '../features/chat/chatSelectors';
 import {
@@ -990,6 +991,23 @@ function ChatPageInner({
       }
     });
   }, [activeConversation?.peerPtid, currentUserPtid, groupMembers, messages]);
+
+  // The conversation list renders each peer avatar from the projected profile.
+  // Profiles are otherwise only fetched for the open conversation, so a
+  // federated peer (e.g. a phone-number handle) stays on the letter fallback
+  // in the list until its detail page is opened. Warm every list peer once;
+  // the ref + store map dedupe across re-renders and the runtime cache.
+  useEffect(() => {
+    const known = useSocialStore.getState().peerProfiles;
+    const missing = selectMissingPeerProfilePtids(
+      conversations.map((conversation) => conversation.peerPtid),
+      known,
+      requestedProfilesRef.current,
+    );
+    if (missing.length === 0) return;
+    missing.forEach((ptid) => requestedProfilesRef.current.add(ptid));
+    void requestSocialPeerProfiles(missing);
+  }, [conversations]);
 
   useEffect(() => {
     if (activeConversation?.peerPtid) {
