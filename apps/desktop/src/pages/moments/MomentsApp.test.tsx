@@ -57,7 +57,8 @@ it('routes read and recovery failures outside the feed and preserves errors afte
   };
   await render();
   expect(container.querySelector('.moments-scroll [role="alert"]')).toBeNull();
-  expect(container.querySelector('[data-category="function"]')?.textContent).toContain('verificationFailed');
+  // Both public-feed identity notices share the single bottom-right stack.
+  expect(container.querySelector('[data-category="process"]')?.textContent).toContain('verificationFailed');
   expect(container.querySelector('[data-category="process"]')?.textContent).toContain('pending');
   for (const close of container.querySelectorAll('.pt-toast button')) {
     await act(async () => (close as HTMLButtonElement).click());
@@ -73,5 +74,5 @@ it('routes read and recovery failures outside the feed and preserves errors afte
   fixture.errors.publicFeedReadError = 'FEED_PROJECTION_UNVERIFIED';
   await render();
   expect(container.querySelectorAll('.pt-toast')).toHaveLength(1);
-  expect(container.querySelector('[data-category="function"]')?.textContent).toContain('verificationFailed');
+  expect(container.querySelector('[data-category="process"]')?.textContent).toContain('verificationFailed');
 });
