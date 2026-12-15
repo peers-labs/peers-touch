@@ -1,0 +1,229 @@
+{
+  "schema_version": 1,
+  "diagram_type": "sequence",
+  "meta": {
+    "title": "插件如何被发现与装配",
+    "subtitle": "包的发现经由签名源与 Host 安装器；运行时装配由扩展点注册表解析贡献。插件之间不直接互相发现。",
+    "locale": "zh",
+    "output": "plugin-discovery.zh.html",
+    "visual_preset": "signal-flow",
+    "quality_profile": "showcase",
+    "column_fit": "spread",
+    "viewBox": [1280, 1170]
+  },
+  "participants": [
+    {
+      "id": "actor",
+      "type": "frontend",
+      "label": "用户 / 开发者",
+      "sublabel": "浏览 · 安装"
+    },
+    {
+      "id": "catalog",
+      "type": "database",
+      "label": "目录 / 源",
+      "sublabel": "签名 · Git · 本地"
+    },
+    {
+      "id": "installer",
+      "type": "security",
+      "label": "Host 安装器",
+      "sublabel": "校验 · 同意"
+    },
+    {
+      "id": "record",
+      "type": "database",
+      "label": "安装记录",
+      "sublabel": "Host 事实源"
+    },
+    {
+      "id": "registry",
+      "type": "backend",
+      "label": "EP 注册表",
+      "sublabel": "点 → 贡献"
+    },
+    {
+      "id": "loader",
+      "type": "backend",
+      "label": "装载 / 监督器",
+      "sublabel": "B0–B3"
+    },
+    {
+      "id": "plugin",
+      "type": "external",
+      "label": "插件运行时",
+      "sublabel": "包 · 进程"
+    }
+  ],
+  "segments": [
+    {
+      "from": 148,
+      "to": 244,
+      "label": "1 发布与登记"
+    },
+    {
+      "from": 270,
+      "to": 498,
+      "label": "2 发现、获取、校验"
+    },
+    {
+      "from": 524,
+      "to": 752,
+      "label": "3 同意、安装、注册"
+    },
+    {
+      "from": 778,
+      "to": 962,
+      "label": "4 解析与启动"
+    }
+  ],
+  "messages": [
+    {
+      "id": "m1",
+      "from": "actor",
+      "to": "catalog",
+      "y": 180,
+      "label": "发布 plugin.json 与贡献并对包签名",
+      "variant": "emphasis"
+    },
+    {
+      "id": "m2",
+      "from": "catalog",
+      "to": "actor",
+      "y": 224,
+      "label": "签名记录：id、版本、sha256、平台",
+      "variant": "return"
+    },
+    {
+      "id": "m3",
+      "from": "actor",
+      "to": "catalog",
+      "y": 302,
+      "label": "浏览目录，或添加 Git Tap / 本地目录"
+    },
+    {
+      "id": "m4",
+      "from": "catalog",
+      "to": "installer",
+      "y": 346,
+      "label": "解析兼容版本与完整性元数据",
+      "variant": "return"
+    },
+    {
+      "id": "m5",
+      "from": "installer",
+      "to": "catalog",
+      "y": 390,
+      "label": "获取不可变包内容"
+    },
+    {
+      "id": "m6",
+      "from": "catalog",
+      "to": "installer",
+      "y": 434,
+      "label": "包与逐文件哈希",
+      "variant": "return"
+    },
+    {
+      "id": "m7",
+      "from": "installer",
+      "to": "registry",
+      "y": 478,
+      "label": "校验签名/哈希；检查清单与扩展点引用",
+      "variant": "security"
+    },
+    {
+      "id": "m8",
+      "from": "installer",
+      "to": "actor",
+      "y": 556,
+      "label": "就能力与高危权限征求同意",
+      "variant": "security"
+    },
+    {
+      "id": "m9",
+      "from": "actor",
+      "to": "installer",
+      "y": 600,
+      "label": "批准；记录权限与同意版本"
+    },
+    {
+      "id": "m10",
+      "from": "installer",
+      "to": "record",
+      "y": 644,
+      "label": "落盘版本目录；写安装记录",
+      "variant": "emphasis"
+    },
+    {
+      "id": "m11",
+      "from": "installer",
+      "to": "registry",
+      "y": 688,
+      "label": "把每条贡献注册到对应扩展点",
+      "variant": "emphasis"
+    },
+    {
+      "id": "m12",
+      "from": "registry",
+      "to": "installer",
+      "y": 732,
+      "label": "句柄：点 → 贡献 → 绑定",
+      "variant": "return"
+    },
+    {
+      "id": "m13",
+      "from": "loader",
+      "to": "registry",
+      "y": 810,
+      "label": "界面/Agent 启动时解析贡献"
+    },
+    {
+      "id": "m14",
+      "from": "registry",
+      "to": "loader",
+      "y": 854,
+      "label": "B0 内容 · B1 包 · B2 运行时 · B3 SPI",
+      "variant": "return"
+    },
+    {
+      "id": "m15",
+      "from": "loader",
+      "to": "plugin",
+      "y": 898,
+      "label": "B2 启动并握手 / B1 挂载包",
+      "variant": "security"
+    },
+    {
+      "id": "m16",
+      "from": "plugin",
+      "to": "loader",
+      "y": 942,
+      "label": "协商后的协议与能力",
+      "variant": "return"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "两种“发现”",
+      "items": [
+        "包发现回答“有什么可装”，经由源与目录。",
+        "运行时装配回答“这个点现在由谁供给”，经由 EP 注册表。"
+      ]
+    },
+    {
+      "dot": "violet",
+      "title": "扩展点先存在",
+      "items": [
+        "扩展点由宿主模块先声明契约。",
+        "插件只能向已注册的点贡献，不能私自开槽。"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "没有插件间发现",
+      "items": ["插件互不查找；由宿主经注册表与 Composition 装配。"]
+    }
+  ]
+}

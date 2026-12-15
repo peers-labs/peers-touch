@@ -30,7 +30,7 @@ tooling/skills/
 | runtime | 4 | [运行环境](./runtime/README.md) |
 | delivery | 8 | [交付与发布](./delivery/README.md) |
 | hosts | 3 | [宿主适配](./hosts/README.md) |
-| authoring | 2 | [编写与维护](./authoring/README.md) |
+| authoring | 3 | [编写与维护](./authoring/README.md) |
 
 ## 先选流程，再用模块指引
 

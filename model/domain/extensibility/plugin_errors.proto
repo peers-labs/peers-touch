@@ -1,0 +1,42 @@
+syntax = "proto3";
+
+package peers_touch.model.extensibility.v1;
+
+option go_package = "github.com/peers-labs/peers-touch/station/frame/touch/model/extensibility;extensibility";
+
+// Unified extensibility error kinds (UEA data-model). These are stable codes
+// shared by the Host capability gateway and the Station plugin gateway so the
+// same failure has one meaning across Desktop/Mobile/Station. The 11xxx block
+// sits inside the 10000s business range and is reserved for extensibility to
+// avoid colliding with peers_touch.model.error.v1 well-known codes.
+
+enum ExtensibilityErrorCode {
+  EXTENSIBILITY_ERROR_CODE_UNSPECIFIED = 0;
+
+  EXTENSIBILITY_ERROR_PLUGIN_NOT_FOUND = 11001;
+  EXTENSIBILITY_ERROR_MANIFEST_INVALID = 11002;
+  EXTENSIBILITY_ERROR_SCHEMA_VIOLATION = 11003;
+  EXTENSIBILITY_ERROR_SIGNATURE_INVALID = 11004;
+  EXTENSIBILITY_ERROR_SOURCE_UNTRUSTED = 11005;
+  EXTENSIBILITY_ERROR_NOT_INSTALLED = 11006;
+  EXTENSIBILITY_ERROR_CONSENT_REQUIRED = 11007;
+  EXTENSIBILITY_ERROR_CAPABILITY_DENIED = 11008;
+  EXTENSIBILITY_ERROR_BINDING_UNAVAILABLE = 11009;
+  EXTENSIBILITY_ERROR_VERSION_INCOMPATIBLE = 11010;
+  EXTENSIBILITY_ERROR_INSTALL_CONFLICT = 11011;
+  EXTENSIBILITY_ERROR_REVOKED = 11012;
+  EXTENSIBILITY_ERROR_RUNTIME_FAILED = 11013;
+  EXTENSIBILITY_ERROR_BACKEND_UNREACHABLE = 11014;
+  EXTENSIBILITY_ERROR_TRUST_INVALID = 11015;
+  EXTENSIBILITY_ERROR_RATE_LIMITED = 11016;
+}
+
+// Structured error returned across gateway boundaries. Never carry secrets or
+// message plaintext in details_json.
+message ExtensibilityError {
+  ExtensibilityErrorCode code = 1;
+  string message = 2; // human/operator context; localized UI uses the code
+  string plugin_id = 3;
+  string request_id = 4;
+  string details_json = 5;
+}

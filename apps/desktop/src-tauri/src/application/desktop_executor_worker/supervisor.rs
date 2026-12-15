@@ -782,7 +782,8 @@ impl ActiveWorker {
     ) -> Result<Self, String> {
         let connector_projection_epoch = oauth2::connector_projection_epoch();
         let mcp_projection_epoch = crate::application::mcp::mcp_projection_epoch();
-        let plugin_projection_epoch = crate::application::plugins::projection_epoch();
+        let plugin_projection_epoch =
+            crate::application::extensibility::cutover::projection_epoch();
         let contracts = local_contracts(surface, &context.actor_ptid)?;
         let (executor, ledger, resources) = if !contracts.is_empty() {
             let resources =
@@ -2061,7 +2062,8 @@ fn reconcile_workers(
             worker.mcp_projection_epoch != crate::application::mcp::mcp_projection_epoch()
         });
         let plugin_projection_changed = workers.get(&account_id).is_some_and(|worker| {
-            worker.plugin_projection_epoch != crate::application::plugins::projection_epoch()
+            worker.plugin_projection_epoch
+                != crate::application::extensibility::cutover::projection_epoch()
         });
         if identity_changed
             || connector_projection_changed
@@ -2245,6 +2247,9 @@ fn advertisement(
     contracts: &[CapabilityContract],
     surface: ClientSurface,
 ) -> ClientCapabilityAdvertisement {
+    let plugin_definitions =
+        crate::application::extensibility::cutover::plugin_definition_index(&context.actor_ptid)
+            .unwrap_or_default();
     advertisement_from_capabilities(
         context,
         contracts
@@ -2259,17 +2264,13 @@ fn advertisement(
                     max_result_bytes: contract.max_result_bytes as u64,
                     allowed_resource_kinds: resource_kinds(&contract.capability_id),
                 }),
-                plugin_definition_json: crate::application::plugins::capabilities(
-                    &context.actor_ptid,
-                )
-                .unwrap_or_default()
-                .into_iter()
-                .find(|item| {
-                    item.capability_id == contract.capability_id
-                        && item.version == contract.schema_version
-                })
-                .map(|item| item.definition)
-                .unwrap_or_default(),
+                plugin_definition_json: plugin_definitions
+                    .get(&(
+                        contract.capability_id.clone(),
+                        contract.schema_version.clone(),
+                    ))
+                    .cloned()
+                    .unwrap_or_default(),
             })
             .collect(),
         surface,
@@ -2313,16 +2314,24 @@ fn local_contracts(
 ) -> Result<Vec<CapabilityContract>, String> {
     let mut contracts = Vec::new();
     if surface == ClientSurface::Desktop {
+        // Register exactly the kernel triples the dispatch arm resolves.
+        let root = crate::application::extensibility::cutover::plugins_root()?;
+        let store =
+            crate::application::extensibility::install::records::PluginSourceStore::new(&root);
+        crate::application::extensibility::cutover::ensure_legacy_imported(&root, &store)?;
         contracts.extend(
-            crate::application::plugins::capabilities(actor_ptid)?
-                .into_iter()
-                .map(|item| CapabilityContract {
-                    capability_id: item.capability_id,
-                    schema_version: item.version,
-                    max_argument_bytes: MAX_ARGUMENT_BYTES,
-                    max_result_bytes: MAX_RESULT_BYTES as usize,
-                    supports_external_idempotency: false,
-                }),
+            crate::application::extensibility::migration::legacy_executor::list_imported_capabilities(
+                &store,
+                actor_ptid,
+            )?
+            .into_iter()
+            .map(|item| CapabilityContract {
+                capability_id: item.refs.capability_id,
+                schema_version: item.refs.version,
+                max_argument_bytes: MAX_ARGUMENT_BYTES,
+                max_result_bytes: MAX_RESULT_BYTES as usize,
+                supports_external_idempotency: false,
+            }),
         );
         contracts.extend(
             [
@@ -3438,7 +3447,7 @@ mod tests {
 
     #[test]
     fn local_capability_advertisement_exposes_only_implemented_replay_claims() {
-        crate::application::plugins::tests::with_temp_storage_root(|| {
+        crate::application::extensibility::test_support::with_temp_storage_root(|| {
             let contracts = local_contracts(ClientSurface::Desktop, "ptid:person:test").unwrap();
             assert!(contracts.iter().all(|contract| {
                 contract.supports_external_idempotency

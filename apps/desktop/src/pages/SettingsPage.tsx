@@ -25,7 +25,7 @@ import {
   Code, PenTool, Clock, Shield, ShieldCheck, File,
   Edit, Package, Plus, Send, RefreshCw,
   GitBranch, HardDrive, Image, Trash2, Server, AlertTriangle, RotateCcw,
-  ChevronDown, ChevronRight, Info,
+  ChevronDown, ChevronRight, Info, Blocks,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { getVersion } from '@tauri-apps/api/app';
@@ -42,6 +42,7 @@ import { SettingsScrollPresentation } from '../components/settings/SettingsScrol
 import { ChatStorageSettings } from '../components/settings/ChatStorageSettings';
 import { RecoverySettings } from '../components/settings/RecoverySettings';
 import { NetworkSettings } from '../components/settings/NetworkSettings';
+import { ExtensionsSettingsTab } from '../components/settings/ExtensionsSettingsTab';
 import { ComputerUseSettingsSection } from '../components/settings/ComputerUseSettingsSection';
 import { usePrefetch } from '../kernel/usePrefetch';
 import {
@@ -154,6 +155,14 @@ function useSettingsSections(): SectionDef[] {
         render: () => <AppletsSettingsTab />,
       },
       {
+        key: 'extensions',
+        label: t('settings.tab.extensions'),
+        icon: Blocks,
+        order: 65,
+        policy: { cache: 'selected-only' },
+        render: () => <ExtensionsSettingsTab />,
+      },
+      {
         key: 'general',
         label: t('settings.tab.general'),
         icon: Settings,
@@ -207,7 +216,7 @@ const SETTINGS_GROUP_ORDER: TabGroupDef[] = [
     key: 'advanced',
     labelKey: 'settings.group.advanced',
     icon: Wrench,
-    sectionKeys: ['network', 'storage', 'oss', 'logs', 'tools', 'command-menu', 'applets', 'help'],
+    sectionKeys: ['network', 'storage', 'oss', 'logs', 'tools', 'command-menu', 'applets', 'extensions', 'help'],
   },
 ];
 
@@ -220,7 +229,7 @@ function useTabGroups(): TabGroupDef[] {
     // Only keep section keys that actually exist in the registry or local definitions
     const knownKeys = new Set([
       ...allSections,
-      'security', 'network', 'storage', 'applets', 'general', 'tools', 'help',
+      'security', 'network', 'storage', 'applets', 'extensions', 'general', 'tools', 'help',
     ]);
     return SETTINGS_GROUP_ORDER.map((g) => ({
       key: g.key,

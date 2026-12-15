@@ -1,0 +1,146 @@
+{
+  "schema": "peers.material-atlas/extensibility/v1",
+  "generatedFrom": [
+    "model/domain/extensibility/schema/plugin.schema.json",
+    "model/domain/extensibility/plugin_errors.proto",
+    "model/domain/extensibility/extension_point.proto",
+    "packages/prototypes/shared/ui-system/extensibility/types.ts"
+  ],
+  "pluginTypes": [
+    "applet",
+    "storefront",
+    "skill",
+    "agent",
+    "mcp",
+    "provider"
+  ],
+  "runtimeKinds": [
+    "lynx",
+    "agent-package",
+    "native"
+  ],
+  "compositeRuntimeKinds": [
+    "lynx",
+    "agent-package",
+    "native",
+    "process",
+    "sidecar",
+    "remote"
+  ],
+  "bindingKinds": [
+    {
+      "name": "BINDING_KIND_UNSPECIFIED",
+      "number": 0
+    },
+    {
+      "name": "BINDING_B0_DECLARATIVE",
+      "number": 1
+    },
+    {
+      "name": "BINDING_B1_SANDBOXED_UI",
+      "number": 2
+    },
+    {
+      "name": "BINDING_B2_STANDARD_PROCESS",
+      "number": 3
+    },
+    {
+      "name": "BINDING_B3_NATIVE_SPI",
+      "number": 4
+    }
+  ],
+  "trustTiers": [
+    {
+      "name": "TRUST_TIER_UNSPECIFIED",
+      "number": 0
+    },
+    {
+      "name": "TRUST_TIER_L0_BUILTIN",
+      "number": 1
+    },
+    {
+      "name": "TRUST_TIER_L1_SIGNED_OFFICIAL",
+      "number": 2
+    },
+    {
+      "name": "TRUST_TIER_L2_PARTNER",
+      "number": 3
+    },
+    {
+      "name": "TRUST_TIER_L3_COMMUNITY",
+      "number": 4
+    }
+  ],
+  "errorCodes": [
+    {
+      "name": "PLUGIN_NOT_FOUND",
+      "code": 11001
+    },
+    {
+      "name": "MANIFEST_INVALID",
+      "code": 11002
+    },
+    {
+      "name": "SCHEMA_VIOLATION",
+      "code": 11003
+    },
+    {
+      "name": "SIGNATURE_INVALID",
+      "code": 11004
+    },
+    {
+      "name": "SOURCE_UNTRUSTED",
+      "code": 11005
+    },
+    {
+      "name": "NOT_INSTALLED",
+      "code": 11006
+    },
+    {
+      "name": "CONSENT_REQUIRED",
+      "code": 11007
+    },
+    {
+      "name": "CAPABILITY_DENIED",
+      "code": 11008
+    },
+    {
+      "name": "BINDING_UNAVAILABLE",
+      "code": 11009
+    },
+    {
+      "name": "VERSION_INCOMPATIBLE",
+      "code": 11010
+    },
+    {
+      "name": "INSTALL_CONFLICT",
+      "code": 11011
+    },
+    {
+      "name": "REVOKED",
+      "code": 11012
+    },
+    {
+      "name": "RUNTIME_FAILED",
+      "code": 11013
+    },
+    {
+      "name": "BACKEND_UNREACHABLE",
+      "code": 11014
+    },
+    {
+      "name": "TRUST_INVALID",
+      "code": 11015
+    },
+    {
+      "name": "RATE_LIMITED",
+      "code": 11016
+    }
+  ],
+  "extensionPoints": [
+    "ep.command",
+    "ep.settings.section",
+    "ep.ui.rail.item",
+    "ep.ui.surface"
+  ]
+}

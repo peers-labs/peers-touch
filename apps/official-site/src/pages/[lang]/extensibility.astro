@@ -1,0 +1,282 @@
+---
+import Base from '../../layouts/Base.astro';
+import { localeParams, isLocale, DEFAULT_LOCALE, type Locale } from '../../i18n';
+import enRaw from '../../data/extensibility-atlas.en.json';
+import zhRaw from '../../data/extensibility-atlas.zh.json';
+
+export function getStaticPaths() {
+  return localeParams();
+}
+
+interface NamedItem {
+  id: string;
+  name: string;
+  summary: string;
+  protoNumber?: number;
+}
+interface ExtensionPoint {
+  id: string;
+  summary: string;
+}
+interface ErrorCode {
+  name: string;
+  code: number;
+}
+interface ExtensibilityAtlas {
+  title: string;
+  subtitle: string;
+  headings: Record<string, string>;
+  pluginTypes: NamedItem[];
+  bindings: NamedItem[];
+  trustTiers: NamedItem[];
+  extensionPoints: ExtensionPoint[];
+  errorCodes: { range: { min: number; max: number } | null; count: number; codes: ErrorCode[] };
+  gateway: { summary: string; principles: string[] };
+}
+
+const { lang } = Astro.params;
+const locale: Locale = isLocale(lang) ? lang : DEFAULT_LOCALE;
+const atlas = (locale === 'zh' ? zhRaw : enRaw) as unknown as ExtensibilityAtlas;
+---
+
+<Base locale={locale} page="extensibility" currentPath={Astro.url.pathname}>
+  <section class="pt-shell page-head">
+    <h1 class="page-head__title">{atlas.title}</h1>
+    <p class="page-head__subtitle">{atlas.subtitle}</p>
+  </section>
+
+  <section class="pt-shell ext-grid" aria-labelledby="types-heading">
+    <h2 id="types-heading" class="ext-section-title">{atlas.headings.pluginTypes}</h2>
+    <div class="ext-cards">
+      {atlas.pluginTypes.map((item) => (
+        <article class="ext-card">
+          <h3 class="ext-card__title">{item.name}</h3>
+          <p class="ext-card__body">{item.summary}</p>
+        </article>
+      ))}
+    </div>
+  </section>
+
+  <section class="pt-shell ext-grid" aria-labelledby="bindings-heading">
+    <h2 id="bindings-heading" class="ext-section-title">{atlas.headings.bindings}</h2>
+    <ol class="ext-bindings">
+      {atlas.bindings.map((item) => (
+        <li class="ext-binding">
+          <span class="ext-binding__badge" aria-hidden="true">{item.id}</span>
+          <div>
+            <h3 class="ext-card__title">{item.name}</h3>
+            <p class="ext-card__body">{item.summary}</p>
+          </div>
+        </li>
+      ))}
+    </ol>
+  </section>
+
+  <section class="pt-shell ext-grid" aria-labelledby="trust-heading">
+    <h2 id="trust-heading" class="ext-section-title">{atlas.headings.trust}</h2>
+    <div class="ext-cards ext-cards--tiers">
+      {atlas.trustTiers.map((item) => (
+        <article class="ext-card ext-tier">
+          <span class="ext-tier__id">{item.id}</span>
+          <h3 class="ext-card__title">{item.name}</h3>
+          <p class="ext-card__body">{item.summary}</p>
+        </article>
+      ))}
+    </div>
+  </section>
+
+  <section class="pt-shell ext-grid" aria-labelledby="ep-heading">
+    <h2 id="ep-heading" class="ext-section-title">{atlas.headings.extensionPoints}</h2>
+    <ul class="ext-eps">
+      {atlas.extensionPoints.map((item) => (
+        <li class="ext-ep">
+          <code class="ext-ep__id">{item.id}</code>
+          <span class="ext-card__body">{item.summary}</span>
+        </li>
+      ))}
+    </ul>
+  </section>
+
+  <section class="pt-shell ext-grid" aria-labelledby="gateway-heading">
+    <h2 id="gateway-heading" class="ext-section-title">{atlas.headings.gateway}</h2>
+    <div class="ext-gateway">
+      <p class="ext-card__body ext-gateway__summary">{atlas.gateway.summary}</p>
+      <ul class="ext-gateway__principles">
+        {atlas.gateway.principles.map((principle) => <li>{principle}</li>)}
+      </ul>
+    </div>
+  </section>
+
+  <section class="pt-shell ext-grid" aria-labelledby="errors-heading">
+    <h2 id="errors-heading" class="ext-section-title">
+      {atlas.headings.errors}
+      {atlas.errorCodes.range ? (
+        <span class="ext-error-range">
+          {atlas.errorCodes.range.min}–{atlas.errorCodes.range.max} · {atlas.errorCodes.count}
+        </span>
+      ) : null}
+    </h2>
+    <div class="ext-errors">
+      {atlas.errorCodes.codes.map((code) => (
+        <span class="ext-error" data-code={code.code}>
+          <code>{code.code}</code>
+          <span>{code.name}</span>
+        </span>
+      ))}
+    </div>
+  </section>
+</Base>
+
+<style>
+  .ext-grid {
+    margin-top: var(--pt-space-2xl);
+  }
+  .ext-section-title {
+    display: flex;
+    align-items: baseline;
+    gap: var(--pt-space-md);
+    margin: 0 0 var(--pt-space-lg);
+    font-size: 28px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+  }
+  .ext-error-range {
+    font-family: var(--pt-font-mono);
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--pt-text-muted);
+  }
+  .ext-cards {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: var(--pt-space-md);
+  }
+  .ext-cards--tiers {
+    grid-template-columns: repeat(4, 1fr);
+  }
+  .ext-card {
+    border: 1px solid var(--pt-border-hairline);
+    border-radius: var(--pt-radius-lg);
+    padding: var(--pt-space-lg);
+    background: transparent;
+  }
+  .ext-card__title {
+    margin: 0 0 var(--pt-space-xs);
+    font-size: 16px;
+    font-weight: 650;
+    color: var(--pt-text-primary);
+  }
+  .ext-card__body {
+    margin: 0;
+    font-size: 14px;
+    line-height: 1.6;
+    color: var(--pt-text-secondary);
+  }
+  .ext-bindings {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: var(--pt-space-md);
+  }
+  .ext-binding {
+    display: flex;
+    gap: var(--pt-space-md);
+    align-items: flex-start;
+    border: 1px solid var(--pt-border-hairline);
+    border-radius: var(--pt-radius-lg);
+    padding: var(--pt-space-lg);
+  }
+  .ext-binding__badge,
+  .ext-tier__id {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 44px;
+    height: 32px;
+    padding: 0 var(--pt-space-sm);
+    border-radius: var(--pt-radius-full);
+    background: var(--pt-accent);
+    color: var(--pt-text-on-accent);
+    font-family: var(--pt-font-mono);
+    font-size: 13px;
+    font-weight: 700;
+  }
+  .ext-tier {
+    display: flex;
+    flex-direction: column;
+    gap: var(--pt-space-xs);
+  }
+  .ext-tier__id {
+    align-self: flex-start;
+    margin-bottom: var(--pt-space-2xs);
+  }
+  .ext-eps {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: var(--pt-space-sm);
+  }
+  .ext-ep {
+    display: flex;
+    gap: var(--pt-space-md);
+    align-items: baseline;
+    border: 1px solid var(--pt-border-hairline);
+    border-radius: var(--pt-radius-md);
+    padding: var(--pt-space-md) var(--pt-space-lg);
+  }
+  .ext-ep__id {
+    flex: none;
+    font-family: var(--pt-font-mono);
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--pt-accent-strong);
+  }
+  .ext-gateway {
+    border: 1px solid var(--pt-border-hairline);
+    border-radius: var(--pt-radius-xl);
+    padding: var(--pt-space-xl);
+  }
+  .ext-gateway__summary {
+    font-size: 15px;
+  }
+  .ext-gateway__principles {
+    margin: var(--pt-space-md) 0 0;
+    padding-left: var(--pt-space-lg);
+    display: grid;
+    gap: var(--pt-space-xs);
+    color: var(--pt-text-secondary);
+    font-size: 14px;
+    line-height: 1.6;
+  }
+  .ext-errors {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--pt-space-xs);
+  }
+  .ext-error {
+    display: inline-flex;
+    gap: var(--pt-space-xs);
+    align-items: center;
+    border: 1px solid var(--pt-border-hairline);
+    border-radius: var(--pt-radius-full);
+    padding: 4px 12px;
+    font-size: 12px;
+    color: var(--pt-text-secondary);
+  }
+  .ext-error code {
+    font-family: var(--pt-font-mono);
+    font-weight: 700;
+    color: var(--pt-text-primary);
+  }
+  @media (max-width: 960px) {
+    .ext-cards,
+    .ext-cards--tiers,
+    .ext-bindings {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>

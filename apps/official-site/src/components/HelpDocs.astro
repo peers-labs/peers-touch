@@ -13,12 +13,25 @@ interface DocModuleCard {
   available: boolean;
 }
 
+interface DocDiagram {
+  slug: string;
+  aspect: number;
+  caption?: string;
+}
+
+interface DocCode {
+  lang?: string;
+  text: string;
+}
+
 interface DocSection {
   heading: string;
   paragraphs?: string[];
   paragraphs2?: string[];
   list?: Array<{ name: string; body: string }>;
   table?: { headers: string[]; rows: string[][] };
+  code?: DocCode;
+  diagram?: DocDiagram;
 }
 
 interface DocChapter {
@@ -46,14 +59,16 @@ interface Props {
       readDoc: string;
       modules: DocModuleCard[];
     };
+    diagram?: { open: string; loading: string };
     modules: Record<string, DocModule>;
   };
   moduleId?: string;
   moduleHref: (id: string) => string;
 }
 
-const { mode, docs, moduleId, moduleHref } = Astro.props;
+const { locale, mode, docs, moduleId, moduleHref } = Astro.props;
 const index = docs.index;
+const diagramLabels = docs.diagram ?? { open: 'Open full diagram', loading: 'Loading diagram…' };
 const moduleDoc = moduleId ? docs.modules[moduleId] : undefined;
 ---
 
@@ -107,6 +122,12 @@ const moduleDoc = moduleId ? docs.modules[moduleId] : undefined;
             <section class="hd-section">
               <h3>{section.heading}</h3>
               {section.paragraphs?.map((text) => <p>{text}</p>)}
+              {section.code && (
+                <div class="hd-code">
+                  {section.code.lang && <span class="hd-code__lang">{section.code.lang}</span>}
+                  <pre><code>{section.code.text}</code></pre>
+                </div>
+              )}
               {section.list && (
                 <ul class="hd-list">
                   {section.list.map((entry) => (
@@ -129,6 +150,31 @@ const moduleDoc = moduleId ? docs.modules[moduleId] : undefined;
                 </div>
               )}
               {section.paragraphs2?.map((text) => <p>{text}</p>)}
+              {section.diagram && (
+                <figure class="hd-diagram">
+                  <div
+                    class="hd-diagram__frame"
+                    style={`--hd-aspect:${section.diagram.aspect}`}
+                  >
+                    <iframe
+                      loading="lazy"
+                      title={section.heading}
+                      src={`/architecture-assets/${section.diagram.slug}.${locale}.html?theme=light&embed=1`}
+                    ></iframe>
+                    <a
+                      class="hd-diagram__open"
+                      href={`/architecture-assets/${section.diagram.slug}.${locale}.html?theme=light&present=1`}
+                      target="_blank"
+                      rel="noopener"
+                    >
+                      {diagramLabels.open}
+                    </a>
+                  </div>
+                  {section.diagram.caption && (
+                    <figcaption class="hd-diagram__caption">{section.diagram.caption}</figcaption>
+                  )}
+                </figure>
+              )}
             </section>
           ))}
         </article>
@@ -318,6 +364,79 @@ const moduleDoc = moduleId ? docs.modules[moduleId] : undefined;
     color: var(--pt-text-primary);
   }
   .hd-table td {
+    color: var(--pt-text-secondary);
+  }
+  .hd-code {
+    position: relative;
+    margin: var(--pt-space-sm) 0 var(--pt-space-md);
+    border-radius: var(--pt-radius-md);
+    overflow: hidden;
+    border: 1px solid rgba(15, 23, 42, 0.12);
+    background: #10151f;
+  }
+  .hd-code__lang {
+    display: block;
+    padding: 8px 16px 0;
+    font-family: var(--pt-font-mono);
+    font-size: 11px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: rgba(226, 232, 240, 0.55);
+  }
+  .hd-code pre {
+    margin: 0;
+    padding: 14px 16px 16px;
+    overflow-x: auto;
+  }
+  .hd-code code {
+    font-family: var(--pt-font-mono);
+    font-size: 13px;
+    line-height: 1.7;
+    color: #e6edf7;
+    white-space: pre;
+  }
+  .hd-diagram {
+    margin: var(--pt-space-md) 0 var(--pt-space-lg);
+  }
+  .hd-diagram__frame {
+    position: relative;
+    width: 100%;
+    aspect-ratio: var(--hd-aspect);
+    overflow: hidden;
+    border: 1px solid var(--pt-border-hairline);
+    border-radius: var(--pt-radius-md);
+    background: var(--pt-surface-card, #fff);
+    box-shadow: var(--pt-shadow-float, 0 12px 32px rgba(15, 23, 42, 0.08));
+  }
+  .hd-diagram__frame iframe {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    border: 0;
+  }
+  .hd-diagram__open {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    z-index: 2;
+    font-size: 12.5px;
+    font-weight: 600;
+    padding: 6px 12px;
+    border-radius: 999px;
+    color: var(--pt-text-primary);
+    background: color-mix(in srgb, var(--pt-surface-card, #fff) 88%, transparent);
+    border: 1px solid var(--pt-border-hairline);
+    text-decoration: none;
+    backdrop-filter: blur(6px);
+  }
+  .hd-diagram__open:hover {
+    border-color: var(--pt-accent, #4f46e5);
+  }
+  .hd-diagram__caption {
+    margin-top: 8px;
+    font-size: 13px;
+    line-height: 1.6;
     color: var(--pt-text-secondary);
   }
   @media (max-width: 720px) {

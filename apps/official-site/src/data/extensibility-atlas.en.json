@@ -1,0 +1,198 @@
+{
+  "schema": "peers.official-site/extensibility-atlas/v1",
+  "locale": "en",
+  "title": "Extensibility & Plugins",
+  "subtitle": "One contract for applets, storefronts, skills, agents, MCP servers and providers. Every extension is signed, consented, capability-scoped and revocable.",
+  "headings": {
+    "pluginTypes": "Six plugin types",
+    "bindings": "Four isolation bindings",
+    "trust": "Trust tiers",
+    "extensionPoints": "Declared extension points",
+    "errors": "Stable error codes",
+    "gateway": "Station Plugin Gateway"
+  },
+  "pluginTypes": [
+    {
+      "id": "applet",
+      "name": "Applet",
+      "summary": "Sandboxed Lynx UI with declared capabilities and per-binding consent."
+    },
+    {
+      "id": "storefront",
+      "name": "Storefront",
+      "summary": "Distribution and catalog surfaces for discovering extensions."
+    },
+    {
+      "id": "skill",
+      "name": "Skill",
+      "summary": "Declarative B0 content packs (instructions, references, commands)."
+    },
+    {
+      "id": "agent",
+      "name": "Agent",
+      "summary": "Agent packages and delegated agent bindings with explicit agentRef consent."
+    },
+    {
+      "id": "mcp",
+      "name": "MCP server",
+      "summary": "Model Context Protocol tools bridged into the capability gateway."
+    },
+    {
+      "id": "provider",
+      "name": "Provider",
+      "summary": "Model and service providers with credential isolation."
+    }
+  ],
+  "bindings": [
+    {
+      "id": "B0",
+      "protoNumber": 1,
+      "name": "B0 declarative content",
+      "summary": "Read-only declarative contributions such as skills and commands."
+    },
+    {
+      "id": "B1",
+      "protoNumber": 2,
+      "name": "B1 sandboxed UI",
+      "summary": "Lynx/web applet surfaces behind the capability bridge and consent prompts."
+    },
+    {
+      "id": "B2",
+      "protoNumber": 3,
+      "name": "B2 standard process",
+      "summary": "Independent local/sidecar/remote backends reached through a managed, allowlisted proxy."
+    },
+    {
+      "id": "B3",
+      "protoNumber": 4,
+      "name": "B3 native SPI",
+      "summary": "Highest-trust native service interfaces for platform-level extensions."
+    }
+  ],
+  "trustTiers": [
+    {
+      "id": "L0",
+      "protoNumber": 1,
+      "name": "L0 built-in",
+      "summary": "First-party code shipped and signed by Peers Touch."
+    },
+    {
+      "id": "L1",
+      "protoNumber": 2,
+      "name": "L1 signed official",
+      "summary": "Officially signed partner releases."
+    },
+    {
+      "id": "L2",
+      "protoNumber": 3,
+      "name": "L2 partner",
+      "summary": "Verified partners with a reviewed signing identity."
+    },
+    {
+      "id": "L3",
+      "protoNumber": 4,
+      "name": "L3 community",
+      "summary": "Community publications; the strictest consent and capability gates apply."
+    }
+  ],
+  "extensionPoints": [
+    {
+      "id": "ep.command",
+      "summary": "Commands and actions contributed to the command surface."
+    },
+    {
+      "id": "ep.settings.section",
+      "summary": "Additional settings sections rendered by the host."
+    },
+    {
+      "id": "ep.ui.rail.item",
+      "summary": "Navigation rail entries (admitted through the extension policy)."
+    },
+    {
+      "id": "ep.ui.surface",
+      "summary": "Sandboxed applet surfaces rendered in the host."
+    }
+  ],
+  "errorCodes": {
+    "range": {
+      "min": 11001,
+      "max": 11016
+    },
+    "count": 16,
+    "codes": [
+      {
+        "name": "PLUGIN_NOT_FOUND",
+        "code": 11001
+      },
+      {
+        "name": "MANIFEST_INVALID",
+        "code": 11002
+      },
+      {
+        "name": "SCHEMA_VIOLATION",
+        "code": 11003
+      },
+      {
+        "name": "SIGNATURE_INVALID",
+        "code": 11004
+      },
+      {
+        "name": "SOURCE_UNTRUSTED",
+        "code": 11005
+      },
+      {
+        "name": "NOT_INSTALLED",
+        "code": 11006
+      },
+      {
+        "name": "CONSENT_REQUIRED",
+        "code": 11007
+      },
+      {
+        "name": "CAPABILITY_DENIED",
+        "code": 11008
+      },
+      {
+        "name": "BINDING_UNAVAILABLE",
+        "code": 11009
+      },
+      {
+        "name": "VERSION_INCOMPATIBLE",
+        "code": 11010
+      },
+      {
+        "name": "INSTALL_CONFLICT",
+        "code": 11011
+      },
+      {
+        "name": "REVOKED",
+        "code": 11012
+      },
+      {
+        "name": "RUNTIME_FAILED",
+        "code": 11013
+      },
+      {
+        "name": "BACKEND_UNREACHABLE",
+        "code": 11014
+      },
+      {
+        "name": "TRUST_INVALID",
+        "code": 11015
+      },
+      {
+        "name": "RATE_LIMITED",
+        "code": 11016
+      }
+    ]
+  },
+  "gateway": {
+    "summary": "The single security entry point for plugin-to-core access. It issues narrow-scope, short-lived, revocable capability tokens, enforces method/path allowlists, rate limits and audit, and never adds scopes to the user JWT.",
+    "principles": [
+      "Default deny for every capability, service, method and path.",
+      "Short-lived delegated tokens bound to plugin, version, installation, subject and device.",
+      "Revocation at token, installation or plugin-version granularity.",
+      "Independent plugin backends run as local processes, sidecars or remote services — never as Station subservers."
+    ]
+  }
+}

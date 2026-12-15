@@ -771,6 +771,25 @@ pub struct AppletGatewayManifest {
     pub services: Vec<AppletGatewayService>,
     #[serde(default)]
     pub skills: Vec<AppletGatewaySkill>,
+    /// D14 optional applet→Agent binding. Absent for legacy applets; when
+    /// present the Host must resolve it through `resolve_agent_binding`.
+    #[serde(default, rename = "agentBinding")]
+    pub agent_binding: Option<AppletGatewayAgentBinding>,
+}
+
+/// D14 trusted-manifest agent binding declaration.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AppletGatewayAgentBinding {
+    /// Capability id or the literal `default`.
+    #[serde(rename = "agentRef")]
+    pub agent_ref: String,
+    /// Whether an explicit user consent grant is required (defaults true).
+    #[serde(default = "default_true")]
+    pub require_consent: bool,
+}
+
+fn default_true() -> bool {
+    true
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

@@ -257,6 +257,11 @@ export function parseAppletInfo(rawManifest: unknown, source: string): ParseResu
   }
 
   const idValue = (id as ParseSuccess<string>).value
+  // Bundled index applets resolve under /applets-dist/<id>. Imported/UEA
+  // installs inject an absolute asset-protocol directory via `path`; honor it
+  // instead of rewriting it to the bundled location, otherwise external
+  // applets are misclassified as bundled and their bundles cannot load.
+  const explicitPath = typeof rawManifest.path === 'string' ? rawManifest.path.trim() : ''
   return {
     ok: true,
     value: {
@@ -275,7 +280,7 @@ export function parseAppletInfo(rawManifest: unknown, source: string): ParseResu
         protocol: APPLET_BRIDGE_PROTOCOL,
         version: (rawManifest.bridge as Record<string, unknown>).version as string,
       },
-      path: `/applets-dist/${idValue}`,
+      path: explicitPath || `/applets-dist/${idValue}`,
       targets: targetPlatforms,
       entries: isRecord(rawManifest.entries) ? rawManifest.entries as { lynx: string; standalone?: string } : undefined,
       services: Array.isArray(rawManifest.services) ? rawManifest.services as AppletInfo['services'] : undefined,

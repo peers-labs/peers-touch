@@ -19,6 +19,10 @@ vi.mock('../services/desktop_api', () => ({
   },
 }))
 
+vi.mock('@tauri-apps/api/core', () => ({
+  convertFileSrc: (path: string) => `asset://localhost/${path.replace(/^\//, '')}`,
+}))
+
 const EMPTY_SHA256 = 'sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855'
 
 function createValidManifest(id = 'web-search') {
@@ -443,5 +447,57 @@ describe('applet runtime loading', () => {
     await expect(manager.loadApplet('generic-complex-applet')).rejects.toThrow('failed integrity validation')
     expect(manager.getLoadedApplets()).not.toContain('generic-complex-applet')
     expect(manager.getDiagnostics().some((diag) => diag.issues.some((issue) => issue.includes('integrity mismatch')))).toBe(true)
+  })
+})
+
+describe('UEA installed applet adoption', () => {
+  beforeEach(() => {
+    resetManagerState()
+    mockFetch.mockReset()
+    // Force scanApplets down the imported-catalog fallback path.
+    mockFetch.mockRejectedValue(new Error('no bundled index in unit test'))
+  })
+
+  it('registers a kernel-materialised applet and keeps it across a rescan', async () => {
+    // The preference catalog is backed by window.localStorage; provide an
+    // in-memory implementation in the node test environment.
+    const memory = new Map<string, string>()
+    const localStorageStub = {
+      getItem: (key: string) => (memory.has(key) ? memory.get(key)! : null),
+      setItem: (key: string, value: string) => void memory.set(key, String(value)),
+      removeItem: (key: string) => void memory.delete(key),
+    }
+    const originalWindow = (globalThis as { window?: unknown }).window
+    ;(globalThis as { window: unknown }).window = { localStorage: localStorageStub }
+    try {
+      const manager = AppletManager.getInstance()
+      const manifest = createValidManifest('peers.dashboard')
+      const directory = '/tmp/peers-touch-uea/plugins/installed/peers.dashboard/rev'
+
+      const adopted = manager.adoptInstalledApplet(directory, manifest)
+      expect(adopted.id).toBe('peers.dashboard')
+      // The injected absolute asset directory must survive parsing; the
+      // parser must not rewrite an imported applet onto /applets-dist/<id>
+      // (that misclassifies it as bundled and hides it from the store).
+      expect(adopted.path).toBe(`asset://localhost${directory}`)
+      expect(adopted.path.startsWith('/applets-dist/')).toBe(false)
+      expect(manager.getAppletInfo('peers.dashboard')?.id).toBe('peers.dashboard')
+
+      // A rescan rebuilds from the persisted imported catalog; the adopted
+      // applet must survive (this is the restart-discovery guarantee).
+      const rescanned = await manager.scanApplets()
+      const rescannedDashboard = rescanned.find((item) => item.id === 'peers.dashboard')
+      expect(rescannedDashboard).toBeDefined()
+      expect(rescannedDashboard?.path).toBe(`asset://localhost${directory}`)
+      expect(rescannedDashboard?.path.startsWith('/applets-dist/')).toBe(false)
+    } finally {
+      ;(globalThis as { window?: unknown }).window = originalWindow
+    }
+  })
+
+  it('rejects a manifest that fails applet schema validation', () => {
+    const manager = AppletManager.getInstance()
+    expect(() => manager.adoptInstalledApplet('/tmp/bad', { id: 'broken' })).toThrow()
+    expect(manager.getAppletInfo('broken')).toBeUndefined()
   })
 })

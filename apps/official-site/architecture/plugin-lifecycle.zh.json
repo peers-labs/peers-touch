@@ -1,0 +1,156 @@
+{
+  "schema_version": 3,
+  "diagram_type": "lifecycle",
+  "meta": {
+    "title": "安装、同意与治理生命周期",
+    "subtitle": "从源到“已启用安装”的交付主链。每个关卡 fail-closed；拒绝、吊销与卸载都是显式结局，归 Host 安装记录所有。",
+    "locale": "zh",
+    "output": "plugin-lifecycle.zh.html",
+    "visual_preset": "signal-flow",
+    "quality_profile": "showcase"
+  },
+  "mainPath": ["discovered", "verified", "consented", "installed", "enabled"],
+  "states": [
+    {
+      "id": "discovered",
+      "type": "start",
+      "label": "发现",
+      "sublabel": "源",
+      "step": "1"
+    },
+    {
+      "id": "verified",
+      "type": "decision",
+      "label": "校验",
+      "sublabel": "签名·检查",
+      "step": "2"
+    },
+    {
+      "id": "consented",
+      "type": "waiting",
+      "label": "同意",
+      "sublabel": "权限",
+      "step": "3"
+    },
+    {
+      "id": "installed",
+      "type": "active",
+      "label": "安装",
+      "sublabel": "落盘",
+      "step": "4"
+    },
+    {
+      "id": "enabled",
+      "type": "success",
+      "label": "启用",
+      "sublabel": "就绪",
+      "step": "5"
+    },
+    {
+      "id": "rejected",
+      "type": "failure",
+      "label": "拒绝",
+      "sublabel": "无效/拒绝"
+    },
+    {
+      "id": "disabled",
+      "type": "neutral",
+      "label": "停用",
+      "sublabel": "保留"
+    },
+    {
+      "id": "revoked",
+      "type": "failure",
+      "label": "吊销",
+      "sublabel": "下架"
+    },
+    {
+      "id": "uninstalled",
+      "type": "neutral",
+      "label": "卸载"
+    }
+  ],
+  "transitions": [
+    {
+      "from": "discovered",
+      "to": "verified"
+    },
+    {
+      "from": "verified",
+      "to": "consented"
+    },
+    {
+      "from": "consented",
+      "to": "installed"
+    },
+    {
+      "from": "installed",
+      "to": "enabled"
+    },
+    {
+      "from": "verified",
+      "to": "rejected",
+      "variant": "security"
+    },
+    {
+      "from": "consented",
+      "to": "rejected",
+      "label": "拒绝",
+      "variant": "security"
+    },
+    {
+      "from": "rejected",
+      "to": "discovered",
+      "label": "重试"
+    },
+    {
+      "from": "enabled",
+      "to": "disabled",
+      "label": "停用"
+    },
+    {
+      "from": "disabled",
+      "to": "enabled",
+      "label": "启用"
+    },
+    {
+      "from": "enabled",
+      "to": "revoked",
+      "variant": "security"
+    },
+    {
+      "from": "revoked",
+      "to": "uninstalled"
+    },
+    {
+      "from": "disabled",
+      "to": "uninstalled"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "每个关卡都 fail-closed",
+      "items": [
+        "获取后先做签名+完整性校验与清单/扩展点检查，再进入同意。",
+        "未知扩展点、协议不匹配或非法包都会拒装。"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "同意与权威",
+      "items": [
+        "高危权限逐项批准，并记录同意版本。",
+        "运行插件的 Host 拥有安装记录；Station 只汇总跨设备状态。"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "吊销与卸载对称",
+      "items": [
+        "吊销先禁用高危能力；卸载停止绑定并注销全部贡献。",
+        "用户产生的数据按归属保留或删除。"
+      ]
+    }
+  ]
+}

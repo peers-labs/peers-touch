@@ -385,9 +385,17 @@ body {
 .pm-source-row .pm-src-meta { min-width: 0; flex: 1; }
 .pm-field { margin-top: 14px; }
 .pm-field label { display: block; font-size: 12.5px; font-weight: 600; color: var(--text-secondary); margin-bottom: 6px; }
-.pm-field input { width: 100%; height: 38px; padding: 0 12px; font: inherit; font-size: 13.5px;
-  border: 1px solid var(--hairline-strong); border-radius: var(--radius-md); background: #fff; color: var(--ink); }
-.pm-field input:focus { outline: none; border-color: var(--pine); }
+/* peers-ui TextField renders the single .pt-field-frame chrome (border,
+   radius, background and :focus-within ring). The legacy raw-input frame
+   below duplicated that border and used a mismatched radius, producing the
+   doubled "pill" outline in the add-source dialog. Keep only layout and
+   typography on the inner control; the frame owns all visual chrome. */
+.pm-field .pt-field-frame { width: 100%; }
+.pm-field input {
+  width: 100%; min-width: 0; font: inherit; font-size: 13.5px; color: var(--ink);
+  height: auto; padding: 0; border: 0; border-radius: 0; background: transparent; outline: none;
+}
+.pm-field input:focus { outline: none; }
 .pm-field-error { color: var(--danger); font-size: 12px; margin-top: 6px; }
 .pm-modal-wide { max-width: 520px; }
 

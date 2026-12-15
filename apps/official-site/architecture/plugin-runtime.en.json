@@ -1,0 +1,128 @@
+{
+  "schema_version": 3,
+  "diagram_type": "lifecycle",
+  "meta": {
+    "title": "Running, update and recovery states",
+    "subtitle": "Enabled is the intent to run; Running is the observed binding health. Updates swap a revision behind a health gate, failures restart with backoff and replay, and the whole plugin degrades to the worst critical binding.",
+    "locale": "en",
+    "output": "plugin-runtime.en.html",
+    "visual_preset": "signal-flow",
+    "quality_profile": "showcase"
+  },
+  "mainPath": ["enabled", "running"],
+  "states": [
+    {
+      "id": "enabled",
+      "type": "start",
+      "label": "Enabled",
+      "sublabel": "expected to run"
+    },
+    {
+      "id": "running",
+      "type": "success",
+      "label": "Running",
+      "sublabel": "bindings live"
+    },
+    {
+      "id": "updating",
+      "type": "active",
+      "label": "Updating",
+      "sublabel": "new revision"
+    },
+    {
+      "id": "degraded",
+      "type": "waiting",
+      "label": "Degraded",
+      "sublabel": "restart backoff"
+    },
+    {
+      "id": "failed",
+      "type": "failure",
+      "label": "Failed",
+      "sublabel": "budget spent"
+    },
+    {
+      "id": "disabled",
+      "type": "neutral",
+      "label": "Disabled",
+      "sublabel": "stopped"
+    }
+  ],
+  "transitions": [
+    {
+      "from": "enabled",
+      "to": "running",
+      "label": "start / handshake"
+    },
+    {
+      "from": "running",
+      "to": "updating",
+      "label": "update"
+    },
+    {
+      "from": "updating",
+      "to": "running",
+      "label": "healthy"
+    },
+    {
+      "from": "updating",
+      "to": "failed",
+      "variant": "security"
+    },
+    {
+      "from": "running",
+      "to": "degraded",
+      "variant": "security"
+    },
+    {
+      "from": "degraded",
+      "to": "running",
+      "label": "replay"
+    },
+    {
+      "from": "degraded",
+      "to": "failed",
+      "variant": "security"
+    },
+    {
+      "from": "failed",
+      "to": "enabled",
+      "label": "rollback"
+    },
+    {
+      "from": "running",
+      "to": "disabled",
+      "label": "disable"
+    },
+    {
+      "from": "disabled",
+      "to": "enabled",
+      "label": "enable"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Binding sub-states",
+      "items": [
+        "B0: indexed → published. B1: loading → active ⇄ paused → suspended → destroyed.",
+        "B2 channel: registered/active/failed/disabled; provider: enrolling → ready → executing; MCP: connected → tools-listed."
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "Health and rollback",
+      "items": [
+        "A crash triggers exponential backoff restart and binding replay; exhausted budget marks Failed.",
+        "An update only switches traffic after the new revision is healthy; otherwise it rolls back."
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Worst critical binding wins",
+      "items": [
+        "One failed critical binding makes the plugin Degraded; a non-critical disconnect (e.g. MCP) does not stop content contributions."
+      ]
+    }
+  ]
+}

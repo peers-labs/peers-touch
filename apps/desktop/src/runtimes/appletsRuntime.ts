@@ -6,6 +6,7 @@ import { ensureLynxWebRuntime } from '../applet/lynx-web-runtime';
 import AppletManager from '../applet/AppletManager';
 import { getDesktopAppletAdapter, getDesktopAppletKernel } from '../applet/kernel/desktopKernel';
 import { useAppletsStore } from '../store/applets';
+import { syncUeaApplets } from '../extensibility/ueaAppletBridge';
 
 // This runtime IS the Desktop Lifecycle Adapter (§6.3): it owns the applet page
 // lease, translates page/window signals into AppletKernel lifecycle events, and
@@ -344,6 +345,9 @@ export const appletsRuntime: RuntimeDescriptor = {
     }
   },
   async bootstrap(): Promise<void> {
+    // Project UEA kernel installs into the legacy applet runtime before the
+    // first projection so installed applets are discoverable/launchable.
+    await syncUeaApplets();
     await refreshAppletProjection('bootstrap');
   },
   async reconcile(reason: string): Promise<void> {

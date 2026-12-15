@@ -125,7 +125,7 @@ describe('Desktop navigation ownership', () => {
     ]);
     expect(groups.get('channels')).toEqual(['channels', 'connections', 'bots']);
     expect(groups.get('advanced')).toEqual([
-      'network', 'storage', 'oss', 'logs', 'tools', 'command-menu', 'applets', 'help',
+      'network', 'storage', 'oss', 'logs', 'tools', 'command-menu', 'applets', 'extensions', 'help',
     ]);
   });
 

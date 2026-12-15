@@ -166,7 +166,7 @@
           "id": "rail-buttons",
           "type": "count",
           "target": ".sk-rail .sk-rail-icon",
-          "equals": 6
+          "equals": 7
         },
         {
           "id": "rail-active-filled",
@@ -222,7 +222,7 @@
         {
           "id": "exact-navigation-controls",
           "type": "count",
-          "target": ".sk-rail [data-global-search-trigger], .sk-rail [data-rail-target='chat'], .sk-rail [data-rail-target='agent'], .sk-rail [data-rail-target='moments'], .sk-rail [data-action-id='nav.notifications'], .sk-rail [data-rail-target='settings']",
+          "target": ".sk-rail [data-global-search-trigger], .sk-rail [data-rail-target='chat'], .sk-rail [data-rail-target='agent'], .sk-rail [data-rail-target='moments'], .sk-rail [data-rail-target='market'][data-plugin-store-entry='true'], .sk-rail [data-rail-target='settings']",
           "equals": 6
         },
         {
@@ -3584,313 +3584,75 @@
       "finalizers": []
     },
     {
-      "id": "ui.prototype.north-star.rail-notification-bell",
-      "title": "增量34：外轨底部通知铃在设置之上，带未读角标，面板可全部已读/单删",
+      "id": "ui.prototype.north-star.settings-notification-history",
+      "title": "D19：通知历史迁入设置›消息通知：10 条种子、分类筛选、全部已读、单删，外轨铃铛已移除",
       "level": "L3_DYNAMIC",
       "operations": [
-        {
-          "op": "expect",
-          "id": "bell-above-settings",
-          "oracle": {
-            "type": "exists",
-            "target": ".sk-rail-group:last-of-type [data-notification-bell]"
-          }
-        },
-        {
-          "op": "expect",
-          "id": "unread-badge-three",
-          "oracle": {
-            "type": "attr",
-            "target": "[data-notification-bell] [data-notif-unread]",
-            "attr": "data-notif-unread",
-            "equals": "3"
-          }
-        },
-        {
-          "op": "expect",
-          "id": "bell-tile-square-width",
-          "oracle": {
-            "type": "computedStyle",
-            "target": "[data-action-id='nav.notifications']",
-            "prop": "width",
-            "equals": "38px"
-          }
-        },
-        {
-          "op": "expect",
-          "id": "bell-tile-square-height",
-          "oracle": {
-            "type": "computedStyle",
-            "target": "[data-action-id='nav.notifications']",
-            "prop": "height",
-            "equals": "38px"
-          }
-        },
-        {
-          "op": "click",
-          "target": "[data-action-id='nav.notifications']"
-        },
-        {
-          "op": "wait",
-          "ms": 200
-        },
-        {
-          "op": "expect",
-          "id": "panel-five-items",
-          "oracle": {
-            "type": "count",
-            "scope": "global",
-            "target": ".sk-notif-item",
-            "equals": 5
-          }
-        },
-        {
-          "op": "expect",
-          "id": "pager-offers-five-more",
-          "oracle": {
-            "type": "attr",
-            "scope": "global",
-            "target": "[data-action-id='notification.load-more']",
-            "attr": "data-remaining",
-            "equals": "5"
-          }
-        },
-        {
-          "op": "clickGlobal",
-          "target": "[data-action-id='notification.load-more']"
-        },
-        {
-          "op": "wait",
-          "ms": 150
-        },
-        {
-          "op": "expect",
-          "id": "pager-shows-all-ten",
-          "oracle": {
-            "type": "count",
-            "scope": "global",
-            "target": ".sk-notif-item",
-            "equals": 10
-          }
-        },
-        {
-          "op": "expect",
-          "id": "pager-gone-when-complete",
-          "oracle": {
-            "type": "missing",
-            "scope": "global",
-            "target": "[data-action-id='notification.load-more']"
-          }
-        },
-        {
-          "op": "expect",
-          "id": "panel-placement-right-bottom",
-          "oracle": {
-            "type": "attr",
-            "scope": "global",
-            "target": ".sk-notif-popover",
-            "attr": "data-placement",
-            "equals": "right-bottom"
-          }
-        },
-        {
-          "op": "expect",
-          "id": "panel-owner-aligned",
-          "oracle": {
-            "type": "anchoredTo",
-            "scope": "global",
-            "target": ".sk-notif-popover",
-            "owner": "[data-action-id='nav.notifications']",
-            "side": "right",
-            "align": "bottom",
-            "tolerance": 8
-          }
-        },
-        {
-          "op": "expect",
-          "id": "category-is-quiet-chip",
-          "oracle": {
-            "type": "count",
-            "scope": "global",
-            "target": ".sk-notif-chip",
-            "equals": 10
-          }
-        },
-        {
-          "op": "expect",
-          "id": "no-fake-tag-affordance",
-          "oracle": {
-            "type": "missing",
-            "scope": "global",
-            "target": ".sk-notif-item .pt-tag"
-          }
-        },
-        {
-          "op": "clickGlobal",
-          "target": "[data-action-id='notification.read-all']"
-        },
-        {
-          "op": "wait",
-          "ms": 150
-        },
-        {
-          "op": "clickGlobal",
-          "target": "[data-action-id='notification.delete.nt-5']"
-        },
-        {
-          "op": "wait",
-          "ms": 150
-        }
+        { "op": "click", "target": "[data-rail-target='settings']" },
+        { "op": "wait", "ms": 150 },
+        { "op": "click", "target": "[data-settings-section='notifications']" },
+        { "op": "wait", "ms": 250 },
+        { "op": "clickGlobal", "target": "[data-notif-filter='system']" },
+        { "op": "wait", "ms": 200 },
+        { "op": "clickGlobal", "target": "[data-notif-filter='all']" },
+        { "op": "wait", "ms": 200 },
+        { "op": "clickGlobal", "target": "[data-action-id='notification.read-all']" },
+        { "op": "wait", "ms": 150 },
+        { "op": "clickGlobal", "target": "[data-action-id='notification.delete.nt-1']" },
+        { "op": "wait", "ms": 200 }
       ],
       "oracles": [
-        {
-          "id": "trigger-expanded",
-          "type": "attr",
-          "target": "[data-notification-bell]",
-          "attr": "aria-expanded",
-          "equals": "true"
-        },
-        {
-          "id": "badge-cleared",
-          "type": "missing",
-          "target": "[data-notification-bell] [data-notif-unread]"
-        },
-        {
-          "id": "no-unread-rows",
-          "type": "count",
-          "scope": "global",
-          "target": ".sk-notif-item.is-unread",
-          "equals": 0
-        },
-        {
-          "id": "read-all-action-gone",
-          "type": "missing",
-          "scope": "global",
-          "target": "[data-action-id='notification.read-all']"
-        },
-        {
-          "id": "nine-items-left",
-          "type": "count",
-          "scope": "global",
-          "target": ".sk-notif-item",
-          "equals": 9
-        },
-        {
-          "id": "row-gone",
-          "type": "missing",
-          "scope": "global",
-          "target": "[data-notification-id='nt-5']"
-        },
-        {
-          "id": "craft-clean",
-          "type": "craftBattery"
-        }
+        { "id": "bell-removed", "type": "missing", "scope": "global", "target": "[data-notification-bell]" },
+        { "id": "history-home-exists", "type": "exists", "scope": "global", "target": "[data-notif-history]" },
+        { "id": "five-filters", "type": "count", "scope": "global", "target": "[data-notif-filter]", "equals": 5 },
+        { "id": "filter-reset-all", "type": "attr", "scope": "global", "target": "[data-notif-history]", "attr": "data-filter", "equals": "all" },
+        { "id": "nine-after-one-delete", "type": "count", "scope": "global", "target": ".sk-notif-item", "equals": 9 },
+        { "id": "none-unread-after-read-all", "type": "count", "scope": "global", "target": ".sk-notif-item.is-unread", "equals": 0 },
+        { "id": "deleted-row-gone", "type": "missing", "scope": "global", "target": "[data-notification-id='nt-1']" }
       ],
-      "finalizers": [
-        {
-          "op": "click",
-          "target": "[data-action-id='nav.notifications']"
-        }
-      ]
+      "finalizers": []
     },
     {
-      "id": "ui.prototype.north-star.rail-notification-empty",
-      "title": "增量34：展开全部通知并逐条删除后到达空态，角标消失，面板不塌",
+      "id": "ui.prototype.north-star.settings-notification-history-empty",
+      "title": "D19：通知历史清空后到达空态，计数归零且清空动作进入不可用",
       "level": "L3_DYNAMIC",
       "operations": [
-        {
-          "op": "click",
-          "target": "[data-action-id='nav.notifications']"
-        },
-        {
-          "op": "wait",
-          "ms": 200
-        },
-        {
-          "op": "clickGlobal",
-          "target": "[data-action-id='notification.load-more']"
-        },
-        {
-          "op": "wait",
-          "ms": 150
-        },
-        {
-          "op": "clickGlobal",
-          "target": "[data-action-id='notification.delete.nt-1']"
-        },
-        {
-          "op": "clickGlobal",
-          "target": "[data-action-id='notification.delete.nt-2']"
-        },
-        {
-          "op": "clickGlobal",
-          "target": "[data-action-id='notification.delete.nt-3']"
-        },
-        {
-          "op": "clickGlobal",
-          "target": "[data-action-id='notification.delete.nt-4']"
-        },
-        {
-          "op": "clickGlobal",
-          "target": "[data-action-id='notification.delete.nt-5']"
-        },
-        {
-          "op": "clickGlobal",
-          "target": "[data-action-id='notification.delete.nt-6']"
-        },
-        {
-          "op": "clickGlobal",
-          "target": "[data-action-id='notification.delete.nt-7']"
-        },
-        {
-          "op": "clickGlobal",
-          "target": "[data-action-id='notification.delete.nt-8']"
-        },
-        {
-          "op": "clickGlobal",
-          "target": "[data-action-id='notification.delete.nt-9']"
-        },
-        {
-          "op": "clickGlobal",
-          "target": "[data-action-id='notification.delete.nt-10']"
-        },
-        {
-          "op": "wait",
-          "ms": 150
-        }
+        { "op": "click", "target": "[data-rail-target='settings']" },
+        { "op": "wait", "ms": 150 },
+        { "op": "click", "target": "[data-settings-section='notifications']" },
+        { "op": "wait", "ms": 250 },
+        { "op": "clickGlobal", "target": "[data-action-id='notification.clear-all']" },
+        { "op": "wait", "ms": 250 }
       ],
       "oracles": [
-        {
-          "id": "empty-state",
-          "type": "exists",
-          "scope": "global",
-          "target": ".sk-notif-empty"
-        },
-        {
-          "id": "no-items",
-          "type": "count",
-          "scope": "global",
-          "target": ".sk-notif-item",
-          "equals": 0
-        },
-        {
-          "id": "badge-gone",
-          "type": "missing",
-          "target": "[data-notification-bell] [data-notif-unread]"
-        },
-        {
-          "id": "panel-still-open",
-          "type": "exists",
-          "scope": "global",
-          "target": "[data-notif-panel]"
-        }
+        { "id": "empty-state", "type": "exists", "scope": "global", "target": ".sk-notif-empty" },
+        { "id": "no-items", "type": "count", "scope": "global", "target": ".sk-notif-item", "equals": 0 },
+        { "id": "history-count-zero", "type": "attr", "scope": "global", "target": "[data-notif-history]", "attr": "data-count", "equals": "0" },
+        { "id": "clear-disabled-when-empty", "type": "attr", "scope": "global", "target": "[data-action-id='notification.clear-all']", "attr": "aria-disabled", "equals": "true" }
       ],
-      "finalizers": [
-        {
-          "op": "click",
-          "target": "[data-action-id='nav.notifications']"
-        }
-      ]
+      "finalizers": []
+    },
+    {
+      "id": "ui.prototype.north-star.plugin-store-entry-slot",
+      "title": "D21：原铃铛槽位是唯一插件/商店入口，设置开关可隐藏/恢复",
+      "level": "L3_DYNAMIC",
+      "operations": [
+        { "op": "expect", "id": "store-entry-present", "oracle": { "type": "exists", "scope": "global", "target": "[data-plugin-store-entry='true']" } },
+        { "op": "click", "target": "[data-rail-target='settings']" },
+        { "op": "wait", "ms": 150 },
+        { "op": "click", "target": "[data-settings-section='plugins']" },
+        { "op": "wait", "ms": 250 },
+        { "op": "clickGlobal", "target": "[data-plugin-entry-toggle]" },
+        { "op": "wait", "ms": 200 },
+        { "op": "expect", "id": "entry-hidden", "oracle": { "type": "missing", "scope": "global", "target": "[data-plugin-store-entry='true']" } },
+        { "op": "clickGlobal", "target": "[data-plugin-entry-toggle]" },
+        { "op": "wait", "ms": 200 }
+      ],
+      "oracles": [
+        { "id": "entry-restored", "type": "exists", "scope": "global", "target": "[data-plugin-store-entry='true']" },
+        { "id": "single-store-entry", "type": "count", "scope": "global", "target": "[data-plugin-store-entry='true']", "equals": 1 }
+      ],
+      "finalizers": []
     },
     {
       "id": "ui.prototype.north-star.create-group-federation-block",

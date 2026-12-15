@@ -1,0 +1,198 @@
+{
+  "schema": "peers.official-site/extensibility-atlas/v1",
+  "locale": "zh",
+  "title": "扩展与插件",
+  "subtitle": "一套契约覆盖小程序、商店、技能、智能体、MCP 服务与 Provider。每个扩展都经过签名、授权同意、能力收窄与可吊销管理。",
+  "headings": {
+    "pluginTypes": "六类插件",
+    "bindings": "四级隔离绑定",
+    "trust": "信任层级",
+    "extensionPoints": "声明式扩展点",
+    "errors": "稳定错误码",
+    "gateway": "Station 插件网关"
+  },
+  "pluginTypes": [
+    {
+      "id": "applet",
+      "name": "小程序 Applet",
+      "summary": "沙箱化 Lynx UI，声明能力并按绑定逐项授权。"
+    },
+    {
+      "id": "storefront",
+      "name": "商店 Storefront",
+      "summary": "用于发现扩展的分发与目录界面。"
+    },
+    {
+      "id": "skill",
+      "name": "技能 Skill",
+      "summary": "声明式 B0 内容包（指令、参考资料、命令）。"
+    },
+    {
+      "id": "agent",
+      "name": "智能体 Agent",
+      "summary": "Agent 包与带显式 agentRef 同意的委派绑定。"
+    },
+    {
+      "id": "mcp",
+      "name": "MCP 服务",
+      "summary": "经能力网关接入的 Model Context Protocol 工具。"
+    },
+    {
+      "id": "provider",
+      "name": "Provider",
+      "summary": "凭据隔离的模型与服务提供商。"
+    }
+  ],
+  "bindings": [
+    {
+      "id": "B0",
+      "protoNumber": 1,
+      "name": "B0 声明式内容",
+      "summary": "只读声明式贡献，如技能与命令。"
+    },
+    {
+      "id": "B1",
+      "protoNumber": 2,
+      "name": "B1 沙箱 UI",
+      "summary": "Lynx/Web 小程序界面，经能力桥与授权弹窗隔离。"
+    },
+    {
+      "id": "B2",
+      "protoNumber": 3,
+      "name": "B2 标准进程",
+      "summary": "独立的本地/sidecar/远程后端，经受管白名单代理访问。"
+    },
+    {
+      "id": "B3",
+      "protoNumber": 4,
+      "name": "B3 原生 SPI",
+      "summary": "面向平台级扩展的最高信任原生服务接口。"
+    }
+  ],
+  "trustTiers": [
+    {
+      "id": "L0",
+      "protoNumber": 1,
+      "name": "L0 内置",
+      "summary": "由 Peers Touch 官方发布并签名的一方代码。"
+    },
+    {
+      "id": "L1",
+      "protoNumber": 2,
+      "name": "L1 官方签名",
+      "summary": "官方签名的合作方版本。"
+    },
+    {
+      "id": "L2",
+      "protoNumber": 3,
+      "name": "L2 合作伙伴",
+      "summary": "经审核签名身份的已验证合作方。"
+    },
+    {
+      "id": "L3",
+      "protoNumber": 4,
+      "name": "L3 社区",
+      "summary": "社区发布，适用最严格的同意与能力门禁。"
+    }
+  ],
+  "extensionPoints": [
+    {
+      "id": "ep.command",
+      "summary": "向命令面贡献的命令与动作。"
+    },
+    {
+      "id": "ep.settings.section",
+      "summary": "由宿主渲染的额外设置分区。"
+    },
+    {
+      "id": "ep.ui.rail.item",
+      "summary": "经扩展策略准入的导航栏条目。"
+    },
+    {
+      "id": "ep.ui.surface",
+      "summary": "在宿主中渲染的沙箱小程序界面。"
+    }
+  ],
+  "errorCodes": {
+    "range": {
+      "min": 11001,
+      "max": 11016
+    },
+    "count": 16,
+    "codes": [
+      {
+        "name": "PLUGIN_NOT_FOUND",
+        "code": 11001
+      },
+      {
+        "name": "MANIFEST_INVALID",
+        "code": 11002
+      },
+      {
+        "name": "SCHEMA_VIOLATION",
+        "code": 11003
+      },
+      {
+        "name": "SIGNATURE_INVALID",
+        "code": 11004
+      },
+      {
+        "name": "SOURCE_UNTRUSTED",
+        "code": 11005
+      },
+      {
+        "name": "NOT_INSTALLED",
+        "code": 11006
+      },
+      {
+        "name": "CONSENT_REQUIRED",
+        "code": 11007
+      },
+      {
+        "name": "CAPABILITY_DENIED",
+        "code": 11008
+      },
+      {
+        "name": "BINDING_UNAVAILABLE",
+        "code": 11009
+      },
+      {
+        "name": "VERSION_INCOMPATIBLE",
+        "code": 11010
+      },
+      {
+        "name": "INSTALL_CONFLICT",
+        "code": 11011
+      },
+      {
+        "name": "REVOKED",
+        "code": 11012
+      },
+      {
+        "name": "RUNTIME_FAILED",
+        "code": 11013
+      },
+      {
+        "name": "BACKEND_UNREACHABLE",
+        "code": 11014
+      },
+      {
+        "name": "TRUST_INVALID",
+        "code": 11015
+      },
+      {
+        "name": "RATE_LIMITED",
+        "code": 11016
+      }
+    ]
+  },
+  "gateway": {
+    "summary": "插件访问核心能力的唯一安全入口：签发窄 scope、短 TTL、可吊销的能力令牌，强制方法/路径白名单、限流与审计，且绝不在用户 JWT 上追加 scope。",
+    "principles": [
+      "对每个能力、服务、方法与路径默认拒绝。",
+      "短时委派令牌绑定插件、版本、安装、主体与设备。",
+      "支持按令牌、安装或插件版本三级吊销。",
+      "插件后端一律为独立进程/sidecar/远程服务，不新增 Station subserver。"
+    ]
+  }
+}

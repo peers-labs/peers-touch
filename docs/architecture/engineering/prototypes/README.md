@@ -61,7 +61,7 @@
 
 | 站点 | 原型 ID | 归属层级 | 原型路径 | 落地目标 | 对应设计版本 | 状态 | 入口文档 |
 |------|---------|----------|---------|---------|------------|------|---------|
-| desktop | `desktop` | Desktop 一级站点外壳（North Star） | `packages/prototypes/shared/ui-system/DesignDirections.tsx`（manifest：`packages/prototypes/desktop/host/prototype.manifest.ts`） | 与 Frontend Eles 桌面原型同一份 peers-ui 宿主：动态 / 消息 / Agent / 插件市场 / 设置；旧 antd·lobe `desktop/shell` 已删除 | platform/client/ui-system | drafting | [prototype/README.md](../../platform/client/ui-system/prototype/README.md) |
+| desktop | `desktop` | Desktop 一级站点外壳（North Star） | `packages/prototypes/shared/ui-system/DesignDirections.tsx`（manifest：`packages/prototypes/desktop/host/prototype.manifest.ts`） | 与 Frontend Eles 桌面原型同一份 peers-ui 宿主：动态 / 消息 / Agent / 插件市场 / 设置；旧 antd·lobe `desktop/shell` 已删除。2026-12-15 落地 UEA-D19~D22 原型切片：删除左下铃铛、通知历史迁入设置→消息通知、好友请求主家固定在消息→联系人（带待处理角标）、原铃铛槽位改为唯一插件/商店入口（受设置开关控制）、D22 全开放总线+Wrapper/PEP 可交互授权实验室（`extensibility/plugin-event-wrapper.ts` + `PluginEventPrototype.tsx`，30 条单测） | plugin-entry-and-host-event-bus UEA-D19~D22；platform/client/ui-system | pending-review（D19~D22 切片） | [prototype/README.md](../../platform/client/ui-system/prototype/README.md) |
 | frontend-eles | `ui-system` | Frontend Eles 独立风格/元素审阅入口 | `packages/prototypes/shared/ui-system/` | Quiet Internet Draft V2、130项能力目录、基础/表达样本；`agent/` 子模块以纯 peers-ui 一比一覆盖 Agent 对话/工作面六 dock/Profile/Atelier/Settings AI 八节（peer-only 门禁 + 无头探针验证）；不代表生产主题或业务 runtime | platform/client/ui-system | drafting | [prototype/README.md](../../platform/client/ui-system/prototype/README.md) |
 | desktop | `next-agent` | 已撤出 Desktop Shell；hidden，候选源码仅保留 | `packages/prototypes/desktop/features/next-agent/` | 用户否定体验并要求恢复；原 AgentFeature / Composer / Workbench 已恢复，生产内核未变更 | agent/next-agent 20261116 撤回 | superseded | [prototype/README.md](../../domains/agent/next-agent/prototype/README.md) |
 | desktop | `agent-canvas` | Desktop Agent 页内编排入口 | `packages/prototypes/agent-canvas/` | Agent 页内编排入口（由 North Star Desktop 宿主的 Agent 页打开）；原型为 React web 展示 | agent/agent-canvas-orchestration | drafting | [agent-canvas-orchestration.md](../../domains/agent/agent-canvas-orchestration.md) |
@@ -102,6 +102,31 @@ Desktop Shell 与 Station Dashboard 内新增的模型服务生命周期候选�
 `drafting`，不增加独立入口卡片，也不提升既有原型确认状态。
 对应设计、运行深链与缺失证明见
 [CLI 账号连接线框](../../domains/agent/provider-cli-authentication/wireflow.md)。
+
+2026-12-15 UEA-D19~D22 原型切片进入 `pending-review`（仅该切片，不代表整个
+North Star 壳或生产准入）：
+
+- D19 删除左下消息铃铛与弹层；通知数据/种子保留，系统/任务/社交/聊天历史迁入
+  设置 → 消息通知的「通知历史」（分类筛选、全部已读、清空、单条已读/删除）。
+- D20 好友请求主家固定在 消息 → 联系人：「联系人」分段带待处理计数角标，
+  新的请求区可接受/拒绝；铃铛不再承担请求入口。
+- D21 原铃铛槽位改为唯一插件/商店入口（`data-plugin-store-entry`），打开当前
+  激活的 storefront；主一级导航不再重复 market。显隐与默认商店在
+  设置 → 插件治理（设备本地偏好，原型 mock）。
+- D22 提供「全开放宿主总线 + 每会话 `PluginEventWrapper`/PEP」可交互实验室，
+  深链 `?site=frontend-eles&surface=event-bus`，从 设置 → 插件治理 →
+  事件能力授权实验室 也可进入；覆盖信任级 × 事件类 × 投影矩阵、段通配越权拒绝、
+  敏感事件同意、高扇出关闭、有界队列丢最旧帧 + `event.lag`、订阅幂等/释放/审计。
+- 证据：`extensibility/plugin-event-wrapper.test.ts` 30 条单测全绿；无头
+  Chromium 17 项 DOM/溢出断言全过（1440/900/390 宽无横向溢出）；canonical
+  `evaluate-specimens.mjs` 对迁移后的 `frame-and-contract` 与三条新
+  D19/D21 探针场景全部 OBSERVED（15 个 oracle 通过）。旧「增量34」铃铛
+  两场景已改写为设置通知历史/空态与商店入口开关场景，`rail-buttons`
+  计数按新 IA 更新为 7。截图与 `report.json`/gate evidence 存于本机
+  Acceptance Evidence Store 批次 `uea-d19-d22-proto-20261215`（非仓库内容）。
+- 未证明：真实 Tauri/Rust 桥、跨运行时事件投递、正式 grant/consent 持久化、
+  性能与背压阈值；全量 176 场景 north-star 套件未在本原型轮整体重跑
+  （仅重跑受影响场景），这些留待 D19~D22 正式执行计划与 Journey/Acceptance。
 
 ---
 

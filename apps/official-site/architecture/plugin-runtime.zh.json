@@ -1,0 +1,128 @@
+{
+  "schema_version": 3,
+  "diagram_type": "lifecycle",
+  "meta": {
+    "title": "运行、更新与恢复状态",
+    "subtitle": "启用是“期望运行”，运行中是绑定的实测健康。更新在健康门后切换版本，失败按退避重启并重放，整体健康取最关键绑定的最差状态。",
+    "locale": "zh",
+    "output": "plugin-runtime.zh.html",
+    "visual_preset": "signal-flow",
+    "quality_profile": "showcase"
+  },
+  "mainPath": ["enabled", "running"],
+  "states": [
+    {
+      "id": "enabled",
+      "type": "start",
+      "label": "启用",
+      "sublabel": "期望运行"
+    },
+    {
+      "id": "running",
+      "type": "success",
+      "label": "运行中",
+      "sublabel": "绑定活跃"
+    },
+    {
+      "id": "updating",
+      "type": "active",
+      "label": "更新中",
+      "sublabel": "新版本"
+    },
+    {
+      "id": "degraded",
+      "type": "waiting",
+      "label": "降级",
+      "sublabel": "退避重启"
+    },
+    {
+      "id": "failed",
+      "type": "failure",
+      "label": "失败",
+      "sublabel": "预算耗尽"
+    },
+    {
+      "id": "disabled",
+      "type": "neutral",
+      "label": "停用",
+      "sublabel": "已停止"
+    }
+  ],
+  "transitions": [
+    {
+      "from": "enabled",
+      "to": "running",
+      "label": "启动/握手"
+    },
+    {
+      "from": "running",
+      "to": "updating",
+      "label": "更新"
+    },
+    {
+      "from": "updating",
+      "to": "running",
+      "label": "健康"
+    },
+    {
+      "from": "updating",
+      "to": "failed",
+      "variant": "security"
+    },
+    {
+      "from": "running",
+      "to": "degraded",
+      "variant": "security"
+    },
+    {
+      "from": "degraded",
+      "to": "running",
+      "label": "重放"
+    },
+    {
+      "from": "degraded",
+      "to": "failed",
+      "variant": "security"
+    },
+    {
+      "from": "failed",
+      "to": "enabled",
+      "label": "回滚"
+    },
+    {
+      "from": "running",
+      "to": "disabled",
+      "label": "停用"
+    },
+    {
+      "from": "disabled",
+      "to": "enabled",
+      "label": "启用"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "绑定子状态",
+      "items": [
+        "B0：indexed → published。B1：loading → active ⇄ paused → suspended → destroyed。",
+        "B2 渠道：registered/active/failed/disabled；Provider：enrolling → ready → executing；MCP：connected → tools-listed。"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "健康与回滚",
+      "items": [
+        "崩溃触发指数退避重启并重放绑定；预算耗尽标记 Failed。",
+        "更新只有在新版本健康后才切流量，否则回滚。"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "取最差关键绑定",
+      "items": [
+        "一个关键绑定失败会让插件降级；非关键断连（如 MCP）不会停掉内容贡献。"
+      ]
+    }
+  ]
+}

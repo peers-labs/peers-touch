@@ -28,6 +28,7 @@ import { ChatFeature, selectMessagingWindow } from './chat/ChatFeature';
 import type { ChatNavigationRequest } from './chat/ChatFeature';
 import { AgentFeature } from './agent/AgentFeature';
 import { ComputerUsePrototypeScene } from './computer-use/ComputerUsePrototypeScene';
+import { PluginEventPrototype } from './extensibility/PluginEventPrototype';
 import { MarketPane } from '../../desktop/features/plugin-market/src/MarketSurface';
 import { RailPins } from './RailPins';
 import type { AgentCommandCatalog, AgentNavigationRequest } from './agent/types';
@@ -44,7 +45,7 @@ import { replayReturnFrame } from './search/search-replay-return';
 import type { ChatProjectionInput, OpenOutcome, OpenRequest, ReplayInput } from './search/search-replay.types';
 import type { SocialProjectionInput } from './search/search-replay-social.types';
 import { selectSocialWindow } from './moments/useMomentsReplay';
-import { NotificationBell } from './notifications/NotificationBell';
+import { usePluginEntryPref } from './extensibility/plugin-entry-pref';
 import { SelfCardPopover } from './SelfCardPopover';
 import { makeTranslate, usePrefs } from './prefs';
 import './design-directions.css';
@@ -133,16 +134,23 @@ function PeerRailGlyph({ size = 19 }: { size?: number }) {
 }
 
 type RailTab = 'peer' | 'moments' | 'chat' | 'agent' | 'market' | 'settings';
-const RAIL_NAV: { icon?: LucideIcon; peer?: boolean; key: RailTab; labelKey: 'nav.peer' | 'tab.chats' | 'nav.moments' | 'nav.agent' | 'nav.apps' }[] = [
+// D21: the storefront entry is NOT a peer-level primary destination. It lives
+// in the bottom rail slot previously held by the notification bell and is the
+// single entry that opens the active storefront plugin. Governance (visibility
+// + default source) lives in Settings → Plugins.
+const RAIL_NAV: { icon?: LucideIcon; peer?: boolean; key: RailTab; labelKey: 'nav.peer' | 'tab.chats' | 'nav.moments' | 'nav.agent' }[] = [
   { peer: true, key: 'peer', labelKey: 'nav.peer' },
   { icon: MessageCircle, key: 'chat', labelKey: 'tab.chats' },
   { icon: Bot, key: 'agent', labelKey: 'nav.agent' },
   { icon: Sparkles, key: 'moments', labelKey: 'nav.moments' },
-  { icon: LayoutGrid, key: 'market', labelKey: 'nav.apps' },
 ];
 
 export function DesignDirections({ assemblyStudy = false }: { assemblyStudy?: boolean }) {
   const [feedbackChannel] = useState(createFeedbackChannel);
+  const pluginEntry = usePluginEntryPref();
+  // D22 event-wrapper lab: reachable from Settings → Plugins governance or
+  // the ?surface=event-bus deep link (mirrors the computer-use surface).
+  const [eventLabOpen, setEventLabOpen] = useState(false);
   const [skinId, setSkinId] = useState('glass');
   const [assemblyMode] = useState<'light' | 'dark'>(() =>
     new URLSearchParams(window.location.search).get('theme') === 'dark' ? 'dark' : 'light');
@@ -163,6 +171,8 @@ export function DesignDirections({ assemblyStudy = false }: { assemblyStudy?: bo
     // agent tab, while the assembly drawer study pins chat; otherwise moments.
     if (params.get('state') === 'peer') return 'peer';
     if (['agent', 'next-agent'].includes(params.get('state') ?? '')) return 'agent';
+    // Standalone review surfaces render inside the agent pane, so pin it.
+    if (['computer-use', 'event-bus'].includes(params.get('surface') ?? '')) return 'agent';
     if (assemblyStudy || params.get('drawer') === 'assembly') return 'chat';
     return 'moments';
   });
@@ -531,7 +541,7 @@ export function DesignDirections({ assemblyStudy = false }: { assemblyStudy?: bo
                     aria-label={t(n.labelKey)} aria-current={railTab === n.key ? 'page' : undefined}
                     data-rail-target={n.key}
                     onClick={() => { clearReplayNavigation(); setRailTab(n.key); }}>
-                    {n.peer ? <PeerRailGlyph size={19} /> : <Icon size={19} strokeWidth={1.7} />}
+                    {n.peer ? <PeerRailGlyph size={19} /> : Icon ? <Icon size={19} strokeWidth={1.7} /> : null}
                   </button>
                   {n.key === 'chat' && chatUnread > 0 && (
                     <span className="sk-rail-badge" data-chat-unread={chatUnread}>
@@ -547,7 +557,18 @@ export function DesignDirections({ assemblyStudy = false }: { assemblyStudy?: bo
             <span className="sk-rail-spacer" />
           </div>
           <div className="sk-rail-group">
-            <NotificationBell />
+            {pluginEntry.entryVisible && (
+              <button type="button"
+                className={`sk-rail-icon${railTab === 'market' ? ' is-active' : ''}`}
+                data-rail-target="market"
+                data-plugin-store-entry="true"
+                aria-label={t('nav.apps')}
+                aria-current={railTab === 'market' ? 'page' : undefined}
+                title={t('nav.apps')}
+                onClick={() => { clearReplayNavigation(); setRailTab('market'); }}>
+                <LayoutGrid size={19} strokeWidth={1.7} />
+              </button>
+            )}
             <button type="button"
               className={`sk-rail-icon${railTab === 'settings' ? ' is-active' : ''}`}
               data-rail-target="settings"
@@ -580,7 +601,9 @@ export function DesignDirections({ assemblyStudy = false }: { assemblyStudy?: bo
           <div className="sk-feed-pane" data-pane-active={railTab === 'agent' ? 'true' : 'false'}>
             {new URLSearchParams(window.location.search).get('surface') === 'computer-use'
               ? <ComputerUsePrototypeScene />
-              : <AgentFeature navigation={agentNav} onCommandCatalog={setCommandCatalog} catalog={aiCatalog} />}
+              : eventLabOpen || new URLSearchParams(window.location.search).get('surface') === 'event-bus'
+                ? <PluginEventPrototype />
+                : <AgentFeature navigation={agentNav} onCommandCatalog={setCommandCatalog} catalog={aiCatalog} />}
           </div>
           <div className="sk-feed-pane" data-pane-active={railTab === 'moments' ? 'true' : 'false'}>
             <MomentsFeature navigation={momentsNav} projection={socialProjection}
@@ -593,6 +616,8 @@ export function DesignDirections({ assemblyStudy = false }: { assemblyStudy?: bo
           <div className="sk-feed-pane" data-pane-active={railTab === 'settings' ? 'true' : 'false'}>
             <SettingsFeature feedback={feedbackChannel} navigation={settingsNav} cancelledOpenId={cancelledOpenId} onAnchorReady={acceptAnchor}
               onSearchReturn={searchReturnRequest?.target.destination.kind === 'settings' ? returnToSearch : undefined}
+              onOpenMarket={() => { clearReplayNavigation(); setRailTab('market'); }}
+              onOpenEventLab={() => { setEventLabOpen(true); clearReplayNavigation(); setRailTab('agent'); }}
               catalog={aiCatalog}
               setProviders={setProviders} onDefaultModel={setDefaultModel} onCommand={command => {
               clearReplayNavigation();

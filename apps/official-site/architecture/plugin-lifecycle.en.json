@@ -1,0 +1,156 @@
+{
+  "schema_version": 3,
+  "diagram_type": "lifecycle",
+  "meta": {
+    "title": "Install, consent and governance lifecycle",
+    "subtitle": "The delivery spine from source to an enabled install. Every gate fails closed; rejection, revocation and uninstall are explicit outcomes owned by the Host install record.",
+    "locale": "en",
+    "output": "plugin-lifecycle.en.html",
+    "visual_preset": "signal-flow",
+    "quality_profile": "showcase"
+  },
+  "mainPath": ["discovered", "verified", "consented", "installed", "enabled"],
+  "states": [
+    {
+      "id": "discovered",
+      "type": "start",
+      "label": "Discovered",
+      "sublabel": "source",
+      "step": "1"
+    },
+    {
+      "id": "verified",
+      "type": "decision",
+      "label": "Verified",
+      "sublabel": "sig · lint",
+      "step": "2"
+    },
+    {
+      "id": "consented",
+      "type": "waiting",
+      "label": "Consent",
+      "sublabel": "scopes",
+      "step": "3"
+    },
+    {
+      "id": "installed",
+      "type": "active",
+      "label": "Installed",
+      "sublabel": "materialize",
+      "step": "4"
+    },
+    {
+      "id": "enabled",
+      "type": "success",
+      "label": "Enabled",
+      "sublabel": "ready",
+      "step": "5"
+    },
+    {
+      "id": "rejected",
+      "type": "failure",
+      "label": "Rejected",
+      "sublabel": "invalid / denied"
+    },
+    {
+      "id": "disabled",
+      "type": "neutral",
+      "label": "Disabled",
+      "sublabel": "kept"
+    },
+    {
+      "id": "revoked",
+      "type": "failure",
+      "label": "Revoked",
+      "sublabel": "takedown"
+    },
+    {
+      "id": "uninstalled",
+      "type": "neutral",
+      "label": "Uninstalled"
+    }
+  ],
+  "transitions": [
+    {
+      "from": "discovered",
+      "to": "verified"
+    },
+    {
+      "from": "verified",
+      "to": "consented"
+    },
+    {
+      "from": "consented",
+      "to": "installed"
+    },
+    {
+      "from": "installed",
+      "to": "enabled"
+    },
+    {
+      "from": "verified",
+      "to": "rejected",
+      "variant": "security"
+    },
+    {
+      "from": "consented",
+      "to": "rejected",
+      "label": "deny",
+      "variant": "security"
+    },
+    {
+      "from": "rejected",
+      "to": "discovered",
+      "label": "retry"
+    },
+    {
+      "from": "enabled",
+      "to": "disabled",
+      "label": "disable"
+    },
+    {
+      "from": "disabled",
+      "to": "enabled",
+      "label": "enable"
+    },
+    {
+      "from": "enabled",
+      "to": "revoked",
+      "variant": "security"
+    },
+    {
+      "from": "revoked",
+      "to": "uninstalled"
+    },
+    {
+      "from": "disabled",
+      "to": "uninstalled"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Every gate fails closed",
+      "items": [
+        "Fetch is followed by signature + integrity verification and manifest/EP lint before consent.",
+        "Unknown extension points, protocol mismatch or an invalid package rejects the install."
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "Consent and authority",
+      "items": [
+        "High-risk scopes are approved individually and recorded with a consent version.",
+        "The Host running the plugin owns the install record; Station aggregates cross-device state."
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Revoke and remove symmetrically",
+      "items": [
+        "Revocation disables high-risk capabilities first; uninstall stops bindings and deregisters every contribution.",
+        "User-created data is kept or removed according to ownership."
+      ]
+    }
+  ]
+}

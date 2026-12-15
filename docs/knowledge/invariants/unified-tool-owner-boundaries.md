@@ -17,7 +17,11 @@ owns:
   - apps/desktop/src-tauri/build.rs
   - apps/desktop/src-tauri/src/interface/tauri_commands/computer_use.rs
   - apps/desktop/src/services/computerUseControl.ts
-  - apps/desktop/src-tauri/src/application/plugins/
+  - apps/desktop/src-tauri/src/application/extensibility/cutover.rs
+  - apps/desktop/src-tauri/src/application/extensibility/migration/legacy_executor.rs
+  - apps/desktop/src-tauri/src/application/extensibility/migration/legacy_market.rs
+  - apps/desktop/src-tauri/src/application/extensibility/migration/legacy_manifest.rs
+  - apps/desktop/src-tauri/src/application/extensibility/projection/
   - apps/desktop/src/components/composer/WorkspaceSelector
   - apps/desktop/src/components/messages/ToolCallCard.tsx
   - apps/desktop/src/components/messages/AssistantMessage.resources.test.tsx

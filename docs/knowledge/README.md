@@ -217,6 +217,7 @@ Pick one based on intent:
 - [`pitfalls/private-followers-remote-subscription.md`](pitfalls/private-followers-remote-subscription.md) — private follower preparation and current reads consume the authenticated remote subscription with Home and revision fences.
 - [`pitfalls/comment-revalidation-must-preserve-ui-intent.md`](pitfalls/comment-revalidation-must-preserve-ui-intent.md) — acquired empty threads, collapse choices and confirmed comment mutations survive background reads and return to an alive page.
 - [`pitfalls/agent-terminal-upload-recovery-after-renewal.md`](pitfalls/agent-terminal-upload-recovery-after-renewal.md) — Live redelivery recovers the original durable terminal receipt after lease renewal without repeating the tool or replacing already-linked immutable originals.
+- [`pitfalls/node-esm-entry-guard-canonical-path.md`](pitfalls/node-esm-entry-guard-canonical-path.md) — spawned Node ESM plugin backends must use a canonical entry path/cwd or the `import.meta.url === argv[1]` entry guard silently skips `main()` and exits 0 with no output under a `/home -> /data00/home` symlink.
 
 - [`pitfalls/desktop-header-drag-regions-fragmented.md`](pitfalls/desktop-header-drag-regions-fragmented.md) — Desktop pane headers consume one shell drag adapter; custom controls and forwarded composite roots require real hit testing.
 - [`pitfalls/private-comment-author-recovery-delivery.md`](pitfalls/private-comment-author-recovery-delivery.md) — complete resource delivery retains remote Comment authors' recovery envelopes and replacement-device root/reply readback.
@@ -275,6 +276,7 @@ Pick one based on intent:
 - [`playbooks/ux-case-to-contract.md`](playbooks/ux-case-to-contract.md) — promote concrete UX examples into reusable contracts, platform refinements, invariants, and acceptance matrices.
 - [`playbooks/adding-an-access-gate.md`](playbooks/adding-an-access-gate.md) — proto → Station gatekeeper → Dashboard → Desktop/Mobile renderer for a new access gate.
 - [`playbooks/documenting-large-requirements.md`](playbooks/documenting-large-requirements.md) — required path for module-level demands, architecture work, and large cross-layer feature rebuilds.
+- [`playbooks/uea-plugin-registry-cutover.md`](playbooks/uea-plugin-registry-cutover.md) — authorized shadow-dual-read → `tools_list` switch → executor Journey → atomic deletion of `application/plugins`, with parity gates and rollback.
 
 ### Reference
 

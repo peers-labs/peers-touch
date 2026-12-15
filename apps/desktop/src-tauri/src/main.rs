@@ -44,7 +44,7 @@ use interface::tauri_commands::{
     account, actor, admin, agent_events, agent_growth, agent_hooks, agent_logical_artifact,
     agent_orchestration, agent_turn, agent_workspace, agent_workspace_fs, agents,
     applets, auth, bot, capability_authority, channels, computer_use, conversation, cron, crypto,
-    desktop_capture, evaluation, federation, frontend_log, frontend_telemetry, home, host_events,
+    desktop_capture, evaluation, extensibility, federation, frontend_log, frontend_telemetry, home, host_events,
     i18n, ice, key_exchange, mcp, memory, messaging as messaging_commands, messaging_files,
     messaging_recovery, native_surface, notebook, notification, oauth2, oss,
     presence, profile, provider, realtime, runtime_evidence, runtime_diagnostics, search, skills,
@@ -1333,7 +1333,27 @@ fn main() {
             conversation::device_list,
             conversation::device_revoke,
             conversation::dkx_send,
-            application::error_resolver::resolve_error_action
+            application::error_resolver::resolve_error_action,
+            extensibility::extensibility_kernel_info,
+            extensibility::extensibility_list_sources,
+            extensibility::extensibility_register_source,
+            extensibility::extensibility_remove_source,
+            extensibility::extensibility_list_installed,
+            extensibility::extensibility_get_installed,
+            extensibility::extensibility_resolve_applet,
+            extensibility::extensibility_install,
+            extensibility::extensibility_install_from_source,
+            extensibility::extensibility_uninstall,
+            extensibility::extensibility_register_installation,
+            extensibility::extensibility_register_host_installation,
+            extensibility::extensibility_register_host_for_active_session,
+            extensibility::extensibility_set_state,
+            extensibility::extensibility_rollback,
+            extensibility::extensibility_set_runtime_consent,
+            extensibility::extensibility_runtime_start,
+            extensibility::extensibility_runtime_stop,
+            extensibility::extensibility_runtime_status,
+            extensibility::extensibility_runtime_proxy
         ])))
         .build(context)
         .expect("error while building tauri application");
