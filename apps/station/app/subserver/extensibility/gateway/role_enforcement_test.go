@@ -23,7 +23,7 @@ func TestIssueEnforcesGrantRoleBeforeMint(t *testing.T) {
 
 	// No resolver: transport-supplied member role is used and admin scope denied.
 	svc := NewService(issuer, catalog, NewMemoryRevocationStore(), nil, nil)
-	_, _, err := svc.Issue(IssueInput{
+	_, _, err := svc.Issue(context.Background(), IssueInput{
 		PluginID: "peers.dashboard", PluginVersion: "0.1.0", Installation: "inst-d",
 		SubjectPTID: "ptid-member", Scopes: []string{"admin.gateway.revoke"}, Role: RoleMember,
 	})
@@ -36,7 +36,7 @@ func TestIssueEnforcesGrantRoleBeforeMint(t *testing.T) {
 
 	// Authoritative resolver downgrades an inflated transport role.
 	svc.Roles = StaticRoleResolver{"ptid-member": RoleMember}
-	_, _, err = svc.Issue(IssueInput{
+	_, _, err = svc.Issue(context.Background(), IssueInput{
 		PluginID: "peers.dashboard", PluginVersion: "0.1.0", Installation: "inst-d",
 		SubjectPTID: "ptid-member", Scopes: []string{"admin.gateway.revoke"}, Role: RoleOwner,
 	})
@@ -46,7 +46,7 @@ func TestIssueEnforcesGrantRoleBeforeMint(t *testing.T) {
 
 	// Resolver admin succeeds and the signed claim carries the trusted role.
 	svc.Roles = StaticRoleResolver{"ptid-admin": RoleAdmin}
-	token, claims, err := svc.Issue(IssueInput{
+	token, claims, err := svc.Issue(context.Background(), IssueInput{
 		PluginID: "peers.dashboard", PluginVersion: "0.1.0", Installation: "inst-d",
 		SubjectPTID: "ptid-admin", Scopes: []string{"admin.gateway.revoke"},
 	})
@@ -77,7 +77,7 @@ func TestAdjudicateIgnoresRequestBodyRoleAndUsesSignedClaim(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	d := svc.Adjudicate(memberToken, CallRequest{
+	d := svc.Adjudicate(context.Background(), memberToken, CallRequest{
 		Capability:   "admin.gateway.revoke",
 		Scope:        "admin.gateway.revoke",
 		UserRole:     RoleOwner, // attacker-controlled, must be ignored
@@ -96,7 +96,7 @@ func TestAdjudicateIgnoresRequestBodyRoleAndUsesSignedClaim(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	d2 := svc.Adjudicate(adminToken, CallRequest{
+	d2 := svc.Adjudicate(context.Background(), adminToken, CallRequest{
 		Capability: "admin.gateway.revoke",
 		Scope:      "admin.gateway.revoke",
 		// Deliberately no UserRole/RequiredRole: both derive server-side.
@@ -108,7 +108,7 @@ func TestAdjudicateIgnoresRequestBodyRoleAndUsesSignedClaim(t *testing.T) {
 
 func TestRoleResolverFailsClosedWhenUnknown(t *testing.T) {
 	r := RoleResolverFunc(func(context.Context, string) (Role, bool) { return RoleAnonymous, false })
-	role := (&Service{Roles: r}).resolveRole("ptid-x", RoleOwner)
+	role := (&Service{Roles: r}).resolveRole(context.Background(), "ptid-x", RoleOwner)
 	if role != RoleAnonymous {
 		t.Fatalf("unknown resolver subject must be anonymous, got %s", role)
 	}

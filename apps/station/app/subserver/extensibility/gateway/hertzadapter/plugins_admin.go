@@ -49,8 +49,8 @@ type uninstallPolicyRequest struct {
 }
 
 // Install registers/upserts a catalog policy (POST /plugins/install).
-func (h *Handler) Install(_ context.Context, c *app.RequestContext) {
-	decision, token := h.authorizeAdmin(c, capPluginsInstall)
+func (h *Handler) Install(ctx context.Context, c *app.RequestContext) {
+	decision, token := h.authorizeAdmin(ctx, c, capPluginsInstall)
 	if !decision.Allow {
 		return
 	}
@@ -84,8 +84,8 @@ func (h *Handler) Install(_ context.Context, c *app.RequestContext) {
 }
 
 // Uninstall removes a catalog policy (POST /plugins/uninstall).
-func (h *Handler) Uninstall(_ context.Context, c *app.RequestContext) {
-	decision, token := h.authorizeAdmin(c, capPluginsUninstall)
+func (h *Handler) Uninstall(ctx context.Context, c *app.RequestContext) {
+	decision, token := h.authorizeAdmin(ctx, c, capPluginsUninstall)
 	if !decision.Allow {
 		return
 	}
