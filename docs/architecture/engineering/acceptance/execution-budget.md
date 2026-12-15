@@ -7,11 +7,15 @@
 
 ## 适用范围
 
-本合同约束已选 Gate 的工作、证明和清理时间，不授予全量执行权。
-普通开发循环只验证实际改动及必要依赖；固定候选或全量任务保持当前请求
-明确选择的义务。全量范围必须来自当前用户请求，历史基准和任务记录不能
-成为新一轮授权。首个超标暂停后续调度，先诊断、修复和自验，再按原范围
-继续；不得把固定全量恢复当作普通增量循环。
+本合同约束已选 Gate 的工作、证明和清理时间，拥有通用执行期限、原证明
+复用与异常归属，但不授予全量执行权，也不携带某次历史任务的全量执行
+授权。普通开发循环只验证实际改动及必要依赖；当前普通请求默认单位集，
+显式全局及数量关系遵守
+[requirement-scope.md](requirement-scope.md)。固定候选或全量任务保持当前
+请求明确选择的义务；全量范围必须来自当前用户请求，历史基准和任务记录
+不能成为新一轮授权。首个超标暂停后续调度，先诊断、修复和自验，再按原
+范围继续；既有跨请求 proof 资格保持严格，不得把固定全量恢复当作普通增量
+循环。
 
 业务等待、操作保护、性能目标和整轮资源期限分别拥有自己的合同。
 Catalog timeout 是完整命令的保护上界，不是产品承诺或性能目标。
@@ -46,7 +50,7 @@ cleanup/publish 尾部，不使用过期工作 token 做清理。具体 handler 
 当前方案适合分阶段落地，不能声称现有 Gate 已具备完整场景复用能力。
 
 - `acceptance-run.py` 通过 `GateExecution` 对真实 owner 边界计时，
-  工作受整轮期限及该操作保护约束；清理与发布各有固定尾部。
+  工作受整轮期限及该操作保护约束；清理与发布的预留包含在总期限内。
 - shell 子进程超时可能遗留后代。预算合同沿用已有
   `GateProcessLauncher`，将既有 shell 命令作为明确的 `sh -c` argv，
   由同一进程组终止机制处理；不新造进程监督器。
@@ -63,6 +67,8 @@ cleanup/publish 尾部，不使用过期工作 token 做清理。具体 handler 
 [execution-model proposal](proposals/execution-model/README.md)。
 当前合同已实现预算、显式结构检查依赖图和修复循环。业务 case/断言生产者、
 跨 Gate 原生资源共享及产品 input→receiver 细粒度计量不属于当前已证明能力。
+当前已注入的同站 Chat Case 与实际 Suite 所有权见
+[requirement-scope.md](requirement-scope.md)；结构落地不能代替原生实跑证明。
 
 ## Desktop 构建复用
 
@@ -265,7 +271,7 @@ P95 是本次已调度 Gate 的样本分位数，不冒充产品效果时延或�
 
 ```json
 {
-  "requestSeconds": 30,
+  "requestSeconds": 90,
   "planningSeconds": 5,
   "lifecycle": {
     "cleanupSeconds": 30,
@@ -275,8 +281,9 @@ P95 是本次已调度 Gate 的样本分位数，不冒充产品效果时延或�
 }
 ```
 
-这里的 30 秒仅用于合成框架示例，不是默认值、业务 SLA 或整轮验收目标。
-真实请求由调用方提供有限资源额度，框架不自动调大额度来取得通过。
+这里的 90 秒仅用于合成框架示例。未提供 JSON 时，Runner 使用单位集
+热态 180 秒、缓存 600 秒、冷态 900 秒、全局 3600 秒的总目标，
+目标是否达标仍须实测。显式 JSON 可替换本次预算，不能自动调大额度取得通过。
 
 `lifecycle` 只声明清理和发布保护；`gates` 是实际 Catalog Gate ID 到
 显式 owner 约束的映射，未知 Gate 拒绝。删除 default、tiers、totalSeconds
@@ -299,15 +306,17 @@ Infra 的完整自检命令由其 Catalog owner 设置有限保护：
 
 有效期限取整轮剩余期限、当前 phase 祖先及当前 owner 操作上界的较小值。
 未声明子操作上界时父保护仍生效，granularity 保持 owner-boundary。
-有限进展、日志与重试不续发父期限。本修订不引入 Suite/case 重构、
-新的无进展 engine 或产品 SLO。缺进展注入与业务必要时长下界仍未证明。
+有限进展、日志与重试不续发父期限。Suite/Case 所有权遵守
+[requirement-scope.md](requirement-scope.md)，不引入新的无进展 engine 或产品 SLO。
+缺进展注入与业务必要时长下界仍未证明。
 既有正向等待和完整负向观察窗口保持原样；不透明 command 不能被推断为
 必然能在剩余 request 时间内结束，也不能截短观察来取得 PASS。
 
-request deadline 到期后停止启动新工作，清理和发布替换已退出的工作 alarm。
+workEnd 在 request deadline 内先扣除 cleanup/publish 预留，耗尽后停止
+启动新工作，清理和发布替换已退出的工作 alarm。
 首次进入 phase 固定该 phase 的期限，后续子调用不续发尾部：
-cleanupEnd 取首次 cleanup 开始加 cleanupLimit 与工作期限加 cleanupLimit
-的较小值；publishEnd 同理受工作期限加两段尾部及首次 publish 开始约束。
+cleanupEnd 取首次 cleanup 开始加 cleanupLimit、工作期限加 cleanupLimit
+及总期限减 publishLimit 的较小值；publishEnd 同理不得超过总期限。
 命令取消、终止、后代确认与之后的资源清理共享同一 cleanup phase，
 删除额外 termination allowance。Launcher 自身的终止、强杀与确认同样
 共享一个固定上界。外层 timer 更早到期时保留实际外层取消身份。
@@ -321,15 +330,16 @@ Native 客户端最终清理只有一个终态写入者。重复调用复用首�
 期限；进程未确认停止时保留它使用的存储、staging 与日志。清理失败不能
 转成产品通过，子调用不续发父 cleanup 尾部。
 
-requestSeconds 是 Runner 接收请求后的工作期限，正常运行中的清理和发布
-也消耗它；到期后的退出尾部可使完整墙钟超过该值。上层监督须容纳尾部，
-实际总成本完整保留。最终 aggregate owner 沿用 20 秒生命周期上界
-（18 秒工作、1 秒清理、1 秒发布）；独立异常停止记录最多 5 秒。
+requestSeconds 是 Runner 接收请求后的端到端总期限。Gate 准备、命令、
+清理、最终发布和 handle 释放全部包含其中。Runner 在分派前预留 aggregate
+与 handle 时间；最终 aggregate owner 最多 20 秒，异常停止记录最多
+5 秒，但仍取剩余总期限中的较早者，不能新增退出尾部。
 阶段记录保留实际限制来源与相交期限，区分 request、显式 Gate work、
 owner operation 和退出 phase。没有性能目标时 protection 通过仍不产生
 性能 PASS。sealed run report 注明发布前测量边界；Runner 在终态发布和
-handle 清理尝试后输出 `execution-wall-cost`，保留完整墙钟、aggregate
-发布成本与真实 handle 清理结果。外层监督器同时保留全部退出开销。
+handle 清理尝试后输出 `execution-wall-cost`，保留完整墙钟、
+`requestTotalLimitSeconds`、aggregate 发布成本与真实 handle 清理结果。
+总期限耗尽或清理失败返回失败，未释放资源不得视为可复用。
 
 ## 生命周期与异常
 

@@ -210,3 +210,154 @@
     border: 0;
   }
 }
+
+/* ==========================================================================
+   Effective-stage-only fullscreen.
+
+   Fullscreen is a review mode for the device stage itself (desktop / mobile
+   / dashboard), NOT the whole gallery page: the portal title bar, the
+   Frontend Eles view tabs and the desktop skin switcher are chrome and are
+   hidden. The exit control is retained as a floating pill. Rules are scoped
+   to the gallery's own classes so remote iframe / other prototypes are
+   unaffected.
+   ========================================================================== */
+.prototype-portal-preview.is-fullscreen {
+  grid-template-rows: minmax(0, 1fr);
+  background: #e9ecef;
+}
+
+/* Collapse the 48px header row into a transparent floating overlay that only
+   carries the exit button. On desktop the top bar keeps its actions at the
+   edges, so center the pill to avoid covering search / the add tile. */
+.prototype-portal-preview.is-fullscreen > div:first-child {
+  position: fixed;
+  top: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 1200;
+  width: auto;
+  height: auto !important;
+  padding: 0 !important;
+  border: 0 !important;
+  background: transparent;
+  pointer-events: none;
+}
+
+/* Mobile stage is centered with empty backdrop at the top-right, so keep the
+   exit pill there instead of over the phone status bar. */
+.prototype-portal-preview.is-fullscreen:has(.ui-view-shell[data-current-view='mobile']) > div:first-child {
+  left: auto;
+  right: 18px;
+  transform: none;
+}
+
+.prototype-portal-preview.is-fullscreen .prototype-portal-preview-title {
+  display: none;
+}
+
+.prototype-portal-preview.is-fullscreen .prototype-portal-fullscreen-button {
+  pointer-events: auto;
+  height: 40px;
+  padding: 0 18px;
+  gap: 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(16, 20, 18, 0.1);
+  background: rgba(255, 255, 255, 0.92);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  box-shadow: 0 10px 30px rgba(16, 20, 18, 0.22);
+  color: #1d2420;
+  font-size: 13px;
+}
+
+.prototype-portal-preview.is-fullscreen .prototype-portal-fullscreen-button:hover {
+  border-color: rgba(47, 106, 80, 0.45);
+  color: #2f6a50;
+  background: #ffffff;
+}
+
+/* Keep the label visible in the floating pill even on narrow viewports. */
+.prototype-portal-preview.is-fullscreen .prototype-portal-fullscreen-button > span {
+  position: static;
+  width: auto;
+  height: auto;
+  padding: 0;
+  overflow: visible;
+  clip: auto;
+  white-space: nowrap;
+}
+
+.prototype-portal-preview.is-fullscreen .prototype-portal-preview-body {
+  padding: 0;
+}
+
+/* ---- Desktop stage: drop view tabs + skin switcher, shell fills ---- */
+.prototype-portal-preview.is-fullscreen .ui-view-shell[data-current-view='desktop'],
+.prototype-portal-preview.is-fullscreen .ui-view-shell[data-current-view='mobile'] {
+  height: 100%;
+  min-height: 0;
+}
+
+.prototype-portal-preview.is-fullscreen .ui-view-shell[data-current-view='desktop'] > .ui-view-bar,
+.prototype-portal-preview.is-fullscreen .ui-view-shell[data-current-view='mobile'] > .ui-view-bar {
+  display: none;
+}
+
+.prototype-portal-preview.is-fullscreen .ui-view-shell[data-current-view='desktop'] .ui-view-body,
+.prototype-portal-preview.is-fullscreen .ui-view-shell[data-current-view='mobile'] .ui-view-body {
+  height: 100%;
+  min-height: 0;
+}
+
+.prototype-portal-preview.is-fullscreen .sk-page {
+  height: 100%;
+  padding: 0;
+}
+
+.prototype-portal-preview.is-fullscreen .sk-switcher {
+  display: none;
+}
+
+.prototype-portal-preview.is-fullscreen .sk-page > .sk-theme {
+  flex: 1;
+  min-height: 0;
+}
+
+.prototype-portal-preview.is-fullscreen .sk-shell {
+  max-width: none;
+  width: 100%;
+  height: 100%;
+  border-radius: 0;
+  border-width: 0;
+}
+
+/* ---- Mobile stage: center the single device frame on a backdrop ---- */
+.prototype-portal-preview.is-fullscreen
+  .ui-view-shell[data-current-view='mobile'] .ui-view-body {
+  background: #0b0d0c;
+  overflow: auto;
+}
+
+.prototype-portal-preview.is-fullscreen .nb-shell {
+  min-height: 100%;
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(120% 120% at 50% 0%, #1a1f1c 0%, #0b0d0c 62%);
+}
+
+.prototype-portal-preview.is-fullscreen .nb-head {
+  display: none;
+}
+
+.prototype-portal-preview.is-fullscreen .nb-phone-wrap {
+  width: 100%;
+  align-items: center;
+  justify-content: center;
+}
+
+.prototype-portal-preview.is-fullscreen .nb-phone {
+  height: min(824px, calc(100dvh - 48px));
+}

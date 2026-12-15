@@ -1,0 +1,10 @@
+{
+  "schema": "peers.plugin/v1",
+  "id": "peers.llmbox",
+  "type": "provider",
+  "name": "LLMBox Provider",
+  "version": "0.1.0",
+  "description": "Independent model provider managed by Station.",
+  "platforms": ["desktop"],
+  "runtime": { "kind": "native" }
+}

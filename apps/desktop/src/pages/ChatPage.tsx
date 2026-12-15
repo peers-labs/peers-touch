@@ -25,6 +25,7 @@ import { useAgentStore } from '../store/agent';
 import { extractMessageArtifacts, useChatStore } from '../store/chat';
 import { ComputerUseTaskEntry } from '../components/agent/computer-use/ComputerUseTaskEntry';
 import { WorkbenchRail } from '../components/agent/workbench/WorkbenchRail';
+import { WorkbenchRailTopActions } from '../components/agent/workbench/WorkbenchRailTopActions';
 import { AgentConversationTitleBar } from '../components/agent/AgentConversationTitleBar';
 import { useWorkbenchTabsStore } from '../store/workbenchTabs';
 
@@ -161,6 +162,7 @@ export function ChatPage({ narrow }: { onOpenProfile?: () => void; narrow?: bool
       </WindowDragRegion>
       {!workbenchPanelOpen && (
         <WorkbenchRail key={`search:${currentSessionKey}`}
+          topActions={<WorkbenchRailTopActions />}
           searchOpen={searchOpen}
           onSearchOpenChange={open => {
             setSearchOpen(open);
@@ -190,6 +192,10 @@ export function ChatPage({ narrow }: { onOpenProfile?: () => void; narrow?: bool
           listLabel={t('agent.chat.navigation.list')}
           placement="right"
           appearance="glass"
+          variant="piano"
+          navigateLabel={t('agent.chat.navigation.jump')}
+          turnLabel={(turnNumber) => t('agent.chat.navigation.turn', { n: turnNumber })}
+          onWheelScroll={(deltaY) => scrollRef.current?.scrollBy({ top: deltaY })}
           onNavigate={id => {
             setSearchQuery('');
             pinConversationIndex(id);

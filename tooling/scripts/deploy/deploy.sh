@@ -460,8 +460,12 @@ case "$cmd" in
     fi
 
     echo "[3/5] Building ..."
+    # Record the reviewed env-repository revision alongside the product commit
+    # so release-cut commands (e.g. x-config) can bind release.json envCommit.
+    PT_ENV_REPO_ROOT="${PT_ENV_REPO:-$(dirname "$PROJECT_ROOT")/env}"
+    PT_ENV_COMMIT="$(git -C "$PT_ENV_REPO_ROOT" rev-parse HEAD 2>/dev/null || echo unknown)"
     if [[ -n "${PT_DEPLOY_BUILD_CMD:-}" ]]; then
-      ssh_run "cd \$HOME/$PT_DEPLOY_PATH && ${SOCIAL_ACCEPTANCE_ENV_PREFIX}PEERS_TOUCH_BUILD_COMMIT=\$(git rev-parse HEAD) PEERS_TOUCH_BUILD_LABEL=$BRANCH PEERS_TOUCH_BUILD_TIME=\$(date -u +%Y-%m-%dT%H:%M:%SZ) $PT_DEPLOY_BUILD_CMD"
+      ssh_run "cd \$HOME/$PT_DEPLOY_PATH && ${SOCIAL_ACCEPTANCE_ENV_PREFIX}PEERS_TOUCH_BUILD_COMMIT=\$(git rev-parse HEAD) PEERS_TOUCH_ENV_COMMIT=${PT_ENV_COMMIT} PEERS_TOUCH_BUILD_LABEL=$BRANCH PEERS_TOUCH_BUILD_TIME=\$(date -u +%Y-%m-%dT%H:%M:%SZ) $PT_DEPLOY_BUILD_CMD"
     else
       case "$PT_DEPLOY_ROLE" in
         station)

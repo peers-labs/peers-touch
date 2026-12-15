@@ -533,6 +533,104 @@ describe('Agent composer readiness projection', () => {
     });
   });
 
+  it('does not block send when the only unavailable capabilities are platform-inapplicable', () => {
+    const messageBinding = create(AgentCapabilityBindingSchema, {
+      bindingId: 'binding-message',
+      agentId: 'agent-1',
+      capabilityId: 'message.send',
+      capabilityVersion: '1',
+      enabled: true,
+      expectedAgentVersion: 8n,
+      revision: 1n,
+    });
+    const snapshot = create(CapabilityReadinessSnapshotSchema, {
+      snapshotId: 'readiness-platform',
+      agentId: 'agent-1',
+      runtimeSnapshotId: 'runtime-1',
+      modelCapabilities: create(RuntimeCapabilitySnapshotSchema, { snapshotId: 'runtime-1' }),
+      bindingRevisions: ['agent:agent-1:8', 'binding:binding-message:1', 'binding:binding-mcp:3'],
+      capabilities: [
+        {
+          capabilityId: 'message.send',
+          capabilityVersion: '1',
+          bindingId: 'binding-message',
+          bindingRevision: 1n,
+          state: CapabilityReadinessState.UNAVAILABLE,
+          authority: 'station-capability-authority',
+          reasonCode: 'capability_unavailable_on_platform',
+        },
+        {
+          capabilityId: mcpBinding.capabilityId,
+          capabilityVersion: mcpBinding.capabilityVersion,
+          bindingId: mcpBinding.bindingId,
+          bindingRevision: mcpBinding.revision,
+          state: CapabilityReadinessState.READY,
+          authority: 'station-capability-authority',
+          reasonCode: 'capability_ready',
+        },
+      ],
+      createdAt: timestampFromDate(new Date(1_000)),
+      expiresAt: timestampFromDate(new Date(10_000)),
+    });
+
+    expect(projectAgentComposerReadiness(
+      'agent-1',
+      8,
+      [messageBinding, mcpBinding],
+      snapshot,
+      5_000,
+    )).toMatchObject({ state: 'ready', canSend: true });
+  });
+
+  it('still blocks send when a platform-supported capability is unavailable', () => {
+    const messageBinding = create(AgentCapabilityBindingSchema, {
+      bindingId: 'binding-message',
+      agentId: 'agent-1',
+      capabilityId: 'message.send',
+      capabilityVersion: '1',
+      enabled: true,
+      expectedAgentVersion: 8n,
+      revision: 1n,
+    });
+    const snapshot = create(CapabilityReadinessSnapshotSchema, {
+      snapshotId: 'readiness-mixed',
+      agentId: 'agent-1',
+      runtimeSnapshotId: 'runtime-1',
+      modelCapabilities: create(RuntimeCapabilitySnapshotSchema, { snapshotId: 'runtime-1' }),
+      bindingRevisions: ['agent:agent-1:8', 'binding:binding-message:1', 'binding:binding-mcp:3'],
+      capabilities: [
+        {
+          capabilityId: 'message.send',
+          capabilityVersion: '1',
+          bindingId: 'binding-message',
+          bindingRevision: 1n,
+          state: CapabilityReadinessState.UNAVAILABLE,
+          authority: 'station-capability-authority',
+          reasonCode: 'capability_unavailable_on_platform',
+        },
+        {
+          capabilityId: mcpBinding.capabilityId,
+          capabilityVersion: mcpBinding.capabilityVersion,
+          bindingId: mcpBinding.bindingId,
+          bindingRevision: mcpBinding.revision,
+          state: CapabilityReadinessState.UNAVAILABLE,
+          authority: 'station-capability-authority',
+          reasonCode: 'client_capability_unavailable',
+        },
+      ],
+      createdAt: timestampFromDate(new Date(1_000)),
+      expiresAt: timestampFromDate(new Date(10_000)),
+    });
+
+    expect(projectAgentComposerReadiness(
+      'agent-1',
+      8,
+      [messageBinding, mcpBinding],
+      snapshot,
+      5_000,
+    )).toMatchObject({ state: 'unavailable', canSend: false, reasonCode: 'client_capability_unavailable' });
+  });
+
   it('allows a model turn when the Agent has no enabled capability bindings', () => {
     expect(projectAgentComposerReadiness(
       'agent-1',

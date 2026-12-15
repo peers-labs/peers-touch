@@ -1,0 +1,186 @@
+{
+  "schema_version": 1,
+  "diagram_type": "sequence",
+  "meta": {
+    "title": "How plugins run inside their boundary",
+    "subtitle": "B1 runs in an isolated Lynx runtime and reaches capabilities only through the typed Bridge and Gateway. B2 is a supervised OS process over stdio with limits and a target allow-listed environment. B0 runs no code; B3 is same-process and official-only.",
+    "locale": "en",
+    "output": "plugin-sandbox.en.html",
+    "visual_preset": "signal-flow",
+    "quality_profile": "showcase",
+    "column_fit": "spread",
+    "viewBox": [1280, 926]
+  },
+  "participants": [
+    {
+      "id": "surface",
+      "type": "frontend",
+      "label": "Host Surface",
+      "sublabel": "managed container"
+    },
+    {
+      "id": "b1",
+      "type": "external",
+      "label": "Applet B1",
+      "sublabel": "isolated Lynx"
+    },
+    {
+      "id": "bridge",
+      "type": "security",
+      "label": "Bridge Gateway",
+      "sublabel": "validate · quota"
+    },
+    {
+      "id": "cap",
+      "type": "backend",
+      "label": "Host Capability",
+      "sublabel": "file · device · net"
+    },
+    {
+      "id": "sup",
+      "type": "backend",
+      "label": "Process Supervisor",
+      "sublabel": "spawn · restart"
+    },
+    {
+      "id": "b2",
+      "type": "external",
+      "label": "Process B2",
+      "sublabel": "RPC / MCP"
+    }
+  ],
+  "segments": [
+    {
+      "from": 148,
+      "to": 376,
+      "label": "B1 sandboxed UI call"
+    },
+    {
+      "from": 402,
+      "to": 718,
+      "label": "B2 supervised process call"
+    }
+  ],
+  "messages": [
+    {
+      "id": "m1",
+      "from": "surface",
+      "to": "b1",
+      "y": 180,
+      "label": "Mount bundle in managed LynxView; no host imports",
+      "variant": "emphasis"
+    },
+    {
+      "id": "m2",
+      "from": "b1",
+      "to": "bridge",
+      "y": 224,
+      "label": "RuntimeInvokeEnvelope (applet.bridge)"
+    },
+    {
+      "id": "m3",
+      "from": "bridge",
+      "to": "cap",
+      "y": 268,
+      "label": "Validate session/permission/quota, then execute",
+      "variant": "security"
+    },
+    {
+      "id": "m4",
+      "from": "cap",
+      "to": "bridge",
+      "y": 312,
+      "label": "Result or typed error envelope",
+      "variant": "return"
+    },
+    {
+      "id": "m5",
+      "from": "bridge",
+      "to": "b1",
+      "y": 356,
+      "label": "Response; host→UI events via BridgeEvent",
+      "variant": "return"
+    },
+    {
+      "id": "m6",
+      "from": "sup",
+      "to": "b2",
+      "y": 434,
+      "label": "Spawn entry; target allow-listed env + SecretRefs",
+      "variant": "security"
+    },
+    {
+      "id": "m7",
+      "from": "b2",
+      "to": "sup",
+      "y": 478,
+      "label": "initialize; intersect protocol range",
+      "variant": "return"
+    },
+    {
+      "id": "m8",
+      "from": "sup",
+      "to": "bridge",
+      "y": 522,
+      "label": "Policy: installation × scope × actor",
+      "variant": "security"
+    },
+    {
+      "id": "m9",
+      "from": "bridge",
+      "to": "sup",
+      "y": 566,
+      "label": "Decision allow / deny",
+      "variant": "return"
+    },
+    {
+      "id": "m10",
+      "from": "sup",
+      "to": "b2",
+      "y": 610,
+      "label": "RPC method; frame ≤ 4 MiB",
+      "variant": "emphasis"
+    },
+    {
+      "id": "m11",
+      "from": "b2",
+      "to": "sup",
+      "y": 654,
+      "label": "Result/event stream; chunks ≤ 512 KiB",
+      "variant": "return"
+    },
+    {
+      "id": "m12",
+      "from": "sup",
+      "to": "b2",
+      "y": 698,
+      "label": "Crash: backoff restart + replay bindings",
+      "variant": "security"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "B1 UI isolation",
+      "items": [
+        "Separate Lynx/JS runtime; no arbitrary code injected into the host tree.",
+        "No iframe/postMessage or direct Tauri commands; sensitive work runs behind the Gateway."
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "B2 process isolation (gap)",
+      "items": [
+        "Process separation, 4 MiB frames, 512 KiB chunks / 32 MiB resources and restart budgets exist.",
+        "Today the channel path inherits the Station environment; env allow-list and OS sandbox are target work."
+      ]
+    },
+    {
+      "dot": "slate",
+      "title": "B0 and B3",
+      "items": [
+        "B0 is data only, no execution. B3 native SPI is same-process, highest trust, official/vetted with a separate ADR."
+      ]
+    }
+  ]
+}

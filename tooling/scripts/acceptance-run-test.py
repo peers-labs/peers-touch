@@ -188,13 +188,15 @@ class AcceptanceRunTest(unittest.TestCase):
             store = EvidenceStore(root / "artifacts", worktree=REPO_ROOT)
             aggregate = store.latest("acceptance-run")
             report = store.read_json(ArtifactRef.from_dict(aggregate["artifacts"]["run"]))
-            self.assertNotIn("executionBudget", report)
             self.assertEqual([item["id"] for item in report["results"]], [
                 "synthetic-first", "synthetic-downstream",
             ])
             self.assertEqual(report["results"][0]["status"], "failed")
             self.assertEqual(report["results"][1]["status"], "blocked")
             self.assertNotIn("runManifest", report["results"][1])
+            # A default ExecutionBudgetPolicy is always published (PR #54); the
+            # stop-on-failure path dispatched only the first Gate.
+            self.assertEqual(report["executionBudget"]["dispatchedGateCount"], 1)
 
     def test_runtime_capability_selection_is_frozen_and_cannot_omit_file_proof(self) -> None:
         module = load_module()
@@ -297,22 +299,16 @@ class AcceptanceRunTest(unittest.TestCase):
             ), mock.patch(
                 "tooling.acceptance.core.source_identity",
                 return_value=source,
-            ), mock.patch.object(
-                module.subprocess,
-                "run",
-                return_value=completed,
-            ) as run:
+            ), mock.patch("tooling.acceptance.core.GateProcessLauncher") as run:
+                run.return_value.run.return_value = completed
                 self.assertEqual(module.main(), 0)
 
             store = EvidenceStore(artifact_root, worktree=REPO_ROOT)
             latest = store.latest("synthetic-gate")
 
         self.assertEqual(latest["runId"], run_id)
-        gate_call = next(
-            call for call in run.call_args_list if call.kwargs.get("shell")
-        )
         self.assertEqual(
-            gate_call.kwargs["env"]["PT_ACCEPTANCE_RUN_ID"],
+            run.call_args.kwargs["environment"]["PT_ACCEPTANCE_RUN_ID"],
             run_id,
         )
 
@@ -455,11 +451,8 @@ class AcceptanceRunTest(unittest.TestCase):
             ), mock.patch(
                 "tooling.acceptance.core.source_identity",
                 return_value=source,
-            ), mock.patch.object(
-                module.subprocess,
-                "run",
-                return_value=completed,
-            ):
+            ), mock.patch("tooling.acceptance.core.GateProcessLauncher") as launcher:
+                launcher.return_value.run.return_value = completed
                 self.assertEqual(module.main(), 0)
 
             development_root = (
@@ -894,11 +887,8 @@ class AcceptanceRunTest(unittest.TestCase):
             ), mock.patch(
                 "tooling.acceptance.core.source_identity",
                 side_effect=(expected, expected, observed),
-            ), mock.patch.object(
-                module.subprocess,
-                "run",
-                return_value=completed,
-            ) as run:
+            ), mock.patch("tooling.acceptance.core.GateProcessLauncher") as run:
+                run.return_value.run.return_value = completed
                 exit_code = module.main()
 
             store = EvidenceStore(artifact_root, worktree=REPO_ROOT)
@@ -912,9 +902,10 @@ class AcceptanceRunTest(unittest.TestCase):
         self.assertEqual(latest["result"]["sourceDrift"]["expected"], expected)
         self.assertEqual(latest["result"]["sourceDrift"]["observed"], observed)
         self.assertIn("source drifted during aggregate execution", log)
-        gate_call = next(call for call in run.call_args_list if call.kwargs.get("shell"))
-        self.assertEqual(gate_call.kwargs["encoding"], "utf-8")
-        self.assertEqual(gate_call.kwargs["errors"], "replace")
+        gate_call = run.return_value.run.call_args
+        self.assertEqual(gate_call.args[0].argv, ("sh", "-c", "synthetic-command"))
+        self.assertTrue(callable(gate_call.kwargs["work_scope"]))
+        self.assertTrue(callable(gate_call.kwargs["cleanup_scope"]))
 
     def test_budget_source_drift_stops_before_downstream_mutation(self) -> None:
         expected = {
@@ -1276,19 +1267,20 @@ class AcceptanceRunTest(unittest.TestCase):
                 None,
             )
 
-        def run_gate(*_args, **kwargs):
+        def run_gate(launcher, *_args, **_kwargs):
+            environment = launcher._environment
             self.assertEqual(
                 json.loads(
-                    kwargs["env"][module.AGGREGATE_SOURCE_ENV]
+                    environment[module.AGGREGATE_SOURCE_ENV]
                 ),
                 {"commit": "abc123", "workspaceDigest": "clean"},
             )
             self.assertEqual(
-                kwargs["env"]["PT_ACCEPTANCE_DESKTOP_INPUT_MODE"],
+                environment["PT_ACCEPTANCE_DESKTOP_INPUT_MODE"],
                 "exclusive-native-input",
             )
             self.assertEqual(
-                kwargs["env"]["PT_ACCEPTANCE_DESKTOP_INPUT_ISOLATION"],
+                environment["PT_ACCEPTANCE_DESKTOP_INPUT_ISOLATION"],
                 "isolated-gui-session",
             )
             events.append("gate")
@@ -1353,11 +1345,8 @@ class AcceptanceRunTest(unittest.TestCase):
                 module,
                 "provision_runtime_cell",
                 side_effect=provision_runtime_cell,
-            ), mock.patch.object(
-                module.subprocess,
-                "run",
-                side_effect=run_gate,
-            ):
+            ), mock.patch("tooling.acceptance.core.GateProcessLauncher.run",
+                          autospec=True, side_effect=run_gate):
                 exit_code = module.main()
 
         self.assertEqual(exit_code, 1)
@@ -1501,7 +1490,7 @@ class AcceptanceRunTest(unittest.TestCase):
                 None,
             )
 
-        def run_gate(spec, binding, *, capture_output=None):
+        def run_gate(spec, binding, *, capture_output=None, **_scopes):
             events.append("gate")
             binding.close_parent_copy()
             if capture_output is not None:
@@ -1699,7 +1688,7 @@ class AcceptanceRunTest(unittest.TestCase):
 
         environment_provisioner = EnvironmentProvisioner()
 
-        def run_gate(spec, binding, *, capture_output=None):
+        def run_gate(spec, binding, *, capture_output=None, **_scopes):
             binding.close_parent_copy()
             if capture_output is not None:
                 capture_output("", "")
@@ -4753,7 +4742,9 @@ class IncrementalEntryTests(unittest.TestCase):
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(source, target)
         self.catalog = self.root / "tooling/acceptance/gates.yaml"
-        (self.root / ".gitignore").write_text("*.executed\n")
+        # Mirror the canonical worktree ignores: runner-owned session locks live
+        # under .local/ and must not be counted as workspace source changes.
+        (self.root / ".gitignore").write_text("*.executed\n.local/\n")
         self.definitions = {}
         for name in ("a", "b"):
             (self.root / f"{name}.txt").write_text("original\n")
@@ -4844,6 +4835,42 @@ class IncrementalEntryTests(unittest.TestCase):
         self.assertFalse((self.root / "a.executed").exists())
         self.assertFalse((self.root / "b.executed").exists())
 
+    def test_unmapped_docs_change_is_benign_skip(self) -> None:
+        (self.root / "docs").mkdir(exist_ok=True)
+        (self.root / "docs" / "note.md").write_text("documentation only\n")
+        completed = self.runner("--changed-file", "docs/note.md")
+        self.assert_success(completed)
+        self.assertIn('"status": "skipped"', completed.stdout)
+        self.assertIn("no affected Gates", completed.stdout)
+        self.assertNotIn("run: ", completed.stdout)
+        self.assertFalse((self.root / "a.executed").exists())
+        self.assertFalse((self.root / "b.executed").exists())
+
+    def test_dry_run_projects_single_required_cell_without_explicit_flag(self) -> None:
+        (self.root / "c.txt").write_text("changed\n")
+        self.definitions["c"] = {
+            "argv": [sys.executable, "-c", "pass"],
+            "tier": "ci-cheap", "environment": "local",
+            "requiredRuntimeCells": ["desktop-linux-native"],
+        }
+        self.write_catalog()
+        registry_path = self.catalog.parent / "registry.yaml"
+        registry = json.loads(registry_path.read_text())
+        registry["rules"].append({
+            "id": "c", "when": {"paths": ["c.txt"]}, "require": ["c"],
+        })
+        registry_path.write_text(json.dumps(registry))
+        completed = self.runner("--changed-file", "c.txt", "--dry-run")
+        preview_line = next(
+            (line for line in completed.stdout.splitlines() if line.startswith("preview: ")),
+            "",
+        )
+        self.assertTrue(preview_line, completed.stdout + completed.stderr)
+        self.assertNotIn("requires explicit --runtime-cell", completed.stderr)
+        preview = json.loads(preview_line.removeprefix("preview: "))
+        gate_c = next(gate for gate in preview["gates"] if gate["id"] == "c")
+        self.assertEqual(gate_c["runtimeCell"], "desktop-linux-native")
+
     def test_gate_cannot_expand_diff_or_explicit_plan(self) -> None:
         completed = self.runner("--changed-file", "a.txt", "--gate", "b")
         self.assertNotEqual(completed.returncode, 0)
@@ -4913,6 +4940,57 @@ class IncrementalEntryTests(unittest.TestCase):
         self.assert_success(completed)
         self.assertTrue((self.root / "a.executed").exists())
         self.assertFalse((self.root / "b.executed").exists())
+
+
+class PreviewRuntimeCellTests(unittest.TestCase):
+    """Dry-run cell projection must never weaken real dispatch fail-closed checks."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.module = load_module()
+
+    def test_single_required_cell_is_projected(self) -> None:
+        gate = {"id": "g", "requiredRuntimeCells": ["desktop-linux-native"]}
+        self.assertEqual(
+            self.module.preview_runtime_cell(gate, ""),
+            ("desktop-linux-native", ("desktop-linux-native",)),
+        )
+
+    def test_multiple_cells_stay_options(self) -> None:
+        gate = {"id": "g", "requiredRuntimeCells": [
+            "desktop-macos-native", "desktop-linux-native",
+        ]}
+        cell, cells = self.module.preview_runtime_cell(gate, "")
+        self.assertIsNone(cell)
+        self.assertEqual(cells, ("desktop-macos-native", "desktop-linux-native"))
+        fields = self.module.preview_cell_fields(gate, "")
+        self.assertIsNone(fields["runtimeCell"])
+        self.assertEqual(
+            fields["runtimeCellOptions"],
+            ["desktop-macos-native", "desktop-linux-native"],
+        )
+
+    def test_scoped_and_requested_cells_take_precedence(self) -> None:
+        scoped = {
+            "id": "g", "requiredRuntimeCells": ["desktop-macos-native"],
+            "requirementUnit": {"runtimeCell": "desktop-macos-native"},
+        }
+        self.assertEqual(
+            self.module.preview_runtime_cell(scoped, ""),
+            ("desktop-macos-native", ("desktop-macos-native",)),
+        )
+        requested = {"id": "g", "requiredRuntimeCells": [
+            "desktop-macos-native", "desktop-linux-native",
+        ]}
+        self.assertEqual(
+            self.module.preview_runtime_cell(requested, "desktop-linux-native")[0],
+            "desktop-linux-native",
+        )
+
+    def test_real_dispatch_still_requires_explicit_cell(self) -> None:
+        gate = {"id": "g", "requiredRuntimeCells": ["desktop-linux-native"]}
+        with self.assertRaises(SystemExit):
+            self.module.select_runtime_cell(gate, "")
 
 
 if __name__ == "__main__":

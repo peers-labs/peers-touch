@@ -4,9 +4,9 @@ import {
 } from '@peers-touch/ui';
 import type { FederationContext } from '../../gen/proto/domain/federation/federation_projection_service_pb';
 import { useMobileI18n } from '../../app/mobileI18n';
+import { useErrorToast } from '../../app/feedback/useErrorToast';
 import { useVisualKeyboardOverlap } from '../../app/layout/useVisualKeyboardOverlap';
 import { MobileAvatar } from '../../components/MobileAvatar';
-import { MobileNotice } from '../../components/MobileNotice';
 import { actorDisplayName } from '../../features/social/socialProjection';
 import type { ActorSearchResult, PeopleSearchScope } from '../../features/social/socialTypes';
 
@@ -44,6 +44,12 @@ export function FindPeopleSurface({
   const keyboardOverlap = useVisualKeyboardOverlap();
   const style = { '--people-keyboard-overlap': `${keyboardOverlap}px` } as CSSProperties;
   const scopeValue = scope.kind === 'station' ? 'station' : `federation:${scope.federationId}`;
+  // A failure that still leaves results (e.g. a failed friend request or a
+  // background search) is a transient action failure and is announced through
+  // the global toast. A failed search with no results stays in the Empty state
+  // below so the retry action remains on the page.
+  useErrorToast(notice ?? '');
+  useErrorToast(error && results.length > 0 ? error : '');
   return (
     <section className="page-container mobile-detail-page find-people-page"
       style={style} data-product-surface={surfaceId} data-acceptance-id="find-people-page">
@@ -80,11 +86,9 @@ export function FindPeopleSurface({
           onValueChange={value => onScopeChange(typeof value === 'string' && value.startsWith('federation:')
             ? { kind: 'federation', federationId: value.slice('federation:'.length) }
             : { kind: 'station' })} />
-        {notice ? <MobileNotice>{notice}</MobileNotice> : null}
       </div>
       <div className="find-people-results" data-scroll-id="find-people-results"
         aria-live="polite" aria-busy={loading} data-people-search-state={feedback}>
-        {error && results.length > 0 ? <MobileNotice tone="error">{error}</MobileNotice> : null}
         {loading ? <div className="find-people-state" role="status">
           <Spin active /><Text tone="secondary">{t('mobile.contacts.resolving')}</Text>
         </div> : null}

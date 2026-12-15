@@ -195,11 +195,26 @@ def prerequisite_results(
 
     if execution_policy not in {"acceptance", "development"}:
         raise ExecutionBudgetError("unknown prerequisite verification policy")
-    by_id = {result["id"]: result for result in results}
+    by_id = {(result["id"], result.get("runtimeCell")): result for result in results}
     references: list[dict[str, Any]] = []
     unproven: list[str] = []
-    for producer in dependencies(gate["id"], gate):
-        result = by_id.get(producer, {})
+    required = dependencies(gate["id"], gate)
+    units = gate.get("requirementUnit", {}).get("prerequisiteUnits")
+    if units is None:
+        units = [{"gateId": producer, "runtimeCell": None} for producer in required]
+    if (
+        not isinstance(units, list)
+        or any(not isinstance(unit, dict) or set(unit) != {"gateId", "runtimeCell"}
+               or unit["gateId"] not in required for unit in units)
+        or {unit["gateId"] for unit in units} != set(required)
+    ):
+        raise ExecutionBudgetError("prerequisite platform scope does not match the producer graph")
+    for unit in units:
+        producer, cell = unit["gateId"], unit["runtimeCell"]
+        candidates = [result for (gate_id, _), result in by_id.items() if gate_id == producer]
+        result = by_id.get((producer, cell), {}) if cell is not None else (
+            candidates[0] if len(candidates) == 1 else {}
+        )
         reference_field = "developmentManifest" if execution_policy == "development" else "runManifest"
         reference = result.get(reference_field)
         if (
@@ -236,10 +251,13 @@ def prerequisite_results(
                 ):
                     raise ExecutionBudgetError(f"{producer}: original development result changed")
             else:
-                read_gate_proof(store, producer, source, result=result)
+                read_gate_proof(store, producer, source, result=result, runtime_cell=cell)
         except (EvidenceError, KeyError, TypeError, ValueError, OSError) as error:
             raise ExecutionBudgetError(f"{producer}: prerequisite source or proof mismatch") from error
-        references.append({"gateId": producer, reference_field: reference})
+        references.append({
+            "gateId": producer, reference_field: reference,
+            **({"runtimeCell": cell} if cell is not None else {}),
+        })
     return references, unproven
 
 

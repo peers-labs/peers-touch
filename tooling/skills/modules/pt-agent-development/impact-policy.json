@@ -399,7 +399,7 @@
         "apps/desktop/src-tauri/src/application/skills_market/**",
         "apps/desktop/src-tauri/src/application/tools/**",
       "apps/desktop/src-tauri/src/application/terminal/**",
-      "apps/desktop/src-tauri/src/application/plugins/**",
+      "apps/desktop/src-tauri/src/application/extensibility/**",
         "apps/desktop/src-tauri/src/application/workspace/**",
         "apps/desktop/src-tauri/src/application/audit/**",
         "apps/desktop/src-tauri/src/interface/tauri_commands/agent*.rs",

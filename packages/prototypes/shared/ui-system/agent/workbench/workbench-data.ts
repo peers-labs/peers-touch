@@ -20,8 +20,10 @@ export const WORKBENCH_TOOL_GROUPS: readonly WorkbenchToolGroup[] = ['workspace'
 
 /** Single registry consumed by the floating rail, launcher, tab strip and add menu. */
 export const WORKBENCH_TOOLS: readonly WorkbenchToolMeta[] = [
+  { id: 'tasks', iconId: 'list-todo', labelKey: 'agent.wb.tool.tasks', descKey: 'agent.wb.desc.tasks', group: 'workspace' },
   { id: 'summary', iconId: 'list-checks', labelKey: 'agent.wb.tool.summary', descKey: 'agent.wb.desc.summary', group: 'workspace' },
   { id: 'file', iconId: 'folder-tree', labelKey: 'agent.wb.tool.file', descKey: 'agent.wb.desc.file', group: 'workspace' },
+  { id: 'output', iconId: 'eye', labelKey: 'agent.wb.tool.output', descKey: 'agent.wb.desc.output', group: 'workspace', contextOnly: true },
   { id: 'browser', iconId: 'globe', labelKey: 'agent.wb.tool.browser', descKey: 'agent.wb.desc.browser', group: 'workspace' },
   { id: 'terminal', iconId: 'terminal', labelKey: 'agent.wb.tool.terminal', descKey: 'agent.wb.desc.terminal', group: 'session' },
   { id: 'memory', iconId: 'brain', labelKey: 'agent.wb.tool.memory', descKey: 'agent.wb.desc.memory', group: 'session' },

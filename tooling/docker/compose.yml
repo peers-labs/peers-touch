@@ -94,6 +94,16 @@ services:
       PEERS_OAUTH_GOOGLE_CLIENT_ID: ${PEERS_OAUTH_GOOGLE_CLIENT_ID:-}
       PEERS_OAUTH_GOOGLE_CLIENT_SECRET: ${PEERS_OAUTH_GOOGLE_CLIENT_SECRET:-}
       PEERS_OAUTH_GOOGLE_REDIRECT_URIS: ${PEERS_OAUTH_GOOGLE_REDIRECT_URIS:-}
+      # UEA-D15 Plugin Gateway. It stays disabled unless PEERS_PLUGIN_GATEWAY_KEY
+      # (>=32 bytes) is supplied; an empty key makes ProductionServerHandlers
+      # skip mounting so Station boots exactly as before. The three durable
+      # stores default under the peers_data volume once the gateway is enabled;
+      # the catalog/whitelist is seeded by a trusted registration step.
+      PEERS_PLUGIN_GATEWAY_KEY: ${PEERS_PLUGIN_GATEWAY_KEY:-}
+      PEERS_PLUGIN_GATEWAY_ADMIN_PTIDS: ${PEERS_PLUGIN_GATEWAY_ADMIN_PTIDS:-}
+      PEERS_PLUGIN_GATEWAY_CATALOG_FILE: ${PEERS_PLUGIN_GATEWAY_CATALOG_FILE:-/app/data/plugin-gateway/catalog.json}
+      PEERS_PLUGIN_GATEWAY_REVOCATION_FILE: ${PEERS_PLUGIN_GATEWAY_REVOCATION_FILE:-/app/data/plugin-gateway/revocations.json}
+      PEERS_PLUGIN_GATEWAY_AUDIT_FILE: ${PEERS_PLUGIN_GATEWAY_AUDIT_FILE:-/app/data/plugin-gateway/audit.jsonl}
       # Canonical Station-owned durable files, including Messaging attachment
       # blobs, must resolve inside the named peers_data volume.
       PEERS_DATA_DIR: /app/data

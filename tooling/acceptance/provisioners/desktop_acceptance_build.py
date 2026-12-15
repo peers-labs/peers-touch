@@ -21,6 +21,7 @@ from typing import Any, Iterator
 
 from tooling.acceptance.core.errors import (
     BlockedError, EphemeralLaunchCleanupFailed, EphemeralLaunchError,
+    SuiteRuntimeError,
 )
 from tooling.acceptance.core.evidence_store import (
     current_artifact_ref,
@@ -40,9 +41,12 @@ from tooling.acceptance.input_owners.installed_inputs import (
     application_bundle_input, verify_application_bundle,
 )
 from tooling.acceptance.provisioners.desktop_build_stages import (
+    SharedCompileCacheConfigError,
+    build_identity_environment,
     build_input_key,
     closure_workspace_digest,
     frontend_identity,
+    resolve_shared_compile_cache,
 )
 
 
@@ -128,6 +132,17 @@ class DesktopAcceptanceBuild:
         self.environment.update(
             VITE_ACCEPTANCE_HARNESS="1", TAURI_CONFIG=TAURI_CONFIG,
         )
+        # Opt-in shared compile cache (MAT-T3). Default off leaves the ambient
+        # environment and therefore the default build identity untouched. Any
+        # misconfiguration fails closed with a stable core typed error.
+        try:
+            self.shared_compile_cache = resolve_shared_compile_cache(
+                self.environment, root=self.root,
+            )
+        except SharedCompileCacheConfigError as error:
+            raise SuiteRuntimeError(error.code, error.detail) from error
+        if self.shared_compile_cache is not None:
+            self.environment.update(self.shared_compile_cache["environment"])
         self.observation: dict[str, Any] = {}
         self._ends = 0.0
         self._attempt: Path | None = None
@@ -337,21 +352,7 @@ class DesktopAcceptanceBuild:
                 "sha256": file_digest(Path("/usr/bin/codesign")),
             }
         # Build-affecting ambient configuration is hashed, never serialized.
-        build_environment = {
-            name: value for name, value in self.environment.items()
-            if name.startswith((
-                "CARGO_", "RUST", "TAURI_", "VITE_", "npm_config_", "PNPM_",
-                "CC_", "CXX_", "AR_", "CFLAGS_", "LDFLAGS_", "OPENSSL_",
-                "SCCACHE_", "PROTOC", "GO",
-            )) or name in {
-                "PATH", "NODE_OPTIONS", "NODE_ENV", "CC", "CXX", "AR",
-                "CFLAGS", "CXXFLAGS", "LDFLAGS", "SDKROOT", "DEVELOPER_DIR",
-                "MACOSX_DEPLOYMENT_TARGET", "RANLIB",
-                "PT_BUILD_SOURCE_COMMIT", "PT_DESKTOP_E2E", "PEERS_STATION_URL",
-                "PEERS_TOUCH_EXTERNAL_LYNX_APPLETS",
-                "PT_NATIVE_RUNTIME_HELPER",
-            }
-        }
+        build_environment = build_identity_environment(self.environment)
         cargo_home = Path(self.environment.get("CARGO_HOME", str(Path.home() / ".cargo")))
         paths = {
             cargo_home / "config", cargo_home / "config.toml",
@@ -545,6 +546,14 @@ class DesktopAcceptanceBuild:
             "closureDigest": identity["closureDigest"],
             "workspaceDigest": identity["workspaceDigest"],
             "receiptPresent": isinstance(receipt, dict) and bool(receipt),
+            "sharedCompileCache": (
+                {
+                    "backend": self.shared_compile_cache["backend"],
+                    "cacheDir": self.shared_compile_cache["cacheDir"],
+                }
+                if self.shared_compile_cache is not None
+                else None
+            ),
         }
 
     def _bundle_application(self, executable: Path) -> dict[str, Any]:
@@ -627,6 +636,14 @@ class DesktopAcceptanceBuild:
             "owner": BUILD_OWNER, "stage": "lock", "status": "PREPARING",
             "deadlineSeconds": self.timeout,
             "buildStartedAt": datetime.now(timezone.utc).isoformat(),
+            "sharedCompileCache": (
+                {
+                    "backend": self.shared_compile_cache["backend"],
+                    "cacheDir": self.shared_compile_cache["cacheDir"],
+                }
+                if self.shared_compile_cache is not None
+                else None
+            ),
         }
         self._attempt = self.state / "attempts" / uuid.uuid4().hex
         cancellation = ExecutionDeadline(

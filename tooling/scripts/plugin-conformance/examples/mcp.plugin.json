@@ -1,0 +1,10 @@
+{
+  "schema": "peers.plugin/v1",
+  "id": "peers.github-readonly",
+  "type": "mcp",
+  "name": "GitHub Read-only MCP",
+  "version": "0.1.0",
+  "description": "Read-only GitHub issue and pull request tools over MCP.",
+  "platforms": ["desktop", "web"],
+  "runtime": { "kind": "native" }
+}

@@ -1,0 +1,186 @@
+{
+  "schema_version": 1,
+  "diagram_type": "sequence",
+  "meta": {
+    "title": "插件如何在边界内运行",
+    "subtitle": "B1 运行在隔离 Lynx 运行时，只能经类型化 Bridge 与网关访问能力；B2 是受监督的操作系统进程，经 stdio 通信，带上限与目标态白名单环境。B0 不执行代码；B3 同进程、仅限官方。",
+    "locale": "zh",
+    "output": "plugin-sandbox.zh.html",
+    "visual_preset": "signal-flow",
+    "quality_profile": "showcase",
+    "column_fit": "spread",
+    "viewBox": [1280, 926]
+  },
+  "participants": [
+    {
+      "id": "surface",
+      "type": "frontend",
+      "label": "宿主界面",
+      "sublabel": "受管容器"
+    },
+    {
+      "id": "b1",
+      "type": "external",
+      "label": "Applet B1",
+      "sublabel": "隔离 Lynx"
+    },
+    {
+      "id": "bridge",
+      "type": "security",
+      "label": "Bridge 网关",
+      "sublabel": "校验 · 配额"
+    },
+    {
+      "id": "cap",
+      "type": "backend",
+      "label": "宿主能力",
+      "sublabel": "文件 · 设备 · 网络"
+    },
+    {
+      "id": "sup",
+      "type": "backend",
+      "label": "进程监督器",
+      "sublabel": "启动 · 重启"
+    },
+    {
+      "id": "b2",
+      "type": "external",
+      "label": "进程 B2",
+      "sublabel": "RPC / MCP"
+    }
+  ],
+  "segments": [
+    {
+      "from": 148,
+      "to": 376,
+      "label": "B1 沙箱界面调用"
+    },
+    {
+      "from": 402,
+      "to": 718,
+      "label": "B2 受监督进程调用"
+    }
+  ],
+  "messages": [
+    {
+      "id": "m1",
+      "from": "surface",
+      "to": "b1",
+      "y": 180,
+      "label": "在受管 LynxView 挂载包；不 import 宿主 API",
+      "variant": "emphasis"
+    },
+    {
+      "id": "m2",
+      "from": "b1",
+      "to": "bridge",
+      "y": 224,
+      "label": "RuntimeInvokeEnvelope（applet.bridge）"
+    },
+    {
+      "id": "m3",
+      "from": "bridge",
+      "to": "cap",
+      "y": 268,
+      "label": "校验会话/权限/配额后执行",
+      "variant": "security"
+    },
+    {
+      "id": "m4",
+      "from": "cap",
+      "to": "bridge",
+      "y": 312,
+      "label": "结果或类型化错误信封",
+      "variant": "return"
+    },
+    {
+      "id": "m5",
+      "from": "bridge",
+      "to": "b1",
+      "y": 356,
+      "label": "响应；宿主→UI 事件走 BridgeEvent",
+      "variant": "return"
+    },
+    {
+      "id": "m6",
+      "from": "sup",
+      "to": "b2",
+      "y": 434,
+      "label": "启动入口；目标白名单环境 + SecretRef",
+      "variant": "security"
+    },
+    {
+      "id": "m7",
+      "from": "b2",
+      "to": "sup",
+      "y": 478,
+      "label": "initialize；协议区间求交",
+      "variant": "return"
+    },
+    {
+      "id": "m8",
+      "from": "sup",
+      "to": "bridge",
+      "y": 522,
+      "label": "策略：安装 × 权限 × 操作者",
+      "variant": "security"
+    },
+    {
+      "id": "m9",
+      "from": "bridge",
+      "to": "sup",
+      "y": 566,
+      "label": "允许 / 拒绝",
+      "variant": "return"
+    },
+    {
+      "id": "m10",
+      "from": "sup",
+      "to": "b2",
+      "y": 610,
+      "label": "RPC 方法；帧 ≤ 4 MiB",
+      "variant": "emphasis"
+    },
+    {
+      "id": "m11",
+      "from": "b2",
+      "to": "sup",
+      "y": 654,
+      "label": "结果/事件流；分块 ≤ 512 KiB",
+      "variant": "return"
+    },
+    {
+      "id": "m12",
+      "from": "sup",
+      "to": "b2",
+      "y": 698,
+      "label": "崩溃：退避重启并重放绑定",
+      "variant": "security"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "B1 界面隔离",
+      "items": [
+        "独立 Lynx/JS 运行时；任意代码不得注入宿主组件树。",
+        "禁止 iframe/postMessage 与直接 Tauri command；敏感操作在网关后。"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "B2 进程隔离（缺口）",
+      "items": [
+        "已有进程隔离、4 MiB 帧、512 KiB 分块 / 32 MiB 资源上限与重启预算。",
+        "现状渠道路径继承 Station 环境；环境白名单与 OS 沙箱是目标工作。"
+      ]
+    },
+    {
+      "dot": "slate",
+      "title": "B0 与 B3",
+      "items": [
+        "B0 只是数据，不执行。B3 原生 SPI 同进程、最高信任，仅限官方/经审查方并需单独 ADR。"
+      ]
+    }
+  ]
+}

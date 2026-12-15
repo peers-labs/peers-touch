@@ -1,0 +1,68 @@
+{
+  "version": 1,
+  "id": "chat-details-panel-boundary",
+  "domain": "chat",
+  "status": "active",
+  "owners": ["chat"],
+  "source_paths": [
+    "apps/desktop/src/components/chat/ChatDetailPanel.tsx",
+    "docs/client/desktop/chat-layout-contract.md",
+    "tooling/acceptance/gates/chat/detail_panel_boundary.py",
+    "tooling/acceptance/gates/chat/detail_panel_boundary_test.py",
+    "tooling/acceptance/gates/chat/native_single_station_two_client_entry.py",
+    "tooling/acceptance/gates/chat/native_single_station_two_client_e2e.py"
+  ],
+  "required_gates": ["chat-native-single-station-two-client-e2e"],
+  "acceptance": {
+    "product_truths": [
+      "Opening and reopening native Direct Details preserves its full-height 1 CSS px theme divider, visible screenshot pixels and adjacency to the conversation",
+      "The existing same-Station Direct messaging, receipt, identity and cleanup assertions all remain mandatory"
+    ],
+    "surfaces": [{"type": "native-desktop", "selector": "[data-chat-detail-panel=\"open\"]"}]
+  },
+  "constraints": [
+    "Reuse the original one-Station two-actor native producer; do not launch another runtime or log in again to observe the divider",
+    "Source text, synthetic pixel fixtures and geometry alone do not prove the native divider",
+    "A current-source Group run uses the same oracle in chat-native-group-mls-e2e",
+    "Both themes, Saved Messages and resized windows need separately observed native states and remain unproven when absent"
+  ],
+  "execution": {
+    "consumes": [],
+    "cases": [{
+      "id": "direct-open-reopen",
+      "producerGate": "chat-native-single-station-two-client-e2e",
+      "sourcePaths": [
+        "apps/desktop/src/components/chat/ChatDetailPanel.tsx",
+        "tooling/acceptance/gates/chat/detail_panel_boundary.py",
+        "tooling/acceptance/gates/chat/native_single_station_two_client_entry.py",
+        "tooling/acceptance/gates/chat/native_single_station_two_client_e2e.py"
+      ],
+      "steps": ["tooling/acceptance/gates/chat/native_single_station_two_client_entry.py#NativeSingleStationTwoClientEntrypoint.prove_additional_journey_assertions"],
+      "assertions": [
+        "tooling/acceptance/gates/chat/detail_panel_boundary.py#DIRECT_DETAIL_BOUNDARY_ASSERTIONS:direct_details_opened_geometry",
+        "tooling/acceptance/gates/chat/detail_panel_boundary.py#DIRECT_DETAIL_BOUNDARY_ASSERTIONS:direct_details_opened_pixels",
+        "tooling/acceptance/gates/chat/detail_panel_boundary.py#DIRECT_DETAIL_BOUNDARY_ASSERTIONS:direct_details_reopened_geometry",
+        "tooling/acceptance/gates/chat/detail_panel_boundary.py#DIRECT_DETAIL_BOUNDARY_ASSERTIONS:direct_details_reopened_pixels"
+      ],
+      "dependencies": [],
+      "unitVariants": ["macos"],
+      "minimumSeconds": 0,
+      "variants": [{
+        "id": "macos",
+        "runtimeCell": "desktop-macos-native",
+        "evidenceClass": "UI",
+        "conditions": ["same-station", "direct-details-open-reopen", "rendered-divider-pixels"],
+        "topology": {
+          "stations": ["station-four"],
+          "federations": [],
+          "relays": [],
+          "actors": ["alice", "bob"],
+          "clients": [
+            {"id": "alice", "kind": "desktop", "platform": "macos", "deviceKind": "native", "device": "alice-desktop", "actor": "alice", "station": "station-four"},
+            {"id": "bob", "kind": "desktop", "platform": "macos", "deviceKind": "native", "device": "bob-desktop", "actor": "bob", "station": "station-four"}
+          ]
+        }
+      }]
+    }]
+  }
+}

@@ -1,0 +1,48 @@
+{
+  "kind": "peers-touch-architecture-diagram",
+  "schemaVersion": 3,
+  "id": "acceptance.authority-map",
+  "module": "acceptance",
+  "viewpoint": "authority-map",
+  "layout": "matrix",
+  "output": "authority-map.svg",
+  "title": "Acceptance 当前权威矩阵",
+  "canvas": { "width": 1700, "height": 930 },
+  "edgeMeaning": null,
+  "scene": {
+    "owners": [
+      { "id": "business", "title": "Business" },
+      { "id": "runner", "title": "Runner" },
+      { "id": "input", "title": "Input Owner" },
+      { "id": "provisioner", "title": "Provisioner" },
+      { "id": "suite", "title": "Suite" },
+      { "id": "store", "title": "Store" },
+      { "id": "proof", "title": "Proof Reader" },
+      { "id": "finalizer", "title": "Finalizer" }
+    ],
+    "concerns": [
+      { "id": "product", "title": "产品义务 / Oracle / 证据类别" },
+      { "id": "scope", "title": "范围 / 顺序 / 请求总期限" },
+      { "id": "inputs", "title": "真实装备与执行输入观察" },
+      { "id": "resources", "title": "资源准备 / binding / 回收" },
+      { "id": "runtime", "title": "Suite handle / 私有生产去重" },
+      { "id": "inventory", "title": "原始 inventory / manifest" },
+      { "id": "eligibility", "title": "原始证明资格判定" },
+      { "id": "authority", "title": "所需最终封存 authority" },
+      { "id": "operation", "title": "原业务操作 / 断言" },
+      { "id": "continuation", "title": "原 Session 有界续跑" }
+    ],
+    "assignments": [
+      { "concern": "product", "owner": "business" },
+      { "concern": "scope", "owner": "runner" },
+      { "concern": "inputs", "owner": "input" },
+      { "concern": "resources", "owner": "provisioner" },
+      { "concern": "runtime", "owner": "suite" },
+      { "concern": "inventory", "owner": "store" },
+      { "concern": "eligibility", "owner": "proof" },
+      { "concern": "authority", "owner": "finalizer" },
+      { "concern": "operation", "owner": "business" },
+      { "concern": "continuation", "owner": "runner" }
+    ]
+  }
+}

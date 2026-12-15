@@ -1,0 +1,96 @@
+{
+  "version": 1,
+  "id": "chat-mixed-client-same-station",
+  "domain": "chat",
+  "status": "active",
+  "owners": ["chat"],
+  "source_paths": [
+    "tooling/acceptance/environments/chat-mixed-native.yaml",
+    "tooling/acceptance/provisioners/mobile_simulator.py",
+    "tooling/acceptance/gates/chat/mixed_native_runtime.py",
+    "tooling/acceptance/gates/chat/lifecycle_mixed_client_same_station.py"
+  ],
+  "required_gates": ["chat-lifecycle-mixed-client-same-station-e2e"],
+  "acceptance": {
+    "product_truths": [
+      "Desktop and Mobile select the exact Station, authenticate their isolated Fixture actors through native UI, and enter Chat once per Suite",
+      "Desktop and Mobile exchange canonical Direct and Group messages on the same Station",
+      "The original six mixed Chat assertions remain mandatory and keep their HARNESS evidence class"
+    ],
+    "surfaces": [
+      {"type": "native-desktop", "selector": "[data-social-chat-layout]"},
+      {"type": "native-mobile", "selector": "[data-product-surface='shell.chat-tab']"}
+    ]
+  },
+  "constraints": [
+    "one Station, one Desktop, one iOS Simulator and two distinct actors are the complete same-Station topology",
+    "Station selection, password login and Chat entry cannot be satisfied by Harness actions",
+    "HARNESS messaging observations do not prove visible message interaction or rendering",
+    "all original assertions and final cleanup must pass before the original Gate result is sealed",
+    "cross-Station, Linux, Windows, Android and physical-device behavior remain outside this Feature"
+  ],
+  "execution": {
+    "consumes": [],
+    "cases": [
+      {
+        "id": "entry",
+        "producerGate": "chat-lifecycle-mixed-client-same-station-e2e",
+        "sourcePaths": ["tooling/acceptance/gates/chat/lifecycle_mixed_client_same_station.py"],
+        "steps": ["tooling/acceptance/gates/chat/lifecycle_mixed_client_same_station.py#MixedClientSameStationGate.verify_entry"],
+        "assertions": ["tooling/acceptance/gates/chat/lifecycle_mixed_client_same_station.py#ENTRY_ASSERTIONS:station_login_chat_entry"],
+        "dependencies": [],
+        "unitVariants": ["macos-ios"],
+        "minimumSeconds": 0,
+        "variants": [{
+          "id": "macos-ios",
+          "runtimeCell": "desktop-macos-native",
+          "evidenceClass": "UI",
+          "conditions": ["same-station", "distinct-actors", "native-station-login-chat-entry"],
+          "topology": {
+            "stations": ["station-primary"],
+            "federations": [{"id": "chat-fixture", "members": {"station-primary": "active"}}],
+            "relays": [],
+            "actors": ["alice", "charlie"],
+            "clients": [
+              {"id": "desktop-alice", "kind": "desktop", "platform": "macos", "deviceKind": "native", "device": "desktop-alice", "actor": "alice", "station": "station-primary"},
+              {"id": "sim-ios-peer", "kind": "mobile", "platform": "ios", "deviceKind": "simulator", "device": "sim-ios-peer", "actor": "charlie", "station": "station-primary"}
+            ]
+          }
+        }]
+      },
+      {
+        "id": "messaging",
+        "producerGate": "chat-lifecycle-mixed-client-same-station-e2e",
+        "sourcePaths": ["tooling/acceptance/gates/chat/lifecycle_mixed_client_same_station.py"],
+        "steps": ["tooling/acceptance/gates/chat/lifecycle_mixed_client_same_station.py#MixedClientSameStationGate.verify_messaging"],
+        "assertions": [
+          "tooling/acceptance/gates/chat/lifecycle_mixed_client_same_station.py#REQUIRED_ASSERTIONS:direct_message_delivery",
+          "tooling/acceptance/gates/chat/lifecycle_mixed_client_same_station.py#REQUIRED_ASSERTIONS:group_message_delivery",
+          "tooling/acceptance/gates/chat/lifecycle_mixed_client_same_station.py#REQUIRED_ASSERTIONS:read_receipt_convergence",
+          "tooling/acceptance/gates/chat/lifecycle_mixed_client_same_station.py#REQUIRED_ASSERTIONS:typing_indicator_cross_client",
+          "tooling/acceptance/gates/chat/lifecycle_mixed_client_same_station.py#REQUIRED_ASSERTIONS:attachment_preview_parity",
+          "tooling/acceptance/gates/chat/lifecycle_mixed_client_same_station.py#REQUIRED_ASSERTIONS:conversation_list_sync"
+        ],
+        "dependencies": [{"kind": "temporal", "case": "chat-mixed-client-same-station/entry"}],
+        "unitVariants": ["macos-ios"],
+        "minimumSeconds": 0,
+        "variants": [{
+          "id": "macos-ios",
+          "runtimeCell": "desktop-macos-native",
+          "evidenceClass": "HARNESS",
+          "conditions": ["same-station", "distinct-actors", "original-complete-assertion-contract"],
+          "topology": {
+            "stations": ["station-primary"],
+            "federations": [{"id": "chat-fixture", "members": {"station-primary": "active"}}],
+            "relays": [],
+            "actors": ["alice", "charlie"],
+            "clients": [
+              {"id": "desktop-alice", "kind": "desktop", "platform": "macos", "deviceKind": "native", "device": "desktop-alice", "actor": "alice", "station": "station-primary"},
+              {"id": "sim-ios-peer", "kind": "mobile", "platform": "ios", "deviceKind": "simulator", "device": "sim-ios-peer", "actor": "charlie", "station": "station-primary"}
+            ]
+          }
+        }]
+      }
+    ]
+  }
+}

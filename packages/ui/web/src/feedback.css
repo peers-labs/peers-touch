@@ -37,3 +37,23 @@
 .pt-toast > .pt-button { flex-shrink: 0; }
 .pt-toast[data-tone="danger"] { color: var(--pt-danger); }
 .pt-toast[data-tone="warning"] { color: var(--pt-warning); }
+
+/* Mobile-only placement. Promoted from apps/mobile app-layer overrides so the
+   ui-surface-authority guard stays green. apps/mobile/src/main.tsx sets
+   data-platform="mobile" on <html>; Desktop never sets it, so these do not
+   change Desktop layout. */
+[data-platform='mobile'] .pt-toast-host[data-category='process'] {
+  inset-inline-end: auto;
+  left: 50%;
+  right: auto;
+  bottom: calc(var(--safe-area-bottom) + 76px);
+  transform: translateX(-50%);
+  width: min(92vw, 420px);
+  align-items: stretch;
+}
+[data-platform='mobile'] .pt-toast-host[data-category='process'] .pt-toast {
+  width: 100%;
+}
+[data-platform='mobile'] .pt-toast-host[data-category='function'] {
+  top: calc(var(--safe-area-top, env(safe-area-inset-top, 0px)) + 8px);
+}

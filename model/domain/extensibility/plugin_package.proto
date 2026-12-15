@@ -1,0 +1,162 @@
+syntax = "proto3";
+
+package peers_touch.model.extensibility.v1;
+
+import "domain/extensibility/extension_point.proto";
+
+option go_package = "github.com/peers-labs/peers-touch/station/frame/touch/model/extensibility;extensibility";
+
+// Plugin package / manifest contract (UEA data-model). This is the canonical
+// projection of the peers.plugin/v1 JSON descriptor. Pre-release rule (D18):
+// evolve only by adding optional fields/enum values inside v1; never introduce
+// a v2. The messages below are the C0 skeleton and are not yet served by a
+// runtime.
+
+// Matches plugin.schema.json "type" enum (six shipped kinds).
+enum PluginType {
+  PLUGIN_TYPE_UNSPECIFIED = 0;
+  PLUGIN_TYPE_APPLET = 1;
+  PLUGIN_TYPE_STOREFRONT = 2;
+  PLUGIN_TYPE_SKILL = 3;
+  PLUGIN_TYPE_AGENT = 4;
+  PLUGIN_TYPE_MCP = 5;
+  PLUGIN_TYPE_PROVIDER = 6;
+}
+
+// Matches plugin.schema.json runtime.kind.
+enum RuntimeKind {
+  RUNTIME_KIND_UNSPECIFIED = 0;
+  RUNTIME_KIND_LYNX = 1;
+  RUNTIME_KIND_AGENT_PACKAGE = 2;
+  RUNTIME_KIND_NATIVE = 3;
+}
+
+// Where a plugin's own backend runs relative to the platform (UEA-D17). The
+// platform never assumes a co-located Station subserver.
+enum BackendTopology {
+  BACKEND_TOPOLOGY_UNSPECIFIED = 0;
+  BACKEND_TOPOLOGY_LOCAL_PROCESS = 1; // spawned/supervised on the Host/Station host
+  BACKEND_TOPOLOGY_SIDECAR = 2; // co-deployed sidecar container
+  BACKEND_TOPOLOGY_REMOTE = 3; // independent remote service
+}
+
+// Installation lifecycle states (aligns with data-model.md state machine).
+enum InstallState {
+  INSTALL_STATE_UNSPECIFIED = 0;
+  INSTALL_STATE_DISCOVERED = 1;
+  INSTALL_STATE_VALIDATED = 2;
+  INSTALL_STATE_AWAITING_CONSENT = 3;
+  INSTALL_STATE_INSTALLED = 4;
+  INSTALL_STATE_ENABLED = 5;
+  INSTALL_STATE_DISABLED = 6;
+  INSTALL_STATE_FAILED = 7;
+  INSTALL_STATE_REVOKED = 8;
+  INSTALL_STATE_UNINSTALLED = 9;
+}
+
+message PluginAuthor {
+  string name = 1;
+  string url = 2;
+}
+
+// Three-track identity (UEA-D5): commercial plugin id, runtime id and Material
+// id are bound once at registration; no active alias.
+message PluginIdentity {
+  string plugin_id = 1; // dotted, e.g. peers.vocab
+  string version = 2;
+  string runtime_id = 3;
+  string material_id = 4;
+}
+
+// A plugin-owned backend endpoint. The platform proxies Desktop/Mobile traffic
+// to it only after trust grants and capability checks (D17).
+message BackendEndpoint {
+  BackendTopology topology = 1;
+  string base_url = 2; // http(s) origin for remote/sidecar; loopback for local
+  // Reserved: transport/port hints, health path, region. Additive only.
+  map<string, string> hints = 3;
+}
+
+// Trust relationship between the platform and a plugin backend. C0 reserves the
+// shape; the full code-exchange/signature flow (WeChat/Douyin-open-platform
+// style) is a later increment and must not be half-implemented into a chimney.
+message TrustGrant {
+  string grant_id = 1;
+  string client_id = 2; // pre-registered plugin backend credential id
+  // One-time authorization code / signature material is exchanged at runtime;
+  // never stored in the manifest. Fields below are reserved for that flow.
+  reserved 3 to 6;
+  repeated string scopes = 7;
+  int64 expires_at_unix_seconds = 8;
+  bool revocable = 9;
+}
+
+// Explicit Applet/Plugin -> Agent binding (UEA-D14). agent_ref "default" means
+// the user's chosen default agent; the Host resolves it to an authorized agent.
+message AgentBinding {
+  string agent_ref = 1; // capability id or "default"
+  bool require_consent = 2;
+}
+
+// One runtime/binding entry of a composite package (UEA-D16). A package may carry
+// several (UI + backend + agent/MCP); install is one transaction.
+message RuntimeBinding {
+  string runtime_id = 1;
+  RuntimeKind kind = 2;
+  BindingKind binding = 3;
+  string source_dir = 4;
+  BackendEndpoint backend = 5; // set when this runtime is a plugin backend
+  AgentBinding agent = 6; // optional agent dependency
+  repeated string capabilities = 7;
+}
+
+message PluginManifest {
+  string schema = 1; // always "peers.plugin/v1" pre-release (D18)
+  PluginIdentity identity = 2;
+  PluginType type = 3;
+  string name = 4;
+  string description = 5;
+  string license = 6;
+  repeated PluginAuthor authors = 7;
+  string icon = 8;
+  repeated string platforms = 9;
+  repeated string tags = 10;
+  RuntimeKind runtime_kind = 11; // single-runtime shorthand (current schema)
+  string runtime_source_dir = 12;
+  repeated string capabilities = 13;
+
+  // Additive composite/backend/trust fields (D14/D16/D17); absent in v1 manifests
+  // authored before this increment, which remain valid.
+  repeated RuntimeBinding runtimes = 14;
+  repeated BackendEndpoint backends = 15;
+  TrustGrant trust = 16;
+  AgentBinding agent_binding = 17;
+}
+
+// A contribution an installed plugin makes to one extension point.
+message Contribution {
+  string contribution_id = 1;
+  string extension_point_id = 2;
+  string plugin_id = 3;
+  BindingKind binding = 4;
+  string config_json = 5;
+}
+
+// Cross-EP assembly (UEA-D11): e.g. a Bot = channel adapter + agent + bindings.
+// Composition is not a plugin type of its own.
+message Composition {
+  string composition_id = 1;
+  repeated string plugin_ids = 2;
+  repeated Contribution contributions = 3;
+}
+
+// Local/host installation record projection. Install state is authoritative on
+// the Host (UEA-D9); Station only aggregates a cross-device view.
+message PluginInstallation {
+  PluginIdentity identity = 1;
+  InstallState state = 2;
+  bool consent_granted = 3;
+  string host_id = 4;
+  string installed_revision = 5;
+  int64 updated_at_unix_seconds = 6;
+}

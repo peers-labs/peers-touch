@@ -445,6 +445,43 @@ fn persist_error(error: impl std::fmt::Display) -> AppResult<StubPayload> {
     )
 }
 
+/// Resolve a D14 applet `agentRef` against the **persisted Station projection**
+/// only. Unlike [`AgentStore::load`], this never falls back to the seeded local
+/// `agent-1`, which must not be presented as a Station agent. Returns the
+/// concrete Station agent id for `default` (the configured/default record) or
+/// an explicit ref matching an id/name. `None` means fail closed.
+pub fn resolve_applet_agent_id(actor_ptid: Option<&str>, agent_ref: &str) -> Option<String> {
+    let actor = actor_ptid?.trim();
+    if actor.is_empty() {
+        return None;
+    }
+    let path = agent_store_path(actor).ok()?;
+    let content = fs::read_to_string(&path).ok()?;
+    let file: AgentStoreFile = serde_json::from_str(&content).ok()?;
+    let agents: Vec<AgentRecord> = file
+        .agents
+        .into_iter()
+        .filter_map(record_from_value)
+        .collect();
+    if agents.is_empty() {
+        return None;
+    }
+    let reference = agent_ref.trim();
+    if reference.eq_ignore_ascii_case("default") {
+        return agents
+            .iter()
+            .find(|agent| agent_name(agent) == file.default_agent)
+            .or_else(|| agents.iter().find(|agent| agent_is_default(agent)))
+            .or_else(|| agents.first())
+            .map(|agent| agent.id.clone())
+            .filter(|id| !id.is_empty());
+    }
+    agents
+        .iter()
+        .find(|agent| agent.id == reference || agent_name(agent) == reference)
+        .map(|agent| agent.id.clone())
+}
+
 fn agent_store_path(actor_ptid: &str) -> Result<PathBuf, String> {
     let scope = crate::infrastructure::local_scope::user_scope_for_actor_ptid(actor_ptid);
     storage::app_file_path(
@@ -1138,23 +1175,26 @@ mod tests {
         assert_eq!(body["identity_prompt"], "You are precise.");
         assert_eq!(body["agent_config_prompt"], "Use workspace conventions.");
         let config: Value = serde_json::from_str(body["config_json"].as_str().unwrap()).unwrap();
-        assert_eq!(config, json!({
-            "avatar": "",
-            "backgroundColor": "",
-            "isolationEnabled": false,
-            "isolationMode": "shared",
-            "isolationRetentionDays": 7,
-            "workspaceMode": "agent",
-            "allowedRoots": "[]",
-            "tags": "",
-            "pinned": false,
-            "favorite": false,
-            "sortOrder": 0,
-            "openingMessage": "Ready",
-            "openingQuestions": "",
-            "isDefault": false,
-            "custom": {"enabled": true, "labels": ["keep", "all"]}
-        }));
+        assert_eq!(
+            config,
+            json!({
+                "avatar": "",
+                "backgroundColor": "",
+                "isolationEnabled": false,
+                "isolationMode": "shared",
+                "isolationRetentionDays": 7,
+                "workspaceMode": "agent",
+                "allowedRoots": "[]",
+                "tags": "",
+                "pinned": false,
+                "favorite": false,
+                "sortOrder": 0,
+                "openingMessage": "Ready",
+                "openingQuestions": "",
+                "isDefault": false,
+                "custom": {"enabled": true, "labels": ["keep", "all"]}
+            })
+        );
     }
 
     #[test]

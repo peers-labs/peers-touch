@@ -8,12 +8,19 @@ export function LanguageSwitcher() {
 
   return (
     <Menu
+      className="mobile-language-menu"
       label={current.nativeName}
       placement="bottom"
       actions={languages.map((option) => ({
         id: `language-${option.code}`,
-        label: option.nativeName,
-        iconId: option.code === language ? 'check' : undefined,
+        label: (
+          <span className="mobile-lang-option">
+            <span className="mobile-lang-option__name">{option.nativeName}</span>
+            <span className="mobile-lang-option__check" aria-hidden="true">
+              {option.code === language ? <Icon iconId="check" size={16} /> : null}
+            </span>
+          </span>
+        ),
         onActivate: () => setLanguage(option.code),
       }))}
     >

@@ -98,6 +98,14 @@
 .sk-rail-tabs { flex: 1 1 auto; min-width: 0; }
 .sk-chat-subnav.pt-segmented { width: 100%; white-space: nowrap; }
 .sk-subnav-label { display: inline-flex; align-items: center; gap: 5px; }
+/* D20 pending friend-request count on the Contacts sub-tab. Same quiet red
+   language as the rail badge, sized to sit inside the segmented control. */
+.sk-tab-request-count {
+  min-width: 15px; height: 15px; padding: 0 4px; box-sizing: border-box;
+  display: inline-flex; align-items: center; justify-content: center;
+  border-radius: 999px; background: #c0453b; color: #fff;
+  font-size: 9.5px; font-weight: 650; line-height: 1;
+}
 /* Expanded in-rail search: field owns the row, close tile on the right.
    Enter is a soft fade + 6px slide instead of an instant swap. */
 .sk-rail-search {

@@ -28,6 +28,32 @@ Implementation order:
    of Desktop/Mobile Presentation Policy; otherwise share headless logic and
    keep separate shells.
 
+### 2.1 Base Component Locations (先找基础组件)
+
+When building UI/UX, never invent a control/gesture that already exists.
+Check these canonical locations in order, then register any new reusable
+primitive here:
+
+- **Cross-client primitives** — `packages/ui/web/src` (exported from
+  `@peers-touch/ui`): Button, Icon, TextField/TextArea, Select, Dialog,
+  BottomSheet, Toast/feedback channel, Spin, Empty, Avatar, Tabs, etc.
+- **Mobile base components** — `apps/mobile/src/components/<name>/` with an
+  `index.ts` barrel (co-located `.css` + tests): touch/gesture and mobile-shell
+  primitives that do not fit the cross-client package.
+- **Headless mobile logic** — `apps/mobile/src/features/<domain>/` for pure
+  state machines/hooks (e.g. `features/chat/composerInputMode`,
+  `features/chat/voiceMeter`).
+- **Business/module components** — `apps/<client>/src/pages/<module>/` only for
+  module-specific composition.
+
+A pattern used by a second module/client MUST be extracted from the page into
+one of the base locations above (see priority 5). New base components add a
+row to this list and follow the token/reduced-motion/accessible-label rules.
+
+| Base component | Location | Purpose / contract |
+| --- | --- | --- |
+| `PullToRefresh` / `usePullToRefresh` / `PullToRefreshIndicator` | `apps/mobile/src/components/pull-to-refresh/` | Generic touch pull-to-refresh for scroll containers. Resistance 0.45, threshold 56px, capped 76px; non-passive `touchmove` only at `scrollTop===0`; zero-height indicator when idle; reduced-motion safe. Caller injects i18n labels and `onRefresh`; no product copy inside. First consumer: Moments feed. |
+
 ## 3. Buttons
 
 Button roles:
@@ -269,7 +295,7 @@ Rules:
 - 原位搜索的图标和范围由输入框表达；初始正文只承载低权重操作提示。
   查询后的无结果反馈使用公共 `Empty`，说明与下一步组成一组。不得把模块
   标题和大图标再堆成欢迎区；section 标题内距只用于实际分组，空态不继承。
-- **自适应单行 header——严禁被动换行**。任何二级 sub-bar 在任意宽度下都必须保持恰好一行；bar 与 Segmented 轨道都用 `flex-wrap: nowrap`。当类名与 `.pt-segmented` 在同一元素时，后代选择器（如 `.island .pt-segmented`）不会命中，必须用复合选择器（`.track.pt-segmented`），否则 primitive 默认 `wrap` 会静默导致换行。起始区（品牌 + 作用域 Tab）为 `flex:1 1 auto; min-width:0`，由它承担溢出算法：作用域条横向滚动、隐藏滚动条，并用约 22px 边缘 mask 只在「仍藏有内容」的边缘虚化，随滚动位置与 resize 在 起点/末端/双侧/无 四态间切换。末端区（搜索 + 图标操作）为 `flex:0 0 auto`，永不换行。当实测 bar 宽度不足以容纳可用输入框时，搜索收缩为 36×36、圆角 10 的圆角方形 icon；点击就地展开并聚焦，Escape 清空并收起，失焦且无值时收起，有查询词时常驻。所有独立 header 图标都是 §3 的 36×36 圆角 10 secondary 方框 tile，不得用 quiet 无边框字形。验收必须实测而非目测：宽度矩阵下 bar 满足 `scrollHeight <= clientHeight + 1`、所有作用域目标共用一条顶线、且 `bar.scrollWidth <= bar.clientWidth`（溢出由作用域条吸收，而非 bar）。参考实现：插件市场 `KindScroller` / `ResponsiveSearch` 与 `MomentScopeBar` 模式。
+- **自适应单行 header——严禁被动换行**。任何二级 sub-bar 都必须组合公共原语 `SubBar`（`@peers-touch/ui` 的 `leading` / `trailing` 两槽；统一拥有 `8px/10px` 纵内距、`--pt-subbar-px` 横内距、`nowrap`、`inline-size` 容器），不得在业务侧重写 flex/padding/容器几何；实例只允许设横内距变量与业务子元素样式。所有二级 sub-bar 在桌面宽度下外高恒为 54px（36px 控件 + 18px 纵内距）。任何宽度下都必须保持恰好一行；bar 与 Segmented 轨道都用 `flex-wrap: nowrap`。当类名与 `.pt-segmented` 在同一元素时，后代选择器（如 `.island .pt-segmented`）不会命中，必须用复合选择器（`.track.pt-segmented`），否则 primitive 默认 `wrap` 会静默导致换行。起始区（品牌 + 作用域 Tab）为 `flex:1 1 auto; min-width:0`，由它承担溢出算法：作用域条横向滚动、隐藏滚动条，并用约 22px 边缘 mask 只在「仍藏有内容」的边缘虚化，随滚动位置与 resize 在 起点/末端/双侧/无 四态间切换。末端区（搜索 + 图标操作）为 `flex:0 0 auto`，永不换行。当实测 bar 宽度不足以容纳可用输入框时，搜索收缩为 36×36、圆角 10 的圆角方形 icon；点击就地展开并聚焦，Escape 清空并收起，失焦且无值时收起，有查询词时常驻。所有独立 header 图标都是 §3 的 36×36 圆角 10 secondary 方框 tile，不得用 quiet 无边框字形。验收必须实测而非目测：宽度矩阵下 bar 满足 `scrollHeight <= clientHeight + 1`、所有作用域目标共用一条顶线、且 `bar.scrollWidth <= bar.clientWidth`（溢出由作用域条吸收，而非 bar）。参考实现：公共 `SubBar` 原语；实例为 `MomentScopeBar`（动态/圈友）、插件市场 `MarketHostInner`（`KindScroller` / `ResponsiveSearch`）、已安装插件启动器 `AppsHome`，以及打开应用后的 `MarketAppSurface`——后者同样使用 `pm-host-shell` + `SubBar`（返回 + 应用图标/名称/版本）+ token 化滚动内容容器，禁止再用内联硬编码底色与孤立返回钮另起一套容器。
 
 ## 6. Chips And Badges
 

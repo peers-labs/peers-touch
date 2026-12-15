@@ -114,7 +114,7 @@ class ExecutionBudgetTest(unittest.TestCase):
                 "long-flow", GateTimeLimits(30, 15), request_deadline=400,
             )
             clock.return_value = 260
-            self.assertEqual(execution.remaining(), 140)
+            self.assertEqual(execution.remaining(), 95)
             execution.call("next-operation", lambda: None)
             clock.return_value = 280
             execution.call("cleanup", lambda: None, phase="cleanup")
@@ -207,17 +207,17 @@ with deadline(0.2, ExecutionDeadline("inner", "read", "work")):
             for now in (150, 200, 250, 300, 350):
                 clock.return_value = now
                 execution.call("finite-operation", lambda: None)
-                self.assertEqual(execution.ends["work"], 400)
-            clock.return_value = 401
+                self.assertEqual(execution.ends["work"], 355)
+            clock.return_value = 356
             with self.assertRaises(ExecutionDeadline):
                 execution.call("retry", lambda: None)
             self.assertEqual(execution.report()["overrun"]["constraints"][0]["kind"], "request-work")
             execution.call("cleanup", lambda: None, phase="cleanup")
             cleanup_end = execution.ends["cleanup"]
-            clock.return_value = 410
+            clock.return_value = 365
             execution.call("cleanup-second", lambda: None, phase="cleanup")
             self.assertEqual(execution.ends["cleanup"], cleanup_end)
-            self.assertEqual(cleanup_end, 430)
+            self.assertEqual(cleanup_end, 385)
 
     def test_command_cancellation_exits_work_before_shared_cleanup(self):
         output = []
@@ -347,7 +347,7 @@ raise SystemExit(runner.main())
                 wall["requestDurationSeconds"],
                 report["executionBudget"]["requestDurationSeconds"],
             )
-            self.assertEqual(wall["requestWorkLimitSeconds"], 20)
+            self.assertEqual(wall["requestTotalLimitSeconds"], 20)
 
     def test_owned_grandchild_stops_without_touching_unrelated_process(self):
         with tempfile.TemporaryDirectory() as temporary:

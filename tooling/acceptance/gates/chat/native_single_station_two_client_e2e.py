@@ -7,6 +7,7 @@ import sys
 from typing import Any
 
 from tooling.acceptance.core import EvidenceStore, REPO_ROOT
+from tooling.acceptance.gates.chat.detail_panel_boundary import REQUIRED_DETAIL_BOUNDARY_ASSERTIONS
 from tooling.acceptance.gates.chat.native_support import runtime_station_service
 from tooling.acceptance.gates.chat.native_two_client_e2e import (
     REQUIRED_STEPS,
@@ -22,6 +23,9 @@ from tooling.acceptance.gates.chat.native_two_client_runner import (
 
 
 GATE_ID = SINGLE_STATION_GATE_ID
+REQUIRED_SAME_STATION_ASSERTIONS = (
+    REQUIRED_ASSERTIONS | REQUIRED_DETAIL_BOUNDARY_ASSERTIONS["direct"]
+)
 
 
 def validate_same_station_scope(report: dict[str, Any]) -> None:
@@ -55,14 +59,14 @@ def main() -> int:
         store=store,
         gate_id=GATE_ID,
         required_steps=REQUIRED_STEPS,
-        required_assertions=REQUIRED_ASSERTIONS,
+        required_assertions=REQUIRED_SAME_STATION_ASSERTIONS,
     )
     validate_same_station_scope(report)
     validation_ref = write_validation(
         report,
         source_ref=source_ref,
         gate_id=GATE_ID,
-        required_assertions=REQUIRED_ASSERTIONS,
+        required_assertions=REQUIRED_SAME_STATION_ASSERTIONS,
     )
     print("Chat Native Same-Station Two-Client E2E")
     print("======================================")

@@ -7,6 +7,7 @@ from typing import Any, Mapping
 
 from .execution_budget import ExecutionBudgetError, digest
 from .evidence_store import ArtifactRef, new_run_id
+from .requirement_scope import dispatch_id
 
 
 class ExecutionSession:
@@ -107,7 +108,7 @@ class ExecutionSession:
         if self.state != "RUNNING" or len(self.requests) < 2:
             raise ExecutionBudgetError("original reuse requires an active continuation")
         request, previous = self.requests[-1], self.requests[-2]
-        gate_id = result.get("id")
+        gate_id = dispatch_id(result)
         if (
             previous["state"] != "PAUSED_REQUEST_EXHAUSTED"
             or "repair" in previous
@@ -126,7 +127,7 @@ class ExecutionSession:
             raise ExecutionBudgetError("request cannot record unverified original reuse")
         reference = ArtifactRef.from_dict(result.get("runManifest"))
         if (
-            reference.gate_id != gate_id or reference.path != "manifest.json"
+            reference.gate_id != result["id"] or reference.path != "manifest.json"
             or result.get("originRunId") != reference.run_id
         ):
             raise ExecutionBudgetError("original reuse manifest identity mismatch")
@@ -141,7 +142,8 @@ class ExecutionSession:
         overrun = stop.get("cost", {}).get("overrun", {})
         constraints = overrun.get("constraints", [])
         stopped = next(
-            (item for item in report.get("results", []) if item.get("id") == stop.get("gateId")),
+            (item for item in report.get("results", [])
+             if dispatch_id(item) == stop.get("dispatchId", stop.get("gateId"))),
             {},
         )
         stop_reference = {
@@ -156,10 +158,14 @@ class ExecutionSession:
             and stopped.get("cleanupStatus") in {"passed", "not-required"}
             and stopped.get("proofStatus") == "UNPROVEN"
             and not report.get("terminalObservation")
+            and not any(
+                row.get("status") == "passed" and row.get("proven") is not True
+                for row in report.get("requirementScope", {}).get("rows", [])
+            )
             and all(item.get("cleanupStatus", "not-required") in {"passed", "not-required"}
                     for item in report.get("results", []))
             and all(
-                item.get("id") == stop.get("gateId")
+                dispatch_id(item) == stop.get("dispatchId", stop.get("gateId"))
                 or all(item.get(key) == value for key, value in (
                     ("status", "passed"), ("completionStatus", "DONE"), ("proofStatus", "PROVEN"),
                 ))
@@ -181,7 +187,7 @@ class ExecutionSession:
         results = report.get("results", [])
         if (
             report.get("source") != self.current_source
-            or {item.get("id") for item in results} != set(self.required_gate_ids)
+            or {dispatch_id(item) for item in results} != set(self.required_gate_ids)
             or len(results) != len(self.required_gate_ids)
         ):
             raise ExecutionBudgetError("execution report source or full scope mismatch")
@@ -189,7 +195,13 @@ class ExecutionSession:
         if reference.path != "reports/run.json":
             raise ExecutionBudgetError("session requires an original run report reference")
         stop = report.get("executionBudget", {}).get("stop")
-        incomplete = stop or any(
+        coverage = report.get("requirementScope")
+        incomplete = stop or (
+            isinstance(coverage, Mapping) and (
+                coverage.get("NStatus") != "FROZEN"
+                or coverage.get("V") != coverage.get("N")
+            )
+        ) or any(
             item.get("status") != "passed"
             or item.get("completionStatus") != "DONE"
             or item.get("proofStatus") != "PROVEN"
@@ -213,7 +225,7 @@ class ExecutionSession:
             not isinstance(results, list)
             or any(not isinstance(item, dict) for item in results)
             or len(results) != len(self.required_gate_ids)
-            or {item.get("id") for item in results} != set(self.required_gate_ids)
+            or {dispatch_id(item) for item in results} != set(self.required_gate_ids)
             or report.get("source") != request["source"]
             or report.get("executionBudget", {}).get("policyDigest") != self.policy_digest
             or report.get("executionBudget", {}).get("stop") != request["stop"]
@@ -244,7 +256,7 @@ class ExecutionSession:
             report = store.read_json(reference)
             for result in self.request_results(request, report):
                 if result.get("runManifest") or result.get("duration_seconds", 0) > 0:
-                    observed[result["id"]] = deepcopy(result)
+                    observed[dispatch_id(result)] = deepcopy(result)
         return [observed[gate] for gate in self.required_gate_ids if gate in observed]
 
     def repair(self, *, cause: str, owner: str, correction: str,

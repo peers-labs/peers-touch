@@ -215,6 +215,236 @@ def build_input_key(identity: Mapping[str, Any]) -> dict[str, Any]:
     return key
 
 
+# Build-affecting ambient configuration that must enter the identity digest.
+# Cache wrapper/dir variables (RUSTC_WRAPPER via the RUST prefix and SCCACHE_*)
+# are deliberately included so an opt-in shared cache cannot change build
+# behavior without changing the REUSE key.
+BUILD_IDENTITY_ENV_PREFIXES: tuple[str, ...] = (
+    "CARGO_", "RUST", "TAURI_", "VITE_", "npm_config_", "PNPM_",
+    "CC_", "CXX_", "AR_", "CFLAGS_", "LDFLAGS_", "OPENSSL_",
+    "SCCACHE_", "PROTOC", "GO",
+)
+BUILD_IDENTITY_ENV_NAMES: frozenset[str] = frozenset({
+    "PATH", "NODE_OPTIONS", "NODE_ENV", "CC", "CXX", "AR",
+    "CFLAGS", "CXXFLAGS", "LDFLAGS", "SDKROOT", "DEVELOPER_DIR",
+    "MACOSX_DEPLOYMENT_TARGET", "RANLIB",
+    "PT_BUILD_SOURCE_COMMIT", "PT_DESKTOP_E2E", "PEERS_STATION_URL",
+    "PEERS_TOUCH_EXTERNAL_LYNX_APPLETS",
+    "PT_NATIVE_RUNTIME_HELPER",
+})
+
+
+def build_identity_environment(environment: Mapping[str, str]) -> dict[str, str]:
+    """Select the build-affecting ambient environment for identity hashing."""
+    return {
+        name: value
+        for name, value in environment.items()
+        if name.startswith(BUILD_IDENTITY_ENV_PREFIXES)
+        or name in BUILD_IDENTITY_ENV_NAMES
+    }
+
+
+# ---------------------------------------------------------------------------
+# Opt-in shared compile cache (MAT-T3)
+# ---------------------------------------------------------------------------
+#
+# The cache is OFF unless PT_ACCEPTANCE_SHARED_COMPILE_CACHE is truthy, so the
+# default build environment, identity and receipt verification are unchanged.
+# sccache is the delivered backend: it is content-addressed and concurrency
+# safe across worktrees, while each worktree keeps its own Cargo target dir and
+# receipt flow. A shared writable CARGO_TARGET_DIR is rejected because cargo
+# fingerprints/locks race across concurrent worktrees.
+
+SHARED_COMPILE_CACHE_ENABLE_ENV = "PT_ACCEPTANCE_SHARED_COMPILE_CACHE"
+SHARED_COMPILE_CACHE_BACKEND_ENV = "PT_ACCEPTANCE_SHARED_COMPILE_CACHE_BACKEND"
+SHARED_SCCACHE_DIR_ENV = "PT_ACCEPTANCE_SCCACHE_DIR"
+SHARED_CARGO_TARGET_DIR_ENV = "PT_ACCEPTANCE_SHARED_CARGO_TARGET_DIR"
+
+CACHE_BACKEND_SCCACHE = "sccache"
+CACHE_BACKEND_READONLY_TARGET = "readonly-cargo-target"
+_SHARED_CACHE_TRUTHY = frozenset({"1", "true", "yes", "on", "enabled"})
+
+
+class SharedCompileCacheConfigError(RuntimeError):
+    """Typed fail-closed cache configuration error with a stable code."""
+
+    def __init__(self, code: str, detail: str) -> None:
+        super().__init__(f"{code}: {detail}")
+        self.code = code
+        self.detail = detail
+
+
+def _env_truthy(value: Any) -> bool:
+    return isinstance(value, str) and value.strip().lower() in _SHARED_CACHE_TRUTHY
+
+
+def _probe_writable(directory: Path) -> bool:
+    """Authoritative writability probe (mode bits are not enough for root)."""
+    probe = directory / f".pt-cache-write-probe-{os.getpid()}"
+    try:
+        probe.write_bytes(b"probe")
+        return True
+    except OSError:
+        return False
+    finally:
+        try:
+            probe.unlink(missing_ok=True)
+        except OSError:
+            pass
+
+
+def _resolve_cache_dir(raw: str, *, root: Path | None, home: Path) -> Path:
+    path = Path(raw).expanduser()
+    if not path.is_absolute():
+        if root is None:
+            raise SharedCompileCacheConfigError(
+                "SHARED_COMPILE_CACHE_DIR_INVALID",
+                f"relative cache directory {raw!r} requires a source root",
+            )
+        path = root / path
+    return path
+
+
+def validate_readonly_shared_target(
+    value: str | Path,
+    *,
+    root: Path | None = None,
+    writable_probe: Callable[[Path], bool] | None = None,
+) -> dict[str, Any]:
+    """Strict validation for a shared CARGO_TARGET_DIR candidate.
+
+    A shared target must pre-exist as a directory and be non-writable by the
+    current user. A writable shared target is rejected fail-closed because
+    concurrent worktrees race on cargo fingerprints and locks.
+    """
+    path = Path(value).expanduser()
+    if not path.is_absolute() and root is not None:
+        path = root / path
+    if not path.exists() or not path.is_dir():
+        raise SharedCompileCacheConfigError(
+            "SHARED_CARGO_TARGET_DIR_INVALID",
+            f"shared cargo target must be an existing directory: {path}",
+        )
+    probe = writable_probe or _probe_writable
+    if probe(path):
+        raise SharedCompileCacheConfigError(
+            "SHARED_CARGO_TARGET_WRITABLE_UNSAFE",
+            f"shared cargo target is writable and unsafe across worktrees: {path}",
+        )
+    return {"path": str(path.resolve()), "readOnly": True}
+
+
+def resolve_shared_compile_cache(
+    environment: Mapping[str, str],
+    *,
+    root: Path | None = None,
+    home: Path | None = None,
+    which: Callable[[str], str | None] | None = None,
+    writable_probe: Callable[[Path], bool] | None = None,
+) -> dict[str, Any] | None:
+    """Build the cache environment for an explicitly opt-in shared cache.
+
+    Returns ``None`` when the feature is disabled (the default). When enabled
+    every invalid/missing/unsafe configuration raises
+    :class:`SharedCompileCacheConfigError` with a stable code. The returned
+    ``environment`` mapping is meant to be merged into the build subprocess
+    environment; because ``RUSTC_WRAPPER`` and ``SCCACHE_*`` are already part
+    of the build identity digest, cache configuration cannot bypass exact-source
+    identity or receipt verification.
+    """
+    if not _env_truthy(environment.get(SHARED_COMPILE_CACHE_ENABLE_ENV)):
+        return None
+
+    backend = str(environment.get(SHARED_COMPILE_CACHE_BACKEND_ENV, CACHE_BACKEND_SCCACHE)).strip().lower()
+    target_knob = environment.get(SHARED_CARGO_TARGET_DIR_ENV)
+    if target_knob and str(target_knob).strip():
+        # The target route is only safe as a strictly read-only pre-populated
+        # directory; the producer still needs a writable per-worktree target for
+        # its receipt/binary publication, so a valid read-only target remains a
+        # typed blocked backend rather than silently changing CARGO_TARGET_DIR.
+        descriptor = validate_readonly_shared_target(
+            str(target_knob).strip(), root=root, writable_probe=writable_probe,
+        )
+        raise SharedCompileCacheConfigError(
+            "SHARED_COMPILE_CACHE_BACKEND_BLOCKED",
+            "shared read-only cargo target is not a supported producer backend; "
+            f"use sccache (validated target: {descriptor['path']})",
+        )
+
+    if backend == CACHE_BACKEND_READONLY_TARGET:
+        raise SharedCompileCacheConfigError(
+            "SHARED_COMPILE_CACHE_BACKEND_BLOCKED",
+            "readonly-cargo-target backend cannot be proven safe for the "
+            "receipt-producing build; use the content-addressed sccache backend",
+        )
+    if backend != CACHE_BACKEND_SCCACHE:
+        raise SharedCompileCacheConfigError(
+            "SHARED_COMPILE_CACHE_BACKEND_UNSUPPORTED",
+            f"unsupported shared compile cache backend {backend!r}; expected 'sccache'",
+        )
+
+    resolver = which or (lambda name: shutil.which(name, path=environment.get("PATH")))
+    sccache_executable = resolver("sccache")
+    if not sccache_executable or not Path(sccache_executable).is_file():
+        raise SharedCompileCacheConfigError(
+            "SHARED_COMPILE_CACHE_SCCACHE_UNAVAILABLE",
+            "PT_ACCEPTANCE_SHARED_COMPILE_CACHE requires an executable sccache on PATH",
+        )
+    sccache_path = Path(sccache_executable).resolve()
+    if not os.access(sccache_path, os.X_OK):
+        raise SharedCompileCacheConfigError(
+            "SHARED_COMPILE_CACHE_SCCACHE_UNAVAILABLE",
+            f"sccache is not executable: {sccache_path}",
+        )
+
+    cache_raw = environment.get(SHARED_SCCACHE_DIR_ENV) or environment.get("SCCACHE_DIR")
+    home_dir = home or Path(environment.get("HOME") or Path.home())
+    cache_dir = (
+        _resolve_cache_dir(str(cache_raw).strip(), root=root, home=home_dir)
+        if cache_raw and str(cache_raw).strip()
+        else home_dir / ".cache" / "sccache"
+    )
+    try:
+        cache_dir.mkdir(parents=True, exist_ok=True)
+    except OSError as error:
+        raise SharedCompileCacheConfigError(
+            "SHARED_COMPILE_CACHE_DIR_INVALID",
+            f"sccache directory cannot be created: {cache_dir} ({error})",
+        ) from error
+    if not cache_dir.is_dir():
+        raise SharedCompileCacheConfigError(
+            "SHARED_COMPILE_CACHE_DIR_INVALID",
+            f"sccache cache path is not a directory: {cache_dir}",
+        )
+    probe = writable_probe or _probe_writable
+    if not probe(cache_dir):
+        raise SharedCompileCacheConfigError(
+            "SHARED_COMPILE_CACHE_DIR_NOT_WRITABLE",
+            f"sccache cache directory is not writable: {cache_dir}",
+        )
+
+    existing_wrapper = str(environment.get("RUSTC_WRAPPER") or "").strip()
+    if existing_wrapper:
+        existing_name = Path(existing_wrapper).name
+        if existing_name != "sccache" and Path(existing_wrapper) != sccache_path:
+            raise SharedCompileCacheConfigError(
+                "SHARED_COMPILE_CACHE_WRAPPER_CONFLICT",
+                f"RUSTC_WRAPPER={existing_wrapper!r} conflicts with the opt-in sccache backend",
+            )
+
+    resolved_cache_dir = cache_dir.resolve()
+    return {
+        "backend": CACHE_BACKEND_SCCACHE,
+        "enabled": True,
+        "sccachePath": str(sccache_path),
+        "cacheDir": str(resolved_cache_dir),
+        "environment": {
+            "RUSTC_WRAPPER": str(sccache_path),
+            "SCCACHE_DIR": str(resolved_cache_dir),
+        },
+    }
+
+
 class WindowsDesktopStages:
     def __init__(self, root: Path, target: Path, protoc: Path) -> None:
         self.root, self.target, self.protoc = root.resolve(), target.resolve(), protoc.resolve()

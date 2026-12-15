@@ -120,6 +120,27 @@ class AppletManager {
   }
 
   /**
+   * Adopt an applet materialised by the UEA install kernel (`plugins/installed/…`)
+   * into the legacy applet runtime catalog. The kernel is the install SoT; this
+   * is the bridge that makes those revisions launchable through
+   * {@link AppletRuntimePage}. The record is persisted through the same
+   * imported-catalog preference as a manual directory import so `scanApplets()`
+   * and a restart keep it. Returns the validated manifest.
+   */
+  public adoptInstalledApplet(directory: string, manifest: unknown): AppletInfo {
+    const record: ImportedAppletRecord = { directory, manifest }
+    const applet = this.parseImportedApplet(record, 'uea.installed')
+    const records = this.readImportedAppletRecords()
+    const nextRecords = records.filter(
+      (existing) => this.extractImportedAppletId(existing.manifest) !== applet.id,
+    )
+    nextRecords.push(record)
+    writeDesktopPreferenceSync(IMPORTED_APPLETS_KEY, nextRecords)
+    this.applets.set(applet.id, applet)
+    return applet
+  }
+
+  /**
    * 获取Applet信息
    */
   public getAppletInfo(appletId: string): AppletInfo | undefined {

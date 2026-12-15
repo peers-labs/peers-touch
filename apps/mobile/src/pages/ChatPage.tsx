@@ -36,6 +36,7 @@ import type { MobileAuthSession } from '../features/auth/authSession';
 import { useAuthStore } from '../features/auth/authStore';
 import {
   chatActionKey,
+  defaultChatActionState,
   loadChatActionStates,
   saveChatActionStates,
   type ChatActionState,
@@ -113,6 +114,7 @@ import {
   useChatHistoryProjection,
   conversationPreferenceState,
   selectConversationTypingPeers,
+  selectMissingPeerProfilePtids,
   type MobileConversation,
 } from '../features/chat/chatSelectors';
 import {
@@ -811,12 +813,19 @@ function ChatPageInner({
           || attachmentDraftsRef.current.length > 0,
         );
         if (!preserveDraft && !hasCurrentComposerIntent) {
+          // Encrypted refs are post-send confirmation tokens. A restored ref
+          // without its pending message is an orphan left by older builds that
+          // skipped clearing refs for voice sends; it cannot be resent from
+          // local cache, so drop it instead of resurrecting a stuck chip.
+          const restorableRefs = restored.pendingMessageId
+            ? restored.encryptedAttachmentRefs
+            : [];
           draftValueRef.current = restored.text;
           replyToMessageUlidRef.current = restored.replyToMessageId;
-          encryptedAttachmentRefsRef.current = restored.encryptedAttachmentRefs;
+          encryptedAttachmentRefsRef.current = restorableRefs;
           setDraft(restored.text);
           setReplyToMessageUlid(restored.replyToMessageId);
-          setEncryptedAttachmentRefs([...restored.encryptedAttachmentRefs]);
+          setEncryptedAttachmentRefs([...restorableRefs]);
           if (restored.threadRootMessageId) setThreadRootMessageUlid(restored.threadRootMessageId);
           if (restored.pendingMessageId) {
             const pending: PendingComposerSubmission = {
@@ -931,25 +940,30 @@ function ChatPageInner({
     ) return;
     attachmentDrafts.forEach((item) => releaseDraftPreview(authSession, item));
     setAttachmentDrafts([]);
+    // Attachments are confirmed delivered, so their composer references must
+    // always be dropped. Voice sends set preserveDraftText to retain a typed
+    // text draft, but that flag must not keep the just-sent voice chip around.
+    encryptedAttachmentRefsRef.current = [];
+    setEncryptedAttachmentRefs([]);
     if (!pendingAttachmentSubmission.preserveDraftText
       && draftValueRef.current === pendingAttachmentSubmission.submittedText) {
       draftValueRef.current = '';
       replyToMessageUlidRef.current = '';
-      encryptedAttachmentRefsRef.current = [];
       setDraft('');
       setReplyToMessageUlid('');
-      setEncryptedAttachmentRefs([]);
-      pendingAttachmentSubmissionRef.current = null;
-      enqueueDraftPersistence(activeConversationId, {
-        text: '',
-        replyToMessageId: '',
-        encryptedAttachmentRefs: [],
-        stagedAttachmentIds: [],
-        pendingMessageId: '',
-      });
     }
     pendingAttachmentSubmissionRef.current = null;
     setPendingAttachmentSubmission(null);
+    enqueueDraftPersistence(activeConversationId, {
+      text: pendingAttachmentSubmission.preserveDraftText ? draftValueRef.current : '',
+      replyToMessageId: pendingAttachmentSubmission.preserveDraftText
+        ? (replyToMessageUlidRef.current ?? '') : '',
+      threadRootMessageId: pendingAttachmentSubmission.preserveDraftText
+        ? (threadRootMessageUlidRef.current ?? '') : '',
+      encryptedAttachmentRefs: [],
+      stagedAttachmentIds: [],
+      pendingMessageId: '',
+    });
   }, [
     activeConversationId,
     attachmentDrafts,
@@ -990,6 +1004,23 @@ function ChatPageInner({
       }
     });
   }, [activeConversation?.peerPtid, currentUserPtid, groupMembers, messages]);
+
+  // The conversation list renders each peer avatar from the projected profile.
+  // Profiles are otherwise only fetched for the open conversation, so a
+  // federated peer (e.g. a phone-number handle) stays on the letter fallback
+  // in the list until its detail page is opened. Warm every list peer once;
+  // the ref + store map dedupe across re-renders and the runtime cache.
+  useEffect(() => {
+    const known = useSocialStore.getState().peerProfiles;
+    const missing = selectMissingPeerProfilePtids(
+      conversations.map((conversation) => conversation.peerPtid),
+      known,
+      requestedProfilesRef.current,
+    );
+    if (missing.length === 0) return;
+    missing.forEach((ptid) => requestedProfilesRef.current.add(ptid));
+    void requestSocialPeerProfiles(missing);
+  }, [conversations]);
 
   useEffect(() => {
     if (activeConversation?.peerPtid) {
@@ -1510,15 +1541,82 @@ function ChatPageInner({
     voiceRecorder.stopRecording(true);
   }, [activeConversationKey, voiceRecorder.stopRecording]);
 
-  const startVoiceRecording = (mode: VoiceRecordStartMode = 'latch') => {
+  const startVoiceRecording = async (mode: VoiceRecordStartMode = 'latch'): Promise<boolean> => {
     voiceRecordModeRef.current = mode;
     setComposerEmojiOpen(false);
     composerInputRef.current?.blur();
     setLocalActionError('');
-    void voiceRecorder.startRecording();
+    return voiceRecorder.startRecording();
+  };
+
+  // Device-local row actions (mark unread / hide) persist through the same
+  // chat-preferences repository as mute/pin/background, but never dispatch to
+  // Station. Keeping one record avoids a parallel preference store.
+  const patchLocalChatActionState = (key: string, patch: Partial<ChatActionState>) => {
+    const next: Record<string, ChatActionState> = {
+      ...chatActionStatesRef.current,
+      [key]: {
+        ...defaultChatActionState(),
+        ...chatActionStatesRef.current[key],
+        ...patch,
+      },
+    };
+    chatActionStatesRef.current = next;
+    setChatActionStates(next);
+    if (!authSession) return;
+    const write = chatActionStateWriteQueueRef.current
+      .then(() => saveChatActionStates(authSession, next))
+      .catch(() => undefined);
+    chatActionStateWriteQueueRef.current = write;
+  };
+
+  const conversationStorageId = (conversation: MobileConversation): string => (
+    conversation.kind === 'friend'
+      ? conversation.conversation.session.ulid
+      : conversation.conversation.projection.conversationId
+  );
+
+  const handleMarkConversationUnread = (conversation: MobileConversation) => {
+    patchLocalChatActionState(conversation.key, { manualUnread: true });
+  };
+
+  const handleHideConversation = (conversation: MobileConversation) => {
+    patchLocalChatActionState(conversation.key, { hidden: true, hiddenAt: Date.now() });
+  };
+
+  const handleDeleteConversation = (conversation: MobileConversation) => {
+    void confirmDestructive({
+      title: t('mobile.chat.deleteConversationConfirmTitle'),
+      description: t('mobile.chat.deleteConversationConfirmBody'),
+      confirmLabel: t('mobile.chat.swipeDelete'),
+      cancelLabel: t('common.action.cancel'),
+      onConfirm: async () => {
+        const result = await mobileChatStorageProjectionRuntime
+          .clearConversation(conversationStorageId(conversation));
+        if (
+          !result
+          || result.error
+          || result.operation?.state !== ChatStorageOperationState.SUCCEEDED
+        ) {
+          throw new Error(t('mobile.chat.deleteConversationFailed'));
+        }
+        // Delete also removes the row until a new message arrives; clear the
+        // manual-unread marker since the local history is gone.
+        patchLocalChatActionState(conversation.key, {
+          manualUnread: false,
+          hidden: true,
+          hiddenAt: Date.now(),
+        });
+      },
+    });
   };
 
   const openConversation = (conversation: MobileConversation) => {
+    // Opening consumes the manual unread marker; the real read baseline is
+    // cleared by selectSession below.
+    if (chatActionStatesRef.current[conversation.key]?.manualUnread) {
+      patchLocalChatActionState(conversation.key, { manualUnread: false });
+    }
     if (conversation.kind === 'group') {
       const groupUlid = conversation.conversation.projection.conversationId;
       onOpenConversation({
@@ -1555,7 +1653,7 @@ function ChatPageInner({
       const readProjectedActionState = () => {
         const projected = useSocialStore.getState().conversationSettings[conversationId];
         return projected
-          ? friendSettingsToActionState(projected, undefined)
+          ? friendSettingsToActionState(projected, chatActionStatesRef.current[key])
           : undefined;
       };
 
@@ -1932,7 +2030,7 @@ function ChatPageInner({
 
         <ChatOverlayHost>
           <ChatActionSheet
-            open={actionSheetOpen} state={actionState} onClose={() => setActionSheetOpen(false)}
+            open={actionSheetOpen} state={actionState} title={title} onClose={() => setActionSheetOpen(false)}
             settingsFeedback={conversationSettingsState.conversationKey === activeKey
               ? conversationSettingsState
               : IDLE_CONVERSATION_SETTINGS_FEEDBACK}
@@ -2316,8 +2414,13 @@ function ChatPageInner({
             recording={{
               active: voiceRecorder.recording,
               seconds: voiceRecorder.recordingSeconds,
+              meter: voiceRecorder.meter,
               cancel: () => voiceRecorder.stopRecording(true),
-              finish: () => voiceRecorder.stopRecording(false),
+              finish: () => {
+                // Inline record-mode send goes straight to the outgoing path.
+                voiceRecordModeRef.current = 'hold';
+                voiceRecorder.stopRecording(false);
+              },
             }}
             onChooseFile={openMobileFilePicker}
             onTakePhoto={openMobileCamera}
@@ -2392,6 +2495,9 @@ function ChatPageInner({
       }}
       onStartConversation={onStartConversation}
       onOpenConversation={openConversation}
+      onMarkConversationUnread={handleMarkConversationUnread}
+      onHideConversation={handleHideConversation}
+      onDeleteConversation={handleDeleteConversation}
       searchEntry={searchEntry}
       listHeader={listHeader}
     />
@@ -2471,8 +2577,9 @@ function MobileMessageAttachments({ attachments, isOwn }: {
 }
 
 function formatLocalSocialError(error: SocialApiError, t: (key: string) => string): string {
-  const code = error.context.code ? ` (${error.context.code})` : '';
-  return `${chatOperationFailureText(error, t)}${code}`;
+  // The shared formatter already collapses transport/gateway diagnostics to
+  // localized copy; do not append the raw HTTP/gateway code to user-facing text.
+  return chatOperationFailureText(error, t);
 }
 
 function formatChatOperationError(error: unknown, t: (key: string) => string): string {

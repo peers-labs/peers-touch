@@ -1,7 +1,9 @@
 {
   "layout.nav.search": "Search",
   "layout.nav.chat": "Chat",
-  "layout.nav.agent": "Agent",
+  "layout.nav.peer": "Peer",
+  "layout.nav.agent": "Agents",
+  "layout.nav.social": "Social",
   "layout.nav.contacts": "Contacts",
   "layout.nav.settings": "Settings",
   "layout.nav.primary": "Primary navigation",

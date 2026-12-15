@@ -5,6 +5,7 @@ import (
 
 	peers "github.com/peers-labs/peers-touch/station/frame"
 	"github.com/peers-labs/peers-touch/station/frame/core/debug/actuator"
+	"github.com/peers-labs/peers-touch/station/frame/core/logger"
 	"github.com/peers-labs/peers-touch/station/frame/core/node"
 	"github.com/peers-labs/peers-touch/station/frame/core/option"
 	"github.com/peers-labs/peers-touch/station/frame/core/runtime/role"
@@ -18,6 +19,7 @@ import (
 	convsub "github.com/peers-labs/peers-touch/station/app/subserver/conversation"
 	devicelink "github.com/peers-labs/peers-touch/station/app/subserver/device_link"
 	"github.com/peers-labs/peers-touch/station/app/subserver/events"
+	hertzgw "github.com/peers-labs/peers-touch/station/app/subserver/extensibility/gateway/hertzadapter"
 	frontendtelemetry "github.com/peers-labs/peers-touch/station/app/subserver/frontend_telemetry"
 	keyexchange "github.com/peers-labs/peers-touch/station/app/subserver/key_exchange"
 	loginapproval "github.com/peers-labs/peers-touch/station/app/subserver/login_approval"
@@ -67,6 +69,15 @@ func main() {
 	}
 	if processRole.IncludesApplicationSubservers() {
 		opts = append(opts, stationApplicationSubservers()...)
+		// D15 Plugin Gateway mounts as plain handlers (not a subserver, D17),
+		// coexisting with the Dashboard JWT routes. It stays disabled until an
+		// operator injects PEERS_PLUGIN_GATEWAY_KEY.
+		if gwHandlers, enabled, gwErr := hertzgw.ProductionServerHandlers(); gwErr != nil {
+			logger.Warnf(ctx, "plugin gateway disabled: %v", gwErr)
+		} else if enabled {
+			opts = append(opts, server.WithHandlers(gwHandlers...))
+			logger.Infof(ctx, "plugin gateway enabled at %s and %s", hertzgw.PathIssue, hertzgw.PathAdjudicate)
+		}
 	}
 
 	p := peers.NewPeer()

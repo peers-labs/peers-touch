@@ -17,18 +17,57 @@ export interface ConversationWorkspace {
 export const sessionKey = (agentId: string, topicId: string) => `${agentId}:${topicId}`;
 const clone = <T,>(value: T): T => structuredClone(value);
 
+function createSeedSession(topic: TopicRecord): ConversationSession {
+  return {
+    messages: clone(seedForTopic(topic.id).filter(message => message.status !== 'queued')),
+    executionSpaceId: WORKSPACE_CHOICES[0].id,
+    draft: { ...emptyDraft([]), text: topic.draft },
+    queue: [], paused: false, running: null,
+  };
+}
+
 export function createWorkspace(): ConversationWorkspace {
   return {
     version: 1,
     topics: SEED_TOPICS.map(topic => ({ ...topic, createdAt: topic.createdAt ?? topic.updatedAt })),
     selectedByAgent: {},
-    sessions: Object.fromEntries(SEED_TOPICS.map(topic => [sessionKey(topic.agentId, topic.id), {
-      messages: clone(seedForTopic(topic.id).filter(message => message.status !== 'queued')),
-      executionSpaceId: WORKSPACE_CHOICES[0].id,
-      draft: { ...emptyDraft([]), text: topic.draft },
-      queue: [], paused: false, running: null,
-    }])),
+    sessions: Object.fromEntries(SEED_TOPICS.map(topic => [sessionKey(topic.agentId, topic.id), createSeedSession(topic)])),
   };
+}
+
+/**
+ * Returning browsers restore a persisted workspace that predates newer seed
+ * specimens. Append any seed topics/sessions the stored workspace is missing
+ * so new review samples stay visible; user topics and edits are untouched.
+ */
+function reconcileSeedTopics(state: ConversationWorkspace): ConversationWorkspace {
+  const present = new Set(state.topics.map(topic => sessionKey(topic.agentId, topic.id)));
+  const missing = SEED_TOPICS.filter(topic => !present.has(sessionKey(topic.agentId, topic.id)));
+  if (missing.length === 0) return state;
+  const sessions = { ...state.sessions };
+  for (const topic of missing) sessions[sessionKey(topic.agentId, topic.id)] = createSeedSession(topic);
+  return {
+    ...state,
+    topics: [...state.topics, ...missing.map(topic => ({ ...topic, createdAt: topic.createdAt ?? topic.updatedAt }))],
+    sessions,
+  };
+}
+
+/** Optional review deep link: ?topic=<seedTopicId> pins that topic on load. */
+function deepLinkedTopicId(): string | null {
+  try {
+    return new URLSearchParams(window.location.search).get('topic');
+  } catch {
+    return null;
+  }
+}
+
+function applyDeepLinkSelection(state: ConversationWorkspace): ConversationWorkspace {
+  const topicId = deepLinkedTopicId();
+  if (!topicId) return state;
+  const topic = state.topics.find(item => item.id === topicId);
+  if (!topic) return state;
+  return selectTopic(state, topic.agentId, topic.id);
 }
 
 export function selectTopic(state: ConversationWorkspace, agentId: string, topicId: string) {
@@ -150,14 +189,14 @@ export function discardTopics(state: ConversationWorkspace, agentIds: readonly s
 
 /** Refresh interrupts simulation, never replays queued or running operations automatically. */
 export function restoreWorkspace(serialized: string | null): ConversationWorkspace {
-  if (!serialized) return createWorkspace();
+  if (!serialized) return applyDeepLinkSelection(createWorkspace());
   try {
     const state: ConversationWorkspace = JSON.parse(serialized);
     if (state.version !== 1 || !Array.isArray(state.topics) || !state.sessions || !state.selectedByAgent
       || !state.topics.every(topic => typeof topic.id === 'string' && typeof topic.agentId === 'string'
         && typeof topic.title === 'string' && typeof topic.updatedAt === 'string'
         && validSession(state.sessions[sessionKey(topic.agentId, topic.id)]))) return createWorkspace();
-    return {
+    const restored: ConversationWorkspace = {
       ...state,
       selectedByAgent: Object.fromEntries(Object.entries(state.selectedByAgent).map(([agentId, topicId]) =>
         [agentId, state.topics.some(topic => topic.id === topicId && topic.agentId === agentId) ? topicId : null])),
@@ -183,6 +222,7 @@ export function restoreWorkspace(serialized: string | null): ConversationWorkspa
         }),
       }])),
     };
+    return applyDeepLinkSelection(reconcileSeedTopics(restored));
   } catch {
     return createWorkspace();
   }

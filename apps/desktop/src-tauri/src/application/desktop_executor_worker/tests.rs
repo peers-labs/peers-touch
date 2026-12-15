@@ -114,14 +114,25 @@ fn desktop_computer_unknown_callback_retains_original_receipt_without_reexecutio
 
 #[test]
 fn installed_plugin_executes_only_through_original_fence_and_reuses_receipt() {
-    use crate::application::plugins;
-    plugins::tests::with_temp_storage_root(|| {
-        assert!(plugins::install_plugin_from_content(
-            &plugins::tests::sample_plugin(), "test", Some("market".into()), Some("demo".into())
-        ).ok);
-        let item = plugins::capabilities(ACTOR_PTID).unwrap().remove(0);
+    use crate::application::extensibility::cutover;
+    use crate::application::extensibility::install::records::PluginSourceStore;
+    use crate::application::extensibility::migration::legacy_executor::list_imported_capabilities;
+    use crate::application::extensibility::test_support;
+    test_support::with_temp_storage_root(|| {
+        test_support::seed_legacy_store();
+        let root = cutover::plugins_root().unwrap();
+        let store = PluginSourceStore::new(&root);
+        cutover::ensure_legacy_imported(&root, &store).unwrap();
+        let capability = list_imported_capabilities(&store, ACTOR_PTID)
+            .unwrap()
+            .into_iter()
+            .next()
+            .unwrap();
+        let capability_id = capability.refs.capability_id.clone();
+        let version = capability.refs.version.clone();
+        let tool_name = capability.refs.tool_name.clone();
         let local = LocalCapabilityExecutor::new(ACTOR_PTID, [CapabilityContract {
-            capability_id: item.capability_id.clone(), schema_version: item.version.clone(),
+            capability_id: capability_id.clone(), schema_version: version.clone(),
             max_argument_bytes: 4096, max_result_bytes: 256 * 1024, supports_external_idempotency: false,
         }], None, Arc::new(AtomicU8::new(0))).unwrap();
         let storage = TestStorage::new();
@@ -130,7 +141,7 @@ fn installed_plugin_executes_only_through_original_fence_and_reuses_receipt() {
         let signer = ed25519_dalek::SigningKey::from_bytes(&[9; 32]);
         let reporter = RecordingReporter::default();
         let fenced = FencedExecutor::new(&lease, &ledger, &resources, "signing-key-1", &signer, &local, &reporter);
-        let call = envelope_for_version(&item.capability_id, &item.version, &item.tool_name,
+        let call = envelope_for_version(&capability_id, &version, &tool_name,
             "plugin-original", vec![], br#"{"text":"actual input"}"#);
         let first = fenced.consume_at(call.clone(), TEST_NOW_MS).unwrap();
         assert_eq!(first.receipt.status, ClientCapabilityReceiptStatus::Applied as i32);
@@ -140,7 +151,7 @@ fn installed_plugin_executes_only_through_original_fence_and_reuses_receipt() {
         let replay = fenced.consume_at(call, TEST_NOW_MS + 1).unwrap();
         assert_eq!(replay.receipt.bounded_result, first.receipt.bounded_result);
         assert_eq!(local.execution_attempt_count(), 1);
-        let changed = envelope_for_version(&item.capability_id, "changed", &item.tool_name,
+        let changed = envelope_for_version(&capability_id, "changed", &tool_name,
             "plugin-wrong-schema", vec![], br#"{}"#);
         assert!(fenced.consume_at(changed, TEST_NOW_MS).is_err());
         assert_eq!(local.execution_attempt_count(), 1, "schema refusal must precede execution");

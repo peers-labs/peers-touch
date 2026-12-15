@@ -20,6 +20,7 @@ import {
   type DensityMode, type NotificationPrefs, type Prefs, type ThemeMode, type Translate,
 } from '../../prefs';
 import { RecoveryPrototype } from './RecoveryPrototype';
+import { NotificationHistory } from '../../notifications/NotificationHistory';
 import '../settings.css';
 
 const HEADING_ICON = 14;
@@ -62,6 +63,9 @@ export function NotificationsSection() {
           control={<Switch checked={prefs.notifications.sound} aria-label={t('settings.n.sound')}
             data-notify="sound" onCheckedChange={() => flip('sound')} />} />
       </ListSection>
+      {/* D19: the durable system/task/social/chat record lives on this page
+          now that the outer-rail bell is removed. */}
+      <NotificationHistory />
     </>
   );
 }

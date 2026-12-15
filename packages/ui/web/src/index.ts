@@ -38,6 +38,16 @@ export {
   CONVERSATION_INDEX_MAX_H,
 } from './conversation-index';
 export type { ConversationIndexItem, ConversationIndexProps } from './conversation-index';
+export {
+  PianoConversationRail,
+  pianoRailMetrics, pianoTrackY,
+  PIANO_THICK, PIANO_GAP_MIN, PIANO_GAP_MAX, PIANO_BAND_RATIO,
+  PIANO_BASE_W, PIANO_MAX_W, PIANO_IDLE_W, PIANO_IDLE_CURRENT_W,
+  PIANO_IDLE_H, PIANO_BASE_H, PIANO_MAX_H,
+  PIANO_SCROLL_PULSE_MS, PIANO_MAGNET_RADIUS,
+  PIANO_DEFAULT_VIEWPORT_H, PIANO_HOVER_CLOSE_DELAY_MS,
+} from './piano-conversation-index';
+export type { PianoConversationRailProps, PianoRailMetrics } from './piano-conversation-index';
 export { ConversationTools } from './conversation-tools';
 export { ComposerResourceControls, ComposerResourcePicker, ComposerResourceStrip, ComposerExecutionSpace } from './composer-resource-controls';
 export { ComposerModelPicker, type ComposerModelChoice, type ComposerModelPickerProps } from './composer-model-picker';

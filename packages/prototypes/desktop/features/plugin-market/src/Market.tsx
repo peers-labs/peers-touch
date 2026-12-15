@@ -207,7 +207,7 @@ export function KindTabs({ value, onChange, className }: {
   return (
     <Segmented<KindTabId>
       className={className ?? 'pm-type-segmented'}
-      appearance="navigation"
+      density="compact"
       aria-label="插件类型"
       value={value}
       onValueChange={(v) => v && onChange(v)}
@@ -320,8 +320,9 @@ export function PluginMarket({ bridge, sourceId, query: queryProp, onQueryChange
   };
 
   const onUninstall = (plugin: MarketPlugin) => {
+    // The host owns the uninstall confirmation + data-retention choice; the
+    // actual removal and any feedback happen after the user confirms there.
     bridge.uninstall(plugin.id);
-    pushToast(plugin.category === 'agent' ? `已移除 ${plugin.name}` : `已卸载 ${plugin.name}`);
   };
 
   return (

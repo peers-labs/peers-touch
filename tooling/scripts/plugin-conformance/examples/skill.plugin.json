@@ -1,0 +1,11 @@
+{
+  "schema": "peers.plugin/v1",
+  "id": "peers.changelog-draft",
+  "type": "skill",
+  "name": "Changelog Draft",
+  "version": "0.1.0",
+  "description": "Turns merged commits into a user-facing changelog.",
+  "license": "MIT",
+  "platforms": ["desktop", "web", "android", "ios"],
+  "runtime": { "kind": "agent-package" }
+}

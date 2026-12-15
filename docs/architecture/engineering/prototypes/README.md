@@ -61,7 +61,7 @@
 
 | 站点 | 原型 ID | 归属层级 | 原型路径 | 落地目标 | 对应设计版本 | 状态 | 入口文档 |
 |------|---------|----------|---------|---------|------------|------|---------|
-| desktop | `desktop` | Desktop 一级站点外壳（North Star） | `packages/prototypes/shared/ui-system/DesignDirections.tsx`（manifest：`packages/prototypes/desktop/host/prototype.manifest.ts`） | 与 Frontend Eles 桌面原型同一份 peers-ui 宿主：动态 / 消息 / Agent / 插件市场 / 设置；旧 antd·lobe `desktop/shell` 已删除 | platform/client/ui-system | drafting | [prototype/README.md](../../platform/client/ui-system/prototype/README.md) |
+| desktop | `desktop` | Desktop 一级站点外壳（North Star） | `packages/prototypes/shared/ui-system/DesignDirections.tsx`（manifest：`packages/prototypes/desktop/host/prototype.manifest.ts`） | 与 Frontend Eles 桌面原型同一份 peers-ui 宿主：动态 / 消息 / Agent / 插件市场 / 设置；旧 antd·lobe `desktop/shell` 已删除。2026-12-15 落地 UEA-D19~D22 原型切片：删除左下铃铛、通知历史迁入设置→消息通知、好友请求主家固定在消息→联系人（带待处理角标）、原铃铛槽位改为唯一插件/商店入口（受设置开关控制）、D22 全开放总线+Wrapper/PEP 可交互授权实验室（`extensibility/plugin-event-wrapper.ts` + `PluginEventPrototype.tsx`，30 条单测） | plugin-entry-and-host-event-bus UEA-D19~D22；platform/client/ui-system | pending-review（D19~D22 切片） | [prototype/README.md](../../platform/client/ui-system/prototype/README.md) |
 | frontend-eles | `ui-system` | Frontend Eles 独立风格/元素审阅入口 | `packages/prototypes/shared/ui-system/` | Quiet Internet Draft V2、130项能力目录、基础/表达样本；`agent/` 子模块以纯 peers-ui 一比一覆盖 Agent 对话/工作面六 dock/Profile/Atelier/Settings AI 八节（peer-only 门禁 + 无头探针验证）；不代表生产主题或业务 runtime | platform/client/ui-system | drafting | [prototype/README.md](../../platform/client/ui-system/prototype/README.md) |
 | desktop | `next-agent` | 已撤出 Desktop Shell；hidden，候选源码仅保留 | `packages/prototypes/desktop/features/next-agent/` | 用户否定体验并要求恢复；原 AgentFeature / Composer / Workbench 已恢复，生产内核未变更 | agent/next-agent 20261116 撤回 | superseded | [prototype/README.md](../../domains/agent/next-agent/prototype/README.md) |
 | desktop | `agent-canvas` | Desktop Agent 页内编排入口 | `packages/prototypes/agent-canvas/` | Agent 页内编排入口（由 North Star Desktop 宿主的 Agent 页打开）；原型为 React web 展示 | agent/agent-canvas-orchestration | drafting | [agent-canvas-orchestration.md](../../domains/agent/agent-canvas-orchestration.md) |
@@ -70,9 +70,9 @@
 | desktop | `applet-lifecycle` | Desktop Applet Box 极简 launcher 原型，不是一级模块 | `packages/prototypes/desktop/features/applet-lifecycle/` | Desktop Applet Box 安装包导入、展示、打开、运行、通知、退出、卸载；原型为 React web 展示 | applet-runtime/official-applet-architecture-contract + applet-launcher-ux-contract | landed | [prototype/README.md](../../platform/applet-runtime/prototype/README.md) |
 | desktop | `applet-workspace` | Desktop Applet 多实例容器原型，不是一级模块 | `packages/prototypes/desktop/features/applet-workspace/` | Desktop Applet Workspace：固定 Home tab、多实例小程序 tabs、Pin to System、detach、immersive；原型为 React web 展示 | applet-runtime/browser-like-workspace + applet-launcher-ux-contract + frontend-runtime/AppletContainerShell | drafting | [prototype/README.md](../../platform/applet-runtime/prototype/README.md) |
 | desktop | `plugin-market` | 插件市场原型（独立工程 + Shell 进程内模块注入，非 iframe），不是一级模块 | `packages/prototypes/desktop/features/plugin-market/` | 验证「先装商店→商店展示插件→安装/打开/卸载」操作流程；首期 Apps 真实闭环，其余类型占位；React web mock | applet-runtime/applet-git-source §13–14 + D-11~D-20 | drafting | [prototype/README.md](../../platform/applet-runtime/prototype/README.md) |
-| desktop | `modern-chat-agent` | Desktop Agent 产品原型，不是一级模块 | `packages/prototypes/desktop/features/modern-chat-agent/` | Peers Touch Modern Chat Agent；由 Desktop Shell 的 Agent 页面承载 | agent/modern-chat-agent | confirmed | [prototype/README.md](../../domains/agent/modern-chat-agent/prototype/README.md) |
+| desktop | `modern-chat-agent` | Desktop Agent 产品原型（antd·lobe 旧栈，已下线） | 源码已于 2026-12-12 清理删除；Agent 唯一入口为 `shared/ui-system` 的小派/Agent | Peers Touch Modern Chat Agent；历史上由 Desktop Shell 的 Agent 页面承载 | agent/modern-chat-agent | superseded（源码已删） | [prototype/README.md](../../domains/agent/modern-chat-agent/prototype/README.md) |
 | desktop | `call` | Desktop Chat/通话能力历史原型，不是一级模块 | `packages/prototypes/desktop/features/call/` | 已由 `social-chat` 中的 Call UX 接替 | voice-video-calls | superseded | [prototype/README.md](../../domains/chat/calling/prototype/README.md)（历史路径，归属 desktop） |
-| desktop | `social-chat` | Desktop Chat 能力原型，不是一级模块 | `packages/prototypes/desktop/features/social-chat/` | Desktop 私聊 / 群聊体验；原型为 React web 展示 | client/chat + social-runtime | confirmed | [prototype/README.md](../../domains/social/core/prototype/README.md) |
+| desktop | `social-chat` | Desktop Chat 能力原型（antd 旧栈，已下线） | 源码已于 2026-12-12 清理删除；私聊/群聊的现行 peers-ui 宿主为 `shared/ui-system/chat` 与 Moments | Desktop 私聊 / 群聊体验；原型为 React web 展示 | client/chat + social-runtime | superseded（源码已删） | [prototype/README.md](../../domains/social/core/prototype/README.md) |
 | desktop | `bot-inbox` | Desktop Bot/驻留能力原型，不是一级模块，hidden 由 Shell 接入 | `packages/prototypes/desktop/features/bot-inbox/` | Coding-agent webhook Bot：Bot 会话事件卡片（接入 social-chat ChatArea）、全局 Bots 设置、菜单栏 tray 驻留与 OS 通知；原型为 React web 展示 | domains/bot | confirmed | [prototype/README.md](../../domains/bot/prototype/README.md) |
 | mobile | `mobile-chat` | Mobile Shell 一级站点基准 | `packages/prototypes/mobile/chat/` | Mobile Shell / Search / Chat / Call / Social / Contacts / Settings / recovery / single Agent；2026-12-06 Agent 候选保留 Tasks / Agents、全局内容搜索与＋的两条独立新增流程，对话及其阅读页面隐藏主导航，输入外侧8px、左对齐新会话引导、分层附件选择；消息输入栏已按当前 Mobile 源码对齐，证据见入口文档；未确认原生或逐像素一致性，原型为 React web 展示 | apps/mobile MobileShell + client/chat + search + mobile-social-parity + social-runtime + mobile/agent-capability-design §10.1 | drafting | [prototype/README.md](../../platform/client/mobile/prototype/README.md) |
 | dashboard | `station-dashboard` | Station Dashboard 一级站点运维台体验基准 | `packages/prototypes/dashboard/station-dashboard/` | Relay Operator 邀请/撤销与 Station Operator 接受/续期/迁移/卸载的双边挂载生命周期 | relay-attachment v0.1 | pending-review | [prototype/README.md](../../platform/runtime/node-connectivity/relay-attachment/prototype/README.md) |
@@ -102,6 +102,31 @@ Desktop Shell 与 Station Dashboard 内新增的模型服务生命周期候选�
 `drafting`，不增加独立入口卡片，也不提升既有原型确认状态。
 对应设计、运行深链与缺失证明见
 [CLI 账号连接线框](../../domains/agent/provider-cli-authentication/wireflow.md)。
+
+2026-12-15 UEA-D19~D22 原型切片进入 `pending-review`（仅该切片，不代表整个
+North Star 壳或生产准入）：
+
+- D19 删除左下消息铃铛与弹层；通知数据/种子保留，系统/任务/社交/聊天历史迁入
+  设置 → 消息通知的「通知历史」（分类筛选、全部已读、清空、单条已读/删除）。
+- D20 好友请求主家固定在 消息 → 联系人：「联系人」分段带待处理计数角标，
+  新的请求区可接受/拒绝；铃铛不再承担请求入口。
+- D21 原铃铛槽位改为唯一插件/商店入口（`data-plugin-store-entry`），打开当前
+  激活的 storefront；主一级导航不再重复 market。显隐与默认商店在
+  设置 → 插件治理（设备本地偏好，原型 mock）。
+- D22 提供「全开放宿主总线 + 每会话 `PluginEventWrapper`/PEP」可交互实验室，
+  深链 `?site=frontend-eles&surface=event-bus`，从 设置 → 插件治理 →
+  事件能力授权实验室 也可进入；覆盖信任级 × 事件类 × 投影矩阵、段通配越权拒绝、
+  敏感事件同意、高扇出关闭、有界队列丢最旧帧 + `event.lag`、订阅幂等/释放/审计。
+- 证据：`extensibility/plugin-event-wrapper.test.ts` 30 条单测全绿；无头
+  Chromium 17 项 DOM/溢出断言全过（1440/900/390 宽无横向溢出）；canonical
+  `evaluate-specimens.mjs` 对迁移后的 `frame-and-contract` 与三条新
+  D19/D21 探针场景全部 OBSERVED（15 个 oracle 通过）。旧「增量34」铃铛
+  两场景已改写为设置通知历史/空态与商店入口开关场景，`rail-buttons`
+  计数按新 IA 更新为 7。截图与 `report.json`/gate evidence 存于本机
+  Acceptance Evidence Store 批次 `uea-d19-d22-proto-20261215`（非仓库内容）。
+- 未证明：真实 Tauri/Rust 桥、跨运行时事件投递、正式 grant/consent 持久化、
+  性能与背压阈值；全量 176 场景 north-star 套件未在本原型轮整体重跑
+  （仅重跑受影响场景），这些留待 D19~D22 正式执行计划与 Journey/Acceptance。
 
 ---
 
@@ -558,6 +583,7 @@ master 21 条、local 14 条、共享 7 条，合计 28 个唯一 ID。
         "symbol": "OutputDocumentReader",
         "entryChain": [
           "packages/prototypes/shared/ui-system/agent/conversation/OutputCollection.tsx",
+          "packages/prototypes/shared/ui-system/agent/conversation/output-preview.tsx",
           "packages/prototypes/shared/ui-system/agent/conversation/OutputDocumentReader.tsx"
         ],
         "allowedSlotTags": [
@@ -2014,6 +2040,7 @@ master 21 条、local 14 条、共享 7 条，合计 28 个唯一 ID。
         "symbol": "OutputDocumentReader",
         "entryChain": [
           "packages/prototypes/shared/ui-system/agent/conversation/OutputCollection.tsx",
+          "packages/prototypes/shared/ui-system/agent/conversation/output-preview.tsx",
           "packages/prototypes/shared/ui-system/agent/conversation/OutputDocumentReader.tsx"
         ],
         "allowedSlotTags": [
@@ -2400,6 +2427,7 @@ master 21 条、local 14 条、共享 7 条，合计 28 个唯一 ID。
         "symbol": "OutputDocumentReader",
         "entryChain": [
           "packages/prototypes/shared/ui-system/agent/conversation/OutputCollection.tsx",
+          "packages/prototypes/shared/ui-system/agent/conversation/output-preview.tsx",
           "packages/prototypes/shared/ui-system/agent/conversation/OutputDocumentReader.tsx"
         ],
         "allowedSlotTags": [
@@ -2465,6 +2493,7 @@ master 21 条、local 14 条、共享 7 条，合计 28 个唯一 ID。
         "symbol": "OutputDocumentReader",
         "entryChain": [
           "packages/prototypes/shared/ui-system/agent/conversation/OutputCollection.tsx",
+          "packages/prototypes/shared/ui-system/agent/conversation/output-preview.tsx",
           "packages/prototypes/shared/ui-system/agent/conversation/OutputDocumentReader.tsx"
         ],
         "allowedSlotTags": [

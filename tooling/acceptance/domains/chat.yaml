@@ -3,6 +3,7 @@
   "id": "chat",
   "description": "Chat is a managed product domain for user-facing message paths. It validates that acceptance can manage persistence, realtime contracts, and Desktop typed surfaces without relying on Federation-specific semantics.",
   "capabilities": [
+    "chat-details-panel-boundary",
     "acceptance-framework-self-consistency",
     "chat-proto-service-contract",
     "chat-message-publishing",

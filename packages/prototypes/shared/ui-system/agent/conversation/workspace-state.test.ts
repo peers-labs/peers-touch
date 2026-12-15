@@ -186,3 +186,20 @@ describe('independent conversation forks', () => {
     expect(restoreWorkspace(JSON.stringify(old)).sessions[key].directions?.[0].status).toBe('unapplied');
   });
 });
+
+describe('seed reconciliation for returning browsers', () => {
+  it('re-adds newer seed specimens missing from an older workspace without dropping user topics', () => {
+    const state = createWorkspace();
+    const seedKey = sessionKey('agent-assistant', 'topic-piano-density');
+    state.topics = state.topics.filter(topic => topic.id !== 'topic-piano-density');
+    delete state.sessions[seedKey];
+    const withUserTopic = createTopic(state, 'agent-assistant', 'My own topic', emptyDraft([]));
+
+    const restored = restoreWorkspace(JSON.stringify(withUserTopic));
+
+    expect(restored.topics.some(topic => topic.id === 'topic-piano-density')).toBe(true);
+    expect(restored.sessions[seedKey]?.messages.length).toBeGreaterThan(0);
+    const userTopicId = withUserTopic.selectedByAgent['agent-assistant'];
+    expect(restored.topics.some(topic => topic.id === userTopicId)).toBe(true);
+  });
+});

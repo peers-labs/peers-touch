@@ -79,6 +79,7 @@ fn takeover_station_session_token_for_restore(
                 tracing::warn!(
                     attempt,
                     error_kind = ?error.kind,
+                    error_message = %error.message,
                     "session takeover route is not ready; retrying without clearing local session"
                 );
                 std::thread::sleep(RESTORE_TAKEOVER_RETRY_DELAY);
@@ -97,6 +98,7 @@ pub(crate) fn session_takeover_failed<T: serde::Serialize>(
     if !station_verification_rejects_session(&error) {
         tracing::warn!(
             error_kind = ?error.kind,
+            error_message = %error.message,
             "session takeover unavailable; retaining local session"
         );
         return error.into_app_result("Session takeover failed");
@@ -1348,7 +1350,7 @@ pub(crate) fn auth_restore_session_for_device(
             json!({ "command": "auth_restore_session", "reason": "actor_ptid_mismatch" }),
         );
     }
-    if let Err(error) = verify_session_with_station(station_client, &token, &account_id, state) {
+    if let Err(error) = verify_session_with_station_for_restore(station_client, &token, &account_id, state) {
         return error;
     }
     if let Err(error) =
@@ -1663,36 +1665,88 @@ fn verify_session_with_station(
             None,
         )
         .map(|_| ())
-        .map_err(|error| {
-            if station_verification_rejects_session(&error) {
-                if run_required_logout_cleanup(
-                    account_id,
-                    crate::infrastructure::auth_identity::clear_account_session,
-                    session_vault::purge_raw_session_for_account,
-                    |account_id| deactivate_messaging_profile(state, account_id),
-                )
-                .is_err()
+        .map_err(|error| session_verification_failure(error, account_id, state))
+}
+
+/// Restore-only validation with the same bounded startup window as the
+/// takeover retry. A native restart validates the freshly-taken-over token while
+/// the Station runtime/route is still settling; under contention the single
+/// `/actor/profile` GET can be cancelled before submission. Retry those
+/// transient kinds instead of failing the whole restore into `access_gate`.
+/// Definitive rejections (401/revoked) are never retried and still run cleanup.
+fn verify_session_with_station_for_restore(
+    station_client: &StationClient,
+    token: &str,
+    account_id: &str,
+    state: &AppState,
+) -> Result<(), AppResult<AuthSessionPayload>> {
+    for attempt in 1..=RESTORE_TAKEOVER_MAX_ATTEMPTS {
+        let result = station_client
+            .request_peers_proto_no_body::<ActorProfile>(
+                reqwest::Method::GET,
+                "/actor/profile",
+                token,
+                None,
+            )
+            .map(|_| ());
+        match result {
+            Ok(()) => return Ok(()),
+            Err(error) => {
+                if station_verification_rejects_session(&error) {
+                    return Err(session_verification_failure(error, account_id, state));
+                }
+                if attempt < RESTORE_TAKEOVER_MAX_ATTEMPTS
+                    && session_takeover_failure_is_retryable(&error)
                 {
-                    tracing::error!(
-                        "failed to fully clean local state after Station rejected the session"
+                    tracing::warn!(
+                        attempt,
+                        error_kind = ?error.kind,
+                        error_message = %error.message,
+                        "session validation is not ready; retrying without clearing local session"
                     );
+                    std::thread::sleep(RESTORE_TAKEOVER_RETRY_DELAY);
+                    continue;
                 }
-                let mut details = error.details.unwrap_or_else(|| json!({}));
-                if let Some(object) = details.as_object_mut() {
-                    object.insert("code".to_string(), json!("session_revoked"));
-                    object
-                        .entry("reason".to_string())
-                        .or_insert_with(|| json!("station_rejected"));
-                }
-                return AppResult::fail(ErrorCode::Unauthorized, "session revoked", Some(details));
-            } else {
-                tracing::warn!(
-                    error_kind = ?error.kind,
-                    "session validation unavailable; retaining local session"
-                );
+                return Err(session_verification_failure(error, account_id, state));
             }
-            error.into_app_result("Session validation failed")
-        })
+        }
+    }
+    unreachable!("restore validation retry loop always returns")
+}
+
+fn session_verification_failure(
+    error: station_client::StationClientError,
+    account_id: &str,
+    state: &AppState,
+) -> AppResult<AuthSessionPayload> {
+    if station_verification_rejects_session(&error) {
+        if run_required_logout_cleanup(
+            account_id,
+            crate::infrastructure::auth_identity::clear_account_session,
+            session_vault::purge_raw_session_for_account,
+            |account_id| deactivate_messaging_profile(state, account_id),
+        )
+        .is_err()
+        {
+            tracing::error!(
+                "failed to fully clean local state after Station rejected the session"
+            );
+        }
+        let mut details = error.details.unwrap_or_else(|| json!({}));
+        if let Some(object) = details.as_object_mut() {
+            object.insert("code".to_string(), json!("session_revoked"));
+            object
+                .entry("reason".to_string())
+                .or_insert_with(|| json!("station_rejected"));
+        }
+        return AppResult::fail(ErrorCode::Unauthorized, "session revoked", Some(details));
+    }
+    tracing::warn!(
+        error_kind = ?error.kind,
+        error_message = %error.message,
+        "session validation unavailable; retaining local session"
+    );
+    error.into_app_result("Session validation failed")
 }
 
 fn probe_session_with_station(
@@ -1739,6 +1793,14 @@ fn session_takeover_failure_is_retryable(error: &station_client::StationClientEr
             | station_client::StationClientErrorKind::Overloaded
             | station_client::StationClientErrorKind::StaleRoute
             | station_client::StationClientErrorKind::NoRoute
+            // A native restart restores the session while the Station runtime and
+            // route are still settling. Under host contention the first takeover can
+            // be cancelled before submission (the transport also collapses a transient
+            // runtime Shutdown into Cancelled). The restore loop bounds the retry
+            // window; takeover mints a fresh token and these cancellations are
+            // non-submitted, so retrying rides out the startup race instead of
+            // leaving the binding stuck in access_gate.
+            | station_client::StationClientErrorKind::Cancelled
     )
 }
 
@@ -1955,6 +2017,7 @@ mod tests {
             StationClientErrorKind::Overloaded,
             StationClientErrorKind::StaleRoute,
             StationClientErrorKind::NoRoute,
+            StationClientErrorKind::Cancelled,
         ] {
             assert!(session_takeover_failure_is_retryable(
                 &StationClientError::new(kind, "retryable", None)

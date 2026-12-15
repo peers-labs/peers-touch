@@ -1,6 +1,14 @@
 /* Mobile complete surface. Controls retain their public peers-ui grammar. */
 .ptc-mobile-agent {
-  position: relative; display: flex; flex-direction: column; flex: 1; min-height: 0;
+  position: relative; display: flex; flex-direction: column;
+  /* The navigation frame gives a definite height but is not a flex container;
+     flex:1 alone would collapse this surface to content height and leave the
+     composer floating near the top. Fill the frame explicitly. */
+  height: 100%; box-sizing: border-box;
+  flex: 1; min-height: 0;
+  /* Reserve the status-bar strip for in-flow pages (home). The absolute
+     conversation chrome offsets itself by the same inset below. */
+  padding-top: env(safe-area-inset-top, 0px);
   min-width: 0; overflow: hidden; color: var(--pt-text); background: var(--pt-canvas);
   font-family: var(--pt-font); font-size: 14px;
 }
@@ -46,6 +54,9 @@
   scroll-padding-top: var(--ptc-mobile-agent-reading-top-inset, var(--pt-control-comfortable));
 }
 .ptc-mobile-agent-reading-chrome {
+  /* Anchored to the reading surface, which already starts below the
+     section's top safe-area padding; top:0 therefore lands under the status
+     bar inset without double-offsetting. */
   position: absolute; inset: 0 0 auto; z-index: 3;
 }
 .ptc-mobile-agent-reading-recovery {

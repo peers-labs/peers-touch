@@ -4,7 +4,7 @@ mod trusted_catalog;
 
 use crate::application::skills::{agent_id, SKILL_DELETE_PATH, SKILL_INSTALL_PATH, SKILL_LIST_PATH};
 use crate::application::station_runtime::client::{self as station_client, StationClient};
-use crate::application::{agents, mcp, plugins};
+use crate::application::{agents, mcp};
 use crate::contracts::{
     AgentIdInput, McpCreateInput, McpNameInput, SkillImportAddressInput, SkillImportGitHubInput,
     SkillImportZipInput, SkillMarketAddInput, SkillMarketDetailInput, SkillMarketIdInput,
@@ -2300,10 +2300,26 @@ pub fn skills_market_uninstall(
     }
 
     if package_type == "plugin" {
-        let result =
-            plugins::uninstall_plugin_by_market_package(&record.market_id, &record.file_path);
-        if !result.ok {
-            return result;
+        let root = match crate::application::extensibility::cutover::plugins_root() {
+            Ok(root) => root,
+            Err(error) => return AppResult::fail(ErrorCode::InternalError, error, None),
+        };
+        let store =
+            crate::application::extensibility::install::records::PluginSourceStore::new(&root);
+        match crate::application::extensibility::migration::legacy_market::uninstall_market_package(
+            &store,
+            &record.market_id,
+            &record.file_path,
+        ) {
+            Ok(true) => {}
+            Ok(false) => {
+                return AppResult::fail(
+                    ErrorCode::NotFound,
+                    "plugin package is not installed".to_string(),
+                    None,
+                )
+            }
+            Err(error) => return AppResult::fail(ErrorCode::InternalError, error, None),
         }
         if let Err(result) = remove_market_install_record(&record) {
             return result;

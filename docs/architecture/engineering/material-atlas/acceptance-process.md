@@ -1,6 +1,10 @@
 # Acceptance Process Refactor and Technique Matrix
 
-> Status: proposed implementation contract
+> Status: design contract. Sections 7 (cost ledger) and 8 (material identity
+> ingress) are implemented in `tooling/acceptance/core/execution_cost_ledger.py`
+> and `material_id_gate.py`; the technique-card matrix and dashboard/heartbeat
+> items remain partial. Landed contracts are authoritative in the active
+> [Acceptance README](../acceptance/README.md#material-atlas-and-costreuse-landing-2026-12).
 > Owner: Acceptance Infrastructure and business Domain owners
 
 ## 1. Problem

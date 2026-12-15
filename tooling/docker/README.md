@@ -75,6 +75,11 @@ Optional / structural:
 | `PEERS_BOOTSTRAP_NODES`      | empty          | Comma-separated multiaddrs. Filled in by `make pt-discover-relay`; entrypoint translates it into `peers.node.server.subserver.bootstrap.bootstrap-nodes` via the `bootstrap.docker.yml` overlay. |
 | `PEERS_FEDERATION_DIRECT_OUTBOUND` | `true`   | Set `false` on `pt-station-relay-only`. Step 2 (code) — placeholder today. |
 | `PEERS_FEDERATION_DIRECT_INBOUND`  | `true`   | Set `false` on `pt-station-relay-only`. Step 2 (code) — placeholder today. |
+| `PEERS_PLUGIN_GATEWAY_KEY` | empty | UEA-D15 plugin gateway HMAC key (≥32 bytes). Empty disables the gateway mount so Station boots unchanged. |
+| `PEERS_PLUGIN_GATEWAY_ADMIN_PTIDS` | empty | Comma-separated owner PTID allowlist; grants `owner` for the gateway admin capability family. Empty fails closed (no PTID is admin via this path). |
+| `PEERS_PLUGIN_GATEWAY_CATALOG_FILE` | `/app/data/plugin-gateway/catalog.json` | Durable verified grant/whitelist + D14 agent roster inside the `peers_data` volume. |
+| `PEERS_PLUGIN_GATEWAY_REVOCATION_FILE` | `/app/data/plugin-gateway/revocations.json` | Durable D15 revocation set (atomic JSON). |
+| `PEERS_PLUGIN_GATEWAY_AUDIT_FILE` | `/app/data/plugin-gateway/audit.jsonl` | Durable append-only JSONL decision audit (no tokens/bodies). |
 
 Relay-only, required:
 

@@ -1,0 +1,15 @@
+{
+  "schema": "peers.plugin/v1",
+  "id": "peers.storefront",
+  "type": "storefront",
+  "name": "Peers Plugin Store",
+  "version": "0.1.0",
+  "description": "Privileged self-rendering plugin store UI.",
+  "license": "MIT",
+  "authors": [{ "name": "Peers Touch" }],
+  "platforms": ["desktop", "web", "android", "ios"],
+  "tags": ["official", "store"],
+  "runtime": { "kind": "lynx", "sourceDir": "src" },
+  "release": { "manifest": "manifest.json", "compatManifest": "applet.json", "entry": "main.lynx.bundle" },
+  "capabilities": ["store.listSources", "store.listEntries", "store.addSource", "store.install", "store.uninstall"]
+}

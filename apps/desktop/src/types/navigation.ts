@@ -5,6 +5,7 @@ export type { AccountIdentity };
 const CORE_PAGES = [
   'home',
   'chat',
+  'peer',
   'agent',
   'moments',
   'settings',
@@ -19,7 +20,12 @@ const CORE_PAGES = [
 
 export type CorePage = (typeof CORE_PAGES)[number];
 export type Page = CorePage | `applet:${string}`;
-export const DEFAULT_READY_PAGE: Page = 'chat';
+// Cold launch lands on the dedicated 小派/Peer conversation surface.
+// `peer` is the locked personal-assistant surface; `agent` remains the
+// generic multi-agent workbench. This is the single default decision point
+// consumed by the hash router and the identity boot restore; renderer
+// reloads still restore the last active page.
+export const DEFAULT_READY_PAGE: Page = 'peer';
 
 export function isDesktopAppletAvailable(appletId: string): boolean {
   return appletId !== 'peers.atelier';

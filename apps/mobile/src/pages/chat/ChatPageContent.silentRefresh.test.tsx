@@ -23,6 +23,9 @@ function renderList(loading: boolean) {
         onQueryChange={() => undefined}
         onStartConversation={() => undefined}
         onOpenConversation={() => undefined}
+        onMarkConversationUnread={() => undefined}
+        onHideConversation={() => undefined}
+        onDeleteConversation={() => undefined}
       />
     </UIProvider>,
   );

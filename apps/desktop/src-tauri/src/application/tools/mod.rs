@@ -1,4 +1,4 @@
-use crate::application::plugins;
+use crate::application::extensibility::cutover;
 use crate::contracts::StubPayload;
 use crate::error::{AppResult, ErrorCode};
 use serde_json::{json, Value};
@@ -131,7 +131,7 @@ fn invalid_argument(message: &str) -> AppResult<StubPayload> {
 pub fn tools_list_entries(actor_ptid: &str) -> Result<Vec<Value>, String> {
     let mut tools = builtin_tool_registry_entries();
     let _ = actor_ptid;
-    if let Ok(mut plugin_tools) = plugins::plugin_tool_registry_entries() {
+    if let Ok(mut plugin_tools) = cutover::plugin_tool_entries() {
         tools.append(&mut plugin_tools);
     }
     Ok(tools)
@@ -140,7 +140,7 @@ pub fn tools_list_entries(actor_ptid: &str) -> Result<Vec<Value>, String> {
 pub fn tools_list(actor_ptid: &str) -> AppResult<StubPayload> {
     let mut tools = builtin_tool_registry_entries();
     let _ = actor_ptid;
-    match plugins::plugin_tool_registry_entries() {
+    match cutover::plugin_tool_entries() {
         Ok(mut plugin_tools) => tools.append(&mut plugin_tools),
         Err(error) => {
             tracing::error!(error = %error, "Failed to project plugin tools into tool registry");

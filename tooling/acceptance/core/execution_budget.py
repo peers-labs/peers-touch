@@ -109,7 +109,7 @@ class GateTimeLimits:
 
 
 class ExecutionBudgetPolicy:
-    """Independent request, owner-operation and exit protections."""
+    """One total request deadline, with earlier owner and exit protections."""
 
     def __init__(self, value: object) -> None:
         fields = {"requestSeconds", "planningSeconds", "lifecycle", "gates"}
@@ -122,6 +122,18 @@ class ExecutionBudgetPolicy:
             raise ExecutionBudgetError("lifecycle cannot define a uniform work or operation cap")
         self.gates = self._budgets(value["gates"], "gates")
         self.identity = digest(value)
+
+    @classmethod
+    def default(cls, *, mode: str = "unit", temperature: str = "cold") -> "ExecutionBudgetPolicy":
+        targets = {"warm": 180, "cached": 600, "cold": 900}
+        if mode not in ("unit", "global") or temperature not in targets:
+            raise ExecutionBudgetError("invalid default budget selection")
+        return cls({
+            "requestSeconds": 3600 if mode == "global" else targets[temperature],
+            "planningSeconds": 30,
+            "lifecycle": {"cleanupSeconds": 30, "publishSeconds": 15},
+            "gates": {},
+        })
 
     @staticmethod
     def _budgets(value: object, field: str) -> dict[str, GateTimeLimits]:
@@ -182,7 +194,7 @@ def deadline(seconds: float, error: ExecutionDeadline):
 
 
 class GateExecution:
-    """Request-bound work and phase tails fixed on first entry."""
+    """Reserve cleanup and publication inside the supplied total deadline."""
 
     def __init__(self, gate_id: str, budget: GateTimeLimits, request_deadline: float) -> None:
         self.gate_id = gate_id
@@ -191,18 +203,18 @@ class GateExecution:
         self.request_deadline = request_deadline
         work_end = min(
             self.started + budget.work_seconds if budget.work_seconds is not None
-            else request_deadline,
-            request_deadline,
+            else request_deadline - budget.cleanup_seconds - budget.publish_seconds,
+            request_deadline - budget.cleanup_seconds - budget.publish_seconds,
         )
         self.ends = {
             "work": work_end,
             "cleanup": min(
                 work_end + budget.cleanup_seconds,
-                request_deadline + budget.cleanup_seconds,
+                request_deadline - budget.publish_seconds,
             ),
             "publish": min(
                 work_end + budget.cleanup_seconds + budget.publish_seconds,
-                request_deadline + budget.cleanup_seconds + budget.publish_seconds,
+                request_deadline,
             ),
         }
         self.spans: list[dict[str, Any]] = []
@@ -238,13 +250,17 @@ class GateExecution:
         operation_limit = min(declared_limits) if declared_limits else None
         protections = []
         if phase == "work":
-            protections.append(("request-work", self.request_deadline, "requestSeconds"))
+            protections.append((
+                "request-work",
+                self.request_deadline - self.budget.cleanup_seconds - self.budget.publish_seconds,
+                "requestSeconds",
+            ))
             if self.budget.work_seconds is not None:
                 protections.append((
                     "gate-work", self.started + self.budget.work_seconds, "explicit owner workSeconds",
                 ))
         else:
-            protections.append((phase, self.ends[phase], f"{phase}Seconds; fixed first-entry tail"))
+            protections.append((phase, self.ends[phase], f"{phase}Seconds inside total request deadline"))
         if operation_limit is not None:
             operation_sources = []
             if timeout_seconds == operation_limit:
@@ -431,12 +447,17 @@ def freeze_scope(
 
 def stopped_results(gates: list[dict[str, Any]], completed_ids: set[str],
                     stop: Mapping[str, Any]) -> list[dict[str, Any]]:
+    from .requirement_scope import dispatch_id
+
     stop_reference = {
         key: stop[key] for key in ("gateId", "reason", "policyDigest") if key in stop
     }
     return [
         {
             "id": gate["id"],
+            **({"dispatchId": gate["dispatchId"],
+                "runtimeCell": gate["requirementUnit"]["runtimeCell"]}
+               if "dispatchId" in gate else {}),
             "status": "blocked",
             "completionStatus": "BLOCKED",
             "proofStatus": "UNPROVEN",
@@ -447,5 +468,5 @@ def stopped_results(gates: list[dict[str, Any]], completed_ids: set[str],
             "artifactPath": {"executionStop": stop_reference},
             "sampleEmissionAllowed": False,
         }
-        for gate in gates if gate["id"] not in completed_ids
+        for gate in gates if dispatch_id(gate) not in completed_ids
     ]

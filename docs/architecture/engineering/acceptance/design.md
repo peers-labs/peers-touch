@@ -10,7 +10,7 @@
 
 当前执行预算由 [execution-budget.md](execution-budget.md) 约束：
 Runner 冻结显式全量范围，生命周期阶段消费绝对 deadline，
-预留 cleanup/publish 尾部并在首个超标后停止所有后续 dispatch。
+在总期限内预留 cleanup/publish，并在首个超标后停止所有后续 dispatch。
 Gate 成本和产品 proof 独立；未执行项保持 UNPROVEN。
 结构检查的显式 dependsOn 由同一个编译器处理，生产者只执行一次，
 消费者引用当前源码的原始 durable manifest；不自动合并业务资源。
@@ -51,7 +51,9 @@ Development 前置依赖核验当前请求的原 functional manifest、完整 in
    改动选择验证模式和本轮 Gate。Plan 是可选声明，不能决定执行授权或自动升级
    验证模式。Evidence latest pointer 不得充当工作状态。
 10. **Runner-owned explicit scope** — Acceptance runner 在创建 run 前解析明确的
-    Gate、Plan、completion 或 full 范围；Gap Detector 直接解析变更、Plan 与 run。
+    Gate、Plan、completion 或 full 范围；普通无选择器请求默认编译当前改动的
+    单位集，只有显式 global 才展开产品全集。范围、关系、角色和矩阵遵守
+    [requirement-scope.md](requirement-scope.md)。Gap Detector 直接解析变更、Plan 与 run。
     功能验证仍先于广泛证明，但不由第二套 Session/admission owner 代行。
     未提供计划或手动 Gate 时，Runner 调用现有 Planner，按 Git 改动和
     `dependsOn` 选择本轮范围；`--range`、`--changed-file` 传给该 Planner。
@@ -161,6 +163,12 @@ Development 前置依赖核验当前请求的原 functional manifest、完整 in
 
 ## 2. 系统架构
 
+当前主验收请求使用以下 Logical Layer 视图；箭头仅表示请求处理方向。
+产品开发者从 [场景验收使用概览](overview.md) 开始。
+具体场景拓扑见 [范围合同](requirement-scope.md)，组件权威见本页第 4 节。
+
+![Acceptance 当前逻辑执行架构](architecture.svg)
+
 ```text
                           ┌────────────────────────────┐
                           │        Product Change       │
@@ -236,6 +244,8 @@ receiver-proof 要求。Runner 产生不可变 Suite Runtime report；Plan valid
 责任边界：
 
 - Core：schema、ledger、计量、报告 digest、fail-closed 校验。
+- `SuiteExecution`：持有实际 runtime、同 attempt 生产去重、私有前序资格、
+  清理完整后的单次封存；其报告不授予正式产品 proof。
 - Business Domain：Actor、Fixture、Provisioner、Journey、selector、UI action、
   receiver assertion。
 - Plan：选择 Scenario 集合、预算和唯一 suite entry check。
@@ -1588,6 +1598,10 @@ Requirement与Catalog均未声明的现有Gate保持当前行为。
 ---
 
 ## 4. 组件关系
+
+以下 Authority Map 表示各项决定的唯一 owner，不表示运行调用顺序：
+
+![Acceptance 组件权威矩阵](authority-map.svg)
 
 ### 4.1 Agent 与框架
 

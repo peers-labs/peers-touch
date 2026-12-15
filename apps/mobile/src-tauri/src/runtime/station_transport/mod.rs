@@ -678,6 +678,33 @@ async fn execute_operation(
     response_projection(operation_id, response).await
 }
 
+/// Fetch a Station OSS object's raw bytes through the authenticated transport.
+/// The native avatar disk cache uses this so profile images stay on disk and
+/// never round-trip through JS base64 / localStorage.
+pub(crate) async fn fetch_oss_resource_bytes(
+    storage: &SecureStorage,
+    station_peer_id: &str,
+    actor_ptid: &str,
+    session_id: &str,
+    key: &str,
+) -> MobileResult<Vec<u8>> {
+    let session = authenticated_native_session(storage, station_peer_id, actor_ptid, session_id)?;
+    let response = execute_operation(
+        &session,
+        StationOperation::OssDownload {
+            key: key.to_string(),
+        },
+    )
+    .await?;
+    if !(200..300).contains(&response.status) {
+        return Err(transport_error(
+            "avatar_cache",
+            &format!("http_{}", response.status),
+        ));
+    }
+    Ok(response.body_bytes)
+}
+
 pub(crate) async fn execute_native_json(
     session: &AuthenticatedNativeSession,
     operation_id: &'static str,
@@ -696,7 +723,7 @@ pub(crate) async fn execute_native_json(
 /// Native only; no renderer-supplied route, account, credentials or headers.
 pub(crate) async fn execute_native_protobuf(
     session: &AuthenticatedNativeSession,
-    path: &'static str,
+    path: &str,
     query: &[(&str, &str)],
     body: Option<Vec<u8>>,
 ) -> MobileResult<StationTransportResponse> {

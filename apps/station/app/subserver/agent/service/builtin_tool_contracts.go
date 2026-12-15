@@ -10,14 +10,18 @@ import (
 // The generated projection and Desktop's include_str consume the same authored
 // asset. This directory is static metadata; it never grants execution.
 type builtinToolContract struct {
-	Name              string          `json:"name"`
-	Description       string          `json:"description"`
-	ExecutionOwner    string          `json:"executionOwner"`
-	CapabilityID      string          `json:"capabilityId"`
-	Version           string          `json:"version"`
-	CapabilityPrimary string          `json:"capabilityPrimary"`
-	ReplayPolicy      string          `json:"replayPolicy"`
-	Schema            json.RawMessage `json:"schema"`
+	Name              string `json:"name"`
+	Description       string `json:"description"`
+	ExecutionOwner    string `json:"executionOwner"`
+	CapabilityID      string `json:"capabilityId"`
+	Version           string `json:"version"`
+	CapabilityPrimary string `json:"capabilityPrimary"`
+	ReplayPolicy      string `json:"replayPolicy"`
+	// NativePlatforms is the authored platform matrix (e.g. ["android","ios"]).
+	// Absent means the method is available on every platform, matching the
+	// Desktop Rust supports_desktop is_none_or semantics.
+	NativePlatforms []string        `json:"nativePlatforms"`
+	Schema          json.RawMessage `json:"schema"`
 }
 
 var builtinContracts = loadBuiltinToolContracts()

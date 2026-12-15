@@ -1,0 +1,34 @@
+{
+  "schema": "peers.plugin/v1",
+  "id": "peers.research-agent",
+  "type": "agent",
+  "name": "Research Agent",
+  "version": "0.1.0",
+  "description": "A composite agent bundling a UI surface, an independent backend and an agent package.",
+  "platforms": ["desktop", "web"],
+  "runtime": { "kind": "agent-package" },
+  "agentBinding": { "agentRef": "default", "requireConsent": true },
+  "runtimes": [
+    {
+      "runtimeId": "ui",
+      "kind": "lynx",
+      "binding": "B1-sandboxed-ui",
+      "sourceDir": "ui",
+      "capabilities": ["storage.get", "storage.set"]
+    },
+    {
+      "runtimeId": "backend",
+      "kind": "native",
+      "binding": "B2-process",
+      "sourceDir": "backend",
+      "backend": { "topology": "local-process" },
+      "capabilities": ["network.request"]
+    },
+    {
+      "runtimeId": "agent",
+      "kind": "agent-package",
+      "binding": "B0-content",
+      "sourceDir": "agent"
+    }
+  ]
+}

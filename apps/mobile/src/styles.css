@@ -73,6 +73,24 @@ select {
   font-size: 16px !important;
 }
 
+/* The shell disables text selection globally for app-like feel, but editable
+   fields must keep native caret drag, selection handles and callout on iOS.
+   Without this, dragging the caret inside long inputs is unreliable. */
+input,
+textarea,
+[contenteditable='true'] {
+  -webkit-user-select: text;
+  user-select: text;
+  -webkit-touch-callout: default;
+}
+
+/* Long multiline fields scroll their own content; iOS needs momentum
+   scrolling for the inner pan to feel native. */
+textarea {
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+}
+
 .full-width {
   width: 100%;
 }
@@ -256,6 +274,44 @@ select {
   gap: 10px;
 }
 
+/* Language menu: right-aligned names plus a reserved trailing check slot on
+   every row, so the selected row's check never shifts the labels. */
+.mobile-language-menu .pt-menu-item {
+  width: 100%;
+  justify-content: flex-end;
+}
+
+.mobile-language-menu .pt-menu-item .pt-button-content {
+  flex: 1 1 auto;
+  display: flex;
+  justify-content: flex-end;
+  min-width: 0;
+}
+
+.mobile-lang-option {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  width: 100%;
+}
+
+.mobile-lang-option__name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mobile-lang-option__check {
+  flex: 0 0 18px;
+  width: 18px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--pt-accent, #2f9e44);
+}
+
 .entry-active-station {
   display: flex;
   align-items: center;
@@ -371,20 +427,25 @@ select {
    the prototype's .ma-launch-brand (not the legacy horizontal row). */
 .launch-brand {
   display: flex;
+  flex: 0 0 auto;
   flex-direction: column;
   align-items: center;
   text-align: center;
-  gap: 10px;
+  gap: 12px;
 }
 
 .launch-brand-logo {
   display: block;
   flex: 0 0 auto;
-  width: 64px;
-  height: 64px;
-  border-radius: 16px;
+  width: 88px;
+  min-width: 88px;
+  height: 88px;
+  min-height: 88px;
+  border-radius: 22px;
   object-fit: cover;
-  filter: drop-shadow(0 7px 14px rgba(15, 23, 42, 0.1));
+  /* Keep the mark visually centered even if the source tile has padding. */
+  object-position: center;
+  filter: drop-shadow(0 9px 18px rgba(15, 23, 42, 0.12));
 }
 
 .launch-brand-copy {
@@ -753,7 +814,7 @@ select {
 
 .auth-gate-brand {
   display: grid;
-  grid-template-columns: 44px minmax(0, 1fr);
+  grid-template-columns: 56px minmax(0, 1fr);
   align-items: center;
   gap: 12px;
   width: 100%;
@@ -762,10 +823,14 @@ select {
 
 .auth-gate-logo {
   display: block;
-  width: 44px;
-  height: 44px;
-  border-radius: 8px;
+  flex: 0 0 auto;
+  width: 56px;
+  min-width: 56px;
+  height: 56px;
+  min-height: 56px;
+  border-radius: 14px;
   object-fit: cover;
+  object-position: center;
 }
 
 .auth-gate-brand-copy {
@@ -1146,6 +1211,30 @@ select {
   color: var(--pt-warning);
 }
 
+.station-path-hint {
+  flex-wrap: wrap;
+  align-items: flex-start;
+  white-space: normal;
+  color: var(--pt-warning);
+  padding-block: 2px;
+}
+
+.station-path-hint > svg {
+  flex: 0 0 auto;
+  margin-top: 2px;
+}
+
+.station-path-hint-text {
+  flex: 1 1 220px;
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+}
+
+.station-path-hint .pt-button {
+  flex: 0 0 auto;
+}
+
 .station-field-helper span {
   min-width: 0;
   overflow: hidden;
@@ -1194,9 +1283,9 @@ select {
 
 .station-entry {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 44px;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  gap: 4px;
+  gap: 2px;
   width: 100%;
   min-height: 52px;
   padding: 4px;
@@ -1206,8 +1295,18 @@ select {
   background: var(--pt-surface);
 }
 
-.station-entry-main {
+/* Push the leading icon/copy and trailing status/check toward the card edges.
+   The Button's default centered content would otherwise group the whole row. */
+.station-entry .station-entry-main {
+  width: 100%;
   min-width: 0;
+  padding-inline: 8px;
+  justify-content: flex-start;
+}
+
+.station-entry .station-entry-remove {
+  flex: 0 0 auto;
+  margin-right: 2px;
 }
 
 .station-entry.active {
@@ -1658,6 +1757,30 @@ select {
   z-index: 50;
 }
 
+/* Pushed detail pages keep the safe-area inset on the scroll container so the
+   bar rests below the status bar. WKWebView resolves a sticky `top: 0` child
+   against the content edge *inside* that top padding, so the safe-area strip
+   stays scroll-through space: the first card splits and its title slides above
+   the bar (the reported "header shakes / content passes over it"). Extend the
+   opaque bar through that strip with a matching cover. The bar background is
+   already opaque canvas, so the blur is a no-op that still forces a backdrop
+   layer and jitters during momentum scroll; drop it on these bars. */
+.mobile-detail-page .page-header {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.mobile-detail-page .page-header::before {
+  content: "";
+  position: absolute;
+  top: calc(-1 * var(--safe-area-top));
+  left: 0;
+  right: 0;
+  height: var(--safe-area-top);
+  background-color: inherit;
+  pointer-events: none;
+}
+
 .header-logo {
   display: block;
   width: 54px;
@@ -1836,12 +1959,6 @@ select {
   color: inherit;
 }
 
-/* Unified floating feedback: top-centered toasts must clear the dynamic
-   island / status bar under viewport-fit=cover and never shift layout. */
-.pt-toast-host[data-category='function'] {
-  top: calc(var(--safe-area-top, env(safe-area-inset-top, 0px)) + 8px);
-}
-
 .page-error {
   margin: 0 18px 10px;
   padding: 8px 10px;
@@ -1953,12 +2070,76 @@ select {
   box-shadow: var(--pt-shadow-soft);
 }
 
-.conversation-list .conversation-item {
+.conversation-list .conversation-swipe {
   border-bottom: 0.5px solid var(--pt-border);
 }
 
-.conversation-list .conversation-item:last-child {
+.conversation-list .conversation-swipe:last-child {
   border-bottom: 0;
+}
+
+/* WeChat-style left-swipe actions. The action layer sits behind an opaque
+   foreground that translates horizontally; vertical scrolling stays native. */
+.conversation-swipe {
+  position: relative;
+  overflow: hidden;
+  background: var(--pt-surface);
+}
+
+.conversation-swipe-actions {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 0;
+  display: flex;
+  align-items: stretch;
+}
+
+.conversation-swipe-action {
+  width: 78px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 6px;
+  border: 0;
+  color: #fff;
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.25;
+  text-align: center;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.conversation-swipe-action.is-unread {
+  background: #2f7cf6;
+}
+
+.conversation-swipe-action.is-hide {
+  background: #ff9f0a;
+}
+
+.conversation-swipe-action.is-delete {
+  background: #ff3b30;
+}
+
+.conversation-swipe-action:active {
+  filter: brightness(0.92);
+}
+
+.conversation-swipe-front {
+  position: relative;
+  z-index: 1;
+  background: var(--pt-surface);
+  touch-action: pan-y;
+  -webkit-user-select: none;
+  user-select: none;
+  will-change: transform;
+}
+
+.conversation-swipe-front .conversation-item {
+  margin: 0;
 }
 
 .conversation-row {
@@ -2483,16 +2664,50 @@ select {
   background: rgba(15, 23, 42, 0.14);
 }
 
-/* The library BottomSheet already renders grip + title; this is only a compact
-   transparent dismiss row (top-right), never a second painted sheet header. */
+/* Bottom-sheet heading row: conversation name on the start edge, a quiet
+   close control on the end edge. Previously both children were pushed to the
+   end, which rendered a meaningless "More" label jammed against a boxed X. */
 .chat-action-sheet-header {
   display: flex;
   align-items: center;
-  justify-content: flex-end;
+  justify-content: space-between;
+  gap: 12px;
   min-height: 32px;
-  margin: 0 0 8px;
+  margin: 2px 0 10px;
   padding: 0;
   background: transparent;
+}
+
+.chat-action-sheet-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 17px;
+  line-height: 1.3;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chat-action-sheet-close,
+.chat-action-sheet-header .header-action {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.06);
+  box-shadow: none;
+  color: var(--pt-secondary, rgba(15, 23, 42, 0.6));
+  cursor: pointer;
+}
+
+.chat-action-sheet-close:active,
+.chat-action-sheet-header .header-action:active {
+  background: rgba(15, 23, 42, 0.12);
 }
 
 .chat-action-list {
@@ -3518,79 +3733,65 @@ span.message-avatar {
   text-align: center;
 }
 
-/* WeChat-style press-and-hold voice control. touch-action keeps pointermove
-   alive while the finger slides up to the cancel zone. */
-.voice-hold-button {
-  touch-action: none;
+/* Voice input toggle (text mode, left of the field). The recording state
+   reuses the same bar frame; see .composer-recording-surface. */
+.voice-toggle-button {
   -webkit-user-select: none;
   user-select: none;
 }
 
-.voice-hold-button:active {
+.voice-toggle-button:active {
   transform: scale(0.94);
 }
 
-.voice-recording-overlay {
-  position: fixed;
-  inset: 0;
-  z-index: 360;
-  display: grid;
-  place-items: center;
-  padding: 24px;
-  pointer-events: none;
-}
-
-.voice-recording-hud {
+/* Inline recording surface: occupies the text field frame at equal height. */
+.composer-recording-surface {
   display: flex;
-  flex-direction: column;
+  flex: 1 1 auto;
   align-items: center;
   gap: 10px;
-  width: min(248px, 72vw);
-  padding: 22px 18px 16px;
-  border-radius: 20px;
-  background: rgba(24, 26, 32, 0.92);
-  box-shadow: 0 18px 48px rgba(15, 23, 42, 0.32);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  color: #f8fafc;
-  pointer-events: auto;
+  width: 100%;
+  min-height: 40px;
+  padding-inline: 4px;
 }
 
-.voice-recording-emblem {
-  display: grid;
-  place-items: center;
-  width: 64px;
-  height: 64px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.14);
-  color: #f8fafc;
-  transition: background-color 140ms ease, transform 140ms ease;
-}
-
-.voice-recording-emblem.is-cancel {
-  background: var(--pt-danger, #ef4444);
-  transform: scale(1.04);
-}
-
-.voice-recording-wave {
+.composer-recording-wave {
   display: flex;
+  flex: 1 1 auto;
   align-items: center;
   justify-content: center;
   gap: 3px;
-  height: 34px;
+  min-width: 0;
+  height: 26px;
 }
 
-.voice-wave-bar {
+.composer-recording-bar {
+  flex: 0 0 auto;
   width: 3px;
   height: 100%;
   border-radius: 2px;
-  background: rgba(226, 232, 240, 0.82);
+  background: var(--pt-primary, #2f6a50);
+  opacity: 0.72;
+  transform: scaleY(0.5);
   transform-origin: center;
   animation: voice-wave-pulse 0.72s ease-in-out infinite alternate;
 }
 
-.voice-recording-overlay[data-state='cancel'] .voice-wave-bar {
-  background: rgba(248, 113, 113, 0.95);
+/* Live mic meter: the rAF loop owns transform; stop the decorative animation
+   so it cannot override the real levels. */
+.composer-recording-surface[data-live-meter='true'] .composer-recording-bar {
+  animation: none;
+  opacity: 0.9;
+}
+
+.composer-recording-time {
+  flex: 0 0 auto;
+  font-size: 14px;
+  font-weight: 650;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+  color: var(--pt-text);
 }
 
 @keyframes voice-wave-pulse {
@@ -3598,58 +3799,8 @@ span.message-avatar {
   to { transform: scaleY(1); }
 }
 
-.voice-recording-time {
-  font-size: 15px;
-  font-weight: 650;
-  line-height: 1.2;
-  font-variant-numeric: tabular-nums;
-  letter-spacing: 0.02em;
-}
-
-.voice-recording-hint {
-  max-width: 100%;
-  padding: 5px 12px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.12);
-  color: #f1f5f9;
-  font-size: 12.5px;
-  line-height: 1.35;
-  text-align: center;
-  white-space: nowrap;
-  transition: background-color 140ms ease, color 140ms ease;
-}
-
-.voice-recording-hint.is-cancel {
-  background: var(--pt-danger, #ef4444);
-  color: #fff;
-}
-
-.voice-recording-fallback-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-top: 2px;
-}
-
-.voice-recording-fallback-actions .pt-button {
-  min-height: 36px;
-  padding-inline: 14px;
-  border-radius: 999px;
-  font-size: 13px;
-}
-
-.voice-recording-fallback-actions .pt-button[data-emphasis='quiet'] {
-  background: rgba(255, 255, 255, 0.14);
-  color: #f8fafc;
-}
-
-.voice-recording-fallback-actions .pt-button[data-emphasis='primary'] {
-  background: #f8fafc;
-  color: #181a20;
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .voice-wave-bar {
+  .composer-recording-bar {
     animation: none;
     transform: scaleY(0.6);
   }
@@ -4246,6 +4397,20 @@ span.message-avatar {
 
 .settings-section-header {
   color: rgba(51, 56, 69, 0.88);
+}
+
+/* No recovery backup exists yet: mark the create action with a red dashed
+   outline so the missing safety net is visible without changing the card.
+   Compound selectors out-specify .pt-button and its hover border rule. */
+.pt-button.recovery-backup-create--missing {
+  border: 1.5px dashed var(--pt-danger, #c0392f);
+  color: var(--pt-danger, #c0392f);
+  background: var(--pt-surface);
+}
+
+.pt-button.recovery-backup-create--missing:hover:not([aria-disabled='true']) {
+  border-color: var(--pt-danger, #c0392f);
+  background: var(--pt-dangerSubtle, #fbeceb);
 }
 
 .settings-row {

@@ -9,7 +9,9 @@ const manifest = {
   site: 'desktop',
   host: 'desktop',
   kind: 'shell',
-  status: 'drafting',
+  // UEA-D19~D22 slice is complete with unit + headless evidence and awaits
+  // owner review; the broader shell remains a candidate, not production.
+  status: 'pending-review',
   module: 'desktop-host',
   path: 'packages/prototypes/shared/ui-system/',
   docs: 'docs/architecture/platform/client/ui-system/README.md',

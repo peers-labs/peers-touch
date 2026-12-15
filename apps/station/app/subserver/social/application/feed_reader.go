@@ -27,7 +27,7 @@ func (s *FeedLogService) ReadForViewer(ctx context.Context, viewer string,
 	if err != nil {
 		return nil, err
 	}
-	if viewerHome != s.localStation {
+	if !s.isLocalStationHome(viewerHome) {
 		return nil, domain.ErrFeedWriter
 	}
 	if err := s.authorizeFeedReader(ctx, viewer, request.ActorPtid); err != nil {
@@ -38,7 +38,7 @@ func (s *FeedLogService) ReadForViewer(ctx context.Context, viewer string,
 		return nil, err
 	}
 	var pulled *model.ReadFeedResponse
-	if home != s.localStation {
+	if !s.isLocalStationHome(home) {
 		sequence, err := s.store.LocalSequence(ctx, request.ActorPtid)
 		if err != nil {
 			return nil, err

@@ -734,32 +734,38 @@ D-16/D-19 按执行形态把目录与商店分成 `applet|skill|agent|mcp|provid
 
 ---
 
-## D-23: 一级「应用」入口是已安装启动器，市场是「新增」目标；Agent 插件归 Agent
+## D-23: 一级「插件」入口是已安装启动器（应用 / Agent 两类 tab），市场是「新增」目标
 
-**Status**: accepted（产品决策，owner 2026-12-11）
+**Status**: accepted（产品决策，owner 2026-12-11；2026-12-12 修订第 3 条）
 
 ### Context
 
-D-22 把商店分成「应用 / Agent 插件」两类后，原型一度让一级 rail 入口直接打开市场目录，导致「已安装的应用没有启动入口」，且 applet 与 Agent 插件被并排当作可直接运行的东西。owner 明确：一级「应用」口点击后应打开**已经安装好的应用**；只有点击「新增」才进入市场界面。Agent 插件（skill/mcp/knowledge/workspace）不在应用入口直接使用，它们在 Agent 中被装配与调用。
+D-22 把商店分成「应用 / Agent 插件」两类后，原型一度让一级 rail 入口直接打开市场目录，导致「已安装的应用没有启动入口」，且 applet 与 Agent 插件被并排当作可直接运行的东西。owner 明确：一级「插件」口点击后应打开**已经安装好的插件**；只有点击「新增」才进入市场界面。Agent 插件（skill/mcp/knowledge/workspace）不在应用入口直接运行，它们在 Agent 中被装配与调用。
+
+2026-12-12 owner 复看原型后修正入口表达：已安装的 Agent 插件也必须在这个启动器里可见，不能只靠一条强调横幅提示；header 要用与社交面「动态 / 圈友」一致的 Segmented 在「应用 / Agent」间切换；列表只保留 logo + 标题的桌面应用式图标，类型说明与操作收进点击后的详情。
 
 ### Decision
 
-应用入口与安装职能拆成两个模式，共享同一份安装事实源（原型为 `MarketPane` 提升的 `useInstalledPlugins`，生产为 Rust `records.json` 投影）：
+插件入口与安装职能拆成两个模式，共享同一份安装事实源（原型为 `MarketPane` 提升的 `useInstalledPlugins`，生产为 Rust `records.json` 投影）：
 
-1. **Apps home（一级 rail「应用」，LayoutGrid）**：只列出已安装的 `category:"applet"` 包，动作策略收口为 **打开 / 移除**；空态引导去市场。顶部主按钮「添加应用」进入市场。
-2. **Market（新增/发现/安装）**：从 Apps home 的「添加应用 / 浏览插件市场」进入，sub-bar 提供返回「我的应用」；保留「应用 / Agent 插件」两个类目与安装/植入动作。
-3. **Agent 插件不进应用网格**：已安装的 agent 包不出现在 Apps home 卡片中；Apps home 底部用一条与网格分离的「Agent 插件在 Agent 中使用」路由条，显示已安装数量并跳转 Agent rail。Agent 内的装配/管理是 M2+ 能力，本决策只固定入口归属。
+1. **Apps home（一级 rail「插件」，LayoutGrid）**：header 为 compact `Segmented`「应用 / Agent」（标签内带数量），默认「应用」。主体是**单行**桌面启动器图标轨：每个 logo+名称占用同一个自适应固定方形格（桌面 132px、窄宽 104px，不随名字长短变宽）；标题单行，超出格宽时尾部渐变虚化，hover/focus 用 `Tooltip` 显示全名。整轨永不换行，空间不足时横向滚动并在隐藏边缘虚化（复用 `KindScroller` 的 mask 算法）。点击图标直接执行类型主动作、**不弹详情窗**：应用 → 打开运行面；Agent → 跳 Agent 装配。顺序可自由拖动：**长按约 0.4s** 进入排序态（被按格子显示品牌色虚线框并抬起），随后指针跨格即实时重排，顺序按 kind 持久化到 `pt.prototype.launcher.order.v1`，新安装追加、卸载项自动剔除；普通短按仍正常打开，拖动/长按后的 click 被抑制。移除是无边框 ghost ×（hover/键盘聚焦出现，触屏常驻）。**「移除」语义为卸载**（删除安装记录，而非仅从面板隐藏）：点击后弹出统一确认 Dialog，说明需重装才能再用，并提供「保留本地数据（默认，重装可恢复）/ 同时删除数据（清除该插件全部本地数据，不可恢复）」二选一；确认后才真正删除安装记录，选删除时清理该插件命名空间下的数据。启动器 × 与市场卡片卸载共用这一个确认入口。空态按当前 tab 分别引导去市场。右上「+」进入市场。
+2. **Market（新增/发现/安装）**：从 Apps home 的「+ / 浏览插件市场」进入，sub-bar 提供返回；保留「应用 / Agent 插件」两个类目与安装/植入动作，不同类型在市场内呈现不同用法与 CTA。
+3. **Agent 插件在启动器的 Agent tab 中展示（2026-12-12 修订，取代旧底部路由条 + 详情弹窗方案）**：已安装 agent 包与 applet 一样以 logo + 标题图标出现在「Agent」tab；不再使用「Agent 插件在 Agent 中使用」强调横幅，也不在每次点击时弹窗。类型差异（不可直接运行、需在 Agent 装配）由点击 Agent 图标直接跳转 Agent 承载；组成等详情仍可在市场卡片详情中查看。Agent 内的装配/管理是 M2+ 能力，本决策只固定入口归属。
+4. **应用运行面铺满 + Pin 到一级菜单 + 桌面内全屏（2026-12-12 新增）**：打开的插件应用与聊天/动态等普通子功能一样铺满 `.sk-feed`，不再使用居中 760px 卡片与两侧大留白；真实 Lynx bundle 直接填充该舞台。应用 header 右侧提供两个动作：①「桌面内全屏（保留一级菜单）」——隐藏应用自身 SubBar、运行面占满 feed，左侧 `.sk-rail` 一级菜单保留，浮动胶囊退出；②「Pin 到一级菜单栏」——把应用固定到 rail 中部新增的 `.sk-rail-pins` 扩展区。扩展区高度上限为「剩余一级菜单空间」的 35%（按中间 flex 区实测 `clientHeight*0.35`），超出纵向滚动并做上下边缘虚化，无滚动条、无边框；固定关系持久化在 `pt.prototype.rail.pins.v1`（数组顺序即展示顺序），点击固定图标经 `railPins` 打开事件直接唤起 MarketPane 内该应用，hover 可取消固定；扩展坞内顺序可**长按约 0.42s 拖拽重排**（与启动器图标同一套手势：虚线品牌框抬起、被拖格命中穿透、实时重排并持久化、拖拽后的 click 被抑制），短按仍正常打开。老 desktop/shell 与全历史中无值得搬迁的 Pin-to-rail 实现：仅有会话/消息置顶，以及 `applet-workspace` 独立原型里的 `pinnedToSystem`（内存态实例角标，不持久化、不接入统一 rail 与跨面打开事件），故在统一 shell 新实现，且不因此保留旧死代码。
+
+> Agent 插件的「完整包能力模型与全包可见性」（Skill 正文 / MCP 连接字段 / Hooks / 命令 / 文件树 / README、与 `skill.proto`·`capability.proto`·`agent.proto`·`runtime_plugin.proto` 的映射、P0/P1/P2 分期）见 [agent-plugin-package-capabilities.md](./agent-plugin-package-capabilities.md)（Draft，待评审）。
 
 ### Rationale
 
-- 符合「应用入口 = 启动已装应用」的用户心智，与 M1 的 App Box 壳 / storefront 商店边界一致。
+- 符合「插件入口 = 启动已装插件」的用户心智，与 M1 的 App Box 壳 / storefront 商店边界一致。
 - 单一安装状态源 + 纯函数 `findPluginById` 分类，避免「管理列表」和「市场列表」各自解释数据源（同类问题复盘）。
-- Agent 插件是能力而非可启动 UI，放进应用启动器会造成归属与运行模型错误。
+- Agent 插件是能力而非可启动 UI，因此不与 applet 混在同一行、也不提供「打开运行」；但「不可运行」不等于「不可见」——用同级 tab 显式列出，点击直接跳 Agent 装配来承载归属与运行模型，避免用一条干扰性横幅或每次弹层替代信息架构。
+- 单行 logo+标题图标轨把有限的列表信息量还给图标，空间不足时横向滚动+边缘虚化而非换行；点击直接执行主操作、移除收进 hover 角标，避免每点一个插件都弹层。
 
 ### Consequences
 
-- 原型 `MarketPane` 负责 `apps | market` 视图与 `appId` 运行态；`AppsHome` 仅消费已安装 applet。
+- 原型 `MarketPane` 负责 `apps | market` 视图与 `appId` 运行态；`AppsHome` 消费已安装 applet 与 agent，内部只维护 `kindTab`，移除走 hover 角标直接调用 `onUninstall`。
 - 市场卡片主 CTA 统一为品牌松绿（不再逐卡跟随 icon 色相），以保持密集网格的层级一致。
-- 文案统一称「插件」（我的插件 / 已安装插件 / 添加插件）；市场内「应用 / Agent 插件」是 D-22 的类型筛选。
+- 文案统一称「插件」；启动器 tab 为「应用 / Agent」，市场内「应用 / Agent 插件」是 D-22 的类型筛选。
 - 主题不得成孤岛：`MarketPane` 通过 `useHostThemeBridge` 从宿主 `.sk-theme` 子树读取已解析的皮肤 token（品牌动作取 `--sk-accent`，与 rail 选中态同角色），生成具体值桥接给自带 `UIProvider` 及其 body 弹层宿主；切「亲密·暖 / 当前默认 / 松绿·北极星」或暗色时，按钮、边框、纸底同步变化，默认松绿肤下仍为松绿。
-- 真实实现中 Apps home 对应 App Box / `AppletsPage` 的已安装投影；市场对应 `peers.storefront` 或其原生壳；Agent 插件管理入口落在 Agent 面。
+- 真实实现中 Apps home 对应 App Box / `AppletsPage` 的已安装投影（含 agent 分类）；市场对应 `peers.storefront` 或其原生壳；Agent 插件管理/装配入口落在 Agent 面。

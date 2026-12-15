@@ -524,6 +524,13 @@ export function ChatRail({ tab, onTabChange, sessions, selectedId, people, onSel
     ? sortedSessions.filter(c => [c.selfDirect ? t('contacts.savedMessages') : c.name, c.last]
       .join(' ').toLowerCase().includes(q))
     : sortedSessions;
+  // D20: pending incoming friend requests are owned by Chat → Contacts.
+  // Surface the count on the Contacts tab so the queue is discoverable from
+  // the default Chats tab without the removed outer-rail bell.
+  const pendingRequests = useMemo(
+    () => requests.filter(r => r.state === 'pending' && r.direction !== 'out').length,
+    [requests],
+  );
   // Desktop parity: search also surfaces known people without a conversation,
   // so picking one starts it directly (search-as-create).
   const extraPeople = q
@@ -572,7 +579,20 @@ export function ChatRail({ tab, onTabChange, sessions, selectedId, people, onSel
                 density="compact" fullWidth
                 options={[
                   { value: 'chats', label: t('tab.chats'), leading: <MessageCircle size={13} /> },
-                  { value: 'contacts', label: t('tab.contacts'), leading: <Users size={13} /> },
+                  {
+                    value: 'contacts',
+                    leading: <Users size={13} />,
+                    label: (
+                      <span className="sk-subnav-label">
+                        {t('tab.contacts')}
+                        {pendingRequests > 0 && (
+                          <span className="sk-tab-request-count" data-pending-requests={pendingRequests}>
+                            {pendingRequests > 99 ? '99+' : pendingRequests}
+                          </span>
+                        )}
+                      </span>
+                    ),
+                  },
                 ]}
                 value={tab} onValueChange={value => onTabChange(value ?? 'chats')} />
             </div>

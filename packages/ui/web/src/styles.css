@@ -871,6 +871,11 @@ button.pt-link:hover:not(:disabled){background:var(--pt-subtle)}
 .pt-surface-fade{position:relative}.pt-surface-fade::after{content:'';position:absolute;inset:auto 0 0;height:24px;pointer-events:none;background:linear-gradient(transparent,var(--pt-surface))}
 .pt-page-header{display:flex;align-items:flex-start;justify-content:space-between;gap:var(--pt-space-md)}
 .pt-page-header h1{margin:0;font-size:24px}.pt-page-header p{color:var(--pt-secondary);margin-bottom:0}
+/* Canonical single-row pane sub-bar (moments scope / plugin market / apps).
+   Never wraps; the leading zone shrinks and scrolls, the trailing zone is fixed. */
+.pt-subbar{flex-shrink:0;display:flex;align-items:center;gap:10px;flex-wrap:nowrap;width:100%;min-width:0;box-sizing:border-box;padding-block:8px 10px;padding-inline:var(--pt-subbar-px,14px)}
+.pt-subbar-leading{flex:1 1 auto;min-width:0;display:flex;align-items:center;gap:10px}
+.pt-subbar-trailing{flex:0 0 auto;margin-left:auto;display:flex;align-items:center;gap:8px}
 .pt-panel-grip{cursor:move;touch-action:none;padding:var(--pt-space-xs);color:var(--pt-secondary);font-size:12px}
 .pt-calendar{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:var(--pt-space-xxs);margin-top:var(--pt-space-sm)}
 .pt-calendar-day{min-height:72px;padding:var(--pt-space-xs);border:1px solid var(--pt-border);display:flex;flex-direction:column;gap:var(--pt-space-xxs)}

@@ -1,0 +1,75 @@
+{
+  "kind": "peers-touch-architecture-diagram",
+  "schemaVersion": 3,
+  "id": "acceptance.logical-execution",
+  "module": "acceptance",
+  "viewpoint": "logical-layer",
+  "layout": "layers",
+  "output": "architecture.svg",
+  "title": "Acceptance 当前逻辑执行架构",
+  "canvas": { "width": 1500, "height": 1010 },
+  "edgeMeaning": "箭头仅表示主验收请求的处理方向",
+  "scene": {
+    "bands": [
+      {
+        "id": "request", "title": "01  REQUEST", "y": 100, "height": 110, "tone": "primary",
+        "modules": [
+          { "id": "runner", "role": "module", "x": 90, "y": 135, "width": 450, "height": 65, "title": "Acceptance Runner", "caption": "unit / global / explicit Gate / Plan", "tone": "primary" },
+          { "id": "deadline", "role": "module", "x": 620, "y": 135, "width": 450, "height": 65, "title": "一条请求总期限", "caption": "work + cleanup + publication", "tone": "muted" }
+        ]
+      },
+      {
+        "id": "scope", "title": "02  SCOPE", "y": 225, "height": 110, "tone": "secondary",
+        "modules": [
+          { "id": "compiler", "role": "module", "x": 90, "y": 260, "width": 450, "height": 65, "title": "Requirement Scope / Graph", "caption": "影响闭包 · Case / variant · 平台与角色", "tone": "secondary" },
+          { "id": "preflight", "role": "module", "x": 620, "y": 260, "width": 450, "height": 65, "title": "只读 E2E Preflight", "caption": "原 Journey / 实现符号 / 缺口", "tone": "muted" }
+        ]
+      },
+      {
+        "id": "prepare", "title": "03  QUALIFY / PREPARE", "y": 350, "height": 125, "tone": "secondary",
+        "modules": [
+          { "id": "qualification", "role": "module", "x": 90, "y": 395, "width": 450, "height": 65, "title": "Execution Identity / Provisioning", "caption": "原装备输入 · 平台 · 来源 · typed binding", "tone": "secondary" },
+          { "id": "resource-owner", "role": "module", "x": 620, "y": 395, "width": 450, "height": 65, "title": "Input Owners / Provisioners", "caption": "Profile · source attestation · OS lease", "tone": "neutral" }
+        ]
+      },
+      {
+        "id": "business", "title": "04  BUSINESS PRODUCTION", "y": 490, "height": 140, "tone": "primary",
+        "modules": [
+          { "id": "gate", "role": "module", "x": 90, "y": 540, "width": 450, "height": 70, "title": "Business Gate / Suite", "caption": "one runtime · Cases · private observations", "tone": "primary" },
+          { "id": "business-owner", "role": "module", "x": 620, "y": 540, "width": 450, "height": 70, "title": "Driver / Fixture / Oracle", "caption": "原操作 · 原断言 · 证据类别 · 原始引用", "tone": "neutral" }
+        ]
+      },
+      {
+        "id": "seal", "title": "05  CLEANUP / SEAL", "y": 645, "height": 135, "tone": "state",
+        "modules": [
+          { "id": "store", "role": "module", "x": 90, "y": 690, "width": 450, "height": 70, "title": "Evidence Store / Finalization", "caption": "清理后封存 · immutable run / inventory", "tone": "state" },
+          { "id": "cleanup-owner", "role": "module", "x": 620, "y": 690, "width": 450, "height": 70, "title": "原资源 Owner / Finalizer", "caption": "反向回收 · 按 Gate 声明校验 authority", "tone": "neutral" }
+        ]
+      },
+      {
+        "id": "proof", "title": "06  PROOF / REPORT", "y": 795, "height": 160, "tone": "primary",
+        "modules": [
+          { "id": "reader", "role": "module", "x": 90, "y": 845, "width": 450, "height": 75, "title": "Original Proof Reader / Reporter", "caption": "source · inputs · assertions · cleanup", "tone": "primary" },
+          { "id": "accounting", "role": "module", "x": 620, "y": 845, "width": 450, "height": 75, "title": "范围、成本与缺口投影", "caption": "E/N · V/N · K/N · UNPROVEN / BLOCKED", "tone": "neutral" }
+        ]
+      }
+    ],
+    "rail": {
+      "id": "contracts", "title": "DECLARATION SOURCES", "x": 1156, "y": 100, "width": 300, "height": 855, "tone": "external",
+      "items": [
+        { "id": "product-contract", "role": "rail-item", "x": 1172, "y": 180, "width": 268, "height": 90, "title": "Capability / Feature", "caption": "产品义务 · Case / variant", "tone": "external" },
+        { "id": "impact-contract", "role": "rail-item", "x": 1172, "y": 315, "width": 268, "height": 90, "title": "Registry / Domain", "caption": "变更映射 · 业务归属", "tone": "external" },
+        { "id": "catalog-contract", "role": "rail-item", "x": 1172, "y": 450, "width": 268, "height": 90, "title": "Gate Catalog", "caption": "命令 · 依赖 · 输入 · 合同", "tone": "external" },
+        { "id": "runtime-contract", "role": "rail-item", "x": 1172, "y": 585, "width": 268, "height": 90, "title": "Environment / Cell", "caption": "服务角色 · 平台 · 设备绑定", "tone": "external" },
+        { "id": "proof-contract", "role": "rail-item", "x": 1172, "y": 720, "width": 268, "height": 90, "title": "Evidence Contracts", "caption": "schema · budget · finalizer", "tone": "external" }
+      ]
+    },
+    "relations": [
+      { "from": "runner", "to": "compiler", "fromAnchor": "bottom", "toAnchor": "top", "label": null, "style": "primary", "via": [] },
+      { "from": "compiler", "to": "qualification", "fromAnchor": "bottom", "toAnchor": "top", "label": null, "style": "primary", "via": [] },
+      { "from": "qualification", "to": "gate", "fromAnchor": "bottom", "toAnchor": "top", "label": null, "style": "primary", "via": [] },
+      { "from": "gate", "to": "store", "fromAnchor": "bottom", "toAnchor": "top", "label": null, "style": "primary", "via": [] },
+      { "from": "store", "to": "reader", "fromAnchor": "bottom", "toAnchor": "top", "label": null, "style": "primary", "via": [] }
+    ]
+  }
+}

@@ -1,0 +1,72 @@
+syntax = "proto3";
+
+package peers_touch.model.extensibility.v1;
+
+option go_package = "github.com/peers-labs/peers-touch/station/frame/touch/model/extensibility;extensibility";
+
+// Extension Point (EP): a host-owned, versioned contract that plugins
+// contribute to. This is the C0 contract skeleton: it defines the shared
+// vocabulary and descriptor shape only. It is not yet wired to a runtime
+// registry. See docs/architecture/shared/extensibility/design.md §2.
+
+// Execution binding selected for a contribution (UEA-D2/D4).
+enum BindingKind {
+  BINDING_KIND_UNSPECIFIED = 0;
+  BINDING_B0_DECLARATIVE = 1; // JSON/Markdown/tokens/content, no executable code
+  BINDING_B1_SANDBOXED_UI = 2; // Lynx view mediated by the capability gateway
+  BINDING_B2_STANDARD_PROCESS = 3; // NDJSON-RPC / MCP / gRPC out-of-process
+  BINDING_B3_NATIVE_SPI = 4; // in-process kernel SPI, official/vetted only
+}
+
+// Trust tier attached to an (extension point, binding) pair (UEA-D4).
+enum TrustTier {
+  TRUST_TIER_UNSPECIFIED = 0;
+  TRUST_TIER_L0_BUILTIN = 1;
+  TRUST_TIER_L1_SIGNED_OFFICIAL = 2;
+  TRUST_TIER_L2_PARTNER = 3;
+  TRUST_TIER_L3_COMMUNITY = 4;
+}
+
+// Whether multiple contributions may be active at once.
+enum Cardinality {
+  CARDINALITY_UNSPECIFIED = 0;
+  CARDINALITY_MULTI_ACTIVE = 1;
+  CARDINALITY_SINGLE_ACTIVE = 2; // e.g. default model / active theme
+}
+
+// Lifecycle plane decides distribution and consent semantics (UEA-D10).
+enum LifecyclePlane {
+  LIFECYCLE_PLANE_UNSPECIFIED = 0;
+  LIFECYCLE_P_USER = 1; // user-installed plugin, full consent/uninstall
+  LIFECYCLE_P_MANAGED = 2; // signed catalog / x-config delivered, enabled
+  LIFECYCLE_P_ENGINEERING = 3; // QA/material governance, not a user install
+}
+
+// Whether the seam is committed or still an open candidate (design §2.3).
+enum EpStatus {
+  EP_STATUS_UNSPECIFIED = 0;
+  EP_STATUS_COMMITTED = 1;
+  EP_STATUS_CANDIDATE = 2;
+}
+
+// Typed contract for one stable seam, e.g. ep.ui.rail.item.
+message ExtensionPoint {
+  string id = 1; // stable dotted id, e.g. ep.ui.rail.item
+  string version = 2; // contract version
+  string owner = 3; // owning team/module
+  EpStatus status = 4;
+  BindingKind default_binding = 5;
+  TrustTier minimum_trust = 6;
+  Cardinality cardinality = 7;
+  LifecyclePlane plane = 8;
+  string contract_ref = 9; // proto message/method or JSON schema reference
+  string description = 10;
+}
+
+message ListExtensionPointsRequest {
+  EpStatus status_filter = 1; // EP_STATUS_UNSPECIFIED lists all
+}
+
+message ListExtensionPointsResponse {
+  repeated ExtensionPoint points = 1;
+}

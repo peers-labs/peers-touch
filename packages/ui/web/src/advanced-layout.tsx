@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type HTMLAttributes, type ReactNode } from 'react';
+import { forwardRef, useEffect, useId, useRef, useState, type CSSProperties, type HTMLAttributes, type ReactNode } from 'react';
 import type { MenuAction } from '@peers-touch/ui-contracts';
 import { ActionGroup, Button } from './actions';
 import { asActionTone } from '@peers-touch/ui-semantics';
@@ -69,6 +69,42 @@ export function SurfaceFade({children,...props}:HTMLAttributes<HTMLDivElement>) 
 export function PageHeader({title,description,actions,...props}:Omit<HTMLAttributes<HTMLElement>,'title'>&{title:ReactNode;description?:ReactNode;actions?:ReactNode}) {
   return <header {...props} className={`pt-page-header ${props.className??''}`}><div><h1>{title}</h1>{description&&<p>{description}</p>}</div>{actions}</header>;
 }
+
+export interface SubBarProps extends Omit<HTMLAttributes<HTMLDivElement>, 'children'> {
+  /** Left cluster: scope switch, title or back+brand+scrollable strip. */
+  leading?: ReactNode;
+  /** Right cluster: search, source switch, primary add action. */
+  trailing?: ReactNode;
+  /**
+   * Container-query name for responsive children (e.g. a search that collapses
+   * to an icon). Defaults to `pt-subbar`; pass `moment-scope` to preserve the
+   * moments container queries.
+   */
+  containerName?: string;
+}
+
+/**
+ * Canonical single-row pane sub-bar. Every feature header (moments scope bar,
+ * plugin market, installed-plugins launcher) shares this geometry instead of
+ * forking its own flex/padding rules: one non-wrapping row, a shrinkable left
+ * zone and a fixed right action zone. Overflow is owned by a scrollable leading
+ * strip or by responsive children, never by wrapping the bar.
+ */
+export const SubBar = forwardRef<HTMLDivElement, SubBarProps>(function SubBar(
+  { leading, trailing, containerName = 'pt-subbar', className = '', style, ...rest }, ref,
+) {
+  return (
+    <div
+      ref={ref}
+      className={`pt-subbar${className ? ` ${className}` : ''}`}
+      style={{ containerType: 'inline-size', containerName, ...style } as CSSProperties}
+      {...rest}
+    >
+      {leading != null && <div className="pt-subbar-leading">{leading}</div>}
+      {trailing != null && <div className="pt-subbar-trailing">{trailing}</div>}
+    </div>
+  );
+});
 export function SectionNav({sections,label}: {sections:readonly {id:string;label:string}[];label:string}) {
   return <nav aria-label={label}><ol className="pt-list">{sections.map(section=><li key={section.id}><a className="pt-link" href={`#${encodeURIComponent(section.id)}`}>{section.label}</a></li>)}</ol></nav>;
 }

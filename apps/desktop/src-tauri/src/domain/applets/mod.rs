@@ -6,7 +6,7 @@ use std::sync::{Mutex, OnceLock};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{json, Value};
 
 static REQUEST_COUNTER: AtomicU64 = AtomicU64::new(1);
 static APPLET_SESSIONS: OnceLock<Mutex<HashMap<String, ActiveAppletSession>>> = OnceLock::new();
@@ -44,6 +44,10 @@ pub struct AppletSessionManifestSnapshot {
     pub services: Vec<Value>,
     #[serde(default)]
     pub skills: Vec<Value>,
+    /// D14 binding must survive session persistence/restore; previously the
+    /// gateway reconstructed snapshots with `agent_binding: None`, dropping it.
+    #[serde(default, rename = "agentBinding")]
+    pub agent_binding: Option<AgentBinding>,
 }
 
 #[derive(Debug, Clone)]
@@ -294,6 +298,100 @@ pub fn authorize_manifest_permission(permissions: &[String], method: &str) -> bo
     permissions.iter().any(|permission| permission == method)
 }
 
+/// D14 applet→Agent binding resolution (Host side).
+///
+/// An applet declares an `agentRef` (`default` or a capability/agent id) in its
+/// trusted manifest. The Host — never the applet's request params — resolves
+/// that ref to a concrete agent the user has authorised for this installation.
+/// Resolution is fail-closed: missing consent, an unknown ref, or no host
+/// default all reject the turn rather than forwarding an unpinned agent.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct AgentBinding {
+    #[serde(rename = "agentRef")]
+    pub agent_ref: String,
+    #[serde(rename = "requireConsent", default)]
+    pub require_consent: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AgentBindingError {
+    /// The package requires an explicit consent grant that is absent.
+    ConsentRequired,
+    /// The ref does not resolve to an agent the user authorised.
+    UnresolvedRef(String),
+}
+
+impl std::fmt::Display for AgentBindingError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::ConsentRequired => write!(f, "agent binding requires user consent"),
+            Self::UnresolvedRef(reference) => {
+                write!(
+                    f,
+                    "agentRef {reference:?} is not authorised for this installation"
+                )
+            }
+        }
+    }
+}
+
+impl std::error::Error for AgentBindingError {}
+
+/// Resolve a declared binding to a concrete agent id.
+///
+/// - `consent_granted` is the host's per-installation consent state.
+/// - `default_agent_id` is the user's chosen default agent (for `agentRef: "default"`).
+/// - `is_authorised` reports whether a concrete agent/capability id is in the
+///   user-authorised roster. The caller owns that roster (TS agent store /
+///   Station projection); this function only applies the trust decision.
+pub fn resolve_agent_binding(
+    binding: &AgentBinding,
+    consent_granted: bool,
+    default_agent_id: Option<&str>,
+    is_authorised: impl Fn(&str) -> bool,
+) -> Result<String, AgentBindingError> {
+    if binding.require_consent && !consent_granted {
+        return Err(AgentBindingError::ConsentRequired);
+    }
+    let agent_ref = binding.agent_ref.trim();
+    if agent_ref == "default" {
+        return default_agent_id
+            .map(str::to_string)
+            .filter(|id| !id.trim().is_empty())
+            .ok_or_else(|| AgentBindingError::UnresolvedRef("default".to_string()));
+    }
+    if is_authorised(agent_ref) {
+        Ok(agent_ref.to_string())
+    } else {
+        Err(AgentBindingError::UnresolvedRef(agent_ref.to_string()))
+    }
+}
+
+/// Build the `/sub-agent/agent/turn/execute` request body for `agent.send`.
+///
+/// The `resolved_agent_id` MUST come from [`resolve_agent_binding`] (the Host
+/// trust decision), never from the applet-supplied params. When it is `None`
+/// the body stays unpinned so the Station keeps its session/default routing
+/// (legacy applets without an `agentBinding`).
+pub fn build_agent_send_body(
+    message: &str,
+    metadata: Option<&Value>,
+    agent_session_id: Option<&Value>,
+    resolved_agent_id: Option<&str>,
+) -> Value {
+    let mut body = json!({
+        "agentSessionId": agent_session_id.cloned(),
+        "message": message,
+        "metadata": metadata.cloned().unwrap_or_else(|| json!({})),
+    });
+    if let Some(agent_id) = resolved_agent_id.filter(|id| !id.trim().is_empty()) {
+        if let Some(object) = body.as_object_mut() {
+            object.insert("agentId".to_string(), Value::String(agent_id.to_string()));
+        }
+    }
+    body
+}
+
 pub fn emit_audit(
     request_id: &str,
     command: &str,
@@ -374,5 +472,107 @@ mod tests {
         assert_eq!(restored.len(), 2);
         assert_eq!(restored[0].request_id, "audit-original");
         assert_eq!(restored[1].request_id, "audit-new");
+    }
+
+    #[test]
+    fn agent_binding_default_resolves_to_host_default_agent() {
+        let binding = AgentBinding {
+            agent_ref: "default".into(),
+            require_consent: true,
+        };
+        let resolved =
+            resolve_agent_binding(&binding, true, Some("peer-builtin"), |_| false).unwrap();
+        assert_eq!(resolved, "peer-builtin");
+    }
+
+    #[test]
+    fn agent_binding_requires_consent_fail_closed() {
+        let binding = AgentBinding {
+            agent_ref: "default".into(),
+            require_consent: true,
+        };
+        let error = resolve_agent_binding(&binding, false, Some("peer"), |_| true).unwrap_err();
+        assert!(matches!(error, AgentBindingError::ConsentRequired));
+    }
+
+    #[test]
+    fn agent_binding_explicit_ref_must_be_authorised() {
+        let binding = AgentBinding {
+            agent_ref: "research".into(),
+            require_consent: false,
+        };
+        let authorised = ["research", "writer"];
+        let is_authorised = |id: &str| authorised.contains(&id);
+        assert_eq!(
+            resolve_agent_binding(&binding, false, None, is_authorised).unwrap(),
+            "research"
+        );
+        let rogue = AgentBinding {
+            agent_ref: "evil-agent".into(),
+            require_consent: false,
+        };
+        assert!(matches!(
+            resolve_agent_binding(&rogue, false, None, is_authorised),
+            Err(AgentBindingError::UnresolvedRef(_))
+        ));
+    }
+
+    #[test]
+    fn agent_binding_default_without_host_default_is_unresolved() {
+        let binding = AgentBinding {
+            agent_ref: "default".into(),
+            require_consent: false,
+        };
+        assert!(matches!(
+            resolve_agent_binding(&binding, false, None, |_| true),
+            Err(AgentBindingError::UnresolvedRef(_))
+        ));
+    }
+
+    #[test]
+    fn agent_send_body_pins_resolved_agent_and_keeps_legacy_unpinned() {
+        let pinned = build_agent_send_body(
+            "hello",
+            Some(&json!({"k": 1})),
+            Some(&json!("sess-1")),
+            Some("agent-9"),
+        );
+        assert_eq!(pinned["agentId"], "agent-9");
+        assert_eq!(pinned["message"], "hello");
+        assert_eq!(pinned["agentSessionId"], "sess-1");
+        assert_eq!(pinned["metadata"]["k"], 1);
+
+        let legacy = build_agent_send_body("hello", None, None, None);
+        assert!(legacy.get("agentId").is_none());
+
+        // Blank resolved ids must not produce an agentId.
+        let blank = build_agent_send_body("hello", None, None, Some("   "));
+        assert!(blank.get("agentId").is_none());
+    }
+
+    #[test]
+    fn session_snapshot_preserves_agent_binding_across_serde_roundtrip() {
+        let snapshot = AppletSessionManifestSnapshot {
+            permissions: vec!["agent.send".to_string()],
+            services: vec![],
+            skills: vec![],
+            agent_binding: Some(AgentBinding {
+                agent_ref: "default".to_string(),
+                require_consent: true,
+            }),
+        };
+        let encoded = serde_json::to_value(&snapshot).unwrap();
+        assert_eq!(encoded["agentBinding"]["agentRef"], "default");
+        assert_eq!(encoded["agentBinding"]["requireConsent"], true);
+        let restored: AppletSessionManifestSnapshot = serde_json::from_value(encoded).unwrap();
+        assert_eq!(restored.agent_binding, snapshot.agent_binding);
+    }
+
+    #[test]
+    fn session_snapshot_without_binding_defaults_to_none_for_old_sessions() {
+        // Old persisted snapshots predate agentBinding; deserialisation must not fail.
+        let legacy = json!({ "permissions": ["agent.send"], "services": [], "skills": [] });
+        let restored: AppletSessionManifestSnapshot = serde_json::from_value(legacy).unwrap();
+        assert_eq!(restored.agent_binding, None);
     }
 }

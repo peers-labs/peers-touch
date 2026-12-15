@@ -184,12 +184,12 @@ Pick one based on intent:
 - [`invariants/direct-receipt-endpoint-truth.md`](invariants/direct-receipt-endpoint-truth.md) — Direct receipt aggregation uses immutable event commitments, not Group/MLS device rows.
 - [`invariants/continuous-plan-run.md`](invariants/continuous-plan-run.md) — one authorized Development Run continues across Goal slices, review, evidence refresh, and context boundaries until completion or a true hard stop.
 - [`invariants/host-neutral-agent-execution.md`](invariants/host-neutral-agent-execution.md) — project scheduling, runtime verification, evidence, and cleanup semantics remain independent of TRAE, Cursor, Codex, or future hosts.
-- [`invariants/acceptance-scope-is-runner-owned.md`](invariants/acceptance-scope-is-runner-owned.md) — Acceptance runner and Gap Detector resolve their own explicit scope without a second admission owner.
+- [`invariants/acceptance-scope-is-runner-owned.md`](invariants/acceptance-scope-is-runner-owned.md) — Acceptance Runner owns default unit and explicit global selection, concrete topology, hard resource limits, and unchanged original proof obligations.
 - [`invariants/user-skill-overlays-are-interaction-only.md`](invariants/user-skill-overlays-are-interaction-only.md) — machine-local user overlays may shape interaction only and cannot alter project execution semantics.
 - [`invariants/workflow-snapshot-is-read-only.md`](invariants/workflow-snapshot-is-read-only.md) — current-source and optional task status is read-only, explicitly selected, and corruption-isolated.
 - [`invariants/worktree-observation-is-diagnostic.md`](invariants/worktree-observation-is-diagnostic.md) — each worktree owns its opportunity report while Dev UI discovery and freshness remain non-authoritative.
 - [`invariants/desktop-vite-entry-readiness.md`](invariants/desktop-vite-entry-readiness.md) — Desktop startup and reuse require the Vite renderer entry module to respond successfully.
-- [`invariants/acceptance-suite-runtime-reuse.md`](invariants/acceptance-suite-runtime-reuse.md) — multi-scenario Acceptance provisions expensive resources once at Suite scope and keeps Scenarios attach-only.
+- [`invariants/acceptance-suite-runtime-reuse.md`](invariants/acceptance-suite-runtime-reuse.md) — one Suite holds the runtime and private production; attach-only Scenarios preserve original evidence classes and seal only after complete cleanup.
 - [`invariants/desktop-sqlite-path-budget.md`](invariants/desktop-sqlite-path-budget.md) — Desktop database paths compact oversized identity-derived scopes without changing encryption identity or existing short paths.
 - [`invariants/private-comment-read-completion.md`](invariants/private-comment-read-completion.md) — private Comment Store reads share completion and reject stale scope, page, anchor, and removed-post publication.
 - [`invariants/x-config-origins-never-extend-trust.md`](invariants/x-config-origins-never-extend-trust.md) — x-config origin lists choose fetch transport only; publisher trust stays app-baked, key rotation requires a release.
@@ -206,6 +206,7 @@ Pick one based on intent:
 - [Mobile 归档恢复地址校验](pitfalls/mobile-archive-pending-origin-must-use-route-owner.md) — 同时核对公开 Station 身份与原生路由的实际传输地址。
 - [MLS 已发布历史与可用库存](pitfalls/mls-published-history-is-not-available-inventory.md) — 根据 Station 设备库存补充新包，保留旧私钥和 pending 上传字节。
 - [`pitfalls/native-key-target-focus-must-not-activate.md`](pitfalls/native-key-target-focus-must-not-activate.md) — native keyboard targeting focuses the verified element without a pointer click, preventing duplicate toggle activation.
+- [`pitfalls/acceptance-synthetic-repo-must-ignore-runner-local-state.md`](pitfalls/acceptance-synthetic-repo-must-ignore-runner-local-state.md) — synthetic acceptance repos must ignore runner-owned `.local/` locks or the workspace digest falsely reports E2E source drift; default the git diff range to HEAD.
 
 - [`pitfalls/continuation-recovery-locks-settled-history.md`](pitfalls/continuation-recovery-locks-settled-history.md) — continuation recovery excludes existing queue records and repairs missing work without locking historical batches.
 
@@ -216,6 +217,7 @@ Pick one based on intent:
 - [`pitfalls/private-followers-remote-subscription.md`](pitfalls/private-followers-remote-subscription.md) — private follower preparation and current reads consume the authenticated remote subscription with Home and revision fences.
 - [`pitfalls/comment-revalidation-must-preserve-ui-intent.md`](pitfalls/comment-revalidation-must-preserve-ui-intent.md) — acquired empty threads, collapse choices and confirmed comment mutations survive background reads and return to an alive page.
 - [`pitfalls/agent-terminal-upload-recovery-after-renewal.md`](pitfalls/agent-terminal-upload-recovery-after-renewal.md) — Live redelivery recovers the original durable terminal receipt after lease renewal without repeating the tool or replacing already-linked immutable originals.
+- [`pitfalls/node-esm-entry-guard-canonical-path.md`](pitfalls/node-esm-entry-guard-canonical-path.md) — spawned Node ESM plugin backends must use a canonical entry path/cwd or the `import.meta.url === argv[1]` entry guard silently skips `main()` and exits 0 with no output under a `/home -> /data00/home` symlink.
 
 - [`pitfalls/desktop-header-drag-regions-fragmented.md`](pitfalls/desktop-header-drag-regions-fragmented.md) — Desktop pane headers consume one shell drag adapter; custom controls and forwarded composite roots require real hit testing.
 - [`pitfalls/private-comment-author-recovery-delivery.md`](pitfalls/private-comment-author-recovery-delivery.md) — complete resource delivery retains remote Comment authors' recovery envelopes and replacement-device root/reply readback.
@@ -266,6 +268,7 @@ Pick one based on intent:
 - [`pitfalls/global-personalization-leaks-across-actors.md`](pitfalls/global-personalization-leaks-across-actors.md) — app-global/OS-user settings stores survived logout and rendered actor A's language/theme/personalization to actor B on the same device.
 - [`pitfalls/peer-avatar-ephemeral-projection-flicker.md`](pitfalls/peer-avatar-ephemeral-projection-flicker.md) — the rotating station-resource projection token must never become the renderer avatar cache identity; the peer profile edge exposes canonical `avatar_identity` alongside the projected render URL.
 - [`pitfalls/device-inbox-poison-item-head-of-line-blocking.md`](pitfalls/device-inbox-poison-item-head-of-line-blocking.md) — a deterministically invalid inbox item (and an over-strict receiver invariant) must be quarantined and acked, never retried forever; submit must not inline the inbound drain.
+- [`pitfalls/acceptance-native-load-masquerades-as-input-failure.md`](pitfalls/acceptance-native-load-masquerades-as-input-failure.md) — high host load/disk pressure masquerades as AX -25204, rAF paint `hit:false`, restart `access_gate`, and (via synthetic PointerEvents lacking capture retarget) pointer-drag failure; diagnose layers before patching and never weaken guards.
 
 ### Playbooks
 
@@ -273,6 +276,7 @@ Pick one based on intent:
 - [`playbooks/ux-case-to-contract.md`](playbooks/ux-case-to-contract.md) — promote concrete UX examples into reusable contracts, platform refinements, invariants, and acceptance matrices.
 - [`playbooks/adding-an-access-gate.md`](playbooks/adding-an-access-gate.md) — proto → Station gatekeeper → Dashboard → Desktop/Mobile renderer for a new access gate.
 - [`playbooks/documenting-large-requirements.md`](playbooks/documenting-large-requirements.md) — required path for module-level demands, architecture work, and large cross-layer feature rebuilds.
+- [`playbooks/uea-plugin-registry-cutover.md`](playbooks/uea-plugin-registry-cutover.md) — authorized shadow-dual-read → `tools_list` switch → executor Journey → atomic deletion of `application/plugins`, with parity gates and rollback.
 
 ### Reference
 

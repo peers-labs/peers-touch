@@ -181,6 +181,24 @@
   background: var(--pt-accent);
   box-shadow: 0 10px 24px -14px rgba(20, 24, 22, 0.55);
 }
+/* Peer brand P carries its own rounded tile (source: tray-icon-macos.svg),
+ * so do not stack the generic 38px active tile behind it. The mark's fill is
+ * currentColor: secondary gray at rest, ink on hover, pine when current. */
+.ds-rail .ds-rail-group .pt-icon-button.ds-rail-peer,
+.ds-rail .ds-rail-entry .pt-icon-button.ds-rail-peer {
+  background: transparent;
+}
+.ds-rail .ds-rail-group .pt-icon-button.ds-rail-peer:hover,
+.ds-rail .ds-rail-entry .pt-icon-button.ds-rail-peer:hover {
+  background: transparent;
+  color: var(--pt-text);
+}
+.ds-rail .ds-rail-group .pt-icon-button.ds-rail-peer[aria-current='page'],
+.ds-rail .ds-rail-entry .pt-icon-button.ds-rail-peer[aria-current='page'] {
+  background: transparent;
+  box-shadow: none;
+  color: var(--pt-accent);
+}
 
 /* Unread corner badge: keep peers-ui Badge but skin its count pill to the
  * danger red and pin it to the 38px nav tile (library default is -6/-8 and

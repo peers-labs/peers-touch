@@ -46,10 +46,12 @@ export interface TopicRecord {
   };
 }
 
-/** Right work-area tools, identical id set to the production workbench. */
+/** Right work-area tools. `tasks` is the proposed AI-employee ledger (proto). */
 export type WorkbenchToolId =
+  | 'tasks'
   | 'summary'
   | 'file'
+  | 'output'
   | 'browser'
   | 'terminal'
   | 'memory'

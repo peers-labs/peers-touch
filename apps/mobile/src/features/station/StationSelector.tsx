@@ -4,6 +4,7 @@ import { Button, Dialog, Icon, IconButton, Spin, Text, TextField } from '@peers-
 import { useMobileI18n } from '../../app/mobileI18n';
 import {
   buildStationUrl,
+  describeStationAddress,
   type MobileStationEntry,
 } from './stationRegistry';
 import { stationDisplayName } from './stationDisplayName';
@@ -60,7 +61,12 @@ export function StationSelector({
   const hasEntries = entries.length > 0;
   const showStationInput = !hasEntries || addingStation;
   const normalizedUrl = useMemo(() => buildStationUrl(stationUrl), [stationUrl]);
+  const addressGuidance = useMemo(() => describeStationAddress(stationUrl), [stationUrl]);
   const canAdd = Boolean(normalizedUrl);
+  const showPathPrefixHint = showStationInput
+    && stationUrl.trim().length > 0
+    && addressGuidance.hasPath
+    && Boolean(addressGuidance.rootOrigin);
   const visibleSuggestions = visibleXConfigSuggestions(entries, suggestions);
 
   useEffect(() => {
@@ -205,6 +211,21 @@ export function StationSelector({
         </Text>
       ) : null}
 
+      {showPathPrefixHint ? (
+        <div className="station-field-helper station-path-hint" role="status">
+          <Icon iconId="warning" size={12} />
+          <span className="station-path-hint-text">{t('mobile.launch.helperPathPrefix')}</span>
+          <Button
+            actionId="station.use-root-address"
+            emphasis="inline"
+            density="compact"
+            onActivate={() => setStationUrl(addressGuidance.rootOrigin ?? '')}
+          >
+            {t('mobile.launch.useRootAddress')}
+          </Button>
+        </div>
+      ) : null}
+
       {error ? (
         <Text tone="danger" className="station-error" role="alert">
           {error}
@@ -249,6 +270,7 @@ export function StationSelector({
                   actionId={`station.select.${entry.stationPeerId}`}
                   emphasis="quiet"
                   density="comfortable"
+                  contentAlign="start"
                   className="station-entry-main"
                   aria-pressed={isActive}
                   availability={checking ? { kind: 'disabled', reason: t('mobile.launch.validating') } : undefined}
@@ -272,9 +294,10 @@ export function StationSelector({
                   actionId={`station.remove.${entry.stationPeerId}`}
                   iconId="delete"
                   iconSize={15}
+                  className="station-entry-remove"
                   label={t('common.stationPicker.removeLabel', { station: displayName })}
                   emphasis="quiet"
-                  density="comfortable"
+                  density="compact"
                   data-entry-action="remove-station"
                   availability={checking ? { kind: 'disabled', reason: t('mobile.launch.validating') } : undefined}
                   onActivate={() => setPendingRemoval(entry)}

@@ -24,6 +24,7 @@ import {
 } from '@peers-touch/ui';
 
 import { confirm, confirmDestructive } from '../app/feedback/mobileFeedback';
+import { useErrorToast } from '../app/feedback/useErrorToast';
 import { useMobileI18n } from '../app/mobileI18n';
 import { useMobileNavigationStore } from '../app/navigation';
 import type {
@@ -48,6 +49,7 @@ import {
   requestSocialFriendshipStatus,
   requestSocialPeerProfiles,
 } from '../features/social/socialRuntime';
+import { selectMissingPeerProfilePtids } from '../features/chat/chatSelectors';
 import {
   friendRequestDecisionFence,
   type FriendRequestDecisionAction,
@@ -151,7 +153,6 @@ function ContactsPageInner({
   const clearGroupCommandOutcome = useSocialStore((s) => s.clearGroupCommandOutcome);
   const initialLoading = useSocialStore((s) => s.initialLoading);
   const error = useSocialStore((s) => s.error);
-  const clearSocialError = useSocialStore((s) => s.clearError);
   const selectSession = useSocialStore((s) => s.selectSession);
   const sessions = useSocialStore((s) => s.sessions);
   const conversationSettings = useSocialStore((s) => s.conversationSettings);
@@ -191,6 +192,15 @@ function ContactsPageInner({
     () => contacts.find((contact) => contact.peerPtid === activeContactPtid) ?? null,
     [activeContactPtid, contacts],
   );
+
+  // All transient contact/group/remark failures share one global floating
+  // toast. The state stays owned here for retry/clear and surface markers;
+  // the in-flow banners that pushed the layout are removed.
+  const socialErrorText = error ? formatSocialError(error, t) : '';
+  const preferencesErrorText = preferences.errorKey ? t(preferences.errorKey) : '';
+  useErrorToast(localActionError);
+  useErrorToast(socialErrorText);
+  useErrorToast(preferencesErrorText);
 
   // The viewer's own entry opens the direct-self (note-to-self) conversation,
   // matching Desktop and making the self chat discoverable from Contacts.
@@ -297,6 +307,20 @@ function ContactsPageInner({
         .catch(() => undefined);
     }
   }, [activeContactPtid]);
+
+  // Warm avatars for every contact row; otherwise only the selected contact
+  // is fetched and federated peers stay on the letter fallback in the list.
+  const requestedContactProfilesRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    const missing = selectMissingPeerProfilePtids(
+      contacts.map((contact) => contact.peerPtid),
+      peerProfiles,
+      requestedContactProfilesRef.current,
+    );
+    if (missing.length === 0) return;
+    missing.forEach((ptid) => requestedContactProfilesRef.current.add(ptid));
+    void requestSocialPeerProfiles(missing);
+  }, [contacts, peerProfiles]);
 
   useEffect(() => {
     friendRequestDecisionFence.syncAuthoritativeRequests(
@@ -502,14 +526,8 @@ function ContactsPageInner({
               {preferences.contacts[selectedContact.peerPtid]?.nickname && selectedProfile?.displayName
                 ? <Text tone="secondary">{selectedProfile.displayName}</Text> : null}
               {selectedProfile?.note ? <Text className="contact-profile-note">{selectedProfile.note}</Text> : null}
-              {selectedProfileError ? <Text tone="danger">{formatSocialError(selectedProfileError)}</Text> : null}
+              {selectedProfileError ? <Text tone="danger">{formatSocialError(selectedProfileError, t)}</Text> : null}
               {selectedBlocked ? <Tag tone="danger">{t('mobile.contacts.blocked')}</Tag> : null}
-              {localActionError ? <MobileNotice tone="error">{localActionError}</MobileNotice> : null}
-              {preferences.errorKey ? <MobileNotice tone="error">
-                {t(preferences.errorKey)}
-                <Button actionId="contact-preferences-retry" density="comfortable"
-                  onActivate={() => void mobileContactPreferences.load()}>{t('common.action.retry')}</Button>
-              </MobileNotice> : null}
               {preferences.contacts[selectedContact.peerPtid]?.note
                 ? <Text>{preferences.contacts[selectedContact.peerPtid].note}</Text> : null}
               <div className="contact-setting-row">
@@ -619,9 +637,6 @@ function ContactsPageInner({
         />
       </div>
       </>}
-
-      {localActionError ? <MobileNotice onClose={() => setLocalActionError('')}>{localActionError}</MobileNotice> : null}
-      {error ? <MobileNotice onClose={clearSocialError}>{formatSocialError(error)}</MobileNotice> : null}
 
       <section className="contacts-body">
         <Spin active={initialLoading && windowedContacts.length === 0 && inboundRequests.length === 0 && sentRequests.length === 0}>
@@ -811,11 +826,6 @@ function ContactsPageInner({
           {pendingGroupConversationId ? (
             <MobileNotice>
               {t('mobile.recovery.command.state.pending')}
-            </MobileNotice>
-          ) : null}
-          {localActionError ? (
-            <MobileNotice tone="error" onClose={() => setLocalActionError('')}>
-              {localActionError}
             </MobileNotice>
           ) : null}
           <TextField

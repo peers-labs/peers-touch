@@ -1,0 +1,231 @@
+{
+  "schema_version": 1,
+  "diagram_type": "sequence",
+  "meta": {
+    "title": "How a plugin is discovered and wired",
+    "subtitle": "Package discovery runs through a signed source and the Host installer; runtime wiring resolves contributions through the EP Registry. Plugins never discover each other directly.",
+    "locale": "en",
+    "output": "plugin-discovery.en.html",
+    "visual_preset": "signal-flow",
+    "quality_profile": "showcase",
+    "column_fit": "spread",
+    "viewBox": [1280, 1170]
+  },
+  "participants": [
+    {
+      "id": "actor",
+      "type": "frontend",
+      "label": "User / Developer",
+      "sublabel": "browse · install"
+    },
+    {
+      "id": "catalog",
+      "type": "database",
+      "label": "Catalog / Source",
+      "sublabel": "signed · git · local"
+    },
+    {
+      "id": "installer",
+      "type": "security",
+      "label": "Host Installer",
+      "sublabel": "verify · consent"
+    },
+    {
+      "id": "record",
+      "type": "database",
+      "label": "Install Record",
+      "sublabel": "host source of truth"
+    },
+    {
+      "id": "registry",
+      "type": "backend",
+      "label": "EP Registry",
+      "sublabel": "point → contributions"
+    },
+    {
+      "id": "loader",
+      "type": "backend",
+      "label": "Loader / Supervisor",
+      "sublabel": "B0–B3"
+    },
+    {
+      "id": "plugin",
+      "type": "external",
+      "label": "Plugin Runtime",
+      "sublabel": "bundle · process"
+    }
+  ],
+  "segments": [
+    {
+      "from": 148,
+      "to": 244,
+      "label": "1 Publish & catalog"
+    },
+    {
+      "from": 270,
+      "to": 498,
+      "label": "2 Discover, fetch, verify"
+    },
+    {
+      "from": 524,
+      "to": 752,
+      "label": "3 Consent, install, register"
+    },
+    {
+      "from": 778,
+      "to": 962,
+      "label": "4 Resolve & start"
+    }
+  ],
+  "messages": [
+    {
+      "id": "m1",
+      "from": "actor",
+      "to": "catalog",
+      "y": 180,
+      "label": "Publish plugin.json + contributions; sign the package",
+      "variant": "emphasis"
+    },
+    {
+      "id": "m2",
+      "from": "catalog",
+      "to": "actor",
+      "y": 224,
+      "label": "Signed record: id, versions, sha256, platforms",
+      "variant": "return"
+    },
+    {
+      "id": "m3",
+      "from": "actor",
+      "to": "catalog",
+      "y": 302,
+      "label": "Browse catalog or add a Git tap / local dir"
+    },
+    {
+      "id": "m4",
+      "from": "catalog",
+      "to": "installer",
+      "y": 346,
+      "label": "Resolve compatible version and integrity",
+      "variant": "return"
+    },
+    {
+      "id": "m5",
+      "from": "installer",
+      "to": "catalog",
+      "y": 390,
+      "label": "Fetch immutable package bytes"
+    },
+    {
+      "id": "m6",
+      "from": "catalog",
+      "to": "installer",
+      "y": 434,
+      "label": "Package + per-file hashes",
+      "variant": "return"
+    },
+    {
+      "id": "m7",
+      "from": "installer",
+      "to": "registry",
+      "y": 478,
+      "label": "Verify signature/hashes; lint manifest and point refs",
+      "variant": "security"
+    },
+    {
+      "id": "m8",
+      "from": "installer",
+      "to": "actor",
+      "y": 556,
+      "label": "Request consent for capabilities and high-risk scopes",
+      "variant": "security"
+    },
+    {
+      "id": "m9",
+      "from": "actor",
+      "to": "installer",
+      "y": 600,
+      "label": "Approve; scopes and consent version recorded"
+    },
+    {
+      "id": "m10",
+      "from": "installer",
+      "to": "record",
+      "y": 644,
+      "label": "Materialize version dir; write install record",
+      "variant": "emphasis"
+    },
+    {
+      "id": "m11",
+      "from": "installer",
+      "to": "registry",
+      "y": 688,
+      "label": "Register each contribution under its point",
+      "variant": "emphasis"
+    },
+    {
+      "id": "m12",
+      "from": "registry",
+      "to": "installer",
+      "y": 732,
+      "label": "Handles: point → contribution → binding",
+      "variant": "return"
+    },
+    {
+      "id": "m13",
+      "from": "loader",
+      "to": "registry",
+      "y": 810,
+      "label": "Resolve contributions when a surface/agent starts"
+    },
+    {
+      "id": "m14",
+      "from": "registry",
+      "to": "loader",
+      "y": 854,
+      "label": "B0 content · B1 bundle · B2 runtime · B3 SPI",
+      "variant": "return"
+    },
+    {
+      "id": "m15",
+      "from": "loader",
+      "to": "plugin",
+      "y": 898,
+      "label": "B2 spawn + initialize / B1 mount bundle",
+      "variant": "security"
+    },
+    {
+      "id": "m16",
+      "from": "plugin",
+      "to": "loader",
+      "y": 942,
+      "label": "Negotiated protocol + capabilities",
+      "variant": "return"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Two kinds of discovery",
+      "items": [
+        "Package discovery answers what is available to install via sources and catalog.",
+        "Runtime wiring answers what supplies a point now via the EP Registry."
+      ]
+    },
+    {
+      "dot": "violet",
+      "title": "Points pre-exist",
+      "items": [
+        "A Host module declares each extension point and contract first.",
+        "A plugin only contributes to a registered point; it cannot open a slot."
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "No peer discovery",
+      "items": [
+        "Plugins do not look each other up; the Host resolves and wires them via registry and Composition."
+      ]
+    }
+  ]
+}

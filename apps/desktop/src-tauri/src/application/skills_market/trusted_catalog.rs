@@ -435,7 +435,7 @@ fn scan_package(
             }
             let content = std::str::from_utf8(artifact)
                 .map_err(|_| "Plugin catalog artifact must be UTF-8".to_string())?;
-            let manifest = crate::application::plugins::parse_plugin_manifest(content, "catalog")?;
+            let manifest = crate::application::extensibility::migration::legacy_manifest::parse_plugin_manifest(content, "catalog")?;
             if manifest.plugin_id != package.package_id || manifest.version != package.version {
                 return Err("Plugin catalog identity does not match artifact".into());
             }
@@ -544,7 +544,7 @@ pub(crate) mod tests {
         let key = SigningKey::from_bytes(&[19_u8; 32]);
         let mut source = user_pinned_source();
         source.public_key_base64 = BASE64_STANDARD.encode(key.verifying_key().as_bytes());
-        let artifact = crate::application::plugins::tests::sample_plugin();
+        let artifact = crate::application::extensibility::test_support::sample_legacy_plugin();
         let package = CatalogPackage {
             package_id: "demo".into(), package_type: "plugin".into(), version: "1.0.0".into(),
             name: "Demo Plugin".into(), description: "Constrained catalog tool".into(),

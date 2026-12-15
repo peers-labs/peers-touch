@@ -10,15 +10,15 @@ import { MessageBubble } from './MessageBubble';
 import type { AttachmentView } from './types';
 import type { ConversationController } from './useConversations';
 import { requestForResult } from './result-state';
-import { RequestIndex } from './RequestIndex';
-import { useState } from 'react';
+import { PianoRequestIndex } from './PianoRequestIndex';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { ThreadPreview } from './ThreadPreview';
 import { WorkbenchRail } from '../workbench/WorkbenchRail';
 import { WORKBENCH_TOOLS } from '../workbench/workbench-data';
 import type { WorkbenchState } from '../workbench/useWorkbench';
 
 /** Conversation projection: session lifetime and serial execution belong to AgentFeature. */
-export function ConversationPane({ topicId, topicTitle, controller, extensions, onExtensionsChange, onManageExtensions, onOpenLocation, onOpenUrl, catalog, workbench }: {
+export function ConversationPane({ topicId, topicTitle, controller, extensions, onExtensionsChange, onManageExtensions, onOpenLocation, onOpenUrl, catalog, workbench, taskStreamSlot }: {
   topicId: string | null;
   topicTitle: string;
   controller: ConversationController;
@@ -29,6 +29,8 @@ export function ConversationPane({ topicId, topicTitle, controller, extensions, 
   onOpenLocation?: (path: string) => void;
   onOpenUrl?: (url: string) => void;
   workbench: WorkbenchState;
+  /** Optional ledger-driven card projected at the end of the stream. */
+  taskStreamSlot?: ReactNode;
 }) {
   const prefs = usePrefs();
   const t = makeTranslate(prefs.locale);
@@ -36,6 +38,36 @@ export function ConversationPane({ topicId, topicTitle, controller, extensions, 
   const session = controller.session;
   const [showThread, setShowThread] = useState(false);
   const [search, setSearch] = useState({ topicId, open: false, query: '', activeId: null as string | null });
+  // Scroll-synced piano rail: the active user turn is derived from the
+  // transcript scroll position so the rail magnet follows reading position.
+  const messageScrollRef = useRef<HTMLDivElement | null>(null);
+  const [scrollActiveId, setScrollActiveId] = useState<string | null>(null);
+  const scrollRafRef = useRef<number | null>(null);
+  const userIdsRef = useRef<readonly string[]>([]);
+  const computeActiveFromScroll = useCallback((container: HTMLElement) => {
+    const ids = userIdsRef.current;
+    if (ids.length === 0) return;
+    const focusLine = container.getBoundingClientRect().top + container.clientHeight * 0.5;
+    let current = ids[0];
+    for (const id of ids) {
+      const element = document.getElementById(`request-${id}`);
+      if (element && element.getBoundingClientRect().top <= focusLine) current = id;
+      else break;
+    }
+    setScrollActiveId(previous => (previous === current ? previous : current));
+  }, []);
+  useLayoutEffect(() => {
+    const container = messageScrollRef.current;
+    if (!container) return;
+    container.scrollTop = 0;
+    const raf = requestAnimationFrame(() => computeActiveFromScroll(container));
+    return () => cancelAnimationFrame(raf);
+  }, [topicId, computeActiveFromScroll]);
+  const messageCount = session?.messages.length ?? 0;
+  useEffect(() => {
+    const container = messageScrollRef.current;
+    if (container) computeActiveFromScroll(container);
+  }, [messageCount, computeActiveFromScroll]);
   if (search.topicId !== topicId) setSearch({ topicId, open: false, query: '', activeId: null });
   const needle = search.query.trim().toLocaleLowerCase();
   const results = needle ? (session?.messages ?? []).filter(message =>
@@ -103,12 +135,32 @@ export function ConversationPane({ topicId, topicTitle, controller, extensions, 
         id: `artifact:${message.id}:${tool.id}`, name: tool.path!.split('/').pop()!,
         kind: 'file', sizeLabel: t('agent.context.reference'), source: 'artifact', path: tool.path,
       })));
+  const requestMessages = (session.messages ?? []).filter(message => message.role === 'user');
+  userIdsRef.current = requestMessages.map(message => message.id);
+  const handleMessageScroll = (event: React.UIEvent<HTMLDivElement>) => {
+    const container = event.currentTarget;
+    if (scrollRafRef.current !== null) return;
+    scrollRafRef.current = requestAnimationFrame(() => {
+      scrollRafRef.current = null;
+      computeActiveFromScroll(container);
+    });
+  };
+  const requestItems = requestMessages.map((message) => {
+    const nextAssistant = session.messages
+      .slice(session.messages.indexOf(message) + 1)
+      .find(candidate => candidate.role === 'assistant');
+    return {
+      id: message.id,
+      label: message.content || '附件',
+      description: nextAssistant?.content || '',
+      timeLabel: '',
+    };
+  });
+  const activeRequestId = requestMessages.at(-1)?.id ?? null;
   return (
     <Flex className="pa-conversation-pane" direction="column">
       {controller.storageUnavailable && <Alert tone="warning" title={t('agent.wb.branches.storageUnavailable')} />}
       <Flex direction="row" align="center" gap={8}>
-        <Button actionId="agent.thread.preview" emphasis="quiet" density="compact"
-          label={t('agent.portal.thread')} onActivate={() => setShowThread(true)} />
         <Button actionId="agent.outputs.examples" emphasis="quiet" density="compact"
           label="查看执行与产出示例" onActivate={controller.openOutputExamples} />
         {topicId.startsWith('topic-output-examples-') && <span>原型模拟</span>}
@@ -118,13 +170,18 @@ export function ConversationPane({ topicId, topicTitle, controller, extensions, 
         aria-label={t('agent.workbench.title')}>
         {rail}
       </ScrollArea>
-      <RequestIndex items={session.messages.filter(message => message.role === 'user').map(message => ({
-        id: message.id, label: message.content || '附件',
-      }))} activeId={session.messages.filter(message => message.role === 'user').at(-1)?.id}
-        label="请求导航" listLabel="请求列表" placement="right" appearance="glass" onNavigate={id => {
+      <PianoRequestIndex
+        items={requestItems}
+        activeId={scrollActiveId ?? activeRequestId}
+        label="请求导航"
+        placement="right"
+        onNavigate={id => {
           document.getElementById(`request-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        }} />
-      <ScrollArea className="pa-message-list" scrollbarVisibility="activity" aria-label={topicTitle}>
+        }}
+        onWheelScroll={deltaY => messageScrollRef.current?.scrollBy({ top: deltaY })}
+      />
+      <ScrollArea ref={messageScrollRef} className="pa-message-list" scrollbarVisibility="activity"
+        aria-label={topicTitle} onScroll={handleMessageScroll}>
         <div className="pa-message-list__inner" aria-label={topicTitle}>
           {session.messages.map(message => (
             <div key={message.id} id={`request-${message.id}`} data-located={search.activeId === message.id || undefined}>
@@ -140,6 +197,7 @@ export function ConversationPane({ topicId, topicTitle, controller, extensions, 
               onClarificationAnswered={(toolId, answer) =>
                 controller.answerClarification(message.id, toolId, answer)} /></div>
           ))}
+          {taskStreamSlot}
         </div>
       </ScrollArea>
       </Flex>
@@ -148,7 +206,7 @@ export function ConversationPane({ topicId, topicTitle, controller, extensions, 
           const status = direction.status === 'pending' && session.running?.id !== direction.turnId ? 'unapplied' : direction.status;
           const statusLabel = copy[status === 'applied' ? 'chat.input.resource.directionApplied'
             : status === 'pending' ? 'chat.input.resource.directionPending'
-            : status === 'withdrawn' ? 'chat.input.resource.withdrawn' : 'chat.input.resource.directionUnapplied'];
+            : status === 'withdrawn' ? 'chat.input.resource.directionUnapplied' : 'chat.input.resource.directionUnapplied'];
           return <Flex key={direction.id} direction="row" align="center" gap={4} data-pt-resource-direction={status}>
             <span>{statusLabel}</span>
             <span>{direction.resources.map(item => item.name).join(' · ')}</span>
@@ -168,8 +226,7 @@ export function ConversationPane({ topicId, topicTitle, controller, extensions, 
         <Composer key={topicId} draft={controller.draft!} streaming={!!session.running} paused={session.paused}
           catalog={catalog}
           executionSpaceId={session.executionSpaceId} onBindSpace={controller.bindSpace}
-          resourceTargets={controller.resourceTargets} resourceTarget={controller.resourceTarget}
-          onResourceTargetChange={controller.selectResourceTarget}
+          resourceTargets={controller.resourceTargets} resourceTarget={controller.selectResourceTarget}
           directionEditing={!!session.directionEdit}
           directionUnavailable={!!session.directionEdit && (session.running?.id !== session.directionEdit.turnId
             || session.running?.boundary !== 'settled')}

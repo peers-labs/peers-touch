@@ -38,6 +38,12 @@ const (
 	bindingDisabledReasonCode              = "binding_disabled"
 	manifestDegradedReasonCode             = "manifest_degraded"
 	runtimeCapabilityUnavailableReasonCode = "runtime_capability_unavailable"
+	// capabilityUnavailableOnPlatformReasonCode marks an authored client-native
+	// capability whose platform matrix excludes the selected client surface
+	// (e.g. mobile-only message.* on Desktop). It is surfaced in readiness but
+	// does not block the turn: the capability is not READY, so it never enters
+	// the authorized tool set or the model schema.
+	capabilityUnavailableOnPlatformReasonCode = "capability_unavailable_on_platform"
 )
 
 func NewCapabilityAuthorityReadinessService(
@@ -260,6 +266,10 @@ func (s *CapabilityAuthorityService) ResolveReadiness(
 
 	runtimeResolution := runtimeCapabilityResolution(modelCapabilities)
 	clientCapabilities := selectedClientCapabilities(clientSession)
+	clientPlatform := model.ClientPlatform_CLIENT_PLATFORM_UNSPECIFIED
+	if clientSession != nil {
+		clientPlatform = clientSession.GetPlatformKind()
+	}
 	readiness := make([]*model.CapabilityReadiness, 0, len(bindings))
 	bindingRevisions := []string{fmt.Sprintf("agent:%s:%d", agentID, agentVersion)}
 	connectionRevisionSet := make(map[string]struct{})
@@ -267,7 +277,7 @@ func (s *CapabilityAuthorityService) ResolveReadiness(
 		binding := &bindings[i]
 		state, reason, connectionRevision, err := s.resolveBindingReadiness(
 			ctx, binding, agentVersion, runtimeResolution, clientCapabilities,
-			clientSession != nil,
+			clientSession != nil, clientPlatform,
 		)
 		if err != nil {
 			return nil, err
@@ -340,6 +350,7 @@ func (s *CapabilityAuthorityService) resolveBindingReadiness(
 	runtimeResolution map[string]model.RuntimeCapabilityResolution,
 	clientCapabilities map[string]model.CapabilityPermissionState,
 	clientSessionSelected bool,
+	clientPlatform model.ClientPlatform,
 ) (model.CapabilityReadinessState, string, string, error) {
 	if binding.AgentVersion != agentVersion {
 		return model.CapabilityReadinessState_CAPABILITY_READINESS_STATE_BLOCKED,
@@ -426,6 +437,18 @@ func (s *CapabilityAuthorityService) resolveBindingReadiness(
 		if !ok ||
 			(permission != model.CapabilityPermissionState_CAPABILITY_PERMISSION_STATE_GRANTED &&
 				permission != model.CapabilityPermissionState_CAPABILITY_PERMISSION_STATE_DENIED) {
+			// The authored platform matrix can show this capability is not
+			// implemented on the selected surface (e.g. mobile-only Direct
+			// messaging on Desktop). It stays UNAVAILABLE for projection but
+			// is non-blocking: it never becomes READY, so it is excluded from
+			// the authorized set and model schema. Unknown platforms and
+			// non-authored capabilities keep the strict fail-closed path.
+			if !builtinCapabilitySupportsClientPlatform(
+				manifest.CapabilityID, manifest.Version, clientPlatform,
+			) {
+				return model.CapabilityReadinessState_CAPABILITY_READINESS_STATE_UNAVAILABLE,
+					capabilityUnavailableOnPlatformReasonCode, connectionRevision, nil
+			}
 			return model.CapabilityReadinessState_CAPABILITY_READINESS_STATE_UNAVAILABLE,
 				"client_capability_unavailable", connectionRevision, nil
 		}
@@ -444,7 +467,9 @@ func capabilityReadinessAdmissionError(
 			(state == model.CapabilityReadinessState_CAPABILITY_READINESS_STATE_BLOCKED &&
 				reasonCode == bindingDisabledReasonCode) ||
 			(state == model.CapabilityReadinessState_CAPABILITY_READINESS_STATE_DEGRADED &&
-				reasonCode == manifestDegradedReasonCode) {
+				reasonCode == manifestDegradedReasonCode) ||
+			(state == model.CapabilityReadinessState_CAPABILITY_READINESS_STATE_UNAVAILABLE &&
+				reasonCode == capabilityUnavailableOnPlatformReasonCode) {
 			continue
 		}
 		return errcode.NewRuntimeIncompatibleCapability(
@@ -473,6 +498,64 @@ func selectedClientCapabilities(
 		result[strings.TrimSpace(capability.GetCapabilityId())] = capability.GetPermission()
 	}
 	return result
+}
+
+// builtinCapabilitySupportsClientPlatform reports whether an authored builtin
+// capability declares the selected client platform in its nativePlatforms
+// matrix. The predicate mirrors the Desktop Rust supports_desktop semantics:
+// an absent matrix means platform-agnostic (supported everywhere).
+//
+// It returns true (do not exempt) for an UNSPECIFIED platform and for
+// capabilities absent from the compiled authored directory (MCP/plugin/
+// connector), so those keep the strict missing-lease fail-closed path.
+func builtinCapabilitySupportsClientPlatform(
+	capabilityID, version string,
+	platform model.ClientPlatform,
+) bool {
+	if platform == model.ClientPlatform_CLIENT_PLATFORM_UNSPECIFIED {
+		return true
+	}
+	var exactVersion, anyVersion []builtinToolContract
+	for _, contract := range builtinContracts {
+		if contract.CapabilityID != capabilityID {
+			continue
+		}
+		anyVersion = append(anyVersion, contract)
+		if version != "" && contract.Version == version {
+			exactVersion = append(exactVersion, contract)
+		}
+	}
+	contracts := exactVersion
+	if len(contracts) == 0 {
+		// Fall back to the capability-level matrix when the pinned version is
+		// not present in this compiled projection.
+		contracts = anyVersion
+	}
+	if len(contracts) == 0 {
+		return true
+	}
+	for _, contract := range contracts {
+		if len(contract.NativePlatforms) == 0 {
+			return true
+		}
+		for _, native := range contract.NativePlatforms {
+			if nativePlatformMatchesClient(native, platform) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func nativePlatformMatchesClient(native string, platform model.ClientPlatform) bool {
+	switch platform {
+	case model.ClientPlatform_CLIENT_PLATFORM_DESKTOP:
+		return native == "desktop"
+	case model.ClientPlatform_CLIENT_PLATFORM_MOBILE:
+		return native == "android" || native == "ios"
+	default:
+		return true
+	}
 }
 
 func readinessAuthoritySnapshotID(

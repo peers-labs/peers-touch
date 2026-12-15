@@ -2,7 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { requestPermission } from '../../runtimes/nativeLifecycleBridge';
 import type { MessagingVoiceNoteMetadata } from '../../services/mobileCommands';
-import { VOICE_MIN_RECORD_MS } from './voicePressGesture';
+import { VOICE_MIN_RECORD_MS } from './voiceFormat';
+import { computeWaveLevels, type VoiceLevelMeter } from './voiceMeter';
 
 interface RecordedVoiceNote {
   readonly file: File;
@@ -43,8 +44,53 @@ export function useMobileChatVoiceRecorder({
   const cancelledRef = useRef(false);
   const captureGenerationRef = useRef(0);
   const startingRef = useRef(false);
+  const audioContextRef = useRef<AudioContext | null>(null);
+  const analyserRef = useRef<AnalyserNode | null>(null);
+  const timeDataRef = useRef<Uint8Array<ArrayBuffer> | null>(null);
   const [recording, setRecording] = useState(false);
   const [recordingSeconds, setRecordingSeconds] = useState(0);
+
+  // Stable meter handle polled by the waveform surface; never triggers React
+  // renders in this large page.
+  const meterRef = useRef<VoiceLevelMeter>({
+    sample: (barCount) => {
+      const analyser = analyserRef.current;
+      const data = timeDataRef.current;
+      if (!analyser || !data) return new Array<number>(barCount).fill(0);
+      analyser.getByteTimeDomainData(data);
+      return computeWaveLevels(data, barCount);
+    },
+  });
+
+  const teardownMeter = useCallback(() => {
+    analyserRef.current = null;
+    timeDataRef.current = null;
+    const context = audioContextRef.current;
+    audioContextRef.current = null;
+    if (context && context.state !== 'closed') {
+      void context.close().catch(() => undefined);
+    }
+  }, []);
+
+  // Create/resume the context synchronously inside the tap gesture so iOS
+  // WKWebView does not leave it suspended after the permission await.
+  const ensureAudioContext = useCallback((): AudioContext | null => {
+    if (audioContextRef.current) return audioContextRef.current;
+    try {
+      const AudioContextCtor = window.AudioContext
+        ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      if (!AudioContextCtor) return null;
+      const context = new AudioContextCtor();
+      audioContextRef.current = context;
+      if (context.state === 'suspended') {
+        void context.resume().catch(() => undefined);
+      }
+      return context;
+    } catch {
+      audioContextRef.current = null;
+      return null;
+    }
+  }, []);
 
   const releaseCapture = useCallback(() => {
     if (timerRef.current !== null) {
@@ -54,8 +100,9 @@ export function useMobileChatVoiceRecorder({
     streamRef.current?.getTracks().forEach((track) => track.stop());
     streamRef.current = null;
     recorderRef.current = null;
+    teardownMeter();
     setRecording(false);
-  }, []);
+  }, [teardownMeter]);
 
   const stopRecording = useCallback((cancelled: boolean) => {
     captureGenerationRef.current += 1;
@@ -70,27 +117,54 @@ export function useMobileChatVoiceRecorder({
     }
   }, [releaseCapture]);
 
-  const startRecording = useCallback(async () => {
-    if (disabled || recording || startingRef.current) return;
+  const startRecording = useCallback(async (): Promise<boolean> => {
+    if (disabled || recording || startingRef.current) return false;
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
       onUnsupported();
-      return;
+      return false;
     }
+    // Start the AudioContext inside the gesture before any await.
+    ensureAudioContext();
     const generation = ++captureGenerationRef.current;
     startingRef.current = true;
     try {
       const permission = await requestPermission('microphone');
-      if (generation !== captureGenerationRef.current) return;
+      if (generation !== captureGenerationRef.current) {
+        teardownMeter();
+        return false;
+      }
       if (permission.status !== 'granted') {
+        teardownMeter();
         onDenied();
-        return;
+        return false;
       }
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       if (generation !== captureGenerationRef.current) {
         stream.getTracks().forEach(track => track.stop());
-        return;
+        teardownMeter();
+        return false;
       }
       streamRef.current = stream;
+      // Real-time level meter: analyse the mic stream without routing it to
+      // the speakers (no monitor feedback). Fail open to the static waveform
+      // if Web Audio is unavailable.
+      try {
+        const audioContext = ensureAudioContext();
+        if (audioContext) {
+          const source = audioContext.createMediaStreamSource(stream);
+          const analyser = audioContext.createAnalyser();
+          analyser.fftSize = 256;
+          analyser.smoothingTimeConstant = 0.7;
+          source.connect(analyser);
+          analyserRef.current = analyser;
+          timeDataRef.current = new Uint8Array(analyser.fftSize);
+          if (audioContext.state === 'suspended') {
+            void audioContext.resume().catch(() => undefined);
+          }
+        }
+      } catch {
+        teardownMeter();
+      }
       const recorder = new MediaRecorder(stream);
       chunksRef.current = [];
       cancelledRef.current = false;
@@ -136,10 +210,12 @@ export function useMobileChatVoiceRecorder({
       }, 1000);
       recorder.start();
       setRecording(true);
+      return true;
     } catch {
-      if (generation !== captureGenerationRef.current) return;
+      if (generation !== captureGenerationRef.current) return false;
       releaseCapture();
       onDenied();
+      return false;
     } finally {
       if (generation === captureGenerationRef.current) startingRef.current = false;
     }
@@ -153,6 +229,8 @@ export function useMobileChatVoiceRecorder({
     onUnsupported,
     recording,
     releaseCapture,
+    teardownMeter,
+    ensureAudioContext,
   ]);
 
   useEffect(() => () => {
@@ -167,6 +245,7 @@ export function useMobileChatVoiceRecorder({
   return {
     recording,
     recordingSeconds,
+    meter: meterRef.current,
     startRecording,
     stopRecording,
   } as const;

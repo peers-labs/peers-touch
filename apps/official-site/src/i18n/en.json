@@ -8,6 +8,7 @@
     "home": "Home",
     "product": "How it works",
     "atlas": "Materials",
+    "extensibility": "Extensions",
     "architecture": "Architecture",
     "roadmap": "Roadmap",
     "community": "Community",
@@ -484,8 +485,18 @@
           "title": "Personal Agents",
           "summary": "Pick models and tools, manage permissions, and work with an Agent in conversation.",
           "available": true
+        },
+        {
+          "id": "extensibility",
+          "title": "Plugins & Extensibility",
+          "summary": "How Applets, skills, MCP tools, channels and providers fit one extension model: slots, packages, safety and lifecycle.",
+          "available": true
         }
       ]
+    },
+    "diagram": {
+      "open": "Open full diagram",
+      "loading": "Loading diagram…"
     },
     "modules": {
       "agents": {
@@ -602,6 +613,886 @@
                 "heading": "Current limitations",
                 "paragraphs": [
                   "No OS scheduled job launches a closed app. Mobile creation and management are not connected yet. Desktop system notifications use each platform's existing notification service; their appearance depends on system services and permissions."
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "extensibility": {
+        "title": "Plugins & Extensibility",
+        "lead": "Peers-Touch is built so every stable seam can be extended without changing the core. This guide explains the one model behind Applets, Agent skills, MCP tools, channels such as Lark, model providers and themes: what a plugin is, where it can plug in, how it runs and stays safe, and the full lifecycle from install to removal. The unified model is a target design under review; the status of each part is marked.",
+        "chapters": {
+          "what-is-a-plugin": {
+            "title": "What a plugin is",
+            "lead": "The word plugin covers several different things in Peers-Touch. Three concepts let you tell them apart.",
+            "statusNote": "The three-level model is the proposed unified design. Several mechanisms it describes already ship today (Applets, channels, providers, skills); the single shared kernel is still being consolidated.",
+            "sections": [
+              {
+                "heading": "Three words that mean different things",
+                "paragraphs": [
+                  "An extension point is a seam the host application declares: a typed contract for one kind of addition, such as a navigation item, a chat tool, or a message channel. The host owns the seam and keeps its contract stable.",
+                  "A contribution is one concrete item a plugin adds to an extension point: one rail icon, one tool, one channel adapter, or one namespace of translations. It is the smallest unit that can be authorized, switched on, and checked.",
+                  "A plugin is the signed, versioned, installable package that bundles one or more contributions together with the code or resources they need. It is the unit a user installs, updates, and removes."
+                ]
+              },
+              {
+                "heading": "How the three fit together",
+                "paragraphs": [
+                  "A host module declares an extension point. A plugin bundles contributions that target those points. One plugin can contribute to many points, and one point can accept contributions from many plugins.",
+                  "Granularity is decided by contracts and trust, not by visual size. A single button is not automatically a plugin, and neither is a large all-in-one package. A seam becomes an extension point only when its inputs, outputs, permissions, and failure behavior can be described stably and the host can load or unload it without changing its own code."
+                ],
+                "list": [
+                  {
+                    "name": "Extension point",
+                    "body": "A slot the host owns and keeps stable, identified for example as ep.channel.adapter."
+                  },
+                  {
+                    "name": "Contribution",
+                    "body": "One item supplied into a slot, for example the Lark channel adapter."
+                  },
+                  {
+                    "name": "Plugin",
+                    "body": "The installable package, for example the Lark channel plugin, which may bundle code, configuration, and resources."
+                  }
+                ]
+              },
+              {
+                "heading": "A concrete example",
+                "paragraphs": [
+                  "The Lark channel is a plugin. It contributes one channel adapter to the channel extension point, runs as its own supervised process, and asks for permission to send and receive messages and to use credentials. The icon that opens an Applet in the navigation rail is a contribution to the rail extension point, shipped inside that Applet's plugin."
+                ]
+              }
+            ]
+          },
+          "where-to-extend": {
+            "title": "Where you can extend",
+            "lead": "Extension points are grouped by the surface they change. The catalog is open and grows through registration; the table shows the first seams the unified model must cover.",
+            "statusNote": "This is a target catalog. Some points are committed for the first release of the unified kernel; others are candidates that are open but not yet promised.",
+            "sections": [
+              {
+                "heading": "Surfaces and extension points",
+                "table": {
+                  "headers": [
+                    "Surface",
+                    "What a contribution can add",
+                    "Typical form"
+                  ],
+                  "rows": [
+                    [
+                      "Navigation and shell",
+                      "A rail icon, a routed page, a settings section",
+                      "Declarative item or sandboxed UI"
+                    ],
+                    [
+                      "Interfaces and panels",
+                      "An Applet surface, a side panel, an action, a slash command",
+                      "Sandboxed Lynx UI or declarative action"
+                    ],
+                    [
+                      "Language and theme",
+                      "A translation namespace, theme tokens",
+                      "Content only, no code"
+                    ],
+                    [
+                      "Agent capabilities",
+                      "A skill, a tool, a knowledge pack, a hook, or a command",
+                      "Markdown content or a standard-process tool"
+                    ],
+                    [
+                      "Workspaces",
+                      "A preset for a Git-based research workspace and its starting instructions",
+                      "Declarative preset"
+                    ],
+                    [
+                      "Models and runtimes",
+                      "A model provider such as Claude or Codex, or an agent runtime adapter",
+                      "Standard process protocol"
+                    ],
+                    [
+                      "Message channels",
+                      "An adapter for a platform such as Lark/Feishu or another RPC channel",
+                      "Standard process protocol"
+                    ],
+                    [
+                      "Data and contracts",
+                      "A proto or JSON Schema, a catalog source",
+                      "Governed contract content"
+                    ],
+                    [
+                      "Engineering governance",
+                      "Acceptance gates, techniques, fixtures, material shards",
+                      "Engineering-only, not user-installed"
+                    ],
+                    [
+                      "Platform kernel",
+                      "A framework broker or a native device driver",
+                      "Native SPI, official or vetted only"
+                    ]
+                  ]
+                }
+              },
+              {
+                "heading": "The plugin kinds you already hear about",
+                "paragraphs": [
+                  "Applet: a sandboxed Lynx UI surface with typed bridge calls, for example a notes or atelier app.",
+                  "Skill or Agent package: instructions, knowledge, and possibly bundled tools for an Agent.",
+                  "MCP tool: a tool exposed over the standard Model Context Protocol and projected into the agent-tool extension point.",
+                  "Channel: a process adapter that connects Peers to a messaging platform such as Lark.",
+                  "Provider or runtime: an adapter for a model provider or a CLI agent runtime.",
+                  "Storefront and theme: catalog-facing packages and visual tokens."
+                ]
+              },
+              {
+                "heading": "They are one model, not separate worlds",
+                "paragraphs": [
+                  "These are kinds of contributions and runtimes rather than separate systems with their own identities and permission vocabularies. A single research Agent package can bundle a skill, an MCP server, and a workspace preset at the same time."
+                ]
+              },
+              {
+                "heading": "Not everything is a user-installed plugin",
+                "paragraphs": [
+                  "Three supply planes keep the lifecycle honest. They differ in who supplies the extension and whether it is installed as a package."
+                ],
+                "table": {
+                  "headers": ["Plane", "Examples", "How it is supplied"],
+                  "rows": [
+                    [
+                      "User-installed",
+                      "Applets, Agent packages, skills, MCP servers, channels, providers",
+                      "A user or team installs from a source and agrees to permissions"
+                    ],
+                    [
+                      "Managed distribution",
+                      "Remote configuration directives, theme tokens, official presets",
+                      "Signed and pushed by the platform; users enable or switch them, they are not installable packages"
+                    ],
+                    [
+                      "Engineering governance",
+                      "Acceptance gates, fixtures, material shards, native SPIs",
+                      "Supplied through engineering and CI governance, not the product store"
+                    ]
+                  ]
+                },
+                "paragraphs2": [
+                  "Scarce slots such as the primary navigation rail, the default model, or the default theme are curated and single-active. Many contributions may coexist, but a user chooses one active value; third-party rail entries land in the more/extension area or a user Pin rather than rewriting the primary information architecture."
+                ]
+              }
+            ]
+          },
+          "discovery-and-wiring": {
+            "title": "How plugins are found and wired",
+            "lead": "“Discovery” happens twice, at two different times. A package is discovered in a source before install; a contribution is discovered by the host registry when a surface or Agent starts. Keeping these two steps separate is what lets many plugin kinds share one model.",
+            "statusNote": "The source adapters, signature catalog and several install paths exist today (signed skills catalog, channel local/archive import, Station applet/provider stores). The unified registry and every-source verification are the target kernel.",
+            "sections": [
+              {
+                "heading": "Two kinds of discovery",
+                "paragraphs": [
+                  "Package discovery answers “what is available to install”. A developer publishes a signed package and a catalog record; the user browses a signed catalog, adds a Git tap, points at a Station store, or imports a local directory. The catalog carries id, versions, sha256, signature, platforms and the minimum host version.",
+                  "Runtime discovery answers “which contribution supplies this extension point right now”. Every host keeps an in-process Extension Point Registry: host modules declare their points at startup, and installed plugins register contributions against those points. When a navigation rail, settings page, chat tool or channel is needed, the host asks the registry for the matching contributions instead of the plugin announcing itself."
+                ]
+              },
+              {
+                "heading": "From a source to a live contribution",
+                "diagram": {
+                  "slug": "plugin-discovery",
+                  "aspect": 1.094,
+                  "caption": "Figure 1 · Package discovery, verification, consent and runtime wiring. The host — not the plugin — resolves who supplies each point."
+                }
+              },
+              {
+                "heading": "The install chain in order",
+                "list": [
+                  {
+                    "name": "Discover a source",
+                    "body": "A signed catalog, Git tap, Station store or local package offers the plugin and its metadata."
+                  },
+                  {
+                    "name": "Fetch and verify",
+                    "body": "The Host downloads the immutable package, checks the signature and every file hash, and rejects anything missing or mismatched."
+                  },
+                  {
+                    "name": "Lint and preflight",
+                    "body": "The manifest is validated: every target extension point exists, protocol and platform ranges intersect, and all paths stay inside the package."
+                  },
+                  {
+                    "name": "Consent",
+                    "body": "The user reviews capabilities and approves high-risk scopes individually; the decision and consent version are recorded."
+                  },
+                  {
+                    "name": "Materialize",
+                    "body": "The package is copied into an immutable version directory and an install record is written by the Host."
+                  },
+                  {
+                    "name": "Register",
+                    "body": "Each contribution is inserted into the EP Registry under its point; process plugins are registered with their supervisor."
+                  }
+                ]
+              },
+              {
+                "heading": "Why plugins do not discover each other",
+                "paragraphs": [
+                  "A plugin never looks up another plugin. There is no peer-to-peer plugin directory and no plugin dials another plugin directly. The host is the only party that knows the full set of registered contributions and the bindings between them.",
+                  "This is a safety property, not a limitation of convenience: if plugins could find and call each other freely, a low-trust plugin could reach a high-trust one and bypass the capability gateway. Instead the host resolves a request to a contribution, checks policy, and invokes the right loader. A Bot is a good example — the channel and the Agent are wired together by a Host-owned Binding/Composition, not by discovering one another."
+                ]
+              }
+            ]
+          },
+          "how-it-runs": {
+            "title": "How it runs and what keeps it safe",
+            "lead": "One control plane handles identity, catalog, consent, and audit for every plugin. The way code actually runs is chosen separately, according to the trust the extension point requires.",
+            "statusNote": "The four bindings and trust tiers are the target model. Process protocols and the Applet sandbox exist today; unified signing, environment allow-listing, and a shared consent kernel are still being completed.",
+            "sections": [
+              {
+                "heading": "Four execution bindings",
+                "table": {
+                  "headers": [
+                    "Binding",
+                    "What is loaded",
+                    "Isolation",
+                    "Used for"
+                  ],
+                  "rows": [
+                    [
+                      "B0 Declarative content",
+                      "JSON, Markdown, tokens, translations, catalog entries",
+                      "No code execution; the host renders and indexes it",
+                      "Rail items, settings sections, themes, copy, skill text, presets"
+                    ],
+                    [
+                      "B1 Sandboxed UI",
+                      "An Applet/Lynx bundle and its service",
+                      "Separate runtime with a capability gateway authorizing every call",
+                      "Applets, storefront surfaces, panels"
+                    ],
+                    [
+                      "B2 Standard process",
+                      "An executable or service over JSON-RPC, gRPC, or MCP",
+                      "Process isolation, capability allow-list, resource limits",
+                      "Channels, model providers, agent runtimes, MCP tools"
+                    ],
+                    [
+                      "B3 Native SPI",
+                      "A native module compiled into or tightly loaded by the host",
+                      "Same process and highest trust; official or vetted only",
+                      "Kernel brokers and device drivers"
+                    ]
+                  ]
+                },
+                "paragraphs2": [
+                  "Use the weakest binding that works. If content can express it, no code runs. Any third-party UI is sandboxed as B1 rather than injected into the host component tree. Anything touching an external platform or model prefers B2 over an arbitrary HTTP plugin. B3 needs a separate architecture decision and owner."
+                ]
+              },
+              {
+                "heading": "Inside the sandbox: how isolation actually works",
+                "paragraphs": [
+                  "B1 UI does not run inside the host's JavaScript realm. The host mounts the plugin's Lynx bundle in a managed LynxView (a DOM LynxView on Desktop, LynxView on Android/iOS, a Web host on web). The bundle cannot import host APIs or read the host component tree. When it needs something, it sends a typed RuntimeInvokeEnvelope over the applet.bridge protocol; the host validates protocol and session, passes it through the Capability Gateway for permission, quota and audit, and only then executes the device or Station capability. Results and errors come back in the same envelope, and host-to-UI events arrive as BridgeEvent subscriptions.",
+                  "B2 code runs as a separate operating-system process that the supervisor spawns, watches and stops. Communication is newline-delimited JSON-RPC 2.0 over stdin/stdout (or gRPC / standard MCP for those bindings). The supervisor negotiates the protocol range at initialize, applies an environment allow-list and injects only SecretRefs, enforces a 4 MiB frame limit and 512 KiB resource chunks (32 MiB per resource), and restarts a crashed process with exponential backoff before replaying its bindings.",
+                  "The honest gap: today the channel launch path fills only the executable path and leaves Env unset, so the child inherits the Station environment, and channel processes are not yet wrapped in a sibling container or OS sandbox. Environment allow-listing and sandbox/network policy are target work, not a current guarantee. B0 never executes code, and B3 runs in-process only for official or vetted modules behind a separate architecture decision."
+                ],
+                "diagram": {
+                  "slug": "plugin-sandbox",
+                  "aspect": 1.3823,
+                  "caption": "Figure 2 · B1 crosses the typed Bridge and Capability Gateway; B2 is a supervised process behind policy, with bounded frames and restart replay."
+                }
+              },
+              {
+                "heading": "Trust is measured per slot and binding",
+                "paragraphs": [
+                  "A trust tier is attached to the pair of extension point and binding, not to the extension point alone. A skill's Markdown instructions are low trust, while a script it ships and runs is a controlled process; the same settings section can be a declarative item or a sandboxed UI.",
+                  "Permissions declared in the manifest are an upper bound, not a grant. At runtime the host checks each call against the installation, the contribution, and the actor or conversation. High-risk capabilities such as credentials require explicit consent, can be revoked, and are audited.",
+                  "Secrets never enter the package, logs, or command-line arguments. They are referenced indirectly and delivered as short-lived credentials only when a plugin needs them."
+                ]
+              },
+              {
+                "heading": "The two communication paths",
+                "paragraphs": [
+                  "Mounting a UI plugin and talking to a backend plugin are different links. Both share the same identity, authorization, and audit kernel, but their transport and isolation differ."
+                ],
+                "list": [
+                  {
+                    "name": "UI mount (B1)",
+                    "body": "The host mounts the plugin bundle inside a managed surface. The plugin runs in its sandbox and never imports host APIs directly; it calls the typed Bridge, which validates the request and passes it through a Capability Gateway that checks permission, quota, and audit before touching a device or Station capability."
+                  },
+                  {
+                    "name": "Process protocol (B2)",
+                    "body": "The host supervisor starts the plugin process with an allow-listed environment, negotiates the protocol version over newline-delimited JSON-RPC on standard input and output, and exchanges methods, events, cancellation, and health. MCP tools use the standard MCP handshake instead of the private frame."
+                  },
+                  {
+                    "name": "Declarative (B0)",
+                    "body": "There is no runtime call. The host registry renders the contribution directly; data arrives through the same manifest and configuration channel."
+                  }
+                ],
+                "paragraphs2": [
+                  "The host never trusts plugin-provided UI or code by default. Every sensitive operation is executed by the host behind the gateway."
+                ]
+              }
+            ]
+          },
+          "communication": {
+            "title": "How plugins talk to the host and each other",
+            "lead": "There is one rule: plugins never call each other directly. Every crossing goes through the Host, which authenticates the caller, checks policy and routes the call. This is what makes plugin-to-plugin collaboration safe to allow.",
+            "statusNote": "The NDJSON JSON-RPC frame, handshake, channel method book and the Lark inbound chain are implemented today. The unified error.data kind, notification frames and full JSON Schema/SDK export are still being finalized in the open protocol.",
+            "sections": [
+              {
+                "heading": "The mediated call path",
+                "paragraphs": [
+                  "For a process plugin the Host supervisor starts the process and exchanges newline-delimited JSON-RPC frames on stdio. The Host→plugin methods are initialize, health, shutdown and the domain calls such as bindingStart, deliver or Execute. A small set of methods run in the reverse direction — inboundEvent, connectionStatus, getCredential and cardAction — because the plugin needs to report an inbound event, ask for a credential, or return a card action; even these reverse calls pass through the Host policy layer.",
+                  "For a UI plugin the path is different in transport but identical in authority: the sandbox sends a Bridge envelope, the Bridge validates it, and the Capability Gateway authorizes the capability before the Host executes it."
+                ],
+                "diagram": {
+                  "slug": "plugin-message-flow",
+                  "aspect": 1.2214,
+                  "caption": "Figure 3 · A Lark message becomes a normalized inbound event, the Host runs the bound Agent, and the reply is delivered back through the channel — the two plugins never address each other."
+                }
+              },
+              {
+                "heading": "Plugin-to-plugin collaboration, concretely",
+                "paragraphs": [
+                  "The clearest example is a Bot. The Lark channel plugin owns the platform connection and normalizes an incoming message into a NormalizedInboundEvent, which it sends to the Host via inboundEvent. The Host Channel Service authorizes the sender and looks up the Binding: this channel account is bound to a specific Agent. It then calls the Agent Runtime plugin's Execute with an ExecutionIdentity (actor, agent, conversation, turn) and the normalized context. The Agent streams reasoning, tool activity and text back; after any tool or credential approval, the Host hands the reply to the channel via deliver, and the channel sends it to Lark.",
+                  "The channel plugin and the Agent plugin have no reference to one another, no shared process and no direct network path. The Binding and the Composition (channel + agent + workspace preset) live in the Host. Swap the Agent and the channel keeps working; swap the channel and the Agent keeps working."
+                ]
+              },
+              {
+                "heading": "Who calls whom",
+                "table": {
+                  "headers": ["Direction", "Examples", "Guard"],
+                  "rows": [
+                    [
+                      "Host → process plugin",
+                      "initialize, health, bindingStart, deliver, Execute, Describe",
+                      "Protocol negotiation, capability allow-list, timeouts, idempotency"
+                    ],
+                    [
+                      "Plugin → Host (reverse)",
+                      "inboundEvent, connectionStatus, getCredential, cardAction",
+                      "Same Policy/Gateway; identity and scope checked; credentials never returned to logs"
+                    ],
+                    [
+                      "Host → UI plugin",
+                      "Bridge responses, BridgeEvent subscriptions, config updates",
+                      "Session/protocol validation and per-capability consent"
+                    ],
+                    [
+                      "UI plugin → Host",
+                      "RuntimeInvokeEnvelope capability calls",
+                      "Capability Gateway: permission, quota, audit"
+                    ],
+                    [
+                      "Plugin → plugin",
+                      "Not allowed directly",
+                      "Host resolves a Binding/Composition and mediates the call"
+                    ]
+                  ]
+                }
+              },
+              {
+                "heading": "Reliability semantics every binding shares",
+                "list": [
+                  {
+                    "name": "Ordering and dedup",
+                    "body": "Events carry requestId plus sequence; inbound events use event_id and deliveries use delivery_id so replays are idempotent."
+                  },
+                  {
+                    "name": "Cancellation",
+                    "body": "The Host can send $/cancelRequest or Cancel; deadlines are enforced by the Host even if the plugin has not released work."
+                  },
+                  {
+                    "name": "Retries and backoff",
+                    "body": "Only retryable errors (-32001 Busy, unavailable) are retried with exponential backoff; rejected/invalid requests are not retried."
+                  },
+                  {
+                    "name": "Backpressure and limits",
+                    "body": "4 MiB frames, bounded concurrency and queues, 512 KiB resource chunks and a 32 MiB per-resource cap; overload returns Busy."
+                  }
+                ]
+              }
+            ]
+          },
+          "lifecycle": {
+            "title": "From install to removal",
+            "lead": "A plugin passes through one install-level lifecycle; each execution binding has its own smaller runtime states underneath it.",
+            "statusNote": "The full state machine is the target. Today's channel runtime exposes a subset (registered, active, failed, disabled); signature verification and consent gates are being added to the shared kernel. The two figures below separate delivery/governance from runtime recovery.",
+            "sections": [
+              {
+                "heading": "The delivery and governance spine",
+                "paragraphs": [
+                  "The first figure follows a package from a source to an enabled install, including the explicit rejection, disable and revocation exits. The happy path is short on purpose; every gate is a place where the Host can refuse to load rather than fail later."
+                ],
+                "diagram": {
+                  "slug": "plugin-lifecycle",
+                  "aspect": 2.4959,
+                  "caption": "Figure 4 · Discover → verify → consent → install → enable, with rejection, disable and revocation outcomes."
+                }
+              },
+              {
+                "heading": "The install-level journey",
+                "list": [
+                  {
+                    "name": "Discovered",
+                    "body": "A source, such as a signed catalog, Git tap, Station store, or local package, offers a plugin."
+                  },
+                  {
+                    "name": "Fetched and verified",
+                    "body": "The package is downloaded and its signature and per-file integrity are checked. A missing or invalid signature fails closed."
+                  },
+                  {
+                    "name": "Linted",
+                    "body": "The manifest and contributions are validated: every target extension point exists, versions and platforms match, and paths stay inside the package."
+                  },
+                  {
+                    "name": "Consent",
+                    "body": "The user reviews the requested capabilities and approves them. New high-risk permissions in an update require fresh consent; nothing is silently elevated."
+                  },
+                  {
+                    "name": "Installed and registered",
+                    "body": "The package is materialized and its contributions are registered with the local extension-point registry."
+                  },
+                  {
+                    "name": "Enabled",
+                    "body": "The plugin is authorized and expected to run. It can be disabled, which keeps the installation and data but stops every binding."
+                  },
+                  {
+                    "name": "Running",
+                    "body": "Each binding reports its own live state under the enabled plugin."
+                  },
+                  {
+                    "name": "Degraded or failed",
+                    "body": "A health failure moves the plugin to degraded; the supervisor restarts a process with backoff and replays its bindings. If the restart budget is exhausted or the error is not recoverable, it fails and rolls back to the previous stable revision."
+                  },
+                  {
+                    "name": "Revoked and uninstalled",
+                    "body": "A revoked signature or takedown disables high-risk capabilities, after which the plugin is unregistered symmetrically and removed."
+                  }
+                ]
+              },
+              {
+                "heading": "What happens while running",
+                "paragraphs": [
+                  "A process plugin can crash; the supervisor restarts it with exponential backoff and replays its account bindings. Resource use is bounded, with frame and payload limits. An Applet moves through loading, active, paused, suspended, and destroyed states and is reclaimed under memory pressure or by time-to-live.",
+                  "If a plugin has several bindings, overall health reflects the worst critical binding: a failed channel makes the plugin degraded, but a disconnected MCP server does not take down unrelated content contributions.",
+                  "Updates retain a previous revision for rollback. Configuration carries a monotonic version and is pushed with an acknowledgement."
+                ],
+                "diagram": {
+                  "slug": "plugin-runtime",
+                  "aspect": 2.0303,
+                  "caption": "Figure 5 · Enabled is intent; Running is observed health. Updates, degradation, restart replay, rollback and disable all return to a known state."
+                }
+              },
+              {
+                "heading": "Every node, end to end",
+                "paragraphs": [
+                  "The two figures group the states; this table enumerates every major node and what happens there. “Today” distinguishes shipped behavior from the target kernel."
+                ],
+                "table": {
+                  "headers": ["Node", "What happens", "Status today"],
+                  "rows": [
+                    [
+                      "Author & publish",
+                      "Build plugin.json + contributions, sign the package, publish a signed catalog record with versions and hashes",
+                      "Official plugins and signed skills catalog exist; unified third-party signing flow is target"
+                    ],
+                    [
+                      "Discover",
+                      "Find the package in a catalog, Git tap, Station store or local source",
+                      "Signed skills catalog, Station stores and local/archive import exist"
+                    ],
+                    [
+                      "Fetch",
+                      "Download the pinned immutable revision",
+                      "Channel package fetch and local import exist"
+                    ],
+                    [
+                      "Verify",
+                      "Check signature and per-file sha256 / integrity; reject on mismatch",
+                      "Skills catalog verifies signatures; channel install currently checks path safety only — signing is a gap"
+                    ],
+                    [
+                      "Lint / preflight",
+                      "Validate manifest, EP references, protocol/platform ranges, entry and paths",
+                      "Channel Manifest.Lint exists (schema/id/entry/protocol)"
+                    ],
+                    [
+                      "Consent",
+                      "Review capabilities; approve high-risk scopes; record scopes and consent version",
+                      "Channel has an allow-list of known capabilities; per-install consent kernel is target"
+                    ],
+                    [
+                      "Materialize",
+                      "Extract into installed/<id>/<rev>/; keep source read-only",
+                      "Channel copies into an install directory"
+                    ],
+                    [
+                      "Register",
+                      "Insert contributions into the EP Registry; register process handle",
+                      "Channel/Provider register in the Station catalog; unified EP Registry is target"
+                    ],
+                    [
+                      "Enable",
+                      "Mark authorized and expected to run; persist the intent",
+                      "Channel catalog has registered/active/disabled states"
+                    ],
+                    [
+                      "Start / handshake",
+                      "Spawn or mount; initialize and negotiate protocol; Describe capabilities",
+                      "pluginrpc handshake and Provider Describe are implemented"
+                    ],
+                    [
+                      "Run",
+                      "Serve calls, events and streams under per-binding sub-states",
+                      "Applet, channel, provider and MCP paths are live"
+                    ],
+                    [
+                      "Suspend / resume",
+                      "Pause UI runtime under memory/TTL pressure; resume on demand",
+                      "Applet lifecycle (paused/suspended/destroyed) is implemented"
+                    ],
+                    [
+                      "Update",
+                      "Install new revision, health-check it, switch pointer; keep old revision",
+                      "Provider transactional switch exists; generic update/rollback is target"
+                    ],
+                    [
+                      "Disable / enable",
+                      "Stop all bindings but keep install and data; re-enable later",
+                      "Channel disabled state exists"
+                    ],
+                    [
+                      "Degrade / recover",
+                      "Health failure → backoff restart and binding replay; recover to Running",
+                      "Channel crash backoff restart is implemented; periodic health polling is a gap"
+                    ],
+                    [
+                      "Fail",
+                      "Restart budget exhausted or non-recoverable error; roll back or disable",
+                      "Channel failed state and restart cap exist"
+                    ],
+                    [
+                      "Revoke",
+                      "Revoked signature/takedown disables high-risk capabilities",
+                      "Catalog revocation design is target"
+                    ],
+                    [
+                      "Uninstall",
+                      "Stop process, deregister every contribution, remove package dir; keep or remove user data by ownership",
+                      "Channel uninstall stops/removes; symmetric registry cleanup is being unified"
+                    ]
+                  ]
+                }
+              },
+              {
+                "heading": "Who owns the state",
+                "table": {
+                  "headers": ["State", "Owner"],
+                  "rows": [
+                    [
+                      "Catalog, versions, signature trust, cross-device directory",
+                      "The source and the user's Station directory service"
+                    ],
+                    [
+                      "Installed, enabled, consent, and local handles on a device",
+                      "The Host running the plugin (Desktop, Mobile, or Station) as the single local record"
+                    ],
+                    [
+                      "Live runtime health and binding sub-state",
+                      "The binding supervisor on that Host"
+                    ],
+                    [
+                      "Shared contract semantics",
+                      "The versioned protocol definitions consumed by both Client and Station"
+                    ]
+                  ]
+                },
+                "paragraphs2": [
+                  "The Station aggregates a cross-device view but does not overwrite a device's install record, and a device does not claim the Station's catalog authority."
+                ]
+              }
+            ]
+          },
+          "build-a-plugin": {
+            "title": "Building a plugin",
+            "lead": "A plugin is a manifest plus contributions plus optional runtimes. The contract is designed so a third party can implement a conforming plugin from the public specification and SDK without reading host source. If you want to ship the simplest kind now, the next chapter is a step-by-step Skill package tutorial you can copy.",
+            "statusNote": "The schema and SDK are public and versioned. The unified schema is being consolidated into the Peers-Touch root project; today the cross-type schema lives in the official plugins repository.",
+            "sections": [
+              {
+                "heading": "The manifest",
+                "paragraphs": [
+                  "Every package starts with a plugin manifest using the peers.plugin/v1 schema. It declares plugin identity and version, display names, platform and minimum host version, the contributions it makes, the permissions it requests, and one or more runtime bindings with entry points and protocol ranges.",
+                  "Each contribution names the extension point it targets, its local id, a payload reference inside the package, and the capabilities it needs. Runtime adapters declare how to launch code for each binding. Integrity hashes and a signature are part of the package rather than an afterthought.",
+                  "A composite package declares several runtimes and a composition that assembles them into a product shape, such as a Bot made of a channel adapter plus an agent profile."
+                ]
+              },
+              {
+                "heading": "Choose the path by kind",
+                "table": {
+                  "headers": [
+                    "You want to build",
+                    "Point and binding",
+                    "How it connects"
+                  ],
+                  "rows": [
+                    [
+                      "A visual surface inside the app",
+                      "ui.surface / B1 Applet",
+                      "Lynx bundle plus typed Bridge and Capability Gateway"
+                    ],
+                    [
+                      "An Agent skill or knowledge pack",
+                      "agent.skill / B0 content",
+                      "Markdown and resources indexed by the host"
+                    ],
+                    [
+                      "A tool for an Agent",
+                      "agent.tool / B2 MCP or process",
+                      "Standard MCP or JSON-RPC tool, with approval"
+                    ],
+                    [
+                      "A messaging channel",
+                      "channel.adapter / B2 process",
+                      "Newline-delimited JSON-RPC over stdio, supervised by Station"
+                    ],
+                    [
+                      "A model or agent runtime",
+                      "model.provider or agent.runtime / B2",
+                      "Versioned gRPC/JSON-RPC with enrollment and heartbeat"
+                    ],
+                    [
+                      "Navigation, settings, theme, copy",
+                      "rail, settings, theme, i18n / B0",
+                      "Declarative contributions rendered by the host"
+                    ]
+                  ]
+                }
+              },
+              {
+                "heading": "Protocol, SDK, and conformance",
+                "paragraphs": [
+                  "Process plugins use a versioned handshake: the manifest schema version and the wire protocol version are negotiated independently, with a normal compatibility window. The existing Go plugin RPC implements newline-delimited JSON-RPC 2.0 over standard input and output, with a maximum frame size and a defined error set.",
+                  "In the target model, the canonical schemas, SDKs, and conformance checks live in the Peers-Touch root project. Today the cross-type schema physically lives in the official plugins repository; the planned governance move is for that repository to keep reference packages and samples and pin a consumed copy of the schema instead of evolving the standard itself. An author should target the published schema and SDK rather than copy private fields from an existing plugin.",
+                  "Conformance is the bar for third-party interoperability: a reference plugin should complete install, consent, registration, a call, an event, and uninstall using only the public contract. Until signing, consent, and the conformance suite are finalized, independent implementation remains a target rather than a certified claim."
+                ]
+              }
+            ]
+          },
+          "build-skill-package": {
+            "title": "Tutorial: build a Skill package",
+            "lead": "A Skill is the simplest plugin you can ship: one SKILL.md that teaches the Agent when and how to perform a repeatable task, plus optional reference files. This tutorial builds, tests and packages a real one end to end.",
+            "statusNote": "The SKILL.md contract, ZIP import, local create and the security scan are implemented today in Desktop and Station. Unified third-party signing and root-owned schema/conformance are still being consolidated; see the status chapter.",
+            "sections": [
+              {
+                "heading": "What a Skill is, and when to choose one",
+                "paragraphs": [
+                  "A Skill is a markdown instruction package — the declarative B0 binding. It does not execute code itself; the Agent loads it as know-how and applies it with tools it already has. Choose a Skill for a repeatable procedure, a style or review rule, a checklist, or domain knowledge. Choose MCP when you need a live tool or data connection, an Applet when you need a visual surface, and a channel/provider when you need a supervised process.",
+                  "Skills use progressive disclosure. The Agent always sees the name and description to decide relevance; it opens SKILL.md when the task matches; it reads a reference file only when it needs the detail. So the description is the trigger, the body is the procedure, and references are the deep background."
+                ]
+              },
+              {
+                "heading": "Step 1 — Create the folder and SKILL.md",
+                "paragraphs": [
+                  "Create a kebab-case folder and a SKILL.md at its root. The folder name and the frontmatter name should match."
+                ],
+                "code": {
+                  "lang": "bash",
+                  "text": "mkdir -p changelog-draft/references\ncd changelog-draft"
+                }
+              },
+              {
+                "heading": "Write SKILL.md with YAML frontmatter",
+                "paragraphs": [
+                  "The file must start with a line containing exactly --- and close the frontmatter with another ---. Provide name and description; the description is what the Agent matches on, so write the trigger conditions explicitly."
+                ],
+                "code": {
+                  "lang": "markdown",
+                  "text": "---\nname: changelog-draft\ndescription: Draft a user-facing changelog from merged commits. Use when preparing a release, writing release notes, or summarizing changes since the last tag.\n---\n\n# Changelog draft\n\nTurn a list of merged changes into a short, user-facing release note.\n\n## Steps\n1. Collect merged commits since the last tag.\n2. Group them into Added / Changed / Fixed.\n3. Rewrite each item as what the user can now do, not which file changed.\n4. Put breaking changes and migration steps first.\n\n## Rules\n- Write for the reader of the release, not for the commit author.\n- Keep one idea per bullet.\n- For tone and section order, read [the style guide](references/style.md)."
+                }
+              },
+              {
+                "heading": "Frontmatter and size contract",
+                "table": {
+                  "headers": ["Field / limit", "Required", "Rule"],
+                  "rows": [
+                    [
+                      "name",
+                      "Yes",
+                      "Non-empty; at most 64 characters; kebab-case id that matches the folder"
+                    ],
+                    [
+                      "description",
+                      "Yes",
+                      "At most 1024 characters; state when the skill should trigger, not just what it is"
+                    ],
+                    [
+                      "SKILL.md body",
+                      "Yes",
+                      "UTF-8; the Station install path accepts up to 100,000 characters — keep it focused"
+                    ],
+                    [
+                      "Frontmatter fences",
+                      "Yes",
+                      "First line exactly --- and a closing --- before the body"
+                    ],
+                    [
+                      "Fallback",
+                      "—",
+                      "The desktop importer can derive a name from a # heading, but native loading requires both name and description, so always set them"
+                    ]
+                  ]
+                }
+              },
+              {
+                "heading": "Step 2 — Add references and resources",
+                "paragraphs": [
+                  "Move long examples, templates and deep rules into references/, templates/ or assets, and link them with relative paths. Keep SKILL.md short enough to load fast; the Agent opens a reference only when needed."
+                ],
+                "code": {
+                  "lang": "text",
+                  "text": "changelog-draft/\n├── SKILL.md            # required entry point\n└── references/\n    └── style.md        # deep detail, loaded on demand"
+                }
+              },
+              {
+                "heading": "Example reference file",
+                "code": {
+                  "lang": "markdown",
+                  "text": "# Release-note style\n\n- Lead with the user outcome.\n- Use the present tense.\n- Put breaking changes under the Breaking changes heading.\n- Avoid internal ticket ids and implementation jargon."
+                }
+              },
+              {
+                "heading": "How resources are treated",
+                "paragraphs": [
+                  "Markdown and ordinary documents are knowledge. Files under templates/ are templates. Anything under scripts/, or with a .sh/.bash/.zsh/.py/.js/.ts extension, is classified as a Script resource and runs as a client capability subject to approval — a Skill does not silently execute code. Images, PDFs and archives are assets. Keep every path relative and inside the package."
+                ]
+              },
+              {
+                "heading": "Step 3 — Install and test it",
+                "paragraphs": [
+                  "The fastest loop is the Desktop Skills page: open Settings → Skills, choose Create to paste SKILL.md and add resources, or choose Upload ZIP for a packaged folder. Then bind the skill to an Agent and try three prompts:",
+                  "1) a triggering request such as prepare the release notes — the Agent should load the skill; 2) an unrelated request — it should not force-load; 3) a request that needs the detailed format — it should read references/style.md. On Station the same install is the POST /agent/skill/install call, which runs the security scan and returns a verdict. The repo's own governed skills are projected into coding agents with make skills IDE=<host>."
+                ]
+              },
+              {
+                "heading": "Step 4 — Package it as an importable ZIP",
+                "paragraphs": [
+                  "The Desktop ZIP importer enforces concrete limits: the ZIP itself at most 512 KiB, at most 128 entries, each file at most 64 KiB, and total resources at most 256 KiB. It must contain SKILL.md at the archive root or inside one single top-level folder. Hidden files and directories (such as .DS_Store or .git), symlinks and paths that escape the root are rejected."
+                ],
+                "code": {
+                  "lang": "bash",
+                  "text": "# Run from the directory that contains changelog-draft/\nzip -r changelog-draft.zip changelog-draft -x '*.DS_Store' -x '*/.*'\n\n# Then: Desktop → Settings → Skills → Upload ZIP → select changelog-draft.zip"
+                }
+              },
+              {
+                "heading": "Step 5 — Pass the security scan",
+                "paragraphs": [
+                  "On install the service runs a threat scan across roughly thirteen categories and resolves a trust level and verdict. It flags prompt injection such as ignore previous instructions or you are now, data exfiltration via curl POST/-d/-F, destructive commands such as rm -rf /, mkfs or dd to a device, reverse shells, base64-piped-to-shell and miners. Write the skill as instructions and data; never embed exfiltration or obfuscated shell. Marketplace imports default to community trust, and any script or high-risk action still requires consent."
+                ]
+              },
+              {
+                "heading": "Step 6 — Distribute it",
+                "list": [
+                  {
+                    "name": "Share the ZIP",
+                    "body": "The simplest today: send the ZIP for local or team import through the Skills page."
+                  },
+                  {
+                    "name": "Publish to the official plugins repo",
+                    "body": "Add the folder under skills/<name>/ in peers-plugins and go through the governed catalog, which is ed25519-signed and verified by Desktop."
+                  },
+                  {
+                    "name": "Bundle it in an Agent plugin",
+                    "body": "When the skill ships with MCP servers, hooks or commands, wrap it in an agent plugin.json whose contributes[] points at the skill."
+                  },
+                  {
+                    "name": "Self-serve signing is still maturing",
+                    "body": "Root-owned schema, third-party signing and a conformance suite are the target under UEA; do not assume an open self-publish signing flow yet."
+                  }
+                ]
+              },
+              {
+                "heading": "Before you publish: checklist",
+                "list": [
+                  {
+                    "name": "Identity",
+                    "body": "name is kebab-case, non-empty, ≤64 chars and matches the folder."
+                  },
+                  {
+                    "name": "Trigger",
+                    "body": "description says when to use it and stays under 1024 characters."
+                  },
+                  {
+                    "name": "Depth",
+                    "body": "SKILL.md is focused; long material lives in reachable references/."
+                  },
+                  {
+                    "name": "Links",
+                    "body": "Every relative link resolves inside the package."
+                  },
+                  {
+                    "name": "Package",
+                    "body": "ZIP has SKILL.md at root or one top folder, no dotfiles/symlinks, and is within the size caps."
+                  },
+                  {
+                    "name": "Safety",
+                    "body": "No injection, exfiltration or obfuscated commands; scripts are intentional and approval-ready."
+                  },
+                  {
+                    "name": "Verified",
+                    "body": "Trigger, non-trigger and reference prompts all behave as expected."
+                  }
+                ]
+              }
+            ]
+          },
+          "status-and-roadmap": {
+            "title": "What is available today",
+            "lead": "The unified architecture is the target; the products already ship working extension mechanisms. This chapter separates the two so a design is not mistaken for a shipped feature.",
+            "statusNote": "Status reflects the architecture draft at the time of writing and will be updated as the unified kernel lands.",
+            "sections": [
+              {
+                "heading": "Already shipping",
+                "list": [
+                  {
+                    "name": "Applet runtime",
+                    "body": "Sandboxed Lynx Applets with a typed Bridge and a permissioned Capability Gateway, including lifecycle management."
+                  },
+                  {
+                    "name": "Channel plugins",
+                    "body": "Station-supervised process channels over JSON-RPC, with the official Lark/Feishu channel as a working example and restart backoff."
+                  },
+                  {
+                    "name": "Provider and runtime plugins",
+                    "body": "Managed model-provider and agent-runtime plugins with enrollment tokens, heartbeats, describe/execute calls, and a reviewed install-and-load lifecycle."
+                  },
+                  {
+                    "name": "Skills and MCP",
+                    "body": "Skills as content and MCP tools projected into the Agent, with tool approval."
+                  }
+                ]
+              },
+              {
+                "heading": "In the unified design, not yet complete",
+                "list": [
+                  {
+                    "name": "One shared kernel",
+                    "body": "A single extension-point registry, identity mapping, manifest, and lifecycle across every plugin kind."
+                  },
+                  {
+                    "name": "Unified signing and integrity",
+                    "body": "Canonical signing, a trusted key ring, rotation and revocation, and install-time verification for every binding."
+                  },
+                  {
+                    "name": "Shared consent and policy",
+                    "body": "Per-installation and per-contribution consent with a local policy decision and enforcement point on every host."
+                  },
+                  {
+                    "name": "Schema ownership and conformance",
+                    "body": "Moving the cross-type schema to the root project, adding the missing channel kind, and publishing a third-party conformance suite."
+                  }
+                ]
+              },
+              {
+                "heading": "How to follow along",
+                "paragraphs": [
+                  "The architecture is developed in the open in the Peers-Touch repository as the shared extensibility architecture proposal, with decisions recorded as architecture decisions. The public plugin repository hosts reference packages and samples, and the architecture section of this site publishes the runtime and lifecycle diagrams.",
+                  "If you are building a plugin today, start from the closest shipped mechanism in the table above and the public samples. The parts marked proposed describe the direction the shared contract will take."
                 ]
               }
             ]

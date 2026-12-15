@@ -15,6 +15,10 @@ const translations: Record<string, string> = {
   'mobile.moments.feed.error': 'Failed to load feed',
   'mobile.moments.feed.errorHint': 'Something went wrong while loading moments. Please try again.',
   'mobile.moments.feed.retry': 'Retry',
+  'mobile.moments.feed.refreshing': 'Refreshing...',
+  'mobile.errors.networkUnavailable': 'Network unavailable. Check your connection and try again.',
+  'mobile.errors.requestFailed': 'Request failed. Please try again.',
+  'mobile.errors.timeout': 'The request timed out. Please try again.',
 };
 
 vi.mock('../../app/mobileI18n', () => ({
@@ -51,6 +55,21 @@ describe('resolveMomentErrorText', () => {
     expect(resolveMomentErrorText(t, '')).toBe(translations['mobile.moments.feed.errorHint']);
     expect(resolveMomentErrorText(t, undefined, 'mobile.moments.unavailable.description'))
       .toBe(translations['mobile.moments.unavailable.description']);
+  });
+
+  it('collapses native transport operation keys to generic network copy', () => {
+    expect(
+      resolveMomentErrorText(t, 'mobile.stationTransport.network.moments_timeline'),
+    ).toBe(translations['mobile.errors.networkUnavailable']);
+    expect(
+      resolveMomentErrorText(
+        t,
+        'GET /api/v1/social/friend-requests: mobile.stationTransport.network.social_friend_requests_list (GATEWAY_ERROR)',
+      ),
+    ).toBe(translations['mobile.errors.networkUnavailable']);
+    expect(
+      resolveMomentErrorText(t, 'mobile.stationTransport.deadline.moments_timeline'),
+    ).toBe(translations['mobile.errors.timeout']);
   });
 
   it('detects the writer-required reason variant', () => {
@@ -94,5 +113,22 @@ describe('Moments state markup', () => {
     expect(markup).toContain('Failed to load feed');
     expect(markup).toContain('Something went wrong while loading moments');
     expect(markup).not.toContain('FEED_PROJECTION_TAMPERED');
+  });
+
+  it('localizes the raw moments_timeline transport key and never paints it', () => {
+    const markup = renderToStaticMarkup(
+      React.createElement(
+        UIProvider,
+        null,
+        React.createElement(MomentsUnavailable, {
+          reason: 'mobile.stationTransport.network.moments_timeline',
+          onRetry: () => undefined,
+        }),
+      ),
+    );
+
+    expect(markup).toContain('Network unavailable. Check your connection');
+    expect(markup).not.toContain('stationTransport.network');
+    expect(markup).not.toContain('moments_timeline');
   });
 });

@@ -372,6 +372,7 @@ def execute_plan(
     artifact_sink: Callable[[str, Mapping[str, Any], Mapping[str, Any]], Any] | None = None,
     execute: bool = False,
     gate_catalog: Mapping[str, Any] | None = None,
+    suite_reuse_observations: Mapping[str, Any] | Sequence[Mapping[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Orchestrate the deterministic material plan.
 
@@ -541,16 +542,32 @@ def execute_plan(
                     requirement_id, gate_id, status, shared.get("skipCode"),
                     readiness_projection, declared, shared["technique"], timings,
                     row_gaps, shared["evidenceRefs"], error_code=shared.get("errorCode"),
+                    suite_reuse=shared.get("suiteReuse"),
                 )
             )
 
     totals["executed"] = distinct_runner_calls
+    cost_ledger = build_cost_ledger(
+        results,
+        suite_reuse_observations=suite_reuse_observations,
+    )
+    # Malformed optional reuse telemetry is surfaced, never silently dropped and
+    # never allowed to fabricate a warm-reuse metric.
+    suite_section = cost_ledger.get("suiteReuse") or {}
+    for invalid in suite_section.get("invalid", []):
+        add_finding(
+            {
+                "code": invalid.get("code", "SUITE_REUSE_OBSERVATION_INVALID"),
+                "severity": "soft",
+                "message": f"suite reuse observation rejected: {invalid.get('detail', '')}",
+            }
+        )
     report = {
         "schemaVersion": EXECUTOR_SCHEMA_VERSION,
         "planDigest": digest,
         "mode": mode,
         "totals": totals,
-        "costLedger": build_cost_ledger(results),
+        "costLedger": cost_ledger,
         "results": results,
         "findings": findings,
     }
@@ -634,6 +651,11 @@ def _build_gate_execution(
             )
 
     evidence_refs = _extract_evidence_refs(outcome, sink_result)
+    # Optional Suite Runtime reuse observation carried by the gate adapter.
+    # It is projected into the cost ledger; absence keeps the legacy shape.
+    suite_reuse = outcome.get("suiteReuse")
+    if suite_reuse is None:
+        suite_reuse = outcome.get("suiteRuntimeReport")
     return {
         "status": status,
         "skipCode": skip_code,
@@ -642,6 +664,7 @@ def _build_gate_execution(
         "technique": technique_view,
         "gaps": gaps,
         "evidenceRefs": evidence_refs,
+        "suiteReuse": suite_reuse,
     }
 
 
@@ -658,6 +681,7 @@ def _build_row(
     evidence_refs: Sequence[Any],
     *,
     error_code: str | None = None,
+    suite_reuse: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     if technique is None:
         technique = {"declared": declared, "actual": None, "match": None}
@@ -675,4 +699,6 @@ def _build_row(
         row["skipCode"] = skip_code
     if error_code:
         row["errorCode"] = error_code
+    if suite_reuse is not None:
+        row["suiteReuse"] = suite_reuse
     return row

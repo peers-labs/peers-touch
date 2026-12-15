@@ -1,0 +1,205 @@
+{
+  "schema_version": 1,
+  "diagram_type": "sequence",
+  "meta": {
+    "title": "一切通信都由宿主中转",
+    "subtitle": "渠道插件与 Agent 插件从不直接互调。宿主认证每次跨越、调用正确绑定并回路由事件与回复；插件↔宿主与插件↔插件走同一条受控路径。",
+    "locale": "zh",
+    "output": "plugin-message-flow.zh.html",
+    "visual_preset": "signal-flow",
+    "quality_profile": "showcase",
+    "column_fit": "spread",
+    "viewBox": [1280, 1048]
+  },
+  "participants": [
+    {
+      "id": "platform",
+      "type": "external",
+      "label": "外部平台",
+      "sublabel": "飞书"
+    },
+    {
+      "id": "channel",
+      "type": "backend",
+      "label": "渠道插件 B2",
+      "sublabel": "规范化 · RPC"
+    },
+    {
+      "id": "host",
+      "type": "backend",
+      "label": "宿主渠道服务",
+      "sublabel": "绑定 · 路由"
+    },
+    {
+      "id": "policy",
+      "type": "security",
+      "label": "策略 / 网关",
+      "sublabel": "权限 · 审计"
+    },
+    {
+      "id": "agent",
+      "type": "backend",
+      "label": "Agent 运行时 B2",
+      "sublabel": "模型 · 工具"
+    },
+    {
+      "id": "user",
+      "type": "frontend",
+      "label": "用户",
+      "sublabel": "会话"
+    }
+  ],
+  "segments": [
+    {
+      "from": 148,
+      "to": 332,
+      "label": "1 入站事件"
+    },
+    {
+      "from": 358,
+      "to": 586,
+      "label": "2 授权并运行 Agent"
+    },
+    {
+      "from": 612,
+      "to": 840,
+      "label": "3 经渠道回复"
+    }
+  ],
+  "messages": [
+    {
+      "id": "m1",
+      "from": "platform",
+      "to": "channel",
+      "y": 180,
+      "label": "长连接上的事件"
+    },
+    {
+      "id": "m2",
+      "from": "channel",
+      "to": "host",
+      "y": 224,
+      "label": "inboundEvent：规范化入站事件（反向）",
+      "variant": "emphasis"
+    },
+    {
+      "id": "m3",
+      "from": "host",
+      "to": "policy",
+      "y": 268,
+      "label": "认证身份、绑定与权限",
+      "variant": "security"
+    },
+    {
+      "id": "m4",
+      "from": "policy",
+      "to": "host",
+      "y": 312,
+      "label": "按访问模式放行",
+      "variant": "return"
+    },
+    {
+      "id": "m5",
+      "from": "host",
+      "to": "agent",
+      "y": 390,
+      "label": "Execute（身份、上下文、工具）",
+      "variant": "emphasis"
+    },
+    {
+      "id": "m6",
+      "from": "agent",
+      "to": "host",
+      "y": 434,
+      "label": "事件流：推理 · 工具 · 文本"
+    },
+    {
+      "id": "m7",
+      "from": "host",
+      "to": "policy",
+      "y": 478,
+      "label": "审批工具 / 凭据使用",
+      "variant": "security"
+    },
+    {
+      "id": "m8",
+      "from": "policy",
+      "to": "host",
+      "y": 522,
+      "label": "允许或拒绝（阻断钩子）",
+      "variant": "return"
+    },
+    {
+      "id": "m9",
+      "from": "agent",
+      "to": "host",
+      "y": 566,
+      "label": "ExecuteResponse 完成并带回执",
+      "variant": "return"
+    },
+    {
+      "id": "m10",
+      "from": "host",
+      "to": "channel",
+      "y": 644,
+      "label": "deliver 下发回复",
+      "variant": "emphasis"
+    },
+    {
+      "id": "m11",
+      "from": "channel",
+      "to": "host",
+      "y": 688,
+      "label": "getCredential 反向取发送令牌",
+      "variant": "security"
+    },
+    {
+      "id": "m12",
+      "from": "host",
+      "to": "channel",
+      "y": 732,
+      "label": "短期凭据，不记日志",
+      "variant": "return"
+    },
+    {
+      "id": "m13",
+      "from": "channel",
+      "to": "platform",
+      "y": 776,
+      "label": "发送消息 / 更新卡片"
+    },
+    {
+      "id": "m14",
+      "from": "platform",
+      "to": "user",
+      "y": 820,
+      "label": "回复出现在会话中",
+      "variant": "return"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "插件↔插件靠宿主",
+      "items": [
+        "渠道给出规范化事件；宿主解析绑定的 Agent 并调用。",
+        "Agent 不感知渠道进程；装配是宿主拥有的 Binding / Composition。"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "每次跨越都校验",
+      "items": [
+        "inboundEvent、getCredential 等反向方法与正向调用一样经过策略/网关。",
+        "跨身份读取被拒绝；凭据留在宿主。"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "内建可靠性",
+      "items": [
+        "event_id/delivery_id 幂等、requestId+sequence 顺序、取消，仅对可重试错误退避。"
+      ]
+    }
+  ]
+}

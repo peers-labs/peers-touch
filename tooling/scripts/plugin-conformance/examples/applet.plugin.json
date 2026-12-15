@@ -1,0 +1,14 @@
+{
+  "schema": "peers.plugin/v1",
+  "id": "peers.hello",
+  "type": "applet",
+  "name": "Hello",
+  "version": "0.1.0",
+  "description": "Minimal Lynx UI applet.",
+  "license": "MIT",
+  "authors": [{ "name": "Peers Touch" }],
+  "platforms": ["desktop", "web", "android", "ios"],
+  "tags": ["example", "starter"],
+  "runtime": { "kind": "lynx", "sourceDir": "frontend" },
+  "release": { "manifest": "manifest.json", "compatManifest": "applet.json", "entry": "main.lynx.bundle" }
+}

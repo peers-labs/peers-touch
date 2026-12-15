@@ -1,0 +1,205 @@
+{
+  "schema_version": 1,
+  "diagram_type": "sequence",
+  "meta": {
+    "title": "Communication is mediated by the Host",
+    "subtitle": "A channel plugin and an Agent plugin never call each other. The Host authenticates every crossing, invokes the right binding and routes events and replies — one path for plugin↔Host and plugin↔plugin.",
+    "locale": "en",
+    "output": "plugin-message-flow.en.html",
+    "visual_preset": "signal-flow",
+    "quality_profile": "showcase",
+    "column_fit": "spread",
+    "viewBox": [1280, 1048]
+  },
+  "participants": [
+    {
+      "id": "platform",
+      "type": "external",
+      "label": "External platform",
+      "sublabel": "Lark / Feishu"
+    },
+    {
+      "id": "channel",
+      "type": "backend",
+      "label": "Channel Plugin B2",
+      "sublabel": "normalize · RPC"
+    },
+    {
+      "id": "host",
+      "type": "backend",
+      "label": "Host Channel Service",
+      "sublabel": "binding · routing"
+    },
+    {
+      "id": "policy",
+      "type": "security",
+      "label": "Policy / Gateway",
+      "sublabel": "scope · audit"
+    },
+    {
+      "id": "agent",
+      "type": "backend",
+      "label": "Agent Runtime B2",
+      "sublabel": "model · tools"
+    },
+    {
+      "id": "user",
+      "type": "frontend",
+      "label": "User",
+      "sublabel": "conversation"
+    }
+  ],
+  "segments": [
+    {
+      "from": 148,
+      "to": 332,
+      "label": "1 Inbound event"
+    },
+    {
+      "from": 358,
+      "to": 586,
+      "label": "2 Authorize & run Agent"
+    },
+    {
+      "from": 612,
+      "to": 840,
+      "label": "3 Reply back through channel"
+    }
+  ],
+  "messages": [
+    {
+      "id": "m1",
+      "from": "platform",
+      "to": "channel",
+      "y": 180,
+      "label": "Event over long connection"
+    },
+    {
+      "id": "m2",
+      "from": "channel",
+      "to": "host",
+      "y": 224,
+      "label": "inboundEvent: NormalizedInboundEvent (reverse)",
+      "variant": "emphasis"
+    },
+    {
+      "id": "m3",
+      "from": "host",
+      "to": "policy",
+      "y": 268,
+      "label": "Authorize identity, binding, scope",
+      "variant": "security"
+    },
+    {
+      "id": "m4",
+      "from": "policy",
+      "to": "host",
+      "y": 312,
+      "label": "Allow under access mode",
+      "variant": "return"
+    },
+    {
+      "id": "m5",
+      "from": "host",
+      "to": "agent",
+      "y": 390,
+      "label": "Execute(identity, context, tools)",
+      "variant": "emphasis"
+    },
+    {
+      "id": "m6",
+      "from": "agent",
+      "to": "host",
+      "y": 434,
+      "label": "Event stream: reasoning · tools · text"
+    },
+    {
+      "id": "m7",
+      "from": "host",
+      "to": "policy",
+      "y": 478,
+      "label": "Approve tool / credential use",
+      "variant": "security"
+    },
+    {
+      "id": "m8",
+      "from": "policy",
+      "to": "host",
+      "y": 522,
+      "label": "Allow or deny (blocking hooks)",
+      "variant": "return"
+    },
+    {
+      "id": "m9",
+      "from": "agent",
+      "to": "host",
+      "y": 566,
+      "label": "ExecuteResponse completed + receipts",
+      "variant": "return"
+    },
+    {
+      "id": "m10",
+      "from": "host",
+      "to": "channel",
+      "y": 644,
+      "label": "deliver(DeliveryRequest) with reply",
+      "variant": "emphasis"
+    },
+    {
+      "id": "m11",
+      "from": "channel",
+      "to": "host",
+      "y": 688,
+      "label": "getCredential (reverse) for send token",
+      "variant": "security"
+    },
+    {
+      "id": "m12",
+      "from": "host",
+      "to": "channel",
+      "y": 732,
+      "label": "Short-lived credential, not logged",
+      "variant": "return"
+    },
+    {
+      "id": "m13",
+      "from": "channel",
+      "to": "platform",
+      "y": 776,
+      "label": "Send message / update card"
+    },
+    {
+      "id": "m14",
+      "from": "platform",
+      "to": "user",
+      "y": 820,
+      "label": "Reply appears in conversation",
+      "variant": "return"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Plugin ↔ Plugin via Host",
+      "items": [
+        "The channel emits a normalized event; the Host resolves the bound Agent and invokes it.",
+        "The Agent never knows the channel process; wiring is a Host-owned Binding / Composition."
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "Every crossing checked",
+      "items": [
+        "Reverse methods (inboundEvent, getCredential) pass the same Policy/Gateway as Host→plugin calls.",
+        "Cross-identity reads are rejected; credentials stay in the Host."
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Reliable by design",
+      "items": [
+        "event_id / delivery_id idempotency, requestId + sequence, cancellation and retry only for retryable errors."
+      ]
+    }
+  ]
+}

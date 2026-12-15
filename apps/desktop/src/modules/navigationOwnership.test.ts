@@ -50,7 +50,20 @@ describe('Desktop navigation ownership', () => {
     const pageIds = [...sideNav.matchAll(/<PrimaryNavAnchor pageId="([^"]+)"/g)]
       .map((match) => match[1]);
 
-    expect(pageIds).toEqual(['search', 'chat', 'agent', 'moments', 'settings']);
+    // Owner-mandated primary rail order (2026-12-11): search, 小派/Peer
+    // (dedicated locked surface), 会话/Chat, 智能体/Agent (generic
+    // workbench), social/Moments, then Settings pinned at the bottom.
+    expect(pageIds).toEqual(['search', 'peer', 'chat', 'agent', 'moments', 'settings']);
+    // 小派 and the generic Agent entry are distinct routes/surfaces. Peer
+    // carries the source-locked monochrome P brand mark; Agent keeps the bot.
+    expect(sideNav).toContain('pageId="peer"');
+    expect(sideNav).toContain("actionId=\"primary-nav.peer\"");
+    expect(sideNav).toContain('data-pt-peer-mark');
+    expect(sideNav).toContain('M9 1 H27');
+    expect(sideNav).toContain('pageId="agent"');
+    const agentAnchor = sideNav.slice(sideNav.indexOf('pageId="agent"'), sideNav.indexOf('pageId="agent"') + 260);
+    expect(agentAnchor).toContain('iconId="bot"');
+    expect(agentAnchor).not.toContain('iconId="users"');
     expect(sideNav).not.toContain('pinnedAgents');
     expect(sideNav).not.toContain('pinnedApplets');
     expect(sideNav).not.toContain('getModulesWithSidebar');
@@ -112,7 +125,7 @@ describe('Desktop navigation ownership', () => {
     ]);
     expect(groups.get('channels')).toEqual(['channels', 'connections', 'bots']);
     expect(groups.get('advanced')).toEqual([
-      'network', 'storage', 'oss', 'logs', 'tools', 'command-menu', 'applets', 'help',
+      'network', 'storage', 'oss', 'logs', 'tools', 'command-menu', 'applets', 'extensions', 'help',
     ]);
   });
 

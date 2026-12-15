@@ -1,9 +1,9 @@
-use client_capability_core::fenced_executor::{CapabilityContract, CapabilityExecutor};
-use client_capability_core::resource_registry::LocalResource;
 use crate::application::browser::AgentBrowserBridge;
 use crate::application::skills_market::managed_package;
-use crate::application::{mcp, oauth2, plugins, tools};
+use crate::application::{mcp, oauth2, tools};
 use crate::model::agent::ClientCapabilityRequest;
+use client_capability_core::fenced_executor::{CapabilityContract, CapabilityExecutor};
+use client_capability_core::resource_registry::LocalResource;
 use serde_json::Value;
 #[cfg(feature = "acceptance-webdriver")]
 use sha2::{Digest, Sha256};
@@ -88,8 +88,13 @@ impl LocalCapabilityExecutor {
                     contract.capability_id
                 ));
             }
-            if matches!(contract.capability_id.as_str(), "browser.observe" | "browser.interact" | "browser.debug.observe" | "browser.debug.interact")
-            {
+            if matches!(
+                contract.capability_id.as_str(),
+                "browser.observe"
+                    | "browser.interact"
+                    | "browser.debug.observe"
+                    | "browser.debug.interact"
+            ) {
                 if browser.is_none() {
                     return Err(
                         "browser capability advertised without a managed browser bridge"
@@ -151,17 +156,25 @@ impl CapabilityExecutor for LocalCapabilityExecutor {
     }
 
     fn execution_error_is_indeterminate(
-        &self, request: &ClientCapabilityRequest, error: &str,
+        &self,
+        request: &ClientCapabilityRequest,
+        error: &str,
     ) -> bool {
-        matches!(request.capability_id.as_str(), "computer.observe" | "computer.interact")
-            && error == crate::application::computer_use::SIDE_EFFECT_UNKNOWN
+        matches!(
+            request.capability_id.as_str(),
+            "computer.observe" | "computer.interact"
+        ) && error == crate::application::computer_use::SIDE_EFFECT_UNKNOWN
     }
 
     fn result_failure(
-        &self, request: &ClientCapabilityRequest, result: &[u8],
+        &self,
+        request: &ClientCapabilityRequest,
+        result: &[u8],
     ) -> Option<crate::model::agent::ToolExecutionFailure> {
         tools::result_failure::builtin_result_failure(
-            result, &request.tool_name, &request.tool_call_id,
+            result,
+            &request.tool_name,
+            &request.tool_call_id,
         )
     }
 
@@ -206,39 +219,70 @@ impl CapabilityExecutor for LocalCapabilityExecutor {
                 "shell.allowlist" if request.tool_name.starts_with("local_process_") => {
                     record_side_effect_start()?;
                     crate::application::terminal::background::execute(
-                        &self.actor_ptid, request, &arguments,
+                        &self.actor_ptid,
+                        request,
+                        &arguments,
                         workspace_root.ok_or("CLIENT_CAPABILITY_RESOURCE_REQUIRED")?,
-                        &resources[0].opaque_ref, shell_mode,
-                        control.clone().ok_or("CLIENT_CAPABILITY_EXECUTION_CONTROL_REQUIRED")?,
-                    ).unwrap_or_else(|error| tools::result_failure::builtin_failure_result(
-                        &request.tool_name, &request.tool_call_id, &error,
-                    ))
+                        &resources[0].opaque_ref,
+                        shell_mode,
+                        control
+                            .clone()
+                            .ok_or("CLIENT_CAPABILITY_EXECUTION_CONTROL_REQUIRED")?,
+                    )
+                    .unwrap_or_else(|error| {
+                        tools::result_failure::builtin_failure_result(
+                            &request.tool_name,
+                            &request.tool_call_id,
+                            &error,
+                        )
+                    })
                 }
-                capability_id if tools::builtin_local_tool_name(capability_id, &request.tool_name).is_some() => {
+                capability_id
+                    if tools::builtin_local_tool_name(capability_id, &request.tool_name)
+                        .is_some() =>
+                {
                     record_side_effect_start()?;
                     tools::execute_builtin_local_tool_with_control(
-                        &request.tool_name, arguments, workspace_root, Some(&allowed_roots),
-                        Some(&request.tool_call_id), shell_mode, control.clone(),
-                    ).unwrap_or_else(|error| tools::result_failure::builtin_failure_result(
-                        &request.tool_name, &request.tool_call_id, &error,
-                    ))
+                        &request.tool_name,
+                        arguments,
+                        workspace_root,
+                        Some(&allowed_roots),
+                        Some(&request.tool_call_id),
+                        shell_mode,
+                        control.clone(),
+                    )
+                    .unwrap_or_else(|error| {
+                        tools::result_failure::builtin_failure_result(
+                            &request.tool_name,
+                            &request.tool_call_id,
+                            &error,
+                        )
+                    })
                 }
                 "skill.resource.read" => {
                     record_side_effect_start()?;
                     execute_managed_skill_resource_read(arguments)?
                 }
-                "browser.observe" | "browser.interact" | "browser.debug.observe" | "browser.debug.interact" => {
+                "browser.observe"
+                | "browser.interact"
+                | "browser.debug.observe"
+                | "browser.debug.interact" => {
                     record_side_effect_start()?;
                     let bridge = self.browser.as_ref().ok_or("BROWSER_BRIDGE_UNAVAILABLE")?;
                     bridge.execute(request, &arguments, control.clone())?
                 }
-                "computer.observe" | "computer.interact" => {
-                    self.computer.as_ref().ok_or("COMPUTER_DRIVER_UNAVAILABLE")?.execute(
-                        request, &arguments,
-                        control.clone().ok_or("CLIENT_CAPABILITY_EXECUTION_CONTROL_REQUIRED")?,
+                "computer.observe" | "computer.interact" => self
+                    .computer
+                    .as_ref()
+                    .ok_or("COMPUTER_DRIVER_UNAVAILABLE")?
+                    .execute(
+                        request,
+                        &arguments,
+                        control
+                            .clone()
+                            .ok_or("CLIENT_CAPABILITY_EXECUTION_CONTROL_REQUIRED")?,
                         record_side_effect_start,
-                    )?
-                }
+                    )?,
                 capability_id if is_mcp_capability_id(capability_id) => {
                     record_side_effect_start()?;
                     execute_mcp_capability(
@@ -264,11 +308,34 @@ impl CapabilityExecutor for LocalCapabilityExecutor {
                     )?
                 }
                 capability_id if is_plugin_capability_id(capability_id) => {
-                    let contract = self.contracts.get(capability_id).ok_or("CLIENT_CAPABILITY_NOT_REGISTERED")?;
-                    plugins::execute_capability(
-                        &self.actor_ptid, request, arguments, record_side_effect_start,
-                        control.as_deref().ok_or("CLIENT_CAPABILITY_EXECUTION_CONTROL_REQUIRED")?,
+                    let contract = self
+                        .contracts
+                        .get(capability_id)
+                        .ok_or("CLIENT_CAPABILITY_NOT_REGISTERED")?;
+                    let control_ref = control
+                        .as_deref()
+                        .ok_or("CLIENT_CAPABILITY_EXECUTION_CONTROL_REQUIRED")?;
+                    // The kernel executor invokes the side-effect barrier at the
+                    // same point the legacy executor did.
+                    let root = crate::application::extensibility::cutover::plugins_root()?;
+                    let store =
+                        crate::application::extensibility::install::records::PluginSourceStore::new(
+                            &root,
+                        );
+                    crate::application::extensibility::cutover::ensure_legacy_imported(
+                        &root, &store,
+                    )?;
+                    crate::application::extensibility::migration::legacy_executor::execute_imported_capability(
+                        &store,
+                        &self.actor_ptid,
+                        &request.capability_id,
+                        &request.schema_version,
+                        &request.tool_name,
+                        &request.tool_call_id,
+                        arguments,
                         contract.max_result_bytes,
+                        Some(control_ref),
+                        record_side_effect_start,
                     )?
                 }
                 _ => return Err("CLIENT_CAPABILITY_NOT_REGISTERED".to_string()),
@@ -374,9 +441,13 @@ fn is_mcp_capability_id(capability_id: &str) -> bool {
 }
 
 fn is_plugin_capability_id(capability_id: &str) -> bool {
-    let Some(hash) = capability_id.strip_prefix("plugin.tool.") else { return false; };
-    hash.len() == 64 && hash.bytes()
-        .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+    let Some(hash) = capability_id.strip_prefix("plugin.tool.") else {
+        return false;
+    };
+    hash.len() == 64
+        && hash
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
 }
 
 fn execute_mcp_capability(
@@ -410,8 +481,15 @@ fn execute_mcp_capability(
     result["callId"] = Value::String(tool_call_id.to_string());
     if result.get("ok").and_then(Value::as_bool) == Some(false) {
         let error = tools::ToolError::execution_failed(
-            result.get("error").and_then(Value::as_str).unwrap_or("MCP tool execution failed"));
-        result["failure"] = tools::result_failure::builtin_failure_result(tool_name, tool_call_id, &error)["failure"].clone();
+            result
+                .get("error")
+                .and_then(Value::as_str)
+                .unwrap_or("MCP tool execution failed"),
+        );
+        result["failure"] =
+            tools::result_failure::builtin_failure_result(tool_name, tool_call_id, &error)
+                ["failure"]
+                .clone();
     }
     Ok(result)
 }
@@ -472,9 +550,9 @@ fn requires_local_resource(capability_id: &str) -> bool {
             | "filesystem.list"
             | "filesystem.write"
             | "filesystem.edit"
-                    | "filesystem.glob"
-                    | "filesystem.search"
-                    | "filesystem.patch"
+            | "filesystem.glob"
+            | "filesystem.search"
+            | "filesystem.patch"
             | "shell.execute"
             | "shell.allowlist"
     )
@@ -652,5 +730,80 @@ mod tests {
             EXTERNAL_IDEMPOTENCY_CONFLICT
         );
         assert_eq!(side_effect_count, 1);
+    }
+
+    /// Exact-source Journey: a legacy plugin seeded into the redirected storage
+    /// root is imported into the kernel, its capability triple is registered as
+    /// a contract, and the call traverses `LocalCapabilityExecutor` end to end.
+    #[test]
+    fn imported_static_plugin_dispatches_through_kernel_executor() {
+        use crate::application::extensibility::cutover;
+        use crate::application::extensibility::install::records::PluginSourceStore;
+        use crate::application::extensibility::migration::legacy_executor::list_imported_capabilities;
+        use crate::application::extensibility::test_support;
+        use client_capability_core::control::ExecutionControl;
+
+        const ACTOR: &str = "ptid:person:kernel-journey";
+
+        test_support::with_temp_storage_root(|| {
+            test_support::seed_legacy_store();
+
+            let root = cutover::plugins_root().expect("plugins root resolves");
+            let store = PluginSourceStore::new(&root);
+            cutover::ensure_legacy_imported(&root, &store).expect("legacy import");
+
+            let capability = list_imported_capabilities(&store, ACTOR)
+                .expect("kernel capabilities")
+                .into_iter()
+                .next()
+                .expect("sample summarize capability");
+
+            let contract = CapabilityContract {
+                capability_id: capability.refs.capability_id.clone(),
+                schema_version: capability.refs.version.clone(),
+                max_argument_bytes: 64 * 1024,
+                max_result_bytes: 256 * 1024,
+                supports_external_idempotency: false,
+            };
+            let executor = LocalCapabilityExecutor::new(
+                ACTOR,
+                [contract],
+                None,
+                Arc::new(AtomicU8::new(0)),
+            )
+            .expect("executor");
+
+            let request = ClientCapabilityRequest {
+                capability_id: capability.refs.capability_id.clone(),
+                schema_version: capability.refs.version.clone(),
+                tool_name: capability.refs.tool_name.clone(),
+                tool_call_id: "call-journey-1".to_string(),
+                bounded_arguments: br#"{"text":"hello"}"#.to_vec(),
+                ..Default::default()
+            };
+
+            let mut control = ExecutionControl::default();
+            control.bind_execution_deadline(10_000, 0).unwrap();
+            let mut side_effects = 0;
+            let bytes = executor
+                .execute_with_control(
+                    &request,
+                    &[],
+                    None,
+                    &mut || {
+                        side_effects += 1;
+                        Ok(())
+                    },
+                    Some(Arc::new(control)),
+                )
+                .expect("kernel dispatch succeeds");
+
+            let envelope: serde_json::Value = serde_json::from_slice(&bytes).expect("json");
+            assert_eq!(envelope["ok"], true);
+            assert_eq!(envelope["output"]["summary"], "ok");
+            assert_eq!(envelope["audit"]["pluginId"], "demo");
+            assert_eq!(envelope["audit"]["executionOwner"], "desktop-rust");
+            assert_eq!(side_effects, 1);
+        });
     }
 }

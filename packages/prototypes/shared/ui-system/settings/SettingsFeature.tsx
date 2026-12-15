@@ -30,6 +30,7 @@ import { makeTranslate, usePrefs } from '../prefs';
 import type { StringKey } from '../prefs';
 import type { AiCatalog, Provider } from '../ai-catalog';
 import { AppearanceSection, NotificationsSection, PrivacySection } from './sections/GeneralSections';
+import { PluginsGovernanceSection } from './sections/PluginsGovernanceSection';
 import { AccountSection } from './sections/AccountSection';
 import { NetworkPrototype } from './NetworkPrototype';
 import {
@@ -86,6 +87,7 @@ const GROUPS: GroupDef[] = [
     sections: [
       { key: 'account', labelKey: 'sec.account', icon: User },
       { key: 'notifications', labelKey: 'sec.notifications', icon: BellIcon },
+      { key: 'plugins', labelKey: 'sec.plugins', icon: Cpu },
       { key: 'privacy', labelKey: 'sec.privacy', icon: Lock },
       { key: 'appearance', labelKey: 'sec.appearance', icon: SlidersHorizontal },
     ],
@@ -135,7 +137,7 @@ type ModelCatalog = {
   providers: Provider[]; setProviders: Dispatch<SetStateAction<Provider[]>>;
   defaultModel: string; onDefaultModel: (model: string) => void;
 };
-function renderSection(section: SettingsSectionKey, catalog: ModelCatalog, feedback: FeedbackChannel, onCommand?: (command: SettingsCommand) => void) {
+function renderSection(section: SettingsSectionKey, catalog: ModelCatalog, feedback: FeedbackChannel, onCommand?: (command: SettingsCommand) => void, onOpenMarket?: () => void, onOpenEventLab?: () => void) {
   switch (section) {
     case 'account': return <AccountSection />;
     case 'notifications': return <NotificationsSection />;
@@ -149,9 +151,10 @@ function renderSection(section: SettingsSectionKey, catalog: ModelCatalog, feedb
     case 'skills': return <SkillsSection />;
     case 'mcp': return <McpSection />;
     case 'hooks': return <AgentHooksSection />;
-    // Withheld sections have no active product entry.
     case 'plugins':
-    case 'knowledge': return null;
+      return <PluginsGovernanceSection onOpenMarket={onOpenMarket} onOpenEventLab={onOpenEventLab} />;
+    case 'knowledge':
+      return null;
     case 'bots': return <BotsSection />;
     case 'lark': return <LarkSection />;
     case 'storage': return <DataStorageSection />;
@@ -175,7 +178,7 @@ export type SettingsNavigationRequest = {
 };
 
 export function SettingsFeature({ feedback, navigation, cancelledOpenId, onAnchorReady, onSearchReturn,
-  aiContent, onCommand, catalog, setProviders, onDefaultModel }: {
+  aiContent, onCommand, onOpenMarket, onOpenEventLab, catalog, setProviders, onDefaultModel }: {
   feedback: FeedbackChannel;
   navigation?: SettingsNavigationRequest | null;
   cancelledOpenId?: number | null;
@@ -183,6 +186,8 @@ export function SettingsFeature({ feedback, navigation, cancelledOpenId, onAncho
   onSearchReturn?: () => void;
   aiContent?: AiSettingsContent;
   onCommand?: (command: SettingsCommand) => void;
+  onOpenMarket?: () => void;
+  onOpenEventLab?: () => void;
   catalog: AiCatalog;
   setProviders: Dispatch<SetStateAction<Provider[]>>;
   onDefaultModel: (model: string) => void;
@@ -291,7 +296,7 @@ export function SettingsFeature({ feedback, navigation, cancelledOpenId, onAncho
           {aiContent && <div className="sk-settings-custom-content" hidden={!customSection}>
             {aiContent.renderSection(customSection ?? aiContent.supportedSections[0])}
           </div>}
-          {!customSection && renderSection(activeSection.key, { providers, setProviders, defaultModel, onDefaultModel }, feedback, onCommand)}
+          {!customSection && renderSection(activeSection.key, { providers, setProviders, defaultModel, onDefaultModel }, feedback, onCommand, onOpenMarket, onOpenEventLab)}
         </SettingsScrollPrototype>
       </div>
     </div>

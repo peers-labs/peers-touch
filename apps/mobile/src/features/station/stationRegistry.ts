@@ -351,6 +351,34 @@ export function buildStationUrl(value: string): string | null {
   }
 }
 
+export interface StationAddressGuidance {
+  /** Input after whitespace/trailing-punctuation cleanup. */
+  sanitized: string;
+  /** Root origin when the input is a parseable http(s) URL. */
+  rootOrigin: string | null;
+  /** True when the URL carries a non-root path such as `/station`. */
+  hasPath: boolean;
+}
+
+// Trailing punctuation frequently introduced by typing/pasting (Chinese
+// comma/semicolon, sentence period, ASCII comma). These are never part of a
+// station origin the user intends to submit.
+const TRAILING_NOISE = /[\s,，;；、。.!！?？]+$/;
+
+export function describeStationAddress(value: string): StationAddressGuidance {
+  const sanitized = value.trim().replace(TRAILING_NOISE, '').replace(/\/+$/, '');
+  try {
+    const url = new URL(sanitized);
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+      return { sanitized, rootOrigin: null, hasPath: false };
+    }
+    const hasPath = url.pathname !== '' && url.pathname !== '/';
+    return { sanitized, rootOrigin: url.origin, hasPath };
+  } catch {
+    return { sanitized, rootOrigin: null, hasPath: false };
+  }
+}
+
 export function buildStationAccessInput(value: string): string | null {
   const raw = value.trim();
   if (raw.startsWith('ptc1:') || raw.startsWith('peers-touch://connect#')) {
@@ -476,7 +504,7 @@ function isRootHttpOrigin(url: URL): boolean {
 }
 
 function normalizeStationAddress(value: string): string | null {
-  const raw = value.trim().replace(/\/+$/g, '');
+  const raw = value.trim().replace(TRAILING_NOISE, '').replace(/\/+$/g, '');
   if (!raw || /\s/.test(raw)) return null;
   if (!/^https?:\/\//i.test(raw)) return null;
   return raw;

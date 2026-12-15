@@ -339,7 +339,10 @@ impl AgentCommandTransport for NativeAgentCommandTransport {
             }
             None => return Err(()),
         };
-        crate::runtime::station_transport::execute_native_protobuf(&self.0, path, &[], Some(bytes))
+        // The Agent subserver is mounted at /sub-agent; the match arms carry the
+        // subserver-relative routes only.
+        let path = format!("/sub-agent{path}");
+        crate::runtime::station_transport::execute_native_protobuf(&self.0, &path, &[], Some(bytes))
             .await
             .map(|response| response.status)
             .map_err(|_| ())
@@ -350,7 +353,7 @@ impl AgentCommandTransport for NativeAgentCommandTransport {
         };
         let response = crate::runtime::station_transport::execute_native_protobuf(
             &self.0,
-            "/agent/command/lookup",
+            "/sub-agent/agent/command/lookup",
             &[],
             Some(request.encode_to_vec()),
         )

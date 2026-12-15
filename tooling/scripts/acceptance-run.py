@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import contextlib
 import hashlib
+import importlib.util
 import json
 import os
 import re
@@ -99,6 +100,9 @@ from tooling.acceptance.core.input_artifacts import (
     capture_input_artifacts, original_input_artifacts, validate_input_artifacts,
 )
 from tooling.acceptance.core.scope_ownership import load_scope_catalog
+from tooling.acceptance.core.requirement_scope import (
+    GROUPS, compile_requirement_scope, coverage_report, parse_limits, scoped_dispatch, dispatch_id,
+)
 from tooling.acceptance.core.operation_observer import runner_operation_stream
 from tooling.acceptance.core.proof import read_gate_proof, require_report_proof
 from tooling.acceptance.core.result_contracts import (
@@ -195,7 +199,7 @@ def revalidate_session_results(
     """Read original producer proof and current authority; invalid proof returns to work."""
     from tooling.acceptance.core import ArtifactRef, EvidenceError
 
-    by_id = {item["id"]: item for item in prior_report["results"]}
+    by_id = {dispatch_id(item): item for item in prior_report["results"]}
     reused: list[dict[str, Any]] = []
     validation: list[dict[str, Any]] = []
     verified = list(current_results or [])
@@ -209,14 +213,14 @@ def revalidate_session_results(
     for gate in gates:
         gate_id = gate["id"]
         started = time.monotonic()
-        original = by_id.get(gate_id, {})
+        original = by_id.get(dispatch_id(gate), {})
         reason = "original completion is unproven"
         accepted = False
         owner_failure = None
         if "executionInputs" not in gate:
             reason = "current runtime/provider/oracle/action-plan identity is not injected"
-        elif not set(graph["dependencies"][gate_id]) <= verified_ids:
-            reason = "required producer has no current verified proof"
+        elif gate.get("requirementUnit") and original.get("runtimeCell") != gate["requirementUnit"]["runtimeCell"]:
+            reason = "original proof belongs to another platform cell"
         elif all(original.get(key) == value for key, value in (
             ("status", "passed"), ("completionStatus", "DONE"), ("proofStatus", "PROVEN"),
         )):
@@ -255,6 +259,7 @@ def revalidate_session_results(
                     "runManifest": ref.to_dict(),
                     "executionDisposition": "REUSED_ORIGINAL",
                     "originRunId": ref.run_id,
+                    **({"dispatchId": gate["dispatchId"]} if "dispatchId" in gate else {}),
                 })
                 verified.append(reused[-1])
                 verified_ids.add(gate_id)
@@ -308,7 +313,10 @@ def publish_initialization_stop(
     """Initialization cancellation owns no product run, but retains the full obligation."""
     from tooling.acceptance.core.execution_budget import deadline
 
-    with deadline(5, ExecutionDeadline("stop-record", "publish", "publish")):
+    with deadline(
+        max(0.000001, min(5, planning.request_deadline - time.monotonic())),
+        ExecutionDeadline("stop-record", "publish", "publish"),
+    ):
         if isinstance(store, SimpleNamespace):
             from tooling.acceptance.core import EvidenceStore
 
@@ -1610,7 +1618,12 @@ def select_runtime_cell(
         )
     except Exception as error:
         raise SystemExit(str(error)) from error
+    scoped_cell = gate.get("requirementUnit", {}).get("runtimeCell")
     selected = requested_cell.strip()
+    if scoped_cell:
+        if selected and selected != scoped_cell:
+            raise ExecutionBudgetError(f"{gate_id}: requested cell conflicts with frozen requirement scope")
+        selected = scoped_cell
     if required_cells:
         if not selected:
             raise SystemExit(
@@ -1623,7 +1636,49 @@ def select_runtime_cell(
                 f"{selected!r}; expected one of {required_cells}"
             )
         return selected
-    return ""
+    return selected if scoped_cell else ""
+
+
+def preview_runtime_cell(
+    gate: dict[str, Any],
+    requested_cell: str,
+) -> tuple[str | None, tuple[str, ...]]:
+    """Project a runtime cell for a dry-run preview without failing on ambiguity.
+
+    Real dispatch keeps using :func:`select_runtime_cell`, which stays fail-closed.
+    A single required cell is unambiguous and projected; multiple cells are
+    reported as options while the projected value stays null.
+    """
+    from tooling.acceptance.core import parse_required_runtime_cells
+
+    gate_id = str(gate.get("id") or "")
+    try:
+        required_cells = parse_required_runtime_cells(
+            gate_id, gate.get("requiredRuntimeCells")
+        )
+    except Exception:
+        required_cells = ()
+    scoped_cell = gate.get("requirementUnit", {}).get("runtimeCell")
+    requested = (requested_cell or "").strip()
+    if scoped_cell:
+        return scoped_cell, required_cells
+    if requested:
+        return requested, required_cells
+    if len(required_cells) == 1:
+        return required_cells[0], required_cells
+    return None, required_cells
+
+
+def preview_cell_fields(
+    gate: dict[str, Any],
+    requested_cell: str,
+) -> dict[str, Any]:
+    """Cell fields merged into a dry-run preview gate entry."""
+    cell, required_cells = preview_runtime_cell(gate, requested_cell)
+    fields: dict[str, Any] = {"runtimeCell": cell or None}
+    if len(required_cells) > 1:
+        fields["runtimeCellOptions"] = list(required_cells)
+    return fields
 
 
 def load_json_artifact(path: Path) -> Any | None:
@@ -2636,6 +2691,13 @@ def main() -> int:
     parser.add_argument("--gates", default="tooling/acceptance/gates.yaml", help="Gate Catalog path")
     parser.add_argument("--gate", action="append", default=[], help="select one Gate ID; repeat for multiple Gates")
     parser.add_argument("--all-gates", action="store_true")
+    parser.add_argument("--coverage", choices=("unit", "global"))
+    parser.add_argument("--feature", action="append", default=[])
+    parser.add_argument("--topology-group", choices=GROUPS, default="auto")
+    parser.add_argument("--level", type=int, choices=(1, 2, 3))
+    parser.add_argument("--max-resource", action="append", default=[], metavar="RESOURCE=COUNT")
+    parser.add_argument("--platform-cell", action="append", default=[])
+    parser.add_argument("--temperature", choices=("warm", "cached", "cold"), default="cold")
     parser.add_argument("--exclude-domain", action="append", default=[])
     parser.add_argument("--exclude-gate", action="append", default=[])
     parser.add_argument("--execution-budget", help="explicit lifecycle budget JSON")
@@ -2683,6 +2745,24 @@ def main() -> int:
     parser.add_argument("--candidate-ref-out")
     parser.add_argument("--candidate-manifest-sha-out")
     args = parser.parse_args()
+    if args.level:
+        if args.topology_group != "auto":
+            raise SystemExit("--level and --topology-group are alternative names for one selection")
+        args.topology_group = GROUPS[args.level]
+    scope_requested = bool(
+        args.coverage or args.feature or args.changed_file or args.max_resource
+        or args.platform_cell or args.topology_group != "auto"
+        or not (args.plan or args.execution_plan or args.gate or args.all_gates
+                or args.completion or args.full or args.allocate_run_id)
+    )
+    if scope_requested and (
+        args.plan or args.execution_plan or args.all_gates or args.completion or args.full
+    ):
+        raise SystemExit("requirement scope cannot be combined with Plan/catalog selectors")
+    if args.coverage == "global" and args.execution_policy == "development":
+        raise SystemExit("global coverage requires formal Acceptance policy")
+    if args.coverage == "global" and args.gate:
+        raise SystemExit("global coverage takes product/platform scope, not a Gate subset")
     # The selected Runner policy owns resource admission. Ambient values cannot
     # turn a formal run into an operator-authorized development check.
     os.environ["PT_ACCEPTANCE_EXECUTION_POLICY"] = args.execution_policy
@@ -2723,7 +2803,9 @@ def main() -> int:
         raise SystemExit("--all-gates execution requires an explicit --execution-budget")
     policy = (
         ExecutionBudgetPolicy(json.loads(Path(args.execution_budget).read_text()))
-        if args.execution_budget else None
+        if args.execution_budget else ExecutionBudgetPolicy.default(
+            mode=args.coverage or "unit", temperature=args.temperature,
+        )
     )
     if policy is not None:
         # The invoked interpreter is the selected toolchain. Preserve its
@@ -2737,14 +2819,19 @@ def main() -> int:
     request_deadline = request_started + (
         policy.request_seconds if policy else float("inf")
     )
+    # Reserve aggregate sealing and handle release inside this same deadline.
+    aggregate_reserve = min(22.0, policy.request_seconds * 0.05)
+    handle_reserve = min(2.0, policy.request_seconds * 0.01)
+    gate_deadline = request_deadline - aggregate_reserve
     planning = (
         GateExecution(
             "control-plane",
             GateTimeLimits(1, 1, work_seconds=policy.planning_seconds),
-            request_deadline,
+            gate_deadline,
         ) if policy else None
     )
     scope = None
+    requirement_scope = None
     publication = None
     if args.allocate_run_id:
         if any(
@@ -2867,8 +2954,12 @@ def main() -> int:
         # Planning only needs an external path, not an allocated Evidence Store.
         store = SimpleNamespace(root=Path(tempfile.gettempdir()))
         manual_selection = (
-            bool(args.gate or args.all_gates)
-            and not args.plan and not args.execution_plan and not diff_selection
+            (scope_requested or bool(args.gate or args.all_gates))
+            and not args.plan and not args.execution_plan
+            # The requirement-scope compiler owns changed-file/diff impact when
+            # a scope selection is active; master's diff planner only takes over
+            # for an explicit diff selector without a scope request.
+            and not (diff_selection and not scope_requested)
         )
         if manual_selection:
             plan = {"selected_gates": []}
@@ -2891,6 +2982,107 @@ def main() -> int:
         definitions = execute_stage(
             planning, "catalog", load_gate_definitions, Path(args.gates)
         )
+        if scope_requested:
+            catalog = execute_stage(
+                planning, "requirement-catalog", load_scope_catalog, Path(args.gates).parent,
+            )
+            planner_spec = importlib.util.spec_from_file_location(
+                "_acceptance_impact_selection", REPO_ROOT / "tooling/scripts/acceptance-plan.py",
+            )
+            planner = importlib.util.module_from_spec(planner_spec)
+            planner_spec.loader.exec_module(planner)
+            paths = (
+                list(args.changed_file) if args.changed_file else []
+                if args.feature or args.gate or args.coverage == "global" else
+                execute_stage(
+                    planning, "changed-paths", planner.changed_paths,
+                    args.diff_range or "HEAD",
+                )
+            )
+            impact = execute_stage(planning, "impact-selection", planner.plan, Path(args.gates).parent, paths)
+            if (args.changed_file or args.diff_range is not None) and args.gate:
+                # A diff selector bounds an explicit --gate to narrowing that
+                # selection (plus declared prerequisites); it cannot expand scope.
+                diff_gate_ids = {
+                    gate["id"] if isinstance(gate, dict) else gate
+                    for gate in impact.get("selected_gates", [])
+                }
+                allowed_gate_ids = set(diff_gate_ids)
+                pending = list(diff_gate_ids)
+                while pending:
+                    gate_id = pending.pop()
+                    for prerequisite in definitions.get(gate_id, {}).get("dependsOn") or []:
+                        if prerequisite not in allowed_gate_ids:
+                            allowed_gate_ids.add(prerequisite)
+                            pending.append(prerequisite)
+                for gate_id in args.gate:
+                    if gate_id not in allowed_gate_ids:
+                        raise SystemExit(
+                            f"gate {gate_id!r} is outside the selected acceptance plan; "
+                            "--gate can only narrow a plan or diff selection"
+                        )
+            requirement_scope = execute_stage(
+                planning, "requirement-scope", compile_requirement_scope,
+                definitions, catalog, impact,
+                mode=args.coverage or "unit", group=args.topology_group,
+                feature_ids=args.feature, gate_ids=args.gate,
+                platform_cells=args.platform_cell, limits=parse_limits(args.max_resource),
+                request_seconds=policy.request_seconds - aggregate_reserve,
+                repo_root=REPO_ROOT if Path(args.gates).resolve() == REPO_ROOT / "tooling/acceptance/gates.yaml" else None,
+            )
+            print("requirement-scope: " + json.dumps(requirement_scope, sort_keys=True))
+            plan_source = requirement_scope
+            resolved_graph = requirement_scope["executionGraph"]
+            selected_scope_gates = (resolved_graph or {}).get("selectedGateIds", [])
+            # Every scope path without an explicit selector is change-impact driven:
+            # --changed-file, --range, or the default HEAD diff. An empty impact is
+            # therefore a benign no-op (docs-only / clean tree / unrelated change).
+            implicit_impact_selection = not (
+                args.feature or args.gate or args.all_gates
+                or args.coverage == "global" or args.completion or args.full
+            )
+            if not selected_scope_gates:
+                unmapped_product_paths = impact.get("unmapped_product_paths") or []
+                # An implicit impact selector that matches no managed surface is a
+                # benign no-op (docs-only / unrelated change). Explicit selections
+                # and product paths without a Registry mapping stay fail-closed.
+                if (
+                    implicit_impact_selection
+                    and not impact.get("impacted_features")
+                    and not unmapped_product_paths
+                ):
+                    print("selection: " + json.dumps({
+                        "artifactKind": "acceptance-diff-selection",
+                        "range": args.diff_range or "changed-files",
+                        "changedPaths": impact.get(
+                            "changed_paths", args.changed_file or []
+                        ),
+                        "gateIds": [],
+                        "status": "skipped",
+                        "reason": "no affected Gates for the selected changed paths",
+                        "proofStatus": "NOT_APPLICABLE",
+                    }, sort_keys=True))
+                    if planning is not None:
+                        planning.finish()
+                    return 0
+                if unmapped_product_paths:
+                    raise EvidenceError(
+                        "BUSINESS_INJECTION_REQUIRED: product changes have no Registry mapping: "
+                        + json.dumps(unmapped_product_paths, sort_keys=True)
+                    )
+                raise ExecutionBudgetError(
+                    "requirement scope has no executable Gates; inspect injection gaps"
+                )
+            args.gate = selected_scope_gates
+            # The compiler projects authored typed dependencies onto the
+            # existing Gate DAG. The Runner remains its only dispatch owner.
+            definitions = {
+                gate_id: {**definition, "dependsOn": resolved_graph["dependencies"][gate_id]}
+                if gate_id in resolved_graph["dependencies"] and
+                definition.get("dependsOn", []) != resolved_graph["dependencies"][gate_id]
+                else definition
+                for gate_id, definition in definitions.items()
+            }
         if policy is not None and set(policy.gates) - set(definitions):
             raise ExecutionBudgetError("time limits reference unknown catalog Gates")
         if args.all_gates:
@@ -2936,6 +3128,9 @@ def main() -> int:
             selected_by_id.get(gate_id) or gate_from_definition(gate_id, definitions[gate_id])
             for gate_id in graph["dispatchGateIds"]
         ]
+        if requirement_scope is not None:
+            gates = scoped_dispatch(gates, requirement_scope)
+        required_dispatch_ids = [dispatch_id(gate) for gate in gates]
         selected_gate_ids = {gate["id"] for gate in gates}
         unknown_runtime_bindings = (
             set(runtime_cell_bindings) - selected_gate_ids
@@ -2999,23 +3194,35 @@ def main() -> int:
             preview = {
                 "artifactKind": "acceptance-execution-preview",
                 "executionPolicy": args.execution_policy, "executionGraph": graph,
-                "e2ePreflight": e2e_preflight, "readiness": readiness_report,
-                "proofStatus": "UNPROVEN",
+                "e2ePreflight": e2e_preflight, "proofStatus": "UNPROVEN",
+                "requirementScope": requirement_scope,
+                "readiness": readiness_report,
                 "gates": [
-                    {**{key: gate.get(key) for key in (
-                        "id", "command", "argv", "environment", "provisioner",
-                        "tier", "timeout_seconds",
-                    )}, "status": "dry-run", "runtimeCell": select_runtime_cell(
-                        gate, runtime_cell_bindings.get(gate["id"], str(args.runtime_cell or "")),
-                    ) or None}
+                    {
+                        **{key: gate.get(key) for key in (
+                            "id", "command", "argv", "environment", "provisioner",
+                            "tier", "timeout_seconds",
+                        )},
+                        "status": "dry-run",
+                        **preview_cell_fields(
+                            gate,
+                            runtime_cell_bindings.get(
+                                gate["id"], str(args.runtime_cell or "")
+                            ),
+                        ),
+                    }
                     for gate in gates
                 ],
             }
             print("preview: " + json.dumps(preview, sort_keys=True))
             if planning is not None:
                 planning.finish()
-            return 0 if e2e_preflight["ready"] and readiness_report["ready"] else 2
+            return 0 if e2e_preflight["ready"] and readiness_report["ready"] and (
+                requirement_scope is None or requirement_scope["ready"]
+            ) else 2
         print("e2e-preflight: " + json.dumps(e2e_preflight, sort_keys=True))
+        if requirement_scope is not None and not requirement_scope["ready"]:
+            raise ExecutionBudgetError("requirement scope is infeasible or has business injection gaps")
         require_ready(e2e_preflight)
         print("readiness: " + json.dumps(readiness_report, sort_keys=True))
         # Additive environment readiness for the persisted preflight artifact;
@@ -3053,10 +3260,13 @@ def main() -> int:
                 repo_root=REPO_ROOT, worktree=REPO_ROOT,
             )
         session = None
-        if policy is not None and not args.dry_run:
+        if (
+            policy is not None and not args.dry_run and args.execution_policy == "acceptance"
+            and (args.execution_budget or scope_requested or args.all_gates)
+        ):
             from tooling.acceptance.core import ArtifactRef
 
-            session = ExecutionSession(graph["dispatchGateIds"], policy.identity)
+            session = ExecutionSession(required_dispatch_ids, policy.identity)
             prior_report = None
             if args.resume_session:
                 prior_manifest_ref = ArtifactRef.from_dict(
@@ -3080,7 +3290,7 @@ def main() -> int:
                     planning, "prior-session-evidence", store.read_json, prior_ref,
                 )
                 session = ExecutionSession.from_prior(
-                    graph["dispatchGateIds"], policy.identity, prior_value,
+                    required_dispatch_ids, policy.identity, prior_value,
                     manifest_ref=lineage_manifest_ref.to_dict(),
                     session_ref=prior_ref.to_dict(),
                 )
@@ -3099,6 +3309,11 @@ def main() -> int:
                 e2e_preflight, aggregate_source, repo_root=REPO_ROOT,
             )
             context_identity = execution_context_digest(args, plan_source)
+            if requirement_scope is not None:
+                context_identity = digest({
+                    "executionContext": context_identity,
+                    "requirementScope": requirement_scope["digest"],
+                })
             probe_context = {
                 "source": aggregate_source,
                 "runtimeCell": args.runtime_cell,
@@ -3108,8 +3323,8 @@ def main() -> int:
                 "catalogBindings": args.all_gates,
             }
             if (
-                set(session.required_gate_ids) != set(graph["dispatchGateIds"])
-                or len(session.required_gate_ids) != len(graph["dispatchGateIds"])
+                set(session.required_gate_ids) != set(required_dispatch_ids)
+                or len(session.required_gate_ids) != len(required_dispatch_ids)
                 or session.policy_digest != policy.identity
             ):
                 raise ExecutionBudgetError("request must preserve full scope and budget")
@@ -3122,7 +3337,7 @@ def main() -> int:
                 raise ExecutionBudgetError("original stop requires qualified owner repair")
             planning.finish()
             session_validation = GateExecution(
-                "session-validation", policy.lifecycle, request_deadline,
+                "session-validation", policy.lifecycle, gate_deadline,
             )
             preparation_owner = session_validation
             dispatch_history = execute_stage(
@@ -3142,6 +3357,11 @@ def main() -> int:
             dispatch_order = request_dispatch_order(
                 graph, set(), dispatch_history,
             )
+            if requirement_scope is not None:
+                dispatch_order = [
+                    dispatch_id(gate) for original_id in dispatch_order for gate in gates
+                    if gate["id"] == original_id
+                ]
             session.begin(
                 aggregate_source,
                 dispatch_order,
@@ -3230,13 +3450,14 @@ def main() -> int:
             planning.finish()
         if session_validation is not None:
             session_validation.finish()
-        gate_by_id = {gate["id"]: gate for gate in gates}
+        gate_by_id = {dispatch_id(gate): gate for gate in gates}
         request_gates = (
             [gate_by_id[gate_id] for gate_id in session.requests[-1]["dispatchGateIds"]]
             if session is not None else gates
         )
         for gate in request_gates:
             gate_id = gate["id"]
+            obligation_id = dispatch_id(gate)
             command = gate_launch_display(gate)
             timeout = int(gate.get("timeout_seconds") or 600)
             environment = gate.get("environment", "local")
@@ -3251,7 +3472,7 @@ def main() -> int:
             print(f"[RUN] {gate_id} [{tier}/{environment}]: {command}")
             started = time.time()
             execution = (
-                GateExecution(gate_id, policy.for_gate(gate), request_deadline)
+                GateExecution(gate_id, policy.for_gate(gate), gate_deadline)
                 if policy else None
             )
 
@@ -3297,6 +3518,7 @@ def main() -> int:
                 execution_reports.append(cost)
                 execution_stop = {
                     "gateId": gate_id,
+                    **({"dispatchId": obligation_id} if "dispatchId" in gate else {}),
                     "reason": "EXECUTION_BUDGET_STOP",
                     "cost": cost,
                     "source": aggregate_source,
@@ -3304,10 +3526,10 @@ def main() -> int:
                     "resumePolicy": "new bounded request; revalidate original proof and remaining scope",
                 }
                 remaining_results = stopped_results(
-                    gates, {item["id"] for item in results}, execution_stop,
+                    gates, {dispatch_id(item) for item in results}, execution_stop,
                 )
                 for pending in remaining_results:
-                    if pending["id"] == gate_id:
+                    if dispatch_id(pending) == obligation_id:
                         pending["cleanupStatus"] = (
                             "passed" if any(
                                 span["phase"] == "cleanup" and span["status"] == "completed"
@@ -3329,7 +3551,7 @@ def main() -> int:
                 run_id=args.run_id,
             )
             active_gate_run = gate_run
-            started_gate_ids.add(gate_id)
+            started_gate_ids.add(obligation_id)
             gate_input_identity = None
             gate_input_artifacts = None
             gate_input_artifacts_ref = None
@@ -3342,6 +3564,8 @@ def main() -> int:
             )
             if runtime_cell:
                 gate_env["PT_ACCEPTANCE_RUNTIME_CELL"] = runtime_cell
+            if "requirementUnit" in gate:
+                gate_env["PT_ACCEPTANCE_REQUIREMENT_UNIT"] = json.dumps(gate["requirementUnit"], sort_keys=True)
             provisioner = None
             manifest = None
             manifest_path = None
@@ -3558,7 +3782,7 @@ def main() -> int:
                             f"state={manifest.get('state')}"
                         )
 
-                if result is None and runtime_cell:
+                if result is None and runtime_cell and gate.get("requiredRuntimeCells"):
                     print(f"[CELL PROVISION] {runtime_cell}")
                     try:
                         with run_environment(gate_env):
@@ -3704,6 +3928,10 @@ def main() -> int:
                         )
                     if runtime_cell:
                         gate_env["PT_ACCEPTANCE_RUNTIME_CELL"] = runtime_cell
+                    if "requirementUnit" in gate:
+                        gate_env["PT_ACCEPTANCE_REQUIREMENT_UNIT"] = json.dumps(
+                            gate["requirementUnit"], sort_keys=True,
+                        )
                     if runtime_cell_manifest_path is not None:
                         gate_env["PT_ACCEPTANCE_RUNTIME_CELL_MANIFEST"] = str(
                             runtime_cell_manifest_path
@@ -3772,65 +4000,36 @@ def main() -> int:
                                     gate_env["PT_MACHINE_LEASE_RESET_SCOPE"],
                                 )
                             inherited_fds = (int(gate_env["PT_MACHINE_LEASE_FD"]),)
-                        if "argv" in gate or execution is not None or inherited_fds:
-                            from tooling.acceptance.core import (
-                                GateLaunchSpec,
-                                GateProcessLauncher,
-                            )
+                        from tooling.acceptance.core import GateLaunchSpec, GateProcessLauncher
 
-                            launcher = GateProcessLauncher(
-                                cwd=str(REPO_ROOT),
-                                environment=gate_env,
-                                termination_timeout_seconds=(
-                                    min(1, execution.budget.cleanup_seconds / 4)
-                                    if execution else 5
-                                ),
-                                pass_fds=inherited_fds,
-                                console_lease=getattr(
-                                    runtime_cell_lifecycle, "console_lease", None,
-                                ),
-                            )
+                        launcher = GateProcessLauncher(
+                            cwd=str(REPO_ROOT), environment=gate_env,
+                            termination_timeout_seconds=(
+                                min(1, execution.budget.cleanup_seconds / 4)
+                                if execution else 5
+                            ),
+                            pass_fds=inherited_fds,
+                            console_lease=getattr(
+                                runtime_cell_lifecycle, "console_lease", None,
+                            ),
+                        )
 
-                            def capture_gate_output(stdout: str, stderr: str) -> None:
-                                nonlocal output_text, gate_process_cleanup_status
-                                output_text = stdout + stderr
-                                gate_process_cleanup_status = "passed"
-
-                            completed = launcher.run(
-                                GateLaunchSpec(
-                                    argv=(
-                                        tuple(gate["argv"]) if "argv" in gate
-                                        else ("sh", "-c", command)
-                                    ),
-                                    timeout_seconds=timeout,
-                                    required_capabilities=tuple(
-                                        gate.get("ephemeralCapabilities", ())
-                                    ),
-                                ),
-                                launch_binding,
-                                capture_output=capture_gate_output,
-                                **({
-                                    "work_scope": lambda: execution.stage(
-                                        "command", timeout_seconds=timeout,
-                                    ),
-                                    "cleanup_scope": lambda: execution.stage(
-                                        "command-process-cleanup", phase="cleanup",
-                                    ),
-                                } if execution is not None else {}),
-                            )
+                        def capture_gate_output(stdout: str, stderr: str) -> None:
+                            nonlocal output_text, gate_process_cleanup_status
+                            output_text = stdout + stderr
                             gate_process_cleanup_status = "passed"
-                        else:
-                            completed = subprocess.run(
-                                command,
-                                shell=True,
-                                text=True,
-                                encoding="utf-8",
-                                errors="replace",
-                                capture_output=True,
-                                timeout=timeout,
-                                env=gate_env,
-                                cwd=REPO_ROOT,
-                            )
+
+                        completed = launcher.run(
+                            GateLaunchSpec(
+                                argv=tuple(gate["argv"]) if "argv" in gate else ("sh", "-c", command),
+                                timeout_seconds=timeout,
+                                required_capabilities=tuple(gate.get("ephemeralCapabilities", ())),
+                            ),
+                            launch_binding, capture_output=capture_gate_output,
+                            work_scope=lambda: execution.stage("command", timeout_seconds=timeout),
+                            cleanup_scope=lambda: execution.stage("command-process-cleanup", phase="cleanup"),
+                        )
+                        gate_process_cleanup_status = "passed"
                         output_text = completed.stdout + completed.stderr
                         exit_code = completed.returncode
                     except subprocess.TimeoutExpired as error:
@@ -4334,6 +4533,9 @@ def main() -> int:
                     ).to_dict()
                     result["errorType"] = input_owner_failure["errorType"]
             result["prerequisiteProofs"] = prerequisite_refs
+            if "requirementUnit" in gate:
+                result["requirementUnit"] = gate["requirementUnit"]
+                result["dispatchId"] = obligation_id
             if execution is not None:
                 result["limitDisposition"] = execution.limit_disposition()
                 result["timeoutAttribution"] = execution.report()["attribution"]
@@ -4403,18 +4605,20 @@ def main() -> int:
                     candidate_manifest_ref = gate_run.manifest_ref
             gate_run.close()
             active_gate_run = None
+            if "dispatchId" in gate:
+                result["dispatchId"] = obligation_id
             results.append(result)
             if execution is not None:
                 cost = execution.report()
                 execution_reports.append(cost)
                 execute_stage(
                     execution, "cost-persist", aggregate_run.write_json,
-                    f"reports/execution/{gate_id}.json", {
+                    f"reports/execution/{obligation_id}.json", {
                         **cost,
                         "measurementBoundary": "before-cost-publication",
                         "terminalCostOwner": "aggregate executionBudget.gates or execution-stop",
                     },
-                    role=f"execution-cost:{gate_id}",
+                    role=f"execution-cost:{obligation_id}",
                     phase="publish",
                 )
                 execution.finish()
@@ -4473,13 +4677,15 @@ def main() -> int:
                 f"duration={duration}s run={gate_run.run_id}"
             )
             if execution_stop is not None:
+                if "dispatchId" in gate:
+                    execution_stop["dispatchId"] = obligation_id
                 results.extend(stopped_results(
-                    gates, {item["id"] for item in results}, execution_stop
+                    gates, {dispatch_id(item) for item in results}, execution_stop
                 ))
                 break
 
-        by_id = {item["id"]: item for item in results}
-        results = [by_id[gate["id"]] for gate in gates]
+        by_id = {dispatch_id(item): item for item in results}
+        results = [by_id[dispatch_id(gate)] for gate in gates]
         report = build_run_report(
             plan_source,
             results,
@@ -4523,21 +4729,37 @@ def main() -> int:
             }
         publication = (
             GateExecution(
-                "aggregate-publication", GateTimeLimits(1, 1, work_seconds=18),
-                time.monotonic() + 20,
+                "aggregate-publication", GateTimeLimits(1, 20),
+                request_deadline - handle_reserve,
             ) if policy else None
         )
+        if requirement_scope is not None:
+            scope_ref = execute_stage(
+                publication, "requirement-scope-persist", aggregate_run.write_json,
+                "reports/requirement-scope.json", requirement_scope, role="requirement-scope",
+                phase="publish",
+            )
+            report["requirementScope"] = {
+                "artifact": scope_ref.to_dict(), **execute_stage(
+                    publication, "requirement-proof", coverage_report, requirement_scope, results,
+                    store=store, source=aggregate_source, phase="publish",
+                ),
+            }
+            coverage = report["requirementScope"]
+            if coverage["V"] < coverage["N"] and args.execution_policy == "acceptance":
+                report.update(completionStatus="PARTIAL", proofStatus="UNPROVEN")
         run_ref = execute_stage(
             publication, "report-json", aggregate_run.write_json,
             "reports/run.json",
             report,
-            role="run",
+            role="run", phase="publish",
         )
         if session is not None:
             session.observe(report, run_ref.to_dict())
             session_ref = execute_stage(
                 publication, "session-ledger", aggregate_run.write_json,
                 "reports/session.json", session.report(), role="execution-session",
+                phase="publish",
             )
             print(f"execution-session: {json.dumps(session_ref.to_dict(), sort_keys=True)}")
         execute_stage(
@@ -4545,7 +4767,7 @@ def main() -> int:
             "reports/run.md",
             render_markdown(report).encode("utf-8"),
             media_type="text/markdown",
-            role="run-markdown",
+            role="run-markdown", phase="publish",
         )
         development_manifest_ref = None
         if args.execution_policy == "acceptance":
@@ -4564,9 +4786,9 @@ def main() -> int:
                     "completionStatus": report.get("completionStatus"),
                     "proofStatus": report.get("proofStatus"),
                 },
-                runtime={"plan": plan_source},
+                runtime={"plan": plan_source}, phase="publish",
             )
-            execute_stage(publication, "aggregate-publish", aggregate_run.publish_latest)
+            execute_stage(publication, "aggregate-publish", aggregate_run.publish_latest, phase="publish")
             session_terminal_ref = aggregate_run.manifest_ref
             if session is not None:
                 print(f"execution-session-manifest: {json.dumps(session_terminal_ref.to_dict(), sort_keys=True)}")
@@ -4661,8 +4883,8 @@ def main() -> int:
                 item["id"] for item in results if item["id"] in dispatched_ids
             ],
             "unexecutedGateIds": [
-                gate["id"] for gate in gates
-                if gate["id"] not in dispatched_ids
+                dispatch_id(gate) for gate in gates
+                if dispatch_id(gate) not in dispatched_ids
             ],
             "firstOverrun": execution_stop,
             "proofStatus": "UNPROVEN",
@@ -4704,7 +4926,10 @@ def main() -> int:
         # The independent diagnostic is supporting evidence, never product proof.
         from tooling.acceptance.core.execution_budget import deadline
         try:
-            with deadline(5, ExecutionDeadline("stop-record", "publish", "publish")):
+            with deadline(
+                max(0.000001, min(5, request_deadline - handle_reserve - time.monotonic())),
+                ExecutionDeadline("stop-record", "publish", "publish"),
+            ):
                 diagnostic = store.begin_run("acceptance-execution-stop", source=aggregate_source)
                 try:
                     ref = diagnostic.write_json("reports/stop.json", stop, role="execution-stop")
@@ -4776,7 +5001,10 @@ def main() -> int:
             session_commit_status = "not-required"
             handles_closed = False
             try:
-                with deadline(2, ExecutionDeadline("handles", "close", "cleanup")):
+                with deadline(
+                    max(0.000001, min(handle_reserve, request_deadline - time.monotonic())),
+                    ExecutionDeadline("handles", "close", "cleanup"),
+                ):
                     if active_gate_run is not None:
                         active_gate_run.close()
                     aggregate_run.close()
@@ -4804,7 +5032,7 @@ def main() -> int:
             print("execution-wall-cost: " + json.dumps({
                 "runId": getattr(aggregate_run, "run_id", None),
                 "requestDurationSeconds": round(time.monotonic() - request_started, 6),
-                "requestWorkLimitSeconds": policy.request_seconds,
+                "requestTotalLimitSeconds": policy.request_seconds,
                 "measurementBoundary": "after-terminal-publication-and-handle-cleanup-attempt",
                 "handleCleanupStatus": handle_cleanup_status,
                 "sessionCommitStatus": session_commit_status,
@@ -4812,7 +5040,10 @@ def main() -> int:
                 "performanceStatus": "UNPROVEN",
                 "productProof": "runner-owned",
             }, sort_keys=True), file=sys.stderr)
-            if handle_cleanup_status == "failed" or session_commit_status == "failed":
+            if (
+                handle_cleanup_status == "failed" or session_commit_status == "failed"
+                or time.monotonic() > request_deadline
+            ):
                 return 1
         else:
             if active_gate_run is not None:

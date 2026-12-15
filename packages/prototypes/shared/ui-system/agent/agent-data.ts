@@ -17,10 +17,12 @@ const at = (offsetDays: number, hour = 9): string => {
 export const SEED_AGENTS: readonly AgentRecord[] = [
   {
     id: 'agent-assistant',
-    name: 'assistant',
-    description: '通用研究与写作执行单元，复用已确认的记忆与技能。',
+    // The system-owned default agent is the Peer (小派), mirrored from the
+    // mobile prototype's systemOwned → 小派 / P projection.
+    name: '小派',
+    description: '你的默认伙伴：记得你交代的事，也会在需要时搭把手。',
     avatarMode: 'initial',
-    avatarValue: 'A',
+    avatarValue: 'P',
     status: 'active',
     topicCount: 100,
     pinned: true,
@@ -115,6 +117,24 @@ export const SEED_TOPICS: readonly TopicRecord[] = [
     title: '架构周报草稿',
     updatedAt: at(2, 15),
     messageCount: 5,
+    draft: '',
+  },
+  {
+    id: 'topic-piano-density',
+    agentId: 'agent-assistant',
+    title: '钢琴磁吸密度样本 · 14 轮',
+    pinned: true,
+    updatedAt: at(0, 12),
+    messageCount: 28,
+    draft: '',
+  },
+  {
+    id: 'topic-piano-stress',
+    agentId: 'agent-assistant',
+    title: '钢琴磁吸溢出滚动 · 60 轮',
+    pinned: true,
+    updatedAt: at(0, 11),
+    messageCount: 120,
     draft: '',
   },
   {

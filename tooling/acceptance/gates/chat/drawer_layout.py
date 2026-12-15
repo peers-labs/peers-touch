@@ -1,6 +1,7 @@
 """Drawer geometry and input in an already authenticated Native Chat client."""
 from __future__ import annotations
 
+import json
 import math
 import time
 from typing import Any
@@ -8,7 +9,7 @@ from typing import Any
 from selenium.webdriver.common.action_chains import ActionChains
 from selenium.webdriver.common.keys import Keys
 
-from tooling.acceptance.core.errors import BlockedError
+from tooling.acceptance.core.errors import BlockedError, GateError
 from tooling.acceptance.core.resource_diagnostic import ResourceDiagnostic
 from tooling.acceptance.drivers.dom import DOM_TARGET
 from tooling.acceptance.gates.chat.native_support import wait_until
@@ -56,6 +57,86 @@ def drawer_geometry_valid(value: Any) -> bool:
             for control in value["controls"]
         )
     )
+
+
+# Two identical poll signatures (~100 ms apart) prove the resize guide has
+# stopped moving even if the internal phase flag lags the published geometry.
+DRAWER_STABLE_SAMPLES = 2
+
+
+def drawer_rect_signature(value: Any) -> tuple[Any, ...] | None:
+    """Rounded geometry signature used to detect a settled native frame."""
+    if not isinstance(value, dict):
+        return None
+    try:
+        stage, cat, handle = value["stage"], value["catalog"], value["handle"]
+        return (
+            round(float(stage["left"]), 1), round(float(stage["right"]), 1),
+            round(float(stage["top"]), 1), round(float(stage["bottom"]), 1),
+            round(float(cat["left"]), 1), round(float(cat["right"]), 1),
+            round(float(cat["width"]), 1),
+            round(float(handle["left"]), 1), round(float(handle["right"]), 1),
+            len(value.get("controls") or []),
+        )
+    except (KeyError, TypeError, ValueError):
+        return None
+
+
+def drawer_settle_ready(
+    value: Any,
+    previous_signature: tuple[Any, ...] | None,
+    stable_samples: int,
+) -> tuple[bool, tuple[Any, ...] | None, int]:
+    """Decide whether a native drawer frame is settled and fully operable.
+
+    The strong geometric/control contract (``drawer_geometry_valid``) is always
+    required. The internal ``phase == "idle"`` flag is the fast path; when WKWebView
+    automation delays the RAF/timer that clears it, a stable valid frame is an
+    equivalent proof. This never relaxes hit-testing or bounds assertions.
+    """
+    signature = drawer_rect_signature(value)
+    if not drawer_geometry_valid(value):
+        return False, signature, 0
+    if isinstance(value, dict) and value.get("phase") == "idle":
+        return True, signature, DRAWER_STABLE_SAMPLES
+    if signature is not None and signature == previous_signature:
+        stable_samples += 1
+        if stable_samples >= DRAWER_STABLE_SAMPLES:
+            return True, signature, stable_samples
+    else:
+        stable_samples = 1
+    return False, signature, stable_samples
+
+
+def drawer_timeout_clauses(
+    value: Any, *, width: int, height: int, geometry_seen: bool,
+) -> dict[str, Any]:
+    """Compact, evidence-bearing breakdown of why a frame never settled."""
+    clauses: dict[str, Any] = {"geometryEverValid": geometry_seen}
+    if not isinstance(value, dict):
+        return clauses
+    stage = value.get("stage") if isinstance(value.get("stage"), dict) else {}
+    cat = value.get("catalog") if isinstance(value.get("catalog"), dict) else {}
+    controls = value.get("controls") if isinstance(value.get("controls"), list) else []
+    clauses.update({
+        "width": width, "height": height,
+        "phase": value.get("phase"), "available": value.get("available"),
+        "catalogWidth": cat.get("width"), "controlsTotal": len(controls),
+        "controlsBad": [
+            {"id": c.get("id"), "hit": c.get("hit"), "disabled": c.get("disabled"),
+             "left": (c.get("box") or {}).get("left"), "right": (c.get("box") or {}).get("right"),
+             "bottom": (c.get("box") or {}).get("bottom"),
+             "stageRight": stage.get("right"), "stageBottom": stage.get("bottom")}
+            for c in controls
+            if not (
+                (c.get("hit") or c.get("disabled"))
+                and (c.get("box") or {}).get("left", -1) >= stage.get("left", 0) - .75
+                and (c.get("box") or {}).get("right", 0) <= stage.get("right", 0) + .75
+                and (c.get("box") or {}).get("bottom", 0) <= stage.get("bottom", 0) + .75
+            )
+        ][:12],
+    })
+    return clauses
 
 
 def profile_geometry_current(value: Any) -> bool:
@@ -327,8 +408,30 @@ def prove_drawer_layout(gate: Any) -> None:
             lambda: client.execute_script("return innerWidth === arguments[0] && innerHeight === arguments[1];", width, height),
             f"native {width}x{height} viewport", timeout=10, interval=.05,
         )
-        return wait_until(lambda: v if drawer_geometry_valid(v := snapshot()) and v["phase"] == "idle" else None,
-                          "native drawer frame and complete controls", timeout=10, interval=.05)
+        deadline = time.monotonic() + 10
+        last: Any = None
+        previous_signature: tuple[Any, ...] | None = None
+        stable_samples = 0
+        geometry_seen = False
+        while time.monotonic() < deadline:
+            last = snapshot()
+            if drawer_geometry_valid(last):
+                geometry_seen = True
+            ready, signature, stable_samples = drawer_settle_ready(
+                last, previous_signature, stable_samples,
+            )
+            if ready:
+                return last
+            previous_signature = signature
+            time.sleep(0.05)
+        clauses = drawer_timeout_clauses(
+            last, width=width, height=height, geometry_seen=geometry_seen,
+        )
+        raise GateError(
+            "timed out waiting for native drawer frame and complete controls"
+            f" width={width} height={height} clauses={json.dumps(clauses, ensure_ascii=False)}"
+            f" snapshot={json.dumps(last, ensure_ascii=False)[:1600]}"
+        )
 
     try:
         handle = client.find_element("[data-chat-rail-resize]")
@@ -466,10 +569,46 @@ def prove_drawer_layout(gate: Any) -> None:
                                   and abs(expanded["preference"] - expanded["catalog"]["width"]) < .75)
         client.semantic_key_sequence(handle, Keys.HOME)
         settled()
-        wide = resize(1200, 672)
+        resize(1200, 672)
+
+        def wide_restored(value: Any) -> bool:
+            return (
+                isinstance(value, dict)
+                and value.get("rest") == "expanded"
+                and abs((value.get("catalog") or {}).get("width", -1) - value.get("preference", -2)) < .75
+            )
+
+        # Frame growth after HOME re-expands to the remembered preference via
+        # the ResizeObserver frame transition. Generic geometry settle can return
+        # on the pre-transition compact/settling frame when RAF delivery is
+        # starved on a loaded shared session, so wait for the exact restoration
+        # contract rather than sampling once.
+        deadline = time.monotonic() + 10
+        wide: Any = None
+        while time.monotonic() < deadline:
+            candidate = snapshot()
+            if wide_restored(candidate):
+                wide = candidate
+                break
+            wide = candidate
+            time.sleep(.05)
+        evidence["finalWide"] = {
+            "rest": (wide or {}).get("rest"),
+            "phase": (wide or {}).get("phase"),
+            "catalogWidth": ((wide or {}).get("catalog") or {}).get("width"),
+            "preference": (wide or {}).get("preference"),
+            "minimum": (wide or {}).get("minimum"),
+            "maximum": (wide or {}).get("maximum"),
+        }
+        if wide is None or not wide_restored(wide):
+            raise GateError(
+                "wide frame after HOME did not restore the remembered catalog preference"
+                f" snapshot={json.dumps(wide, ensure_ascii=False)[:1600]}"
+            )
         gate.assert_condition("drawer_reported_widths_usable",
                               wide["rest"] == "expanded"
-                              and abs(wide["catalog"]["width"] - wide["preference"]) < .75)
+                              and abs(wide["catalog"]["width"] - wide["preference"]) < .75,
+                              f"final 1200x672 after HOME: {json.dumps(evidence['finalWide'], ensure_ascii=False)}")
     finally:
         driver.set_window_rect(**original)
         wait_until(

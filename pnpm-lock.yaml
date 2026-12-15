@@ -151,6 +151,9 @@ importers:
       '@peers-touch/client-storage':
         specifier: workspace:*
         version: link:../../packages/client-storage
+      '@peers-touch/prototype-ui-system':
+        specifier: workspace:*
+        version: link:../../packages/prototypes/shared/ui-system
       '@peers-touch/schema':
         specifier: workspace:*
         version: link:../../packages/schema

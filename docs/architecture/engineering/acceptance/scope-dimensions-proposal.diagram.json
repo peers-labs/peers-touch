@@ -1,0 +1,33 @@
+{
+  "kind": "peers-touch-architecture-diagram",
+  "schemaVersion": 3,
+  "id": "acceptance.scope-dimensions",
+  "module": "acceptance",
+  "viewpoint": "control-plane",
+  "layout": "control-loop",
+  "output": "scope-dimensions-proposal.svg",
+  "title": "验收范围编译（提案）",
+  "canvas": { "width": 1400, "height": 640 },
+  "edgeMeaning": "箭头表示原 scope compiler 的范围编译步骤",
+  "scene": {
+    "stages": [
+      {"id":"business","role":"stage","x":80,"y":240,"width":240,"height":100,"title":"业务目标选择","caption":"B 深度 + 模块","tone":"primary"},
+      {"id":"closure","role":"stage","x":390,"y":240,"width":240,"height":100,"title":"完整义务闭包","caption":"消费影响 / 必要前序","tone":"neutral"},
+      {"id":"space","role":"stage","x":700,"y":240,"width":240,"height":100,"title":"适用拓扑匹配","caption":"S 关系 / 平台","tone":"neutral"},
+      {"id":"freeze","role":"stage","x":1010,"y":240,"width":240,"height":100,"title":"去重与范围冻结","caption":"冲突 / 缺口 / digest","tone":"primary"},
+      {"id":"runner","role":"stage","x":1010,"y":470,"width":240,"height":100,"title":"原 Runner 执行","caption":"准备 / 断言 / 封存","tone":"neutral"}
+    ],
+    "guards": [
+      {"title":"请求条件","target":"business","x":80,"y":140,"width":240,"tone":"neutral"},
+      {"title":"Domain / Feature 合同","target":"closure","x":390,"y":140,"width":240,"tone":"neutral"},
+      {"title":"空间与平台条件","target":"space","x":700,"y":140,"width":240,"tone":"neutral"},
+      {"title":"资源 / 排除边界","target":"freeze","x":1010,"y":140,"width":240,"tone":"neutral"}
+    ],
+    "relations": [
+      {"from":"business","to":"closure","fromAnchor":"right","toAnchor":"left","label":null,"style":"primary","via":[]},
+      {"from":"closure","to":"space","fromAnchor":"right","toAnchor":"left","label":null,"style":"primary","via":[]},
+      {"from":"space","to":"freeze","fromAnchor":"right","toAnchor":"left","label":null,"style":"primary","via":[]},
+      {"from":"freeze","to":"runner","fromAnchor":"bottom","toAnchor":"top","label":null,"style":"primary","via":[]}
+    ]
+  }
+}

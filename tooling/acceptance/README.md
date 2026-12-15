@@ -4,6 +4,9 @@
 current operating entry point for humans and Agents. Architecture authority is
 in [`docs/architecture/engineering/acceptance/`](../../docs/architecture/engineering/acceptance/README.md).
 
+For scenario capabilities, preparation and quick start, read the
+[product-developer overview](../../docs/architecture/engineering/acceptance/overview.md).
+
 ## What It Proves
 
 Acceptance answers four separate questions:
@@ -76,8 +79,10 @@ selection
 
 The Runner is the execution authority. Execution Plans are optional inputs:
 use one when a reviewed task supplies an explicit scope, or select Gates
-directly. Plan Versions require `--closure <id> --range <base>...HEAD`;
-completion/full require `--execution-plan <plan.md>` and the current range.
+directly. Ordinary requests resolve the current change's unit scope; Gates,
+completion, and global scope remain explicit selections. Plan Versions require
+`--closure <id> --range <base>...HEAD`; completion/full require
+`--execution-plan <plan.md>` and the current range.
 The Plan is a declaration, not completion evidence. Development self-checks use
 `--execution-policy development` and focused Gates. Empty obligations are
 `NOT_APPLICABLE`; unmapped declared product owners require business injection.
@@ -142,6 +147,39 @@ Installation preserves app data and Keychain; this grant covers no other
 resource operation.
 
 ## Select Scope
+
+Run the current change's smallest complete injected requirement set:
+
+```bash
+make acceptance-unit
+make acceptance-single-station FEATURE=chat-mixed-client-same-station
+make acceptance-cross-station FEATURE=<registered-feature>
+make acceptance-multi-federation FEATURE=<registered-feature>
+make acceptance-global
+```
+
+The user-facing levels are single Station, dual Federation (cross-station),
+and multi-Federation. Their current CLI group names are `single-station`,
+`cross-station`, and `multi-federation`; `--level 1|2|3` aliases those groups.
+The current level-2 filter checks Station count, while level 3 checks at least
+two Federations; the dual/multi-Federation distinction is not fully enforced.
+See [scope levels and current gaps](../../docs/architecture/engineering/acceptance/requirement-scope.md#快捷范围与一级二级三级).
+Concrete Case declarations
+determine actual resources. Missing business injection is reported as a gap,
+and a selected Case retains its original producer's complete assertion set.
+Global coverage is opt-in and does not make uninjected requirements proven.
+
+Inspect a concrete selection without starting resources:
+
+```bash
+python3 tooling/scripts/acceptance-run.py --coverage unit \
+  --feature chat-mixed-client-same-station --topology-group single-station \
+  --temperature warm --max-resource stations=1 --dry-run
+```
+
+Use `--platform-cell` for a requirement platform and `--max-resource` for
+hard resource limits. See [the scope contract](../../docs/architecture/engineering/acceptance/requirement-scope.md)
+for matrix accounting, role bindings, Suite ownership, and defaults.
 
 For the Settings regression requested with level-one topology, explicitly include
 Desktop↔Mobile communication on the same Station:
@@ -228,6 +266,8 @@ See [the E2E contract](../../docs/architecture/engineering/acceptance/e2e-execut
 
 ## Execution Modes
 
+- Unit mode resolves changed requirements and their complete necessary closure.
+- Global coverage explicitly selects all injected requirements and reports gaps.
 - Direct Gate mode runs the named Gates plus declared prerequisites.
 - Completion mode resolves the current completion contract.
 - Full mode is explicit and must not be inferred from an ordinary change.
@@ -236,9 +276,13 @@ See [the E2E contract](../../docs/architecture/engineering/acceptance/e2e-execut
 - Resume requires the original durable session reference and revalidates source,
   input closure, artifacts, equipment, and cleanup eligibility.
 
-Every operation has a timeout. Lifecycle budgets reserve time for cleanup and
-publication. On the first over-budget Gate, downstream dispatch stops; the
-failure is diagnosed at its owning layer before a new candidate is frozen.
+Planning, preparation, actions, observations, cleanup, publication, and return
+share one request deadline. Lifecycle budgets reserve cleanup and publication
+within it. Warm/cached/cold unit targets are 180/600/900 seconds; global targets
+3600 seconds. These defaults require product measurement and are not achieved
+performance claims. A clean request-work expiry alone permits explicit bounded
+continuation with revalidated original proof; business and cleanup failures
+require owner repair. See [execution-budget.md](../../docs/architecture/engineering/acceptance/execution-budget.md).
 Timeouts must not be enlarged merely to manufacture a pass.
 
 ## Reports And Evidence

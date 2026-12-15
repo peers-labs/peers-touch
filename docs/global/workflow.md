@@ -288,6 +288,20 @@ Profile 授权的源码同步可更新内部部署传输仓库的专用 Git 引�
    已有检查点保留，实际验收结果另列。复杂 Plan 同时交付完整的 `outcome-comparison.md`，
    逐项核对结果，并在汇总验收或完成检查的证据中记录完整文件的最终摘要。
 
+用户要求「检查功能点」「哪些功能已覆盖」或「验收过没有」时，即使没说 Acceptance，
+也进入 `pt-acceptance-engineering` 的 `AUDIT`。沿现有产品合同、Feature/Capability、
+Gate 和当前源码证据逐项核对。合同缺失就报告合同缺口，证据缺失或过期就标记
+`UNPROVEN`。不另造验收口径或绕开原 Gate；只请求检查时保持只读，执行与补齐按
+各自已有流程处理。
+
+Acceptance 先按责任路由：业务 Domain 的 Feature、Capability、Journey、Fixture 与
+Gate 注入由 `pt-acceptance-engineering` 负责；通用 runner、证据、schema、runtime
+与 framework 工具由 `pt-acceptance-infra-engineering` 负责。Acceptance 自身的
+架构和治理审计由 Infra 独立执行，与业务验收执行并列。Infra 发现缺少业务注入时
+返回 `BUSINESS_INJECTION_REQUIRED`，不能替业务补造 PASS、mock 或降低断言。
+Business Gate `FAILED`, `BLOCKED`, or `UNPROVEN` does not block
+Acceptance Infra 自身的独立修复与自验证；同样，Infra 结构通过也不证明业务能力。
+
 ### Git 和发布操作
 
 材料可审查后，按已有授权执行对应操作；评审或测试通过不授予操作权限：

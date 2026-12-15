@@ -868,6 +868,8 @@
   "agent.chat.navigation.label": "定位会话任务",
   "agent.chat.navigation.list": "会话任务列表",
   "agent.chat.navigation.attachment": "附件任务",
+  "agent.chat.navigation.jump": "跳转到该会话",
+  "agent.chat.navigation.turn": "第 {{n}} 轮",
   "agent.chat.workflow": "工作流",
   "agent.chat.collapsePanel": "收起面板",
   "agent.chat.expandPanel": "展开面板",

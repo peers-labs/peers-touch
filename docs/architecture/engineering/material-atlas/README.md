@@ -1,8 +1,13 @@
 # Material Atlas Program
 
-> Status: proposed baseline
+> Status: baseline design (2026-12-11). The identity gate, planner/executor,
+> build-input identity, cost ledger and failure classification landed and are
+> active; see the
+> [Acceptance README landing section](../acceptance/README.md#material-atlas-and-costreuse-landing-2026-12)
+> for the authoritative module map. Cross-domain migration (Phase 2) and the
+> full public projection (Phase 4) are not complete.
 > Owner: Architecture / Acceptance Infrastructure
-> Last updated: 2026-12-11
+> Last updated: 2026-12-13 (landing status only)
 
 ## Purpose
 

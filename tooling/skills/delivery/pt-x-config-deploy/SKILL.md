@@ -64,16 +64,16 @@ environment" entry — relay/station/xconfig are separate
   directives into `../station/frame`, `../oauth2-client`, and
   `../../packages/github-repository`.
 - The container is an `nginx:stable-alpine` shell whose entrypoint runs the
-  mounted binary. Deploy replaces the artifact under
-  `~/.peers-touch/runtime/x-config-<env>/artifacts/` and rolls the existing
-  Compose project; the image, project name, ports, and runtime root stay
+  mounted binary; the image, project name, ports, and runtime root stay
   exactly as the infra definitions declare.
-- The reviewed build command builds natively on the host (`linux/arm64`,
-  static, `CGO_ENABLED=0`) with a per-env Go cache under
-  `~/.cache/peers-touch/build/xconfig-<env>` and
-  `GOPROXY=https://goproxy.cn,direct` (the corp hosts cannot reach
-  proxy.golang.org). It keeps the previous binary as
-  `artifacts/x-config-server.prev`.
+- Builds are native on the host (`CGO_ENABLED=0`, static, host GOARCH) with a
+  per-env Go cache under `~/.cache/peers-touch/build/xconfig-<env>` and
+  `GOPROXY=https://goproxy.cn,direct` (the corp/Home hosts cannot reach
+  proxy.golang.org). Persisted host `GOFLAGS=-mod=mod` must be overridden with
+  `GOFLAGS=-mod=readonly`: Go 1.26 rejects `-mod=mod` under `go.work`.
+- Layout is environment-specific: corpstable keeps the flat
+  `artifacts/x-config-server[.prev]` model; preview uses the release contract
+  below.
 - `state/` (operator SQLite sessions, mode `0700`, uid/gid `101:101`) is
   the only writable mount. The pipeline never touches it. Never copy,
   restore, reown, or delete it; rolling an older DB over newer state is
@@ -84,6 +84,37 @@ environment" entry — relay/station/xconfig are separate
   copy to the product repo, or pass secrets in argv.
 - A deploy does not publish catalogs. After the roll, the current signed
   CAS sequence must still be served byte-identical.
+
+## Preview Release Contract (Home)
+
+The Home acceptance provisioner
+(`tooling/acceptance/provisioners/x_config_home.py`) inspects a release layout,
+so preview must deploy through
+`tooling/scripts/deploy/xconfig-release.sh` (the source of truth; do not
+re-implement the cut inline). The reviewed preview env definition wires
+`BUILD_CMD` to it; `deploy.sh` exports `PEERS_TOUCH_BUILD_COMMIT` and
+`PEERS_TOUCH_ENV_COMMIT`.
+
+- The script cuts
+  `~/.peers-touch/runtime/x-config-preview/releases/<app9>-<env7>/`
+  (`artifacts/x-config-server` + `artifacts/console`, the provisioned
+  compose/conf/`runtime.env`, `state -> ../../state`, and
+  `release.json {appCommit,envCommit,createdAt}` with full SHAs) and switches
+  `current` atomically. `app9`/`env7` are the first 9/7 hex chars.
+- Restart from the **real** release directory
+  (`readlink -f current/home.compose.yml`) with `up -d --force-recreate`. A
+  plain `compose up -d` after the symlink switch does not recreate the
+  container, which keeps the previous release inode bind-mounted.
+- Always verify the running process actually serves the new artifact:
+  `docker exec peers-x-config-api sha256sum /runtime/x-config-server` must
+  equal `sha256sum <release>/artifacts/x-config-server`. Container-start or
+  health alone does not prove the roll.
+- Home has no inbound IPv4 / NAT hairpin. The api service needs the external
+  `pt-home-station-egress` dual-stack network (`pt-home6` + NAT66, same as
+  `peers-touch-station-1`) for outbound endpoint validation over IPv6. If
+  catalog validate returns a generic `endpoint_unavailable` while the seed is
+  valid externally, check this egress before changing the seed. The public
+  discovery origin stays global IPv6; the SSRF public-IP guard is unchanged.
 
 ## One-Time Runtime Provisioning (not part of every deploy)
 
@@ -125,10 +156,12 @@ make deploy ENV=preview SRV=xconfig         # Home preview
 ```
 
 The pipeline: source-sync exact commit to `$HOME/peers-touch/repo` → lease
-→ remote static Go build into `artifacts/x-config-server.new` → keep
-`.prev`, atomic `install` → `docker compose ... up -d` → health poll. A
-failed health check exits non-zero and leaves the previous container
-stopped/failed visibly; inspect logs, do not retry blindly.
+→ remote build → restart → health poll. corpstable builds the flat
+`artifacts/x-config-server` (keeping `.prev`); preview runs
+`xconfig-release.sh` and force-recreates from the new release directory (see
+Preview Release Contract). A failed health check exits non-zero and leaves
+the previous container stopped/failed visibly; inspect logs, do not retry
+blindly.
 
 ### 3. Verify
 
@@ -145,7 +178,10 @@ docker ps --filter name=peers-x-config-corpstable-api   # healthy
 - corpstable: confirm from a corp-network client on
   `http://10.37.221.38:18082`.
 - preview: confirm the public TLS origin and, when touched, operator login;
-  the console bundle is rebuilt in the same deploy command.
+  the console bundle is rebuilt in the same deploy command. Also confirm
+  `current` resolves to the new release, its `release.json` app/env commits
+  match the deployed product/env revisions, and the container binary checksum
+  equals that release artifact (Preview Release Contract).
 
 ### 4. Rollback
 
@@ -153,11 +189,13 @@ docker ps --filter name=peers-x-config-corpstable-api   # healthy
 make deploy-repair ENV=corpstable SRV=xconfig   # reviewed restart only
 ```
 
-Binary rollback: on the host, `install -m 0755
+Binary rollback: on corpstable, `install -m 0755
 artifacts/x-config-server.prev artifacts/x-config-server` in the runtime
 root and re-run `make deploy ENV=<env> SRV=xconfig` (or the reviewed
-restart command),
-then repeat step 3. Never roll back by restoring `state/`. If an env
+restart command). On preview, point `current` back at the prior
+`releases/<app9>-<env7>` directory and force-recreate from that real dir;
+prefer redeploying the prior product commit so `release.json` stays
+consistent. Then repeat step 3. Never roll back by restoring `state/`. If an env
 revision caused the failure, revert/redeploy the reviewed definition; do
 not hand-edit secrets on the host.
 
@@ -180,8 +218,9 @@ journeys follow
 - Exactly one project container exists after roll:
   `peers-x-config-corpstable-api` / `peers-x-config-api` (+
   `peers-x-config-web` on preview).
-- The remote build artifact is a static Linux aarch64 ELF:
-  `file artifacts/x-config-server` on the host.
+- The remote build artifact is a static Linux ELF matching the host arch
+  (`file <release-or-artifacts>/x-config-server`); do not assume arm64 —
+  Home preview is x86_64.
 - `rg -n 'X_CONFIG_(OAUTH_REDEEM_SECRET|SIGNING_KEYS)' env/peers-touch/`
   shows key names only inside git-crypt runtime files, never in deploy
   definitions or the product repo.
@@ -194,11 +233,18 @@ journeys follow
   dirty/uncommitted tree.
 - Running compose from a different directory/project name, or replacing
   the nginx-shell image.
+- Switching the preview `current` symlink and running a plain
+  `compose up -d` without `--force-recreate` from the real release dir; the
+  old container keeps the prior release inode and the new binary is not
+  served. Verify the in-container checksum, not just the symlink.
+- Diagnosing preview catalog `endpoint_unavailable` as a bad seed before
+  checking Home IPv6 egress (`pt-home-station-egress`); Home has no inbound
+  IPv4, so a container without the v6 network cannot reach the relay.
 - Touching, restoring, or chowning `state/`, or printing/committing
   `runtime.env`.
-- Forgetting that the corp hosts need `GOPROXY=https://goproxy.cn,direct`
-  (proxy.golang.org is unreachable there).
+- Forgetting that the corp/Home hosts need `GOPROXY=https://goproxy.cn,direct`
+  (proxy.golang.org is unreachable there) and `GOFLAGS=-mod=readonly`.
 - Bundling catalog publication, OAuth broker work, Station/relay deploys,
   or one-time runtime provisioning into a code deploy.
-- Declaring success from container start alone without health and
-  current-sequence verification.
+- Declaring success from container start alone without health,
+  binary-checksum, and current-sequence verification.

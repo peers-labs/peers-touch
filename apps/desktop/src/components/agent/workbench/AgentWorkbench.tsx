@@ -10,7 +10,18 @@ import { deriveAgentWorkbenchLayout } from './layout';
 import { TopicRail } from './TopicRail';
 import { useWorkbenchTabsStore } from '../../../store/workbenchTabs';
 
-export function AgentWorkbench() {
+export function AgentWorkbench({
+  peerLocked = false,
+  onSwitchAgents,
+}: {
+  /**
+   * Dedicated 小派 surface: hide the multi-agent roster rail and keep the
+   * workbench locked to the built-in Peer. Other agents live on the generic
+   * `agent` page; `onSwitchAgents` routes narrow-screen switching there.
+   */
+  peerLocked?: boolean;
+  onSwitchAgents?: () => void;
+}) {
   const { t } = useTranslation('agent');
   const { token } = theme.useToken();
   const rootRef = useRef<HTMLDivElement>(null);
@@ -35,7 +46,10 @@ export function AgentWorkbench() {
     setAgentRailOpen: state.setAgentRosterOpen,
   }));
   const panelOpen = useWorkbenchTabsStore(state => state.panelOpen);
-  const layout = deriveAgentWorkbenchLayout(width - (panelOpen ? 284 : 0), agentRailOpen, topicRailOpen);
+  // The Peer surface never reserves the roster column regardless of the
+  // shared roster-open flag used by the generic agent workbench.
+  const effectiveAgentRailOpen = peerLocked ? false : agentRailOpen;
+  const layout = deriveAgentWorkbenchLayout(width - (panelOpen ? 284 : 0), effectiveAgentRailOpen, topicRailOpen);
 
   useEffect(() => {
     const root = rootRef.current;
@@ -44,7 +58,7 @@ export function AgentWorkbench() {
       if (nextWidth <= 0) return;
       const nextLayout = deriveAgentWorkbenchLayout(
         nextWidth,
-        agentRailOpen,
+        effectiveAgentRailOpen,
         topicRailOpen,
       );
       const previousNarrow = previousNarrowRef.current;
@@ -59,7 +73,7 @@ export function AgentWorkbench() {
     const observer = new ResizeObserver(([entry]) => updateWidth(entry.contentRect.width));
     observer.observe(root);
     return () => observer.disconnect();
-  }, [agentRailOpen, setAgentRailOpen, topicRailOpen]);
+  }, [effectiveAgentRailOpen, setAgentRailOpen, topicRailOpen]);
 
   const openSurface = useCallback(
     (agentName: string, surface: 'chat' | 'profile') => {
@@ -91,7 +105,7 @@ export function AgentWorkbench() {
         color: token.colorText,
       }}
     >
-      {!layout.ultraNarrow && <AgentRail
+      {!peerLocked && !layout.ultraNarrow && <AgentRail
         collapsed={layout.agentRail === 'collapsed'}
         onToggle={() => {
           if (layout.narrow && !agentRailOpen) setTopicRailOpen(false);
@@ -140,7 +154,13 @@ export function AgentWorkbench() {
               data-pt-agent-mobile-switch
               icon={List}
               title={t('agent.sidebar.switchAgent')}
-              onClick={() => setMobileAgentsOpen(true)}
+              onClick={() => {
+                if (peerLocked) {
+                  onSwitchAgents?.();
+                  return;
+                }
+                setMobileAgentsOpen(true);
+              }}
               size={{ blockSize: 44, size: 18 }}
             />
             <ActionIcon
@@ -159,27 +179,29 @@ export function AgentWorkbench() {
           />
         </div>
       )}
-      <Drawer
-        open={layout.ultraNarrow && mobileAgentsOpen}
-        placement="left"
-        width={Math.min(320, width)}
-        title={t('agent.sidebar.switchAgent')}
-        onClose={() => setMobileAgentsOpen(false)}
-        getContainer={false}
-        destroyOnClose
-        styles={{ body: { padding: 0 } }}
-      >
-        <AgentRail
-          collapsed={false}
-          onToggle={() => setMobileAgentsOpen(false)}
-          onSelectAgent={(agent) => {
-            setAgentSurface(agent.name, 'chat');
-            setMobileAgentsOpen(false);
-            setMobileTopicsOpen(true);
-          }}
-          onOpenProfile={(name) => openSurface(name, 'profile')}
-        />
-      </Drawer>
+      {!peerLocked && (
+        <Drawer
+          open={layout.ultraNarrow && mobileAgentsOpen}
+          placement="left"
+          width={Math.min(320, width)}
+          title={t('agent.sidebar.switchAgent')}
+          onClose={() => setMobileAgentsOpen(false)}
+          getContainer={false}
+          destroyOnClose
+          styles={{ body: { padding: 0 } }}
+        >
+          <AgentRail
+            collapsed={false}
+            onToggle={() => setMobileAgentsOpen(false)}
+            onSelectAgent={(agent) => {
+              setAgentSurface(agent.name, 'chat');
+              setMobileAgentsOpen(false);
+              setMobileTopicsOpen(true);
+            }}
+            onOpenProfile={(name) => openSurface(name, 'profile')}
+          />
+        </Drawer>
+      )}
     </div>
   );
 }

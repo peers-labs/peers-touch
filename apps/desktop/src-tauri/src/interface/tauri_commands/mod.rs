@@ -23,6 +23,7 @@ pub mod desktop_capture;
 pub mod device_link;
 pub mod login_approval;
 pub mod evaluation;
+pub mod extensibility;
 pub mod federation;
 pub mod frontend_log;
 pub mod browser;

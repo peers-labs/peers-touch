@@ -62,36 +62,6 @@
   "packages/prototypes/desktop/applets/atelier/src/preview.tsx": {
     "button": 2
   },
-  "packages/prototypes/desktop/features/agent/src/Page.tsx": {
-    "button": 1
-  },
-  "packages/prototypes/desktop/features/agent/src/panels/AgentList.tsx": {
-    "button": 7,
-    "input": 1
-  },
-  "packages/prototypes/desktop/features/agent/src/panels/AgentProfile.tsx": {
-    "button": 20,
-    "input": 4,
-    "textarea": 3
-  },
-  "packages/prototypes/desktop/features/agent/src/panels/BuilderSidebar.tsx": {
-    "button": 2,
-    "textarea": 1
-  },
-  "packages/prototypes/desktop/features/agent/src/panels/ComposerBar.tsx": {
-    "button": 7,
-    "input": 1
-  },
-  "packages/prototypes/desktop/features/agent/src/panels/GlobalNav.tsx": {
-    "button": 3
-  },
-  "packages/prototypes/desktop/features/agent/src/panels/LeftRail.tsx": {
-    "button": 9
-  },
-  "packages/prototypes/desktop/features/agent/src/panels/RightPanel.tsx": {
-    "button": 3,
-    "input": 1
-  },
   "packages/prototypes/desktop/features/applet-lifecycle/src/AppletLifecyclePrototype.tsx": {
     "button": 9,
     "input": 2
@@ -107,42 +77,6 @@
     "button": 7,
     "input": 1,
     "select": 2
-  },
-  "packages/prototypes/desktop/features/modern-chat-agent/src/ModernChatReview.tsx": {
-    "button": 40,
-    "input": 4,
-    "textarea": 2
-  },
-  "packages/prototypes/desktop/features/social-chat/src/components/ChatArea.tsx": {
-    "button": 31,
-    "input": 2,
-    "textarea": 2,
-    "select": 4
-  },
-  "packages/prototypes/desktop/features/social-chat/src/components/ContactsBook.tsx": {
-    "button": 5
-  },
-  "packages/prototypes/desktop/features/social-chat/src/components/DetailPanel.tsx": {
-    "button": 25,
-    "input": 4
-  },
-  "packages/prototypes/desktop/features/social-chat/src/components/FindPeopleModal.tsx": {
-    "button": 4,
-    "input": 1
-  },
-  "packages/prototypes/desktop/features/social-chat/src/components/RequestDecisionButtons.tsx": {
-    "button": 2
-  },
-  "packages/prototypes/desktop/features/social-chat/src/components/SearchMessagesModal.tsx": {
-    "button": 4,
-    "input": 1
-  },
-  "packages/prototypes/desktop/features/social-chat/src/components/SessionList.tsx": {
-    "button": 7,
-    "input": 2
-  },
-  "packages/prototypes/desktop/features/social-chat/src/pages/SocialChatPage.tsx": {
-    "button": 1
   },
   "packages/prototypes/desktop/shared/PanelToggleButton.tsx": {
     "button": 1

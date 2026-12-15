@@ -1,0 +1,155 @@
+<svg xmlns="http://www.w3.org/2000/svg"
+  viewBox="0 0 1500 1010" width="1500" height="1010"
+  role="img" aria-labelledby="title-acceptance.logical-execution">
+<style>
+  .canvas { fill: #111418; }
+  .headerRule { stroke: #30363d; stroke-width: 1; }
+  .title { fill: #f4f7fa; font: 600 30px "Avenir Next","PingFang SC","Helvetica Neue",sans-serif; letter-spacing: 0; }
+  .viewpoint { fill: #8c98a4; font: 600 13px "SFMono-Regular","Menlo",monospace; letter-spacing: 0; }
+  .boundary { fill: none; stroke: #69737d; stroke-width: 1.5; stroke-dasharray: 7 6; }
+  .boundaryTitle { fill: #aeb7c0; font: 600 14px "SFMono-Regular","Menlo",monospace; letter-spacing: 0; }
+  .zone { fill: #171b20; stroke: #343b43; stroke-width: 1.4; }
+  .zone-primary { fill: #152019; stroke: #55d98d; }
+  .zone-secondary { fill: #141d25; stroke: #65b8ff; }
+  .zone-state { fill: #211d14; stroke: #e0b35a; }
+  .zone-external { fill: #191b1e; stroke: #7c8792; stroke-dasharray: 6 5; }
+  .zone-muted { fill: #14171b; stroke: #2c3239; }
+  .zoneTitle { fill: #aeb7c0; font: 600 15px "Avenir Next","PingFang SC","Helvetica Neue",sans-serif; letter-spacing: 0; }
+  .node { fill: #1b2026; stroke: #49525c; stroke-width: 1.4; }
+  .node-primary { fill: #17231b; stroke: #55d98d; stroke-width: 1.8; }
+  .node-secondary { fill: #16212b; stroke: #65b8ff; }
+  .node-state { fill: #252116; stroke: #e0b35a; }
+  .node-external { fill: #1a1d21; stroke: #7c8792; }
+  .node-muted { fill: #161a1f; stroke: #343b43; }
+  .nodeTitle { fill: #f0f3f6; font: 600 18px "Avenir Next","PingFang SC","Helvetica Neue",sans-serif; letter-spacing: 0; }
+  .nodeCaption { fill: #9da8b3; font: 400 13px "Avenir Next","PingFang SC","Helvetica Neue",sans-serif; letter-spacing: 0; }
+  .edge { fill: none; stroke: #55d98d; stroke-width: 2; stroke-linejoin: round; }
+  .edge-secondary { stroke: #65b8ff; }
+  .edge-return { stroke: #a6b0ba; stroke-dasharray: 6 5; }
+  .edge-event { stroke: #e0b35a; stroke-dasharray: 3 4; }
+  .edge-feedback { stroke: #d48787; stroke-dasharray: 7 5; }
+  .edgeLabelBox { fill: #111418; stroke: #30363d; stroke-width: 1; }
+  .edgeLabel { fill: #d7dde3; font: 500 13px "Avenir Next","PingFang SC","Helvetica Neue",sans-serif; letter-spacing: 0; }
+  .band { fill: #171b20; }
+  .band-primary { fill: #142019; }
+  .band-secondary { fill: #141d25; }
+  .band-state { fill: #201c14; }
+  .band-muted { fill: #14171b; }
+  .bandRule { stroke: #30363d; stroke-width: 1; }
+  .bandTitle { fill: #8f9aa5; font: 600 14px "SFMono-Regular","Menlo",monospace; letter-spacing: 0; }
+  .lifeline { stroke: #48515a; stroke-width: 1.3; stroke-dasharray: 5 6; }
+  .fragment { fill: #151a1f; stroke: #3b444d; stroke-width: 1; }
+  .fragment-primary { fill: #142019; stroke: #3d7555; }
+  .fragment-secondary { fill: #141d25; stroke: #416884; }
+  .fragmentLabel { fill: #aeb7c0; font: 600 12px "SFMono-Regular","Menlo",monospace; letter-spacing: 0; }
+  .matrixHead { fill: #181d22; stroke: #343b43; stroke-width: 1; }
+  .matrixCell { fill: #14181d; stroke: #2d343c; stroke-width: 1; }
+  .matrixOwner { fill: #17301f; stroke: #55d98d; stroke-width: 1.4; }
+  .matrixText { fill: #d8dee4; font: 500 14px "Avenir Next","PingFang SC","Helvetica Neue",sans-serif; letter-spacing: 0; }
+  .matrixOwnerText { fill: #7fe7a8; font: 700 13px "SFMono-Regular","Menlo",monospace; letter-spacing: 0; }
+  .guard { fill: #151a1f; stroke: #59636e; stroke-width: 1; }
+  .guard-primary { stroke: #55d98d; }
+  .guard-secondary { stroke: #65b8ff; }
+  .guard-state { stroke: #e0b35a; }
+  .guardLine { stroke: #59636e; stroke-width: 1; stroke-dasharray: 3 4; }
+  .guardText { fill: #b4bec8; font: 500 13px "Avenir Next","PingFang SC","Helvetica Neue",sans-serif; letter-spacing: 0; }
+</style>
+<defs>
+  <marker id="arrow-primary" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+    <path d="M 0 0 L 10 5 L 0 10 z" fill="#55d98d"/>
+  </marker>
+  <marker id="arrow-secondary" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+    <path d="M 0 0 L 10 5 L 0 10 z" fill="#65b8ff"/>
+  </marker>
+  <marker id="arrow-return" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+    <path d="M 0 0 L 10 5 L 0 10 z" fill="#a6b0ba"/>
+  </marker>
+  <marker id="arrow-event" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+    <path d="M 0 0 L 10 5 L 0 10 z" fill="#e0b35a"/>
+  </marker>
+  <marker id="arrow-feedback" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+    <path d="M 0 0 L 10 5 L 0 10 z" fill="#d48787"/>
+  </marker>
+</defs>
+<title id="title-acceptance.logical-execution">Acceptance 当前逻辑执行架构</title>
+<rect class="canvas" width="1500" height="1010"/>
+<text class="title" x="44" y="48">Acceptance 当前逻辑执行架构</text>
+<text class="viewpoint" x="1456" y="46" text-anchor="end">LOGICAL-LAYER</text>
+<line class="headerRule" x1="44" y1="72" x2="1456" y2="72"/>
+<rect class="band band-primary" x="44" y="100" width="1088" height="110"/>
+<line class="bandRule" x1="44" y1="100" x2="1132" y2="100"/>
+<text class="bandTitle" x="62" y="128">01  REQUEST</text>
+<rect class="node node-primary" x="90" y="135" width="450" height="65" rx="6"/>
+<text class="nodeTitle" x="104" y="166">Acceptance Runner</text>
+<text class="nodeCaption" x="104" y="183">unit / global / explicit Gate / Plan</text>
+<rect class="node node-muted" x="620" y="135" width="450" height="65" rx="6"/>
+<text class="nodeTitle" x="634" y="166">一条请求总期限</text>
+<text class="nodeCaption" x="634" y="183">work + cleanup + publication</text>
+<rect class="band band-secondary" x="44" y="225" width="1088" height="110"/>
+<line class="bandRule" x1="44" y1="225" x2="1132" y2="225"/>
+<text class="bandTitle" x="62" y="253">02  SCOPE</text>
+<rect class="node node-secondary" x="90" y="260" width="450" height="65" rx="6"/>
+<text class="nodeTitle" x="104" y="291">Requirement Scope / Graph</text>
+<text class="nodeCaption" x="104" y="308">影响闭包 · Case / variant · 平台与角色</text>
+<rect class="node node-muted" x="620" y="260" width="450" height="65" rx="6"/>
+<text class="nodeTitle" x="634" y="291">只读 E2E Preflight</text>
+<text class="nodeCaption" x="634" y="308">原 Journey / 实现符号 / 缺口</text>
+<rect class="band band-secondary" x="44" y="350" width="1088" height="125"/>
+<line class="bandRule" x1="44" y1="350" x2="1132" y2="350"/>
+<text class="bandTitle" x="62" y="378">03  QUALIFY / PREPARE</text>
+<rect class="node node-secondary" x="90" y="395" width="450" height="65" rx="6"/>
+<text class="nodeTitle" x="104" y="426">Execution Identity / Provisioning</text>
+<text class="nodeCaption" x="104" y="443">原装备输入 · 平台 · 来源 · typed binding</text>
+<rect class="node node-neutral" x="620" y="395" width="450" height="65" rx="6"/>
+<text class="nodeTitle" x="634" y="426">Input Owners / Provisioners</text>
+<text class="nodeCaption" x="634" y="443">Profile · source attestation · OS lease</text>
+<rect class="band band-primary" x="44" y="490" width="1088" height="140"/>
+<line class="bandRule" x1="44" y1="490" x2="1132" y2="490"/>
+<text class="bandTitle" x="62" y="518">04  BUSINESS PRODUCTION</text>
+<rect class="node node-primary" x="90" y="540" width="450" height="70" rx="6"/>
+<text class="nodeTitle" x="104" y="571">Business Gate / Suite</text>
+<text class="nodeCaption" x="104" y="593">one runtime · Cases · private observations</text>
+<rect class="node node-neutral" x="620" y="540" width="450" height="70" rx="6"/>
+<text class="nodeTitle" x="634" y="571">Driver / Fixture / Oracle</text>
+<text class="nodeCaption" x="634" y="593">原操作 · 原断言 · 证据类别 · 原始引用</text>
+<rect class="band band-state" x="44" y="645" width="1088" height="135"/>
+<line class="bandRule" x1="44" y1="645" x2="1132" y2="645"/>
+<text class="bandTitle" x="62" y="673">05  CLEANUP / SEAL</text>
+<rect class="node node-state" x="90" y="690" width="450" height="70" rx="6"/>
+<text class="nodeTitle" x="104" y="721">Evidence Store / Finalization</text>
+<text class="nodeCaption" x="104" y="743">清理后封存 · immutable run / inventory</text>
+<rect class="node node-neutral" x="620" y="690" width="450" height="70" rx="6"/>
+<text class="nodeTitle" x="634" y="721">原资源 Owner / Finalizer</text>
+<text class="nodeCaption" x="634" y="743">反向回收 · 按 Gate 声明校验 authority</text>
+<rect class="band band-primary" x="44" y="795" width="1088" height="160"/>
+<line class="bandRule" x1="44" y1="795" x2="1132" y2="795"/>
+<text class="bandTitle" x="62" y="823">06  PROOF / REPORT</text>
+<rect class="node node-primary" x="90" y="845" width="450" height="75" rx="6"/>
+<text class="nodeTitle" x="104" y="876">Original Proof Reader / Reporter</text>
+<text class="nodeCaption" x="104" y="903">source · inputs · assertions · cleanup</text>
+<rect class="node node-neutral" x="620" y="845" width="450" height="75" rx="6"/>
+<text class="nodeTitle" x="634" y="876">范围、成本与缺口投影</text>
+<text class="nodeCaption" x="634" y="903">E/N · V/N · K/N · UNPROVEN / BLOCKED</text>
+<rect class="zone zone-external" x="1156" y="100" width="300" height="855" rx="6"/>
+<text class="zoneTitle" x="1170" y="128">DECLARATION SOURCES</text>
+<rect class="node node-external" x="1172" y="180" width="268" height="90" rx="6"/>
+<text class="nodeTitle" x="1186" y="211">Capability / Feature</text>
+<text class="nodeCaption" x="1186" y="253">产品义务 · Case / variant</text>
+<rect class="node node-external" x="1172" y="315" width="268" height="90" rx="6"/>
+<text class="nodeTitle" x="1186" y="346">Registry / Domain</text>
+<text class="nodeCaption" x="1186" y="388">变更映射 · 业务归属</text>
+<rect class="node node-external" x="1172" y="450" width="268" height="90" rx="6"/>
+<text class="nodeTitle" x="1186" y="481">Gate Catalog</text>
+<text class="nodeCaption" x="1186" y="523">命令 · 依赖 · 输入 · 合同</text>
+<rect class="node node-external" x="1172" y="585" width="268" height="90" rx="6"/>
+<text class="nodeTitle" x="1186" y="616">Environment / Cell</text>
+<text class="nodeCaption" x="1186" y="658">服务角色 · 平台 · 设备绑定</text>
+<rect class="node node-external" x="1172" y="720" width="268" height="90" rx="6"/>
+<text class="nodeTitle" x="1186" y="751">Evidence Contracts</text>
+<text class="nodeCaption" x="1186" y="793">schema · budget · finalizer</text>
+<path class="edge edge-primary" d="M 315 200 L 315 260" marker-end="url(#arrow-primary)"/>
+<path class="edge edge-primary" d="M 315 325 L 315 395" marker-end="url(#arrow-primary)"/>
+<path class="edge edge-primary" d="M 315 460 L 315 540" marker-end="url(#arrow-primary)"/>
+<path class="edge edge-primary" d="M 315 610 L 315 690" marker-end="url(#arrow-primary)"/>
+<path class="edge edge-primary" d="M 315 760 L 315 845" marker-end="url(#arrow-primary)"/>
+</svg>

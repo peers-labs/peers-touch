@@ -34,7 +34,7 @@ import {
 } from '../app/navigation';
 import { useMomentsSurfaceFixture } from '../acceptance/momentsSurfaceFixture';
 import { BoundedList } from '../components/BoundedList';
-import { MobileNotice } from '../components/MobileNotice';
+import { useErrorToast } from '../app/feedback/useErrorToast';
 import { MobileNavigationHost } from '../components/MobileNavigationHost';
 import { useAuthStore } from '../features/auth/authStore';
 import { useSocialExperience } from '../features/social/useSocialExperience';
@@ -69,6 +69,10 @@ import {
 } from './moments/MomentsFeedStates';
 import { MomentsHeader } from './moments/MomentsHeader';
 import { SocialCirclesContent } from './moments/SocialCirclesContent';
+import {
+  PullToRefreshIndicator,
+  usePullToRefresh,
+} from '../components/pull-to-refresh';
 import './moments/Moments.css';
 
 const MOMENTS_FEED_WINDOW_SIZE = 100;
@@ -265,6 +269,9 @@ function MomentsPageInner({
 
   // Local UI state
   const [noticeError, setNoticeError] = useState('');
+  // Reaction/delete/media-preview failures are transient action failures and
+  // are announced through the global floating toast instead of an in-flow bar.
+  useErrorToast(noticeError);
   const [showNewPost, setShowNewPost] = useState(false);
   const [showSort, setShowSort] = useState(false);
   const [selectedThreadPostId, setSelectedThreadPostId] = useState<
@@ -283,6 +290,10 @@ function MomentsPageInner({
   const [privateActionErrors, setPrivateActionErrors] = useState<
     ReadonlySet<string>
   >(() => new Set());
+  const [scrollElement, setScrollElement] = useState<HTMLDivElement | null>(null);
+  // Back-to-top is a scroll-depth affordance (matches Desktop): hidden at the
+  // top of the feed and revealed only after the user scrolls down.
+  const [showBackToTop, setShowBackToTop] = useState(false);
   const privateStateScopeKey = [
     projection?.scope?.stationPeerId ?? '',
     projection?.scope?.actorPtid ?? '',
@@ -372,6 +383,7 @@ function MomentsPageInner({
   const handleReact = useCallback(
     async (postId: string, reactionKind: number) => {
       if (!facade) return;
+      setNoticeError('');
       if (!(await facade.intents.react(postId, reactionKind))) {
         setNoticeError(t('mobile.moments.reaction.error'));
       }
@@ -397,6 +409,7 @@ function MomentsPageInner({
     async (postId: string) => {
       if (!facade || deletingPostId) return;
       setDeletingPostId(postId);
+      setNoticeError('');
       try {
         if (!(await facade.intents.deleteMoment(postId))) {
           throw new Error('mobile.moments.delete.error');
@@ -419,10 +432,33 @@ function MomentsPageInner({
     [deletingPostId, facade, t],
   );
 
-  const handleRetry = useCallback(() => {
-    if (!facade) return;
-    void retryMomentsRuntime(facade.intents);
+  const runMomentsRetry = useCallback(async () => {
+    if (!facade) return false;
+    return retryMomentsRuntime(facade.intents);
   }, [facade]);
+
+  // Pull-to-refresh and the blocking panel's "Try again" share one retry path
+  // and one busy state.
+  const {
+    distance: pullDistance,
+    dragging: pullDragging,
+    refreshing: retrying,
+    armed: pullArmed,
+    triggerRefresh,
+  } = usePullToRefresh(scrollElement, runMomentsRetry);
+
+  const handleRetry = useCallback(() => {
+    triggerRefresh();
+  }, [triggerRefresh]);
+
+  // Reveal the back-to-top tile only after meaningful downward scroll.
+  useEffect(() => {
+    if (!scrollElement) return;
+    const update = () => setShowBackToTop(scrollElement.scrollTop > 240);
+    update();
+    scrollElement.addEventListener('scroll', update, { passive: true });
+    return () => scrollElement.removeEventListener('scroll', update);
+  }, [scrollElement]);
 
   const handleExploreSort = useCallback(
     (sort: TimelineSort) => {
@@ -622,6 +658,7 @@ function MomentsPageInner({
             <MomentsUnavailable
               reason={t('mobile.social.notAuthenticated')}
               onRetry={handleRetry}
+              busy={retrying}
             />
           </>
         )}
@@ -640,10 +677,16 @@ function MomentsPageInner({
           setReactionPickerPostId(null);
           setShowNewPost(true);
       })}
-      <div className="page-container mobile-moments-scroll">
+      <div className="page-container mobile-moments-scroll" ref={setScrollElement}>
+      <PullToRefreshIndicator
+        distance={pullDistance}
+        dragging={pullDragging}
+        refreshing={retrying}
+        armed={pullArmed}
+        label={t('mobile.moments.feed.refresh')}
+        refreshingLabel={t('mobile.moments.feed.refreshing')}
+      />
       <div className="mobile-moments-feed-tools">
-        <IconButton actionId="moments.feed.refresh" emphasis="quiet" density="comfortable"
-          iconId="refresh-cw" label={t('moments.action.refresh')} onActivate={feed.refresh} />
         <span className="moments-feed-tools__cluster">
         <Button actionId="moments.feed.sort" emphasis="quiet" density="comfortable"
           leading={<Icon iconId="sliders-horizontal" size={15} />}
@@ -656,23 +699,22 @@ function MomentsPageInner({
         </Button>
         <IconButton actionId="moments.feed.top" density="comfortable" emphasis="quiet"
           iconId="arrow-up" label={t('mobile.moments.feed.backToTop')}
-          onActivate={(event) => event.currentTarget.closest('.page-container')?.scrollTo({ top: 0, behavior: 'auto' })} />
+          className={`moments-back-to-top${showBackToTop ? ' is-visible' : ''}`}
+          aria-hidden={!showBackToTop}
+          tabIndex={showBackToTop ? 0 : -1}
+          onActivate={(event) => event.currentTarget.closest('.page-container')?.scrollTo({ top: 0, behavior: 'smooth' })} />
         </span>
       </div>
 
-      {noticeError ? (
-        <MobileNotice onClose={() => setNoticeError('')}>
-          {noticeError}
-        </MobileNotice>
-      ) : null}
-
       {/* Unavailable state: projection failure */}
       {isUnavailable && (
-        <MomentsUnavailable reason={unavailableReason} onRetry={handleRetry} />
+        <MomentsUnavailable reason={unavailableReason} onRetry={handleRetry} busy={retrying} />
       )}
 
-      {/* Composer: toggled by the header ImagePlus button */}
-      {showNewPost && !isUnavailable && authSession && facade && (
+      {/* Composer: toggled by the header plus button. A failed READ projection
+          (e.g. the station chain was reset) must not silently block writing a
+          fresh genesis: the composer owns its own submission errors. */}
+      {showNewPost && authSession && facade && (
         <MomentComposer
           session={authSession}
           intents={facade.intents}

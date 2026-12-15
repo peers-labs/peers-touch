@@ -39,6 +39,7 @@
     "@peers-touch/client-chat-core": "workspace:*",
     "@peers-touch/client-social-feed": "workspace:*",
     "@peers-touch/client-storage": "workspace:*",
+    "@peers-touch/prototype-ui-system": "workspace:*",
     "@peers-touch/schema": "workspace:*",
     "@peers-touch/sdk-ts": "workspace:*",
     "@peers-touch/ui": "workspace:*",

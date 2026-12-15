@@ -43,6 +43,8 @@ body {
   flex-direction: column;
   background: var(--pt-catalog);
   overflow: hidden;
+  /* Shared SubBar aligns to the 28px horizontal inset of .pm-body grids. */
+  --pt-subbar-px: 28px;
 }
 
 /* ---------- Header ---------- */
@@ -285,6 +287,7 @@ body {
 @media (max-width: 720px) {
   .pm-header { padding: 16px 18px 12px; }
   .pm-body { padding: 16px 18px 32px; }
+  .pm-root { --pt-subbar-px: 18px; }
   .pm-controls { flex-wrap: wrap; }
   .pm-tabs { margin-left: 0; overflow-x: auto; width: 100%; }
   .pm-grid { grid-template-columns: 1fr; }
@@ -382,9 +385,17 @@ body {
 .pm-source-row .pm-src-meta { min-width: 0; flex: 1; }
 .pm-field { margin-top: 14px; }
 .pm-field label { display: block; font-size: 12.5px; font-weight: 600; color: var(--text-secondary); margin-bottom: 6px; }
-.pm-field input { width: 100%; height: 38px; padding: 0 12px; font: inherit; font-size: 13.5px;
-  border: 1px solid var(--hairline-strong); border-radius: var(--radius-md); background: #fff; color: var(--ink); }
-.pm-field input:focus { outline: none; border-color: var(--pine); }
+/* peers-ui TextField renders the single .pt-field-frame chrome (border,
+   radius, background and :focus-within ring). The legacy raw-input frame
+   below duplicated that border and used a mismatched radius, producing the
+   doubled "pill" outline in the add-source dialog. Keep only layout and
+   typography on the inner control; the frame owns all visual chrome. */
+.pm-field .pt-field-frame { width: 100%; }
+.pm-field input {
+  width: 100%; min-width: 0; font: inherit; font-size: 13.5px; color: var(--ink);
+  height: auto; padding: 0; border: 0; border-radius: 0; background: transparent; outline: none;
+}
+.pm-field input:focus { outline: none; }
 .pm-field-error { color: var(--danger); font-size: 12px; margin-top: 6px; }
 .pm-modal-wide { max-width: 520px; }
 
@@ -611,32 +622,17 @@ body {
   font-size: 11.5px; font-weight: 600; color: var(--pine);
 }
 
-/* ---------- Adaptive North Star sub-bar: one row, never wraps ---------- */
+/* ---------- Adaptive North Star sub-bar ----------
+   Geometry is owned by the shared .pt-subbar primitive; this instance only
+   aligns its horizontal inset to the .pm-body grid (28px, 18px narrow). */
 .pm-subbar {
-  flex: 0 0 auto;
-  display: flex;
-  flex-wrap: nowrap;
-  align-items: center;
-  gap: 12px;
-  width: 100%;
-  min-width: 0;
-  box-sizing: border-box;
-  padding: 12px 16px 10px;
+  --pt-subbar-px: 28px;
 }
-.pm-zone-start {
-  flex: 1 1 auto;
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: 10px;
+@media (max-width: 720px) {
+  .pm-subbar { --pt-subbar-px: 18px; }
 }
-.pm-zone-end {
-  flex: 0 0 auto;
-  margin-left: auto;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
+/* The leading cluster hosts the shrinkable kind strip; the primitive already
+   gives .pt-subbar-leading flex:1/min-width:0 and the 10px rhythm. */
 
 /* Brand identity trigger stays a fixed rounded-square tile. */
 .pm-subbar-brand.pt-button {
@@ -692,61 +688,171 @@ body {
   .pm-kind-scroll { scroll-behavior: auto; }
 }
 
-/* ---------- Apps home: installed-app launcher (first-level 应用 entry) ---------- */
+/* ---------- Apps home: desktop-style installed-plugin launcher ---------- */
 .pm-apps-root { background: var(--pt-catalog); }
-.pm-apps-bar {
-  flex: 0 0 auto;
-  display: flex; align-items: center; justify-content: space-between; gap: 12px;
-  padding: 16px 28px 12px;
-}
-.pm-apps-id { display: flex; align-items: center; gap: 12px; min-width: 0; }
-.pm-apps-id-icon {
-  width: 40px; height: 40px; flex: 0 0 40px; border-radius: 12px;
+/* Scope Segmented mirrors the social 动态/圈友 island; counts ride inside
+   each label as a quiet chip. */
+.pm-apps-kind { flex: 0 0 auto; }
+.pm-kind-label { display: inline-flex; align-items: center; gap: 6px; }
+.pm-kind-count {
+  min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px;
   display: inline-flex; align-items: center; justify-content: center;
-  background: var(--pine-wash); color: var(--pine);
-  border: 1px solid color-mix(in srgb, var(--pine) 22%, transparent);
+  font-size: 11px; font-weight: 700; line-height: 1;
+  color: inherit; background: color-mix(in srgb, currentColor 12%, transparent);
 }
-.pm-apps-id-text { min-width: 0; }
-.pm-apps-title {
-  font-size: 17px; font-weight: 700; letter-spacing: -0.01em; color: var(--ink);
-  line-height: 1.25; white-space: nowrap;
-}
-.pm-apps-sub { font-size: 12px; color: var(--text-secondary); margin-top: 2px; }
-/* Icon-only add action: canonical 36px rounded-square primary tile. */
-.pm-add-icon.pt-icon-button {
-  width: 36px; height: 36px; min-width: 36px; min-height: 36px; padding: 0;
-  border-radius: 10px; flex: 0 0 auto;
-}
-.pm-apps-body { padding-top: 6px; }
+/* Single-row desktop launcher. Every logo+name cell is the same fixed square
+   footprint (the size is a responsive constant, not content-driven). The row
+   never wraps; overflow scrolls + fades the hidden edge via KindScroller. */
+.pm-apps-body { padding-top: 10px; }
 .pm-apps-empty { margin: 52px auto; }
-.pm-app-card .pm-card-foot { margin-top: auto; }
-
-/* Agent-plugin routing strip: deliberately separate from the app grid. */
-.pm-agent-route {
-  margin-top: 20px;
-  display: flex; align-items: center; gap: 14px;
-  padding: 14px 18px;
-  background: var(--pt-reading);
-  border: 1px solid var(--hairline);
-  border-radius: 16px;
-  box-shadow: var(--shadow-rest);
+.pm-launch-scroll { width: 100%; padding: 4px 2px 18px; }
+.pm-launch-track {
+  --launch-tile: 132px;
+  display: flex; flex-wrap: nowrap; align-items: flex-start; gap: 10px;
 }
-.pm-agent-route-icon {
-  width: 40px; height: 40px; flex: 0 0 40px; border-radius: 12px;
+@media (max-width: 720px) {
+  .pm-launch-track { --launch-tile: 104px; gap: 8px; }
+}
+.pm-launch-tile { position: relative; flex: 0 0 auto; width: var(--launch-tile); }
+.pm-launch-open {
+  width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center;
+  gap: 9px; padding: 13px 4px 9px;
+  border: 2px solid transparent; border-radius: 18px;
+  background: transparent; cursor: pointer; font: inherit; color: var(--ink);
+  transition: background 0.16s ease, transform 0.16s ease;
+}
+/* peers Button wraps children in .pt-button-content; let the mark and name
+   stay direct flex items of the tile so the tuned column geometry is unchanged. */
+.pm-launch-open > .pt-button-content { display: contents; }
+.pm-launch-tile .pm-launch-open:hover { background: var(--pt-reading); border-color: transparent; }
+.pm-launch-open:active { transform: scale(0.97); }
+.pm-launch-open:focus-visible { outline: 2px solid var(--pt-focus, var(--pine)); outline-offset: 2px; }
+/* Long-press drag mode: the pressed cell shows a dashed brand frame and lifts;
+   the dragged cell is hit-transparent so elementFromPoint finds the target. */
+.pm-launch-tile { cursor: grab; }
+.pm-launch-tile.is-dragging { pointer-events: none; z-index: 3; }
+.pm-launch-tile.is-dragging .pm-launch-open {
+  border: 2px dashed var(--pine);
+  background: color-mix(in srgb, var(--pine) 8%, var(--pt-reading));
+  box-shadow: 0 10px 24px rgba(20, 22, 21, 0.16);
+  transform: scale(1.05);
+  cursor: grabbing;
+}
+.pm-launch-tile.is-dragging .pm-launch-name { color: var(--pine); }
+.pm-launch-mark { position: relative; display: inline-flex; }
+.pm-launch-badge {
+  position: absolute; right: -5px; bottom: -5px;
+  width: 20px; height: 20px; border-radius: 50%;
   display: inline-flex; align-items: center; justify-content: center;
-  background: var(--pt-frame); color: var(--pine);
-  border: 1px solid var(--hairline);
+  background: var(--pt-reading); color: var(--pine);
+  box-shadow: 0 0 0 2px var(--pt-reading);
 }
-.pm-agent-route-text { flex: 1 1 auto; min-width: 0; }
-.pm-agent-route-title { font-size: 13.5px; font-weight: 700; color: var(--ink); }
-.pm-agent-route-desc {
-  font-size: 12.5px; line-height: 1.55; color: var(--text-secondary); margin-top: 2px;
+.pm-launch-name {
+  display: block; width: 100%; font-size: 13px; font-weight: 600; line-height: 1.3;
+  text-align: center; white-space: nowrap; overflow: hidden;
 }
-@media (max-width: 640px) {
-  .pm-apps-bar { padding-left: 18px; padding-right: 18px; }
-  .pm-apps-body { padding-left: 18px; padding-right: 18px; }
-  .pm-agent-route { flex-wrap: wrap; align-items: flex-start; }
-  .pm-agent-route .pt-button { margin-left: 54px; }
+/* Overflowing labels fade out at the tail instead of wrapping/ellipsis dots;
+   the full name is available via the Tooltip on hover. */
+.pm-launch-name.is-faded {
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 14px), transparent 100%);
+  mask-image: linear-gradient(to right, #000 calc(100% - 14px), transparent 100%);
+}
+.pm-launch-name-tip.pt-tooltip-trigger { display: block; width: 100%; min-width: 0; }
+/* Removal is a borderless ghost corner action, revealed on hover/focus. */
+.pm-launch-remove {
+  position: absolute; top: 6px; right: 6px; z-index: 2;
+  width: 26px; height: 26px; min-height: 0; padding: 0; border: 0; border-radius: 50%;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: transparent; color: var(--text-muted); cursor: pointer;
+  opacity: 0; transform: scale(0.85);
+  transition: opacity 0.14s ease, transform 0.14s ease, background 0.14s ease, color 0.14s ease;
+}
+.pm-launch-remove .pt-button-content { gap: 0; }
+.pm-launch-tile:hover .pm-launch-remove,
+.pm-launch-tile:focus-within .pm-launch-remove { opacity: 1; transform: scale(1); }
+.pm-launch-tile .pm-launch-remove:hover {
+  background: color-mix(in srgb, #c0392b 12%, transparent);
+  border-color: transparent; color: #c0392b;
+}
+.pm-launch-remove:focus-visible { opacity: 1; outline: 2px solid var(--pt-focus, var(--pine)); outline-offset: 1px; }
+@media (hover: none) {
+  .pm-launch-remove { opacity: 1; transform: none; }
+}
+
+/* Uninstall confirmation with explicit data-retention choice. */
+.pm-uninstall { display: flex; flex-direction: column; gap: 16px; }
+.pm-uninstall-desc { margin: 0; font-size: 14px; line-height: 1.7; color: var(--text-secondary); }
+.pm-uninstall-data {
+  display: flex; flex-direction: column; gap: 10px;
+  padding: 14px; border: 1px solid var(--hairline); border-radius: 14px;
+  background: var(--pt-catalog);
+}
+.pm-uninstall-data .pt-check-label {
+  align-items: flex-start; gap: 10px; cursor: pointer;
+  font-size: 13.5px; color: var(--ink); line-height: 1.4;
+}
+.pm-uninstall-data .pt-check-label b { display: block; font-weight: 700; }
+.pm-uninstall-data .pt-check-label small {
+  display: block; margin-top: 2px; font-size: 12.5px; font-weight: 400; color: var(--text-secondary);
+}
+
+/* ---------- Opened applet runtime surface (same container contract) ---------- */
+.pm-apprun-shell { position: relative; background: var(--pt-catalog); }
+.pm-apprun-id { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
+.pm-apprun-name {
+  font-size: 15px; font-weight: 700; color: var(--ink);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.pm-apprun-meta { font-size: 12px; color: var(--text-secondary); margin-top: 1px; }
+/* The app runtime fills the whole content region like any normal sub-feature
+   (chat/moments): no centered narrow card or side gutters. The real Lynx
+   bundle paints this stage; the placeholder centers its demo inside it. */
+.pm-apprun-content { flex: 1 1 auto; min-height: 0; }
+.pm-apprun-stage {
+  position: relative; height: 100%; min-height: 0;
+  display: flex; flex-direction: column;
+  padding: clamp(20px, 3vw, 40px);
+  background: var(--pt-catalog);
+}
+.pm-apprun-runtime {
+  flex: 1 1 auto; min-height: 0;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  text-align: center; gap: 14px;
+}
+.pm-apprun-runtime-mark {
+  width: 80px; height: 80px; border-radius: 22px;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: var(--pt-frame); border: 1px solid var(--hairline);
+}
+.pm-apprun-runtime-title { font-size: 17px; font-weight: 700; color: var(--ink); }
+.pm-apprun-desc {
+  margin: 0; max-width: 560px; font-size: 14px; line-height: 1.75; color: var(--text-secondary);
+}
+.pm-apprun-runtime .pt-button { margin-top: 4px; }
+.pm-apprun-foot {
+  flex: 0 0 auto; padding-top: 14px; border-top: 1px solid var(--hairline);
+  font-size: 12px; color: var(--text-muted); overflow-wrap: anywhere;
+}
+
+/* Desktop inner fullscreen: hide the app SubBar so the runtime takes the
+   whole feed; the primary rail (outside MarketPane) stays visible. */
+.pm-apprun-shell.is-inner-fs .pm-apprun-bar { display: none; }
+.pm-apprun-shell.is-inner-fs .pm-apprun-stage { padding: clamp(20px, 3vw, 40px); }
+/* Inner-fullscreen exit reuses the canonical 36px Peers icon tile
+   (pm-tile-icon). The Tooltip trigger owns the floating position so the
+   tooltip anchor stays exactly on the tile. */
+.pm-apprun-fs-exit {
+  position: absolute; top: 14px; right: 16px; z-index: 30;
+}
+.pm-apprun-fs-exit .pm-tile-icon {
+  background: color-mix(in srgb, var(--pt-surface, #fff) 94%, transparent);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  box-shadow: 0 6px 18px rgba(16, 20, 18, 0.14);
+}
+
+@media (max-width: 720px) {
+  .pm-apprun-stage { padding: 16px 18px 24px; }
 }
 
 /* ---------- v9: card detail popover (summary + technical/trust) ---------- */

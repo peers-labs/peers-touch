@@ -91,9 +91,14 @@ export function ProfileIdentityHeader({
   const coverAsset = useAvatarAsset(cover ?? '');
   const hasCover = Boolean(cover?.trim());
   const [editMode, setEditMode] = useState(false);
+  const [coverFailed, setCoverFailed] = useState(false);
   const rootRef = useRef<HTMLElement | null>(null);
   const coverHold = useLongPress(() => self && setEditMode(true));
   const avatarHold = useLongPress(() => self && setEditMode(true));
+
+  useEffect(() => {
+    setCoverFailed(false);
+  }, [coverAsset.src]);
 
   useEffect(() => {
     if (!editMode) return;
@@ -142,7 +147,9 @@ export function ProfileIdentityHeader({
     <header ref={rootRef} className={className} data-me-profile data-profile-self={self || undefined}>
       <div className="mobile-me-cover" data-hero-cover data-cover-image={coverAsset.src ? '' : undefined}
         {...(editable ? coverHold : {})}>
-        {coverAsset.src ? <img src={coverAsset.src} alt="" /> : !hasCover ? <EmptyProfileCover /> : null}
+        {coverAsset.src && !coverFailed ? (
+          <img src={coverAsset.src} alt="" onError={() => setCoverFailed(true)} />
+        ) : !hasCover ? <EmptyProfileCover /> : null}
         {editable ? (
           <span className="mobile-me-cover-action mobile-me-edit-chip">{imageAction('header')}</span>
         ) : null}

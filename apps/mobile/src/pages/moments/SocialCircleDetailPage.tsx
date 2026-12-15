@@ -11,9 +11,9 @@ import {
 } from '@peers-touch/ui';
 
 import { confirmDestructive } from '../../app/feedback/mobileFeedback';
+import { useErrorToast } from '../../app/feedback/useErrorToast';
 import { useMobileI18n } from '../../app/mobileI18n';
 import type { MobileDetailRoute } from '../../app/navigation';
-import { MobileNotice } from '../../components/MobileNotice';
 import { SocialActorAvatar } from '../../features/social/SocialActorAvatar';
 import { actorDisplayName } from '../../features/social/socialProjection';
 import { useSocialCirclesStore } from '../../features/social/socialCircles';
@@ -85,6 +85,10 @@ export function SocialCircleDetailPage({
       void requestSocialPeerProfile(member.actorPtid).catch(() => undefined);
     });
   }, [members]);
+
+  // Circle load/save failures are transient action errors; the editor keeps
+  // its draft and the failure is announced through the global toast.
+  useErrorToast(t(actionError || error || ''));
 
   const save = async () => {
     setActionError('');
@@ -167,10 +171,6 @@ export function SocialCircleDetailPage({
             {t('common.action.save')}
           </Button>
         </section>
-
-        {error || actionError ? (
-          <MobileNotice tone="error">{t(actionError || error || '')}</MobileNotice>
-        ) : null}
 
         <section className="circle-members-section">
           <div className="circle-section-heading">

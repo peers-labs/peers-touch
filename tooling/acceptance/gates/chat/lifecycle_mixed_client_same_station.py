@@ -8,13 +8,20 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import sys
 import time
 from typing import Any
 
 from tooling.acceptance.core import (
     AcceptanceGate,
     GateError,
+    REPO_ROOT,
 )
+from tooling.acceptance.core.evidence_store import current_artifact_ref, write_current_artifact
+from tooling.acceptance.core.execution_budget import digest
+from tooling.acceptance.core.redaction import redact_value
+from tooling.acceptance.core.suite_execution import SuiteExecution
+from tooling.acceptance.core.suite_runtime import RuntimeReuseContract, SuiteRuntimeAction
 from tooling.acceptance.gates.chat.mixed_native_runtime import (
     MixedNativeRuntime,
     compact_json,
@@ -37,6 +44,18 @@ REQUIRED_ASSERTIONS = frozenset({
     "conversation_list_sync",
     "desktop_drafts_isolated",
 })
+ENTRY_ASSERTIONS = frozenset({"station_login_chat_entry"})
+RUNTIME_REUSE = {
+    "scope": "suite",
+    "entryCheckId": "station-login-chat",
+    "scenarioIds": ["entry", "messaging"],
+    "maxProvisioningRuns": 1,
+    "maxClientLaunches": 2,
+    "minWarmReuseRate": 0.5,
+    "requireAttachOnlyScenarios": True,
+    "requireReceiverVisibleProof": False,
+    "allowClientReplacement": False,
+}
 
 
 class MixedClientSameStationGate(AcceptanceGate):
@@ -68,20 +87,136 @@ class MixedClientSameStationGate(AcceptanceGate):
             }
         )
 
+    def prepare_runtime(self) -> MixedNativeRuntime:
+        for index, client_id in enumerate(("desktop-alice", "sim-ios-peer")):
+            self.runtime.start_client(client_id, window_slot=index, window_count=2)
+            self.report.add_actor(self.runtime.actor_runtime(client_id))
+            self.suite.ledger.record(SuiteRuntimeAction.CLIENT_LAUNCH, resource_id=client_id)
+            self.suite.ledger.record(SuiteRuntimeAction.LOGIN, resource_id=client_id)
+        return self.runtime
+
+    def verify_entry(self, runtime: MixedNativeRuntime) -> list[dict[str, Any]]:
+        desktop = runtime.desktop_session("desktop-alice")
+        desktop.semantic_click(desktop.find_element(
+            '[data-pt-primary-nav="chat"] button, '
+            '[data-pt-primary-nav="chat"] [role="button"]', 20,
+        ))
+        runtime.wait_until(
+            lambda: any(element.is_displayed() for element in desktop.find_elements("[data-social-chat-layout]")),
+            "Desktop native Chat surface", timeout_seconds=30,
+        )
+        binding = runtime._required_mobile_binding()
+        binding.semantic_click("sim-ios-peer", '.mobile-tabbar [data-route-id="tab:chat"]')
+        observed = binding.semantic_observe("sim-ios-peer", '[data-product-surface="shell.chat-tab"]')
+        self.assert_condition("station_login_chat_entry", observed["visible"] is True)
+        desktop_ref = self.save_screenshot(desktop, "entry-desktop")
+        mobile_ref = binding.capture_screenshot("sim-ios-peer", "entry").to_dict()
+        self.report.evidence["entry-mobile"] = mobile_ref
+        return [{
+            "assertionId": "station_login_chat_entry", "passed": True,
+            "evidenceClass": "UI", "artifactRefs": [desktop_ref, mobile_ref],
+        }]
+
+    def verify_messaging(self, runtime: MixedNativeRuntime) -> list[dict[str, Any]]:
+        if runtime is not self.runtime:
+            raise GateError("Messaging Case must attach to the original Suite runtime")
+        self.business_result = self._run_messaging()
+        values = [
+            {"assertionId": result.name, "passed": result.passed, "detail": result.detail}
+            for result in self.report.assertions if result.name in REQUIRED_ASSERTIONS
+        ]
+        if {value["assertionId"] for value in values} != REQUIRED_ASSERTIONS:
+            raise GateError("Mixed Chat producer did not execute its complete original assertion set")
+        path = "evidence/mixed-same-station-observations.json"
+        write_current_artifact(path, json.dumps(redact_value(values), sort_keys=True).encode(), repo_root=REPO_ROOT)
+        reference = current_artifact_ref(path, repo_root=REPO_ROOT).to_dict()
+        self.report.evidence["messaging-observations"] = reference
+        return [{
+            "assertionId": value["assertionId"], "passed": value["passed"],
+            "evidenceClass": "HARNESS", "artifactRefs": [reference],
+        } for value in values]
+
+    def _cleanup_runtime(self, runtime: MixedNativeRuntime | None) -> None:
+        # prepare may fail after acquiring one client; the owning runtime still
+        # holds every partial resource and must unwind it.
+        cleanup = cleanup_preserving_primary_failure(
+            lambda: self.runtime.cleanup(save_desktop_log=self.save_app_log),
+            self.report, "Mixed-client same-Station Suite",
+        )
+        self.report.runtime["cleanup"] = cleanup
+        if cleanup.get("cleanupErrors"):
+            raise GateError(f"Mixed-client same-Station cleanup failed: {compact_json(cleanup)}")
+
     def run(self) -> dict[str, Any]:
+        source = self.runtime.manifest["source"]["commit"]
+        epoch = self.runtime.manifest["runId"]
+        self.suite = SuiteExecution(
+            RuntimeReuseContract.from_dict(RUNTIME_REUSE),
+            suite_runtime_id=epoch, source_digest=source,
+            fixture_epoch=epoch, attempt_id=epoch,
+        )
+        try:
+            self.suite.prepare(self.prepare_runtime, self._cleanup_runtime)
+            clients = [self.runtime.identities[key] for key in ("desktop-alice", "sim-ios-peer")]
+            if len({client.station_peer_id for client in clients}) != 1:
+                raise GateError("Suite entry clients have different bound Stations")
+            contract_digest = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
+            identity = {
+                "sourceDigest": source, "actor": digest([client.ptid for client in clients]),
+                "client": digest([client.device_id for client in clients]),
+                "station": clients[0].station_peer_id,
+                "generation": epoch, "fixtureEpoch": epoch, "stateEpoch": epoch,
+                "keyEpoch": epoch,
+                "stepContract": digest([contract_digest, "verify_entry", sorted(ENTRY_ASSERTIONS)]),
+            }
+            messaging_identity = {
+                **identity, "stepContract": digest([contract_digest, "verify_messaging", sorted(REQUIRED_ASSERTIONS)]),
+            }
+            entry = self.suite.produce(
+                "entry", consumer_id="messaging", identity=identity,
+                inputs_digest=digest({"gate": self.gate_id, "epoch": epoch}),
+                assertion_ids=sorted(ENTRY_ASSERTIONS), operation=self.verify_entry,
+            )
+            self.suite.produce(
+                "messaging", consumer_id=self.gate_id, identity=messaging_identity,
+                inputs_digest=digest({"gate": self.gate_id, "epoch": epoch}),
+                assertion_ids=sorted(REQUIRED_ASSERTIONS), operation=self.verify_messaging,
+                prerequisites=[(result, identity) for result in entry],
+                required_evidence_class="HARNESS",
+            )
+        finally:
+            primary_error = sys.exc_info()[1]
+            try:
+                self.suite.close()
+            except Exception as cleanup_error:
+                if primary_error is None:
+                    raise
+                primary_error.add_note(f"Suite cleanup also failed: {cleanup_error}")
+            finally:
+                self.report.runtime["suiteDiagnostics"] = self.suite.diagnostics()
+
+        def publish(report: Any, assertions: Any) -> dict[str, Any]:
+            self.report.runtime["suiteRuntime"] = report
+            evidence = {}
+            path = "tooling/acceptance/gates/chat/lifecycle_mixed_client_same_station.py"
+            for result in assertions:
+                symbol = "ENTRY_ASSERTIONS" if result.assertion_id in ENTRY_ASSERTIONS else "REQUIRED_ASSERTIONS"
+                observation = {
+                    "assertionName": result.assertion_id, "passed": result.passed,
+                    "evidenceClass": result.evidence_class, "artifactRefs": list(result.artifact_refs),
+                }
+                evidence[f"{path}#{symbol}:{result.assertion_id}"] = observation
+                step = "verify_entry" if symbol == "ENTRY_ASSERTIONS" else "verify_messaging"
+                evidence[f"{path}#MixedClientSameStationGate.{step}"] = observation
+            self.report.runtime["requirementEvidence"] = evidence
+            return {**self.business_result, "cleanup": self.report.runtime["cleanup"]}
+
+        return self.suite.seal(publish)
+
+    def _run_messaging(self) -> dict[str, Any]:
         desktop_id = "desktop-alice"
         mobile_id = "sim-ios-peer"
-        cleanup: dict[str, Any] = {}
         try:
-            for index, client_id in enumerate((desktop_id, mobile_id)):
-                self.runtime.start_client(
-                    client_id,
-                    window_slot=0,
-                    window_count=1,
-                )
-                self.report.add_actor(
-                    self.runtime.actor_runtime(client_id)
-                )
             desktop = self.runtime.identities[desktop_id]
             mobile = self.runtime.identities[mobile_id]
             if desktop.station_service_id != mobile.station_service_id:
@@ -219,14 +354,10 @@ class MixedClientSameStationGate(AcceptanceGate):
                 ),
             )
         finally:
-            cleanup = cleanup_preserving_primary_failure(
-                lambda: self.runtime.cleanup(
-                    save_desktop_log=self.save_app_log
-                ),
-                self.report,
-                "Mixed-client same-Station",
-            )
-            self.report.runtime["cleanup"] = cleanup
+            self.report.runtime["messagingAssertionsObserved"] = [
+                assertion.name for assertion in self.report.assertions
+                if assertion.name in REQUIRED_ASSERTIONS and assertion.passed
+            ]
 
         missing = REQUIRED_ASSERTIONS - {
             assertion.name for assertion in self.report.assertions
@@ -235,11 +366,6 @@ class MixedClientSameStationGate(AcceptanceGate):
             raise GateError(
                 f"required assertions are missing: {sorted(missing)}"
             )
-        if cleanup.get("cleanupErrors"):
-            raise GateError(
-                "Mixed-client same-Station cleanup failed: "
-                f"{json.dumps(cleanup, sort_keys=True)}"
-            )
         return {
             "sourceIdentity": source_identity,
             "stationServiceId": desktop.station_service_id,
@@ -247,7 +373,6 @@ class MixedClientSameStationGate(AcceptanceGate):
             "groupConversationId": group_id,
             "visibleText": {"direct": direct, "group": group},
             "visibleDrafts": drafts,
-            "cleanup": cleanup,
         }
 
 

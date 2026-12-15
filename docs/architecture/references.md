@@ -10,6 +10,9 @@ image embeds targeting that exact asset are counted as diagram references.
 
 | Diagram ID | Module | Viewpoint | Diagram | Referenced by |
 |---|---|---|---|---:|
+| `acceptance.authority-map` | `acceptance` | `authority-map` | [source](./engineering/acceptance/authority-map.svg) | 1 |
+| `acceptance.chat-same-station-runtime` | `acceptance` | `runtime-topology` | [source](./engineering/acceptance/same-station-runtime.svg) | 1 |
+| `acceptance.logical-execution` | `acceptance` | `logical-layer` | [source](./engineering/acceptance/architecture.svg) | 1 |
 | `agent.next-agent-module-map` | `agent` | `logical-layer` | [source](./domains/agent/next-agent.svg) | 1 |
 | `agent.provider-execution.en` | `agent` | `runtime-topology` | [source](./domains/agent/provider-execution.en.svg) | 0 |
 | `agent.provider-execution.zh` | `agent` | `runtime-topology` | [source](./domains/agent/provider-execution.zh.svg) | 1 |
@@ -167,6 +170,33 @@ image embeds targeting that exact asset are counted as diagram references.
 - SVG asset: [docs/architecture/domains/chat/calling/group/runtime-topology.svg](./domains/chat/calling/group/runtime-topology.svg)
 - Referenced by:
   - [docs/architecture/domains/chat/calling/group/design.md](./domains/chat/calling/group/design.md)
+
+## `acceptance.authority-map`
+
+- Module: `acceptance`
+- Viewpoint: `authority-map`
+- Diagram spec: [docs/architecture/engineering/acceptance/authority-map.diagram.json](./engineering/acceptance/authority-map.diagram.json)
+- SVG asset: [docs/architecture/engineering/acceptance/authority-map.svg](./engineering/acceptance/authority-map.svg)
+- Referenced by:
+  - [docs/architecture/engineering/acceptance/design.md](./engineering/acceptance/design.md)
+
+## `acceptance.chat-same-station-runtime`
+
+- Module: `acceptance`
+- Viewpoint: `runtime-topology`
+- Diagram spec: [docs/architecture/engineering/acceptance/same-station-runtime.diagram.json](./engineering/acceptance/same-station-runtime.diagram.json)
+- SVG asset: [docs/architecture/engineering/acceptance/same-station-runtime.svg](./engineering/acceptance/same-station-runtime.svg)
+- Referenced by:
+  - [docs/architecture/engineering/acceptance/requirement-scope.md](./engineering/acceptance/requirement-scope.md)
+
+## `acceptance.logical-execution`
+
+- Module: `acceptance`
+- Viewpoint: `logical-layer`
+- Diagram spec: [docs/architecture/engineering/acceptance/architecture.diagram.json](./engineering/acceptance/architecture.diagram.json)
+- SVG asset: [docs/architecture/engineering/acceptance/architecture.svg](./engineering/acceptance/architecture.svg)
+- Referenced by:
+  - [docs/architecture/engineering/acceptance/design.md](./engineering/acceptance/design.md)
 
 ## `cross-client-runtime.reuse-topology`
 

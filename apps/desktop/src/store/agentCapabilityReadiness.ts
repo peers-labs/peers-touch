@@ -6,6 +6,12 @@ import {
 
 const STATION_CAPABILITY_AUTHORITY = 'station-capability-authority';
 
+// Mirrors capabilityUnavailableOnPlatformReasonCode in the Station capability
+// authority. A mobile-only capability on a Desktop session is reported
+// UNAVAILABLE for inventory display but must not block the composer: it never
+// becomes READY, so it is excluded from the authorized tool set/model schema.
+const PLATFORM_INAPPLICABLE_REASON_CODE = 'capability_unavailable_on_platform';
+
 export type AgentComposerReadinessState =
   | 'ready'
   | 'degraded'
@@ -190,6 +196,11 @@ export function projectAgentComposerReadiness(
         && item.capabilityId === binding.capabilityId
         && item.capabilityVersion === binding.capabilityVersion,
     );
+    // Platform-inapplicable capabilities (e.g. mobile-only messaging on
+    // Desktop) are shown in the capability inventory but never block sending.
+    if (readiness?.reasonCode.trim() === PLATFORM_INAPPLICABLE_REASON_CODE) {
+      continue;
+    }
     const candidateState = readiness
       ? composerStateFromCapability(readiness.state)
       : 'unknown';

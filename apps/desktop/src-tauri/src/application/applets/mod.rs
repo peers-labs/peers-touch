@@ -2,13 +2,15 @@ use crate::application::station_runtime::client::{
     self as station_client, ReplayPolicy, StationClient,
 };
 use crate::contracts::{
-    AppletActionInput, AppletConfigSetInput, AppletCreateSessionInput, AppletGatewayManifest,
-    AppletGatewayService, AppletGatewaySkill, AppletIdInput, AppletInvokeInput, StubPayload,
+    AppletActionInput, AppletConfigSetInput, AppletCreateSessionInput, AppletGatewayAgentBinding,
+    AppletGatewayManifest, AppletGatewayService, AppletGatewaySkill, AppletIdInput,
+    AppletInvokeInput, StubPayload,
 };
 use crate::domain::applets::{
-    authorize_manifest_permission, build_request_id, capability_method, destroy_session,
-    emit_audit, ensure_active_session, normalize_capability, register_active_session,
-    AccessContext, AppletSessionManifestSnapshot,
+    authorize_manifest_permission, build_agent_send_body, build_request_id, capability_method,
+    destroy_session, emit_audit, ensure_active_session, normalize_capability,
+    register_active_session, resolve_agent_binding, AccessContext, AgentBinding,
+    AppletSessionManifestSnapshot,
 };
 use crate::error::{AppResult, ErrorCode};
 use reqwest::blocking::Client;
@@ -632,6 +634,10 @@ fn manifest_snapshot(
         permissions: manifest.permissions.clone(),
         services,
         skills,
+        agent_binding: manifest.agent_binding.as_ref().map(|binding| AgentBinding {
+            agent_ref: binding.agent_ref.clone(),
+            require_consent: binding.require_consent,
+        }),
     })
 }
 
@@ -674,6 +680,12 @@ fn gateway_manifest_from_snapshot(
         permissions: snapshot.permissions,
         services,
         skills,
+        agent_binding: snapshot
+            .agent_binding
+            .map(|binding| AppletGatewayAgentBinding {
+                agent_ref: binding.agent_ref,
+                require_consent: binding.require_consent,
+            }),
     })
 }
 
@@ -1179,6 +1191,7 @@ fn dispatch_applet_capability(
             request_id,
             action,
             params,
+            manifest,
         ),
         "atelier" => handle_atelier(
             station_client,
@@ -2133,6 +2146,21 @@ fn perform_network_request(
     params: &Value,
     default_method: &str,
 ) -> Result<station_client::JsonHttpResponse, String> {
+    perform_network_request_inner(station_client, context, manifest, params, default_method, None, None)
+}
+
+/// Test/orchestration entry point allowing an explicit Station origin and
+/// delegation binding. Production callers go through [`perform_network_request`]
+/// and resolve both from the active transport and the UEA kernel record.
+fn perform_network_request_inner(
+    station_client: &StationClient,
+    context: &AccessContext,
+    manifest: &AppletGatewayManifest,
+    params: &Value,
+    default_method: &str,
+    origin_override: Option<String>,
+    binding_override: Option<crate::application::extensibility::delegation::DelegationBinding>,
+) -> Result<station_client::JsonHttpResponse, String> {
     if params.get("url").is_some() {
         return Err("network.request must use service and path; raw URL is forbidden".to_string());
     }
@@ -2174,7 +2202,7 @@ fn perform_network_request(
         .ok_or_else(|| format!("network request service is not declared: {}", service))?;
     ensure_service_allows(service, &method, path)?;
 
-    let service_override = service_override_base_url(&service.id);
+    let service_override = origin_override.or_else(|| service_override_base_url(&service.id));
     if service.binding != "station-resolved" && service_override.is_none() {
         return Err(format!(
             "network request service binding is not executable by Desktop Gateway: {}",
@@ -2186,24 +2214,75 @@ fn perform_network_request(
     let query = parse_network_query(params)?;
     let body = params.get("body").cloned();
     let http_method = parse_http_method(&method)?;
+
+    // D15 privileged admin gateway: exchange the session JWT for a narrow,
+    // short-TTL delegated token bound to the exact kernel installation. Other
+    // services keep presenting the user's Station session token unchanged.
+    let auth_token = if service.id
+        == crate::application::extensibility::delegation::GATEWAY_SERVICE_ID
+    {
+        let binding = match binding_override {
+            Some(binding) => binding,
+            None => resolve_gateway_delegation_binding(manifest)?,
+        };
+        let origin = service_override
+            .clone()
+            .or_else(|| station_client.active_endpoint_origin());
+        crate::application::extensibility::delegation::authorize_admin_request(
+            origin.as_deref(),
+            &context.token,
+            Some(&binding),
+            &method,
+            path,
+            station_client.device_id().as_deref(),
+        )
+        .map_err(|error| format!("D15 gateway delegation failed: {error}"))?
+    } else {
+        context.token.clone()
+    };
+
     match service_override {
         Some(base_url) => station_client.request_json_response_base_url(
             &base_url,
             http_method,
             &station_path,
-            &context.token,
+            &auth_token,
             query.as_deref(),
             body,
         ),
         None => station_client.request_json_response(
             http_method,
             &station_path,
-            &context.token,
+            &auth_token,
             query.as_deref(),
             body,
         ),
     }
     .map_err(|error| format!("network gateway request failed: {}", error))
+}
+
+/// Resolve the D15 binding from the UEA kernel record so the minted token is
+/// bound to the same `<id>@<revision>` the Host→Station registration used.
+/// Fails closed when the plugin has no kernel record.
+fn resolve_gateway_delegation_binding(
+    manifest: &AppletGatewayManifest,
+) -> Result<crate::application::extensibility::delegation::DelegationBinding, String> {
+    let kernel = crate::application::extensibility::shared_install_kernel();
+    let record = kernel
+        .get_installed(&manifest.id)
+        .map_err(|error| format!("load install record for {}: {error}", manifest.id))?
+        .ok_or_else(|| {
+            format!(
+                "plugin {} is not installed in the UEA kernel; install and register it \
+                 with the Station before gateway calls",
+                manifest.id
+            )
+        })?;
+    Ok(crate::application::extensibility::delegation::DelegationBinding::from_record(
+        &record.id,
+        &record.version,
+        &record.revision,
+    ))
 }
 
 fn resolve_station_service_path(
@@ -3680,6 +3759,44 @@ fn task_record_json(record: &AppletTaskRecord) -> Value {
     payload
 }
 
+/// Resolve a manifest-declared D14 agent binding to a concrete Station agent id.
+///
+/// Returns `Ok(None)` for legacy applets without a binding (request stays
+/// unpinned). For a binding it applies the fail-closed decision core against
+/// the persisted Station agent projection. The binding only reaches this point
+/// through a trusted active session whose manifest already granted the `agent`
+/// capability, so that session acceptance is the consent record; a finer
+/// per-bind interactive prompt can tighten this later.
+fn resolve_declared_agent_binding(
+    context: &AccessContext,
+    manifest: &AppletGatewayManifest,
+) -> Result<Option<String>, String> {
+    let Some(binding) = manifest.agent_binding.as_ref() else {
+        return Ok(None);
+    };
+    let domain_binding = AgentBinding {
+        agent_ref: binding.agent_ref.clone(),
+        require_consent: binding.require_consent,
+    };
+    let actor = context.actor_ptid.as_deref();
+    let default_agent_id = crate::application::agents::resolve_applet_agent_id(actor, "default");
+    let resolved_ref = resolve_agent_binding(
+        &domain_binding,
+        true,
+        default_agent_id.as_deref(),
+        |agent_ref| crate::application::agents::resolve_applet_agent_id(actor, agent_ref).is_some(),
+    )
+    .map_err(|error| format!("D14 agent binding rejected: {error}"))?;
+    // The decision core returns the ref for explicit agents; map it to the
+    // concrete Station id from the projection (default already is an id).
+    let concrete = crate::application::agents::resolve_applet_agent_id(actor, &resolved_ref)
+        .or(default_agent_id)
+        .ok_or_else(|| {
+            "D14 agent binding resolved without a concrete Station agent id".to_string()
+        })?;
+    Ok(Some(concrete))
+}
+
 fn handle_agent(
     station_client: &StationClient,
     context: &AccessContext,
@@ -3688,6 +3805,7 @@ fn handle_agent(
     request_id: &str,
     action: Option<&str>,
     params: Option<Value>,
+    manifest: &AppletGatewayManifest,
 ) -> Result<Value, String> {
     match action.ok_or_else(|| "agent capability requires an action".to_string())? {
         "startSession" | "start_session" => Ok(json!({
@@ -3702,11 +3820,17 @@ fn handle_agent(
                 .get("message")
                 .and_then(|value| value.as_str())
                 .ok_or_else(|| "agent.send requires params.message".to_string())?;
-            let body = json!({
-                "agentSessionId": params.get("agentSessionId").cloned(),
-                "message": message,
-                "metadata": params.get("metadata").cloned().unwrap_or_else(|| json!({})),
-            });
+            // D14: when the trusted manifest declares an agentBinding, the Host
+            // resolves it to an authorised Station agent and pins agentId. The
+            // applet-supplied params can never choose the agent. A binding that
+            // cannot be resolved fails closed instead of forwarding unpinned.
+            let resolved_agent_id = resolve_declared_agent_binding(context, manifest)?;
+            let body = build_agent_send_body(
+                message,
+                params.get("metadata"),
+                params.get("agentSessionId"),
+                resolved_agent_id.as_deref(),
+            );
             let response = station_client
                 .request_json(
                     Method::POST,
@@ -5817,6 +5941,7 @@ mod tests {
                 streaming: true,
                 executor: None,
             }],
+            agent_binding: None,
         }
     }
 
@@ -5844,6 +5969,7 @@ mod tests {
                 streaming: false,
             }],
             skills: vec![],
+            agent_binding: None,
         }
     }
 
@@ -5882,6 +6008,7 @@ mod tests {
                 streaming: true,
             }],
             skills: vec![],
+            agent_binding: None,
         }
     }
 
@@ -5971,6 +6098,194 @@ mod tests {
             resolve_station_service_path(&service, "/v1/notes:search").unwrap(),
             "/applets/note/v1/notes:search"
         );
+    }
+
+    // Pins the peers.dashboard R4 manifest prefixes to the real Station D15
+    // admin routes (`gateway/hertzadapter/admin.go` constants). The Station
+    // client sends paths verbatim (it does not prepend /api/v1), so the
+    // station prefix must be the full mount `/api/v1/extensibility`; a
+    // `/extensibility` station prefix would rewrite every call to a 404.
+    #[test]
+    fn dashboard_gateway_paths_map_to_the_real_d15_admin_routes() {
+        let service = AppletGatewayService {
+            id: "plugin-gateway".to_string(),
+            kind: "http".to_string(),
+            binding: "station-resolved".to_string(),
+            allowed_methods: vec!["GET".to_string(), "POST".to_string()],
+            allowed_paths: vec![
+                "/api/v1/extensibility/overview".to_string(),
+                "/api/v1/extensibility/plugins".to_string(),
+                "/api/v1/extensibility/plugins/install".to_string(),
+                "/api/v1/extensibility/plugins/uninstall".to_string(),
+                "/api/v1/extensibility/revocations".to_string(),
+            ],
+            public_path_prefix: Some("/api/v1/extensibility".to_string()),
+            station_path_prefix: Some("/api/v1/extensibility".to_string()),
+            streaming: false,
+        };
+
+        for path in [
+            "/api/v1/extensibility/overview",
+            "/api/v1/extensibility/plugins",
+            "/api/v1/extensibility/plugins/install",
+            "/api/v1/extensibility/plugins/uninstall",
+            "/api/v1/extensibility/revocations",
+        ] {
+            assert_eq!(
+                resolve_station_service_path(&service, path).unwrap(),
+                path,
+                "dashboard path must reach the identical Station route: {path}"
+            );
+        }
+    }
+
+    // Exact-source Journey: a real loopback Station serves the D15 mint and
+    // admin routes. `perform_network_request` must first exchange the session
+    // JWT for a delegated token, then present ONLY the delegated token to the
+    // admin route; the second call reuses the cached token (one mint total).
+    #[test]
+    fn plugin_gateway_network_exchanges_and_caches_delegated_token_over_http() {
+        use std::io::{Read, Write};
+        use std::net::TcpListener;
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        use std::sync::{Arc, Mutex};
+
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let mint_count = Arc::new(AtomicUsize::new(0));
+        let mint_auth = Arc::new(Mutex::new(String::new()));
+        let admin_auth = Arc::new(Mutex::new(Vec::<String>::new()));
+
+        let server_mints = mint_count.clone();
+        let server_mint_auth = mint_auth.clone();
+        let server_admin_auth = admin_auth.clone();
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let Ok(mut stream) = stream else { continue };
+                let mut raw = Vec::new();
+                let mut chunk = [0u8; 4096];
+                let (request_line, headers_text, body) = loop {
+                    let n = stream.read(&mut chunk).unwrap_or(0);
+                    if n == 0 {
+                        break (String::new(), String::new(), String::new());
+                    }
+                    raw.extend_from_slice(&chunk[..n]);
+                    if let Some(pos) = raw.windows(4).position(|w| w == b"\r\n\r\n") {
+                        let header_block = String::from_utf8_lossy(&raw[..pos]).to_string();
+                        let length = header_block
+                            .lines()
+                            .find_map(|line| {
+                                line.to_ascii_lowercase()
+                                    .strip_prefix("content-length:")
+                                    .and_then(|v| v.trim().parse::<usize>().ok())
+                            })
+                            .unwrap_or(0);
+                        let body_start = pos + 4;
+                        if raw.len() >= body_start + length {
+                            let line = header_block.lines().next().unwrap_or("").to_string();
+                            let auth = header_block
+                                .lines()
+                                .find(|l| l.to_ascii_lowercase().starts_with("authorization:"))
+                                .unwrap_or("")
+                                .to_string();
+                            let body = String::from_utf8_lossy(
+                                &raw[body_start..body_start + length],
+                            )
+                            .to_string();
+                            break (line, auth, body);
+                        }
+                    }
+                };
+
+                let respond = |stream: &mut std::net::TcpStream, payload: &str| {
+                    let response = format!(
+                        "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{payload}",
+                        payload.len()
+                    );
+                    let _ = stream.write_all(response.as_bytes());
+                };
+
+                if request_line.contains("/gateway/tokens") {
+                    server_mints.fetch_add(1, Ordering::SeqCst);
+                    *server_mint_auth.lock().unwrap() = headers_text;
+                    let parsed: serde_json::Value = serde_json::from_str(&body).unwrap();
+                    assert_eq!(parsed["pluginId"], "peers.dashboard");
+                    assert_eq!(parsed["installationId"], "peers.dashboard@rev-1");
+                    assert_eq!(parsed["scopes"][0], "admin.overview.read");
+                    respond(
+                        &mut stream,
+                        r#"{"token":"delegated-xyz","expiresAt":"2026-12-14T00:00:00Z"}"#,
+                    );
+                } else if request_line.contains("/extensibility/overview") {
+                    server_admin_auth.lock().unwrap().push(headers_text);
+                    respond(
+                        &mut stream,
+                        r#"{"allowed":true,"overview":{"pluginCount":1,"enabledCount":1,"pendingConsentCount":0,"revokedTokenCount":0}}"#,
+                    );
+                }
+            }
+        });
+
+        let manifest = AppletGatewayManifest {
+            id: "peers.dashboard".to_string(),
+            permissions: vec!["network.request".to_string()],
+            services: vec![AppletGatewayService {
+                id: "plugin-gateway".to_string(),
+                kind: "http".to_string(),
+                binding: "station-resolved".to_string(),
+                allowed_methods: vec!["GET".to_string(), "POST".to_string()],
+                allowed_paths: vec![
+                    "/api/v1/extensibility/overview".to_string(),
+                    "/api/v1/extensibility/plugins".to_string(),
+                    "/api/v1/extensibility/revocations".to_string(),
+                ],
+                public_path_prefix: Some("/api/v1/extensibility".to_string()),
+                station_path_prefix: Some("/api/v1/extensibility".to_string()),
+                streaming: false,
+            }],
+            skills: vec![],
+            agent_binding: None,
+        };
+        let context = AccessContext {
+            actor_ptid: Some("ptid-owner".to_string()),
+            token: "session-jwt".to_string(),
+        };
+        let client =
+            crate::application::station_runtime::client::StationClient::testing_unavailable();
+        let binding =
+            crate::application::extensibility::delegation::DelegationBinding::from_record(
+                "peers.dashboard", "0.1.0", "rev-1",
+            );
+        let params = json!({
+            "service": "plugin-gateway",
+            "path": "/api/v1/extensibility/overview",
+            "method": "GET",
+        });
+        let origin = format!("http://127.0.0.1:{port}");
+
+        let first = perform_network_request_inner(
+            &client, &context, &manifest, &params, "GET",
+            Some(origin.clone()), Some(binding.clone()),
+        )
+        .expect("first delegated gateway call succeeds");
+        assert_eq!(first.status, 200);
+        assert_eq!(first.body["overview"]["pluginCount"], 1);
+
+        let second = perform_network_request_inner(
+            &client, &context, &manifest, &params, "GET",
+            Some(origin), Some(binding),
+        )
+        .expect("cached delegated gateway call succeeds");
+        assert_eq!(second.status, 200);
+
+        assert_eq!(mint_count.load(Ordering::SeqCst), 1, "token minted once and cached");
+        assert!(mint_auth.lock().unwrap().contains("Bearer session-jwt"));
+        let admin_headers = admin_auth.lock().unwrap();
+        assert_eq!(admin_headers.len(), 2);
+        for header in admin_headers.iter() {
+            assert!(header.contains("Bearer delegated-xyz"), "admin call must use delegated token: {header}");
+            assert!(!header.contains("session-jwt"), "admin call must not leak session JWT");
+        }
     }
 
     #[test]
