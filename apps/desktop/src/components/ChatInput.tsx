@@ -12,8 +12,8 @@ import {
 import { Flexbox } from 'react-layout-kit';
 import { ActionIcon, Tag, toast } from '@lobehub/ui';
 import { theme } from 'antd';
-import { AlertTriangle, Clock3, RefreshCw, ServerCog } from 'lucide-react';
-import { Alert as PtAlert, Button as PtButton, TextArea, useCommandSuggestions, type CommandSuggestion } from '@peers-touch/ui';
+import { AlertTriangle, RefreshCw, ServerCog } from 'lucide-react';
+import { Alert as PtAlert, TextArea, useCommandSuggestions, type CommandSuggestion } from '@peers-touch/ui';
 import { useTranslation } from 'react-i18next';
 import { useChatStore, type ChatComposerAttachment } from '../store/chat';
 import { useAgentStore } from '../store/agent';
@@ -554,8 +554,10 @@ export function ChatInput({ placeholder: customPlaceholder, minHeight = 96 }: Ch
       return;
     }
     event.preventDefault();
-    handleSend();
-  }, [localView, dismissCommandInspection, commandSuggestions.onKeyDown, handleSend, mentionKeyDown, requestHistory.handleKeyDown]);
+    // While a turn is running, Enter admits the draft behind the active turn
+    // (FIFO) instead of trying to start a concurrent request.
+    handleSend(isStreaming ? 'TURN_ADMISSION_INTENT_QUEUE_ONLY' : undefined);
+  }, [localView, dismissCommandInspection, commandSuggestions.onKeyDown, handleSend, isStreaming, mentionKeyDown, requestHistory.handleKeyDown]);
 
   const clearToStationTopic = useCallback(async () => {
     if (!selectedAgentData || creatingTopic) return;
@@ -686,6 +688,7 @@ export function ChatInput({ placeholder: customPlaceholder, minHeight = 96 }: Ch
         gap={7}
         aria-live="polite"
         style={{
+          width: '100%',
           minWidth: 0,
           borderRadius: token.borderRadiusSM,
           background: token.colorFillQuaternary,
@@ -853,29 +856,12 @@ export function ChatInput({ placeholder: customPlaceholder, minHeight = 96 }: Ch
 
         <div className="sc-agent-composer__footer-actions">
           <CurrentTurnDirectionControl hasLocalAttachments={drafts.length > 0} />
-          {isStreaming && (
-            <PtButton
-              actionId="agent-add-to-queue"
-              data-pt-agent-composer-queue
-              emphasis="quiet"
-              density="compact"
-              leading={<Clock3 size={14} />}
-              availability={sendDisabled
-                ? { kind: 'disabled', reason: t(!input.trim() && readyAttachments.length === 0
-                  ? 'chat.queue.inputRequired' : uploading
-                    ? 'chat.queue.attachmentsUploading' : failed
-                       ? 'chat.queue.attachmentsFailed' : unavailableReason
-                         ? `chat.model.unavailable.${unavailableReason}` : 'chat.queue.readinessRequired') }
-                : undefined}
-              onActivate={() => handleSend('TURN_ADMISSION_INTENT_QUEUE_ONLY')}
-            >
-              {t('chat.queue.add')}
-            </PtButton>
-          )}
           <SendControl
             isStreaming={isStreaming}
             disabled={sendDisabled}
+            hasDraft={Boolean(input.trim() || readyAttachments.length > 0)}
             onSend={() => handleSend()}
+            onQueue={() => handleSend('TURN_ADMISSION_INTENT_QUEUE_ONLY')}
             onStop={stopStreaming}
           />
         </div>
