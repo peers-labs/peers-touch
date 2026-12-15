@@ -104,6 +104,9 @@
 .pa-topic-row__glyph { color: var(--pt-muted); flex: 0 0 auto; }
 .pa-topic-row-wrap { position: relative; display: flex; align-items: center; }
 .pa-topic-row-wrap .pa-topic-row { flex: 1; min-width: 0; }
+/* Rounded row cards need a visible interval so adjacent topics never read
+   as one joined surface. */
+.pa-topic-row-wrap + .pa-topic-row-wrap { margin-top: var(--pt-space-xs); }
 .pa-topic-row-wrap .pa-topic-row__menu {
   flex: 0 0 auto; opacity: 0; transition: opacity var(--pt-motion-fast) ease;
 }
