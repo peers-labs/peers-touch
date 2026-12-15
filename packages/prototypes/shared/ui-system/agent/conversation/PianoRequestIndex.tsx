@@ -14,37 +14,63 @@ export interface PianoRequestIndexProps {
   onNavigate: (id: string) => void;
   label: string;
   placement?: 'left' | 'right';
+  /** Forward wheel events over the rail to the transcript scroller. */
+  onWheelScroll?: (deltaY: number) => void;
 }
 
-/** Fixed dash pitch; kept in sync with the CSS custom property. */
-const PITCH = 28;
-const PAD_TOP = 26;
-const BASE_W = 15;
-const MAX_W = 44;
-const BASE_H = 3;
-const MAX_H = 7;
-const INFLUENCE_RADIUS = 120;
-const SPRING = 0.22;
+/**
+ * Compact centre-packed request rail (prototype candidate).
+ *
+ * Geometry is deliberately simple and fixed-gap:
+ *  - clear gap between dashes stays within [GAP_MIN, GAP_MAX] px;
+ *  - the whole pack is always centred ("向中心挤");
+ *  - the pack is allowed to occupy at most BAND_RATIO of the lane height,
+ *    i.e. it extends no more than 30% above/below the centre;
+ *  - when there are too many turns to fit that band at the minimum gap, the
+ *    track translates to follow the active turn and the outer dashes fade via
+ *    the rail mask ("超出部分虚化 + 滚动").
+ *
+ * The active turn is driven by transcript scroll (activeId); it is emphasised
+ * by width and carries a proximity magnet so scrolling always shows "which
+ * turn am I on". Pointer hover only previews a card and never owns selection.
+ */
+const THICK = 2; // dash thickness (quiet indicator)
+const GAP_MIN = 4; // smallest clear gap between dashes
+const GAP_MAX = 7; // largest clear gap between dashes
+const BAND_RATIO = 0.6; // max share of lane height for the solid centre band
+const BASE_W = 8; // resting dash length (short)
+const MAX_W = 15; // active / nearest dash length (still compact)
+const IDLE_W = 3; // collapsed length when idle (~1/3)
+const IDLE_CURRENT_W = 6.5; // the current-turn nub stays horizontally longer
+const BASE_H = 2;
+const MAX_H = 3.2;
+const IDLE_H = 1.1; // collapsed thickness when idle
+const LIFT_SPRING = 0.24;
+const OFFSET_SPRING = 0.16;
 const CARD_SPRING = 0.28;
+const ENGAGE_SPRING = 0.14;
+const SCROLL_PULSE_MS = 1100;
+const INDEX_RADIUS = 2.1; // tight scroll magnet: current + immediate neighbours
+
+const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
+
+interface RailMetrics {
+  gap: number;
+  pitch: number;
+  trackHeight: number;
+  pointerRadius: number;
+}
 
 const reduceMotion = () =>
   typeof window !== 'undefined' &&
   window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
-/**
- * Piano-magnetic request rail (prototype candidate).
- *
- * Every turn is a horizontal dash on a fixed pitch. A magnet (pointer Y)
- * lifts neighbouring dashes by a distance falloff; the nearest dash is the
- * "top" key and owns a preview card whose vertical centre tracks that key.
- * This is a draft interaction prototype — the proven mechanics are intended
- * to land in the shared @peers-touch/ui ConversationIndex after confirmation.
- */
 export function PianoRequestIndex({
-  items, activeId, onNavigate, label, placement = 'right',
+  items, activeId, onNavigate, label, placement = 'right', onWheelScroll,
 }: PianoRequestIndexProps) {
   const rootRef = useRef<HTMLElement | null>(null);
   const railRef = useRef<HTMLDivElement | null>(null);
+  const trackRef = useRef<HTMLDivElement | null>(null);
   const keysRef = useRef<Array<HTMLSpanElement | null>>([]);
   const cardRef = useRef<HTMLDivElement | null>(null);
   const cardQRef = useRef<HTMLDivElement | null>(null);
@@ -55,10 +81,13 @@ export function PianoRequestIndex({
   const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const count = items.length;
-  const geometry = useRef<Array<{ cy: number; lift: number; target: number }>>([]);
+  const geometry = useRef<Array<{ cy: number; lift: number }>>([]);
+  const metricsRef = useRef<RailMetrics>({ gap: GAP_MAX, pitch: THICK + GAP_MAX, trackHeight: 0, pointerRadius: 26 });
   const magnetY = useRef<number | null>(null);
+  const offset = useRef(0);
   const cardY = useRef(0);
-  const cardVisible = useRef(false);
+  const engage = useRef(0); // 0 = collapsed idle nubs, 1 = full indicator
+  const scrollPulseUntil = useRef(0);
   const activeIndexRef = useRef(0);
   const cursorIndex = useRef<number | null>(null);
 
@@ -67,19 +96,51 @@ export function PianoRequestIndex({
     return found >= 0 ? found : 0;
   }, [items, activeId]);
 
-  // Build the per-key geometry slots once per item count.
+  useEffect(() => { activeIndexRef.current = activeIndex; }, [activeIndex]);
+
+  // A turn change means the transcript scrolled: keep the rail expanded for a
+  // short pulse, then let it collapse back to quiet idle nubs.
   useEffect(() => {
-    geometry.current = items.map(() => ({ cy: 0, lift: 0, target: 0 }));
+    scrollPulseUntil.current = performance.now() + SCROLL_PULSE_MS;
+  }, [activeIndex]);
+
+  // Build per-key geometry slots once per item count.
+  useEffect(() => {
+    geometry.current = items.map(() => ({ cy: 0, lift: 0 }));
     keysRef.current = keysRef.current.slice(0, items.length);
   }, [items.length]);
 
   const layout = useCallback(() => {
     const rail = railRef.current;
     if (!rail) return;
-    const h = rail.clientHeight;
-    const total = Math.max(0, (count - 1) * PITCH);
-    const start = Math.max(PAD_TOP, (h - total) / 2);
-    geometry.current.forEach((slot, i) => { slot.cy = start + i * PITCH; });
+    const h = rail.clientHeight || 320;
+    const n = Math.max(1, count);
+    const bandHeight = h * BAND_RATIO;
+    // Gap that would make the pack exactly fill the centre band; clamp to the
+    // allowed seam range so a handful of turns stays tight and centred.
+    const fitGap = n > 1 ? (bandHeight - n * THICK) / (n - 1) : GAP_MAX;
+    const gap = clamp(fitGap, GAP_MIN, GAP_MAX);
+    const pitch = THICK + gap;
+    const trackHeight = n * THICK + (n - 1) * gap;
+    const metrics: RailMetrics = {
+      gap,
+      pitch,
+      trackHeight,
+      pointerRadius: clamp(pitch * 3, 18, 26),
+    };
+    metricsRef.current = metrics;
+
+    geometry.current.forEach((slot, i) => { slot.cy = i * pitch + THICK / 2; });
+    keysRef.current.forEach((key, i) => {
+      if (key) key.style.top = `${geometry.current[i]?.cy ?? 0}px`;
+    });
+
+    if (haloRef.current) {
+      const diameter = metrics.pointerRadius * 2;
+      haloRef.current.style.width = `${diameter}px`;
+      haloRef.current.style.height = `${diameter}px`;
+      haloRef.current.style.margin = `${-metrics.pointerRadius}px 0 0 ${-metrics.pointerRadius}px`;
+    }
   }, [count]);
 
   useLayoutEffect(() => {
@@ -94,6 +155,11 @@ export function PianoRequestIndex({
     return () => observer.disconnect();
   }, [layout]);
 
+  // Keep the track offset correct when the active turn jumps (navigation).
+  useEffect(() => {
+    layout();
+  }, [activeIndex, layout]);
+
   const clearCloseTimer = useCallback(() => {
     if (closeTimer.current !== null) {
       clearTimeout(closeTimer.current);
@@ -106,7 +172,7 @@ export function PianoRequestIndex({
     closeTimer.current = setTimeout(() => {
       magnetY.current = null;
       if (haloRef.current) haloRef.current.style.opacity = '0';
-    }, 180);
+    }, 160);
   }, [clearCloseTimer]);
 
   const setMagnetFromClientY = useCallback((clientY: number) => {
@@ -120,64 +186,118 @@ export function PianoRequestIndex({
     }
   }, []);
 
-  // Animation loop: proximity lift + card centre tracking.
+  // Non-passive wheel forwarding so the rail can scrub the transcript without
+  // also scrolling the portal page.
+  useEffect(() => {
+    const rail = railRef.current;
+    if (!rail || !onWheelScroll) return;
+    const handleWheel = (event: WheelEvent) => {
+      event.preventDefault();
+      onWheelScroll(event.deltaY);
+    };
+    rail.addEventListener('wheel', handleWheel, { passive: false });
+    return () => rail.removeEventListener('wheel', handleWheel);
+  }, [onWheelScroll]);
+
+  // Animation loop: scroll-driven width magnet + centre-following track.
   useEffect(() => {
     let frame = 0;
     const tick = () => {
       if (!rootRef.current?.isConnected) return;
       const reduce = reduceMotion();
       const geom = geometry.current;
-      let best = -1;
-      let bestLift = 0;
+      const m = metricsRef.current;
+      const h = railRef.current?.clientHeight || 320;
+      const activeIdx = activeIndexRef.current;
+
+      // Track translation: centre the whole pack when it fits, otherwise
+      // follow the active turn and clamp to the overflow range.
+      let targetOffset: number;
+      if (m.trackHeight <= h) {
+        targetOffset = (h - m.trackHeight) / 2;
+      } else {
+        const activeCenter = (activeIdx * m.pitch) + THICK / 2;
+        const desired = h / 2 - activeCenter;
+        targetOffset = clamp(desired, h - m.trackHeight, 0);
+      }
+      offset.current += (targetOffset - offset.current) * (reduce ? 1 : OFFSET_SPRING);
+      if (trackRef.current) {
+        trackRef.current.style.transform = `translate3d(0, ${offset.current.toFixed(2)}px, 0)`;
+      }
+
+      let pointerBest = -1;
+      let pointerBestLift = 0;
+      // While the pointer is on the rail it owns the magnet so the scroll
+      // current bar does not leave a second, disconnected focal point.
+      const pointerEngaged = magnetY.current !== null;
+
+      // Expand on hover or shortly after a scroll-driven turn change; otherwise
+      // collapse to tiny idle nubs so the rail never competes with content.
+      const engagedTarget = pointerEngaged || performance.now() < scrollPulseUntil.current ? 1 : 0;
+      engage.current += (engagedTarget - engage.current) * (reduce ? 1 : ENGAGE_SPRING);
+      const engagement = engage.current;
 
       geom.forEach((slot, i) => {
-        let target = 0;
+        // Scroll magnet: a smooth width falloff around the active turn. This is
+        // what makes the current position legible while the transcript scrolls.
+        const indexDistance = Math.abs(i - activeIdx);
+        const scrollProximity = Math.max(0, 1 - indexDistance / INDEX_RADIUS);
+        const scrollTarget = Math.pow(scrollProximity, 1.4);
+
+        // Pointer magnet in rail viewport coordinates.
+        let pointerTarget = 0;
         if (magnetY.current !== null) {
-          const distance = Math.abs(slot.cy - magnetY.current);
-          const proximity = Math.max(0, 1 - distance / INFLUENCE_RADIUS);
-          target = Math.pow(proximity, 1.5);
+          const viewCenter = slot.cy + offset.current;
+          const distance = Math.abs(viewCenter - magnetY.current);
+          const proximity = Math.max(0, 1 - distance / m.pointerRadius);
+          pointerTarget = Math.pow(proximity, 1.5);
+          if (pointerTarget > pointerBestLift) {
+            pointerBestLift = pointerTarget;
+            pointerBest = i;
+          }
         }
-        slot.target = target;
-        slot.lift += (target - slot.lift) * (reduce ? 1 : SPRING);
-        const lift = slot.lift;
+
+        const target = pointerEngaged ? pointerTarget : scrollTarget;
+        slot.lift += (target - slot.lift) * (reduce ? 1 : LIFT_SPRING);
+        const lift = slot.lift * engagement;
         const key = keysRef.current[i];
         if (key) {
-          const width = BASE_W + (MAX_W - BASE_W) * lift;
-          const height = BASE_H + (MAX_H - BASE_H) * lift;
+          const isCurrent = i === activeIdx;
+          // Idle nubs -> full dashes; the current turn stays horizontally longer
+          // so position is readable while collapsed (length, not thickness).
+          const idleWidth = isCurrent ? IDLE_CURRENT_W : IDLE_W;
+          const restingWidth = idleWidth + (BASE_W - idleWidth) * engagement;
+          const restingHeight = IDLE_H + (BASE_H - IDLE_H) * engagement;
+          const width = restingWidth + (MAX_W - BASE_W) * lift;
+          const height = restingHeight + (MAX_H - BASE_H) * lift;
           key.style.width = `${width.toFixed(2)}px`;
           key.style.height = `${height.toFixed(2)}px`;
-          key.style.top = `${slot.cy}px`;
-          key.style.transform = `translate(-50%, -50%) scaleY(${1 + 0.15 * lift})`;
+          key.style.transform = `translateY(-50%) scaleY(${1 + 0.12 * lift})`;
+          key.classList.toggle('pa-piano-key--current', isCurrent);
           key.classList.toggle('pa-piano-key--hot', lift > 0.18);
           key.classList.toggle('pa-piano-key--top', lift > 0.72);
         }
-        if (lift > bestLift) {
-          bestLift = lift;
-          best = i;
-        }
       });
 
-      const show = best >= 0 && bestLift > 0.12;
+      // Preview card is pointer-only; scroll never pops it open.
       const card = cardRef.current;
       if (card) {
-        if (show) {
-          activeIndexRef.current = best;
-          const item = items[best];
+        const pointerActive = magnetY.current !== null && pointerBest >= 0 && pointerBestLift > 0.12;
+        if (pointerActive) {
+          const item = items[pointerBest];
           if (item) {
             if (cardQRef.current) cardQRef.current.textContent = item.label;
             if (cardARef.current) cardARef.current.textContent = item.description ?? '';
             if (cardTimeRef.current) cardTimeRef.current.textContent = item.timeLabel ?? '';
-            if (cardChipRef.current) cardChipRef.current.textContent = `TURN ${String(best + 1).padStart(2, '0')}`;
+            if (cardChipRef.current) cardChipRef.current.textContent = `TURN ${String(pointerBest + 1).padStart(2, '0')}`;
           }
-          const targetY = geom[best]?.cy ?? 0;
+          const targetY = (geom[pointerBest]?.cy ?? 0) + offset.current;
           cardY.current += (targetY - cardY.current) * (reduce ? 1 : CARD_SPRING);
           card.style.top = `${cardY.current}px`;
           card.classList.add('is-on');
-          cardVisible.current = true;
-          rootRef.current?.setAttribute('data-active-index', String(best));
+          rootRef.current?.setAttribute('data-active-index', String(activeIdx));
         } else {
           card.classList.remove('is-on');
-          cardVisible.current = false;
         }
       }
       frame = requestAnimationFrame(tick);
@@ -188,31 +308,25 @@ export function PianoRequestIndex({
 
   useEffect(() => () => clearCloseTimer(), [clearCloseTimer]);
 
+  const navigateIndex = useCallback((index: number) => {
+    const item = items[index];
+    if (item) onNavigate(item.id);
+  }, [items, onNavigate]);
+
   const handleKeyDown = useCallback((event: React.KeyboardEvent<HTMLDivElement>) => {
     if (event.key === 'ArrowDown' || event.key === 'ArrowRight') {
       event.preventDefault();
       cursorIndex.current = Math.min(count - 1, (cursorIndex.current ?? activeIndex) + 1);
+      navigateIndex(cursorIndex.current);
     } else if (event.key === 'ArrowUp' || event.key === 'ArrowLeft') {
       event.preventDefault();
       cursorIndex.current = Math.max(0, (cursorIndex.current ?? activeIndex) - 1);
+      navigateIndex(cursorIndex.current);
     } else if (event.key === 'Enter' || event.key === ' ') {
-      const index = cursorIndex.current ?? activeIndexRef.current;
-      const item = items[index];
-      if (item) { event.preventDefault(); onNavigate(item.id); }
-      return;
-    } else {
-      return;
+      event.preventDefault();
+      navigateIndex(cursorIndex.current ?? activeIndexRef.current);
     }
-    const index = cursorIndex.current ?? 0;
-    const slot = geometry.current[index];
-    if (slot) {
-      magnetY.current = slot.cy;
-      if (haloRef.current) {
-        haloRef.current.style.top = `${slot.cy}px`;
-        haloRef.current.style.opacity = '1';
-      }
-    }
-  }, [activeIndex, count, items, onNavigate]);
+  }, [activeIndex, count, navigateIndex]);
 
   if (!count) return null;
 
@@ -240,16 +354,18 @@ export function PianoRequestIndex({
         onKeyDown={handleKeyDown}
       >
         <span ref={haloRef} className="pa-piano-halo" aria-hidden="true" />
-        {items.map((item, index) => (
-          <span
-            key={item.id}
-            ref={node => { keysRef.current[index] = node; }}
-            className="pa-piano-key"
-            data-index={index}
-            data-current={index === activeIndex || undefined}
-            onClick={() => onNavigate(item.id)}
-          />
-        ))}
+        <div ref={trackRef} className="pa-piano-track">
+          {items.map((item, index) => (
+            <span
+              key={item.id}
+              ref={node => { keysRef.current[index] = node; }}
+              className="pa-piano-key"
+              data-index={index}
+              data-current={index === activeIndex || undefined}
+              onClick={() => onNavigate(item.id)}
+            />
+          ))}
+        </div>
       </div>
 
       <div
@@ -269,11 +385,7 @@ export function PianoRequestIndex({
         <button
           type="button"
           className="pa-piano-card__go"
-          onClick={() => {
-            const index = activeIndexRef.current;
-            const item = items[index];
-            if (item) onNavigate(item.id);
-          }}
+          onClick={() => navigateIndex(activeIndexRef.current)}
         >
           跳转到该会话 ↵
         </button>

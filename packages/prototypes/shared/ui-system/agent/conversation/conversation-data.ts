@@ -279,9 +279,69 @@ const SHORT: readonly ConversationMessage[] = [
   },
 ];
 
+/**
+ * Build one user + one assistant message per turn so the piano rail can be
+ * judged at a realistic turn count. `prefix` keeps ids unique per specimen.
+ */
+function buildPianoTurns(questions: readonly string[], prefix: string): readonly ConversationMessage[] {
+  return questions.flatMap((question, i) => {
+    const n = String(i + 1).padStart(2, '0');
+    const user: ConversationMessage = {
+      id: `${prefix}-u-${n}`, turnId: `${prefix}-turn-${n}`, role: 'user', status: 'completed',
+      timestamp: `${9 + Math.floor(i / 4)}:${String((i * 7) % 60).padStart(2, '0')}`,
+      content: question,
+    };
+    const assistant: ConversationMessage = {
+      id: `${prefix}-a-${n}`, turnId: `${prefix}-turn-${n}`, role: 'assistant', status: 'completed',
+      timestamp: `${9 + Math.floor(i / 4)}:${String((i * 7 + 1) % 60).padStart(2, '0')}`,
+      model: 'Seed2.1-Pro',
+      content: `第 ${i + 1} 步：${question}——已按证据核对，给出可执行结论与下一步，等待你确认后继续。`,
+    };
+    return [user, assistant];
+  });
+}
+
+/**
+ * Fourteen short turns for the piano-magnetic density specimen. It matches
+ * the reference crop (~a dozen dashes) so thinness and pitch can be compared
+ * directly, while the adaptive pitch still keeps the rail inside one lane.
+ */
+const PIANO_TURN_QUESTIONS = [
+  '先梳理这次授权问题的时间线',
+  '白屏标签页的发起入口在哪',
+  '链接里缺少 # 片段会怎样',
+  '把报错 link is incomplete 翻译成操作语言',
+  'OMOP 数据源需要哪些字段',
+  '核对发起授权的 App ID',
+  '为什么回调地址被拒绝',
+  '补一份完整的授权步骤清单',
+  '区分开发者身份与应用绑定',
+  '重试前要清理哪些本地状态',
+  '把方案压缩成三步给对方',
+  '记录这次的坑到记忆',
+  '生成可转发的结论摘要',
+  '最后给一个更稳的长期建议',
+];
+
+const PIANO_DENSITY: readonly ConversationMessage[] = buildPianoTurns(PIANO_TURN_QUESTIONS, 'piano');
+
+/** Sixty turns force the minimum gap and overflow the centre band, exercising
+ *  edge fade plus scroll-follow translation. */
+const PIANO_STRESS_STEMS = [
+  '核对授权链路', '补充错误证据', '调整回调配置', '复测登录流程', '整理时间线',
+  '比对环境变量', '压缩结论摘要', '登记排查记忆', '生成转发文案', '给出长期建议',
+];
+const PIANO_STRESS_QUESTIONS = Array.from(
+  { length: 60 },
+  (_, i) => `${PIANO_STRESS_STEMS[i % PIANO_STRESS_STEMS.length]}（第 ${i + 1} 次追问）`,
+);
+const PIANO_STRESS: readonly ConversationMessage[] = buildPianoTurns(PIANO_STRESS_QUESTIONS, 'piano-stress');
+
 export const SEED_CONVERSATIONS: Readonly<Record<string, readonly ConversationMessage[]>> = {
   default: FLAGSHIP,
   'topic-dogfood': FLAGSHIP,
+  'topic-piano-density': PIANO_DENSITY,
+  'topic-piano-stress': PIANO_STRESS,
 };
 
 export function seedForTopic(topicId: string): readonly ConversationMessage[] {

@@ -10,9 +10,8 @@ import { MessageBubble } from './MessageBubble';
 import type { AttachmentView } from './types';
 import type { ConversationController } from './useConversations';
 import { requestForResult } from './result-state';
-import { RequestIndex } from './RequestIndex';
 import { PianoRequestIndex } from './PianoRequestIndex';
-import { useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { ThreadPreview } from './ThreadPreview';
 import { WorkbenchRail } from '../workbench/WorkbenchRail';
 import { WORKBENCH_TOOLS } from '../workbench/workbench-data';
@@ -38,8 +37,37 @@ export function ConversationPane({ topicId, topicTitle, controller, extensions, 
   const copy = prefs.locale === 'zh-CN' ? zhChat : enChat;
   const session = controller.session;
   const [showThread, setShowThread] = useState(false);
-  const [railMode, setRailMode] = useState<'piano' | 'classic'>('piano');
   const [search, setSearch] = useState({ topicId, open: false, query: '', activeId: null as string | null });
+  // Scroll-synced piano rail: the active user turn is derived from the
+  // transcript scroll position so the rail magnet follows reading position.
+  const messageScrollRef = useRef<HTMLDivElement | null>(null);
+  const [scrollActiveId, setScrollActiveId] = useState<string | null>(null);
+  const scrollRafRef = useRef<number | null>(null);
+  const userIdsRef = useRef<readonly string[]>([]);
+  const computeActiveFromScroll = useCallback((container: HTMLElement) => {
+    const ids = userIdsRef.current;
+    if (ids.length === 0) return;
+    const focusLine = container.getBoundingClientRect().top + container.clientHeight * 0.5;
+    let current = ids[0];
+    for (const id of ids) {
+      const element = document.getElementById(`request-${id}`);
+      if (element && element.getBoundingClientRect().top <= focusLine) current = id;
+      else break;
+    }
+    setScrollActiveId(previous => (previous === current ? previous : current));
+  }, []);
+  useLayoutEffect(() => {
+    const container = messageScrollRef.current;
+    if (!container) return;
+    container.scrollTop = 0;
+    const raf = requestAnimationFrame(() => computeActiveFromScroll(container));
+    return () => cancelAnimationFrame(raf);
+  }, [topicId, computeActiveFromScroll]);
+  const messageCount = session?.messages.length ?? 0;
+  useEffect(() => {
+    const container = messageScrollRef.current;
+    if (container) computeActiveFromScroll(container);
+  }, [messageCount, computeActiveFromScroll]);
   if (search.topicId !== topicId) setSearch({ topicId, open: false, query: '', activeId: null });
   const needle = search.query.trim().toLocaleLowerCase();
   const results = needle ? (session?.messages ?? []).filter(message =>
@@ -108,6 +136,15 @@ export function ConversationPane({ topicId, topicTitle, controller, extensions, 
         kind: 'file', sizeLabel: t('agent.context.reference'), source: 'artifact', path: tool.path,
       })));
   const requestMessages = (session.messages ?? []).filter(message => message.role === 'user');
+  userIdsRef.current = requestMessages.map(message => message.id);
+  const handleMessageScroll = (event: React.UIEvent<HTMLDivElement>) => {
+    const container = event.currentTarget;
+    if (scrollRafRef.current !== null) return;
+    scrollRafRef.current = requestAnimationFrame(() => {
+      scrollRafRef.current = null;
+      computeActiveFromScroll(container);
+    });
+  };
   const requestItems = requestMessages.map((message) => {
     const nextAssistant = session.messages
       .slice(session.messages.indexOf(message) + 1)
@@ -126,14 +163,6 @@ export function ConversationPane({ topicId, topicTitle, controller, extensions, 
       <Flex direction="row" align="center" gap={8}>
         <Button actionId="agent.outputs.examples" emphasis="quiet" density="compact"
           label="查看执行与产出示例" onActivate={controller.openOutputExamples} />
-        <span className="pa-rail-mode-switch" role="group" aria-label="请求轨道样式">
-          <Button actionId="agent.rail.mode.piano" density="compact"
-            emphasis={railMode === 'piano' ? 'primary' : 'quiet'}
-            label="钢琴磁吸" onActivate={() => setRailMode('piano')} />
-          <Button actionId="agent.rail.mode.classic" density="compact"
-            emphasis={railMode === 'classic' ? 'primary' : 'quiet'}
-            label="经典圆点" onActivate={() => setRailMode('classic')} />
-        </span>
         {topicId.startsWith('topic-output-examples-') && <span>原型模拟</span>}
       </Flex>
       <Flex direction="row" align="stretch" className="pa-conversation-reading">
@@ -141,25 +170,18 @@ export function ConversationPane({ topicId, topicTitle, controller, extensions, 
         aria-label={t('agent.workbench.title')}>
         {rail}
       </ScrollArea>
-      {railMode === 'piano' ? (
-        <PianoRequestIndex
-          items={requestItems}
-          activeId={activeRequestId}
-          label="请求导航"
-          placement="right"
-          onNavigate={id => {
-            document.getElementById(`request-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-          }}
-        />
-      ) : (
-        <RequestIndex items={requestMessages.map(message => ({
-          id: message.id, label: message.content || '附件',
-        }))} activeId={activeRequestId}
-          label="请求导航" listLabel="请求列表" placement="right" appearance="glass" onNavigate={id => {
-            document.getElementById(`request-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-          }} />
-      )}
-      <ScrollArea className="pa-message-list" scrollbarVisibility="activity" aria-label={topicTitle}>
+      <PianoRequestIndex
+        items={requestItems}
+        activeId={scrollActiveId ?? activeRequestId}
+        label="请求导航"
+        placement="right"
+        onNavigate={id => {
+          document.getElementById(`request-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }}
+        onWheelScroll={deltaY => messageScrollRef.current?.scrollBy({ top: deltaY })}
+      />
+      <ScrollArea ref={messageScrollRef} className="pa-message-list" scrollbarVisibility="activity"
+        aria-label={topicTitle} onScroll={handleMessageScroll}>
         <div className="pa-message-list__inner" aria-label={topicTitle}>
           {session.messages.map(message => (
             <div key={message.id} id={`request-${message.id}`} data-located={search.activeId === message.id || undefined}>
