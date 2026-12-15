@@ -291,6 +291,9 @@ function MomentsPageInner({
     ReadonlySet<string>
   >(() => new Set());
   const [scrollElement, setScrollElement] = useState<HTMLDivElement | null>(null);
+  // Back-to-top is a scroll-depth affordance (matches Desktop): hidden at the
+  // top of the feed and revealed only after the user scrolls down.
+  const [showBackToTop, setShowBackToTop] = useState(false);
   const privateStateScopeKey = [
     projection?.scope?.stationPeerId ?? '',
     projection?.scope?.actorPtid ?? '',
@@ -447,6 +450,15 @@ function MomentsPageInner({
   const handleRetry = useCallback(() => {
     triggerRefresh();
   }, [triggerRefresh]);
+
+  // Reveal the back-to-top tile only after meaningful downward scroll.
+  useEffect(() => {
+    if (!scrollElement) return;
+    const update = () => setShowBackToTop(scrollElement.scrollTop > 240);
+    update();
+    scrollElement.addEventListener('scroll', update, { passive: true });
+    return () => scrollElement.removeEventListener('scroll', update);
+  }, [scrollElement]);
 
   const handleExploreSort = useCallback(
     (sort: TimelineSort) => {
@@ -687,7 +699,10 @@ function MomentsPageInner({
         </Button>
         <IconButton actionId="moments.feed.top" density="comfortable" emphasis="quiet"
           iconId="arrow-up" label={t('mobile.moments.feed.backToTop')}
-          onActivate={(event) => event.currentTarget.closest('.page-container')?.scrollTo({ top: 0, behavior: 'auto' })} />
+          className={`moments-back-to-top${showBackToTop ? ' is-visible' : ''}`}
+          aria-hidden={!showBackToTop}
+          tabIndex={showBackToTop ? 0 : -1}
+          onActivate={(event) => event.currentTarget.closest('.page-container')?.scrollTo({ top: 0, behavior: 'smooth' })} />
         </span>
       </div>
 

@@ -830,6 +830,20 @@
   box-shadow: none;
 }
 
+/* Back-to-top is revealed only after scrolling (Desktop parity). */
+.mobile-moments-page .moments-back-to-top {
+  opacity: 0;
+  transform: translateY(-4px) scale(0.92);
+  pointer-events: none;
+  transition: opacity 160ms ease, transform 160ms ease;
+}
+
+.mobile-moments-page .moments-back-to-top.is-visible {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+  pointer-events: auto;
+}
+
 .mobile-moments-page .mobile-moments-feed-tools [data-action-id='moments.feed.top']:hover {
   background: var(--pt-subtle, #f6f7f6);
   color: var(--pt-text, #171a1c);
