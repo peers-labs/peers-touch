@@ -11,6 +11,7 @@ import type { AttachmentView } from './types';
 import type { ConversationController } from './useConversations';
 import { requestForResult } from './result-state';
 import { RequestIndex } from './RequestIndex';
+import { PianoRequestIndex } from './PianoRequestIndex';
 import { useState, type ReactNode } from 'react';
 import { ThreadPreview } from './ThreadPreview';
 import { WorkbenchRail } from '../workbench/WorkbenchRail';
@@ -37,6 +38,7 @@ export function ConversationPane({ topicId, topicTitle, controller, extensions, 
   const copy = prefs.locale === 'zh-CN' ? zhChat : enChat;
   const session = controller.session;
   const [showThread, setShowThread] = useState(false);
+  const [railMode, setRailMode] = useState<'piano' | 'classic'>('piano');
   const [search, setSearch] = useState({ topicId, open: false, query: '', activeId: null as string | null });
   if (search.topicId !== topicId) setSearch({ topicId, open: false, query: '', activeId: null });
   const needle = search.query.trim().toLocaleLowerCase();
@@ -105,12 +107,33 @@ export function ConversationPane({ topicId, topicTitle, controller, extensions, 
         id: `artifact:${message.id}:${tool.id}`, name: tool.path!.split('/').pop()!,
         kind: 'file', sizeLabel: t('agent.context.reference'), source: 'artifact', path: tool.path,
       })));
+  const requestMessages = (session.messages ?? []).filter(message => message.role === 'user');
+  const requestItems = requestMessages.map((message) => {
+    const nextAssistant = session.messages
+      .slice(session.messages.indexOf(message) + 1)
+      .find(candidate => candidate.role === 'assistant');
+    return {
+      id: message.id,
+      label: message.content || '附件',
+      description: nextAssistant?.content || '',
+      timeLabel: '',
+    };
+  });
+  const activeRequestId = requestMessages.at(-1)?.id ?? null;
   return (
     <Flex className="pa-conversation-pane" direction="column">
       {controller.storageUnavailable && <Alert tone="warning" title={t('agent.wb.branches.storageUnavailable')} />}
       <Flex direction="row" align="center" gap={8}>
         <Button actionId="agent.outputs.examples" emphasis="quiet" density="compact"
           label="查看执行与产出示例" onActivate={controller.openOutputExamples} />
+        <span className="pa-rail-mode-switch" role="group" aria-label="请求轨道样式">
+          <Button actionId="agent.rail.mode.piano" density="compact"
+            emphasis={railMode === 'piano' ? 'primary' : 'quiet'}
+            label="钢琴磁吸" onActivate={() => setRailMode('piano')} />
+          <Button actionId="agent.rail.mode.classic" density="compact"
+            emphasis={railMode === 'classic' ? 'primary' : 'quiet'}
+            label="经典圆点" onActivate={() => setRailMode('classic')} />
+        </span>
         {topicId.startsWith('topic-output-examples-') && <span>原型模拟</span>}
       </Flex>
       <Flex direction="row" align="stretch" className="pa-conversation-reading">
@@ -118,12 +141,24 @@ export function ConversationPane({ topicId, topicTitle, controller, extensions, 
         aria-label={t('agent.workbench.title')}>
         {rail}
       </ScrollArea>
-      <RequestIndex items={session.messages.filter(message => message.role === 'user').map(message => ({
-        id: message.id, label: message.content || '附件',
-      }))} activeId={session.messages.filter(message => message.role === 'user').at(-1)?.id}
-        label="请求导航" listLabel="请求列表" placement="right" appearance="glass" onNavigate={id => {
-          document.getElementById(`request-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        }} />
+      {railMode === 'piano' ? (
+        <PianoRequestIndex
+          items={requestItems}
+          activeId={activeRequestId}
+          label="请求导航"
+          placement="right"
+          onNavigate={id => {
+            document.getElementById(`request-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          }}
+        />
+      ) : (
+        <RequestIndex items={requestMessages.map(message => ({
+          id: message.id, label: message.content || '附件',
+        }))} activeId={activeRequestId}
+          label="请求导航" listLabel="请求列表" placement="right" appearance="glass" onNavigate={id => {
+            document.getElementById(`request-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          }} />
+      )}
       <ScrollArea className="pa-message-list" scrollbarVisibility="activity" aria-label={topicTitle}>
         <div className="pa-message-list__inner" aria-label={topicTitle}>
           {session.messages.map(message => (
@@ -149,7 +184,7 @@ export function ConversationPane({ topicId, topicTitle, controller, extensions, 
           const status = direction.status === 'pending' && session.running?.id !== direction.turnId ? 'unapplied' : direction.status;
           const statusLabel = copy[status === 'applied' ? 'chat.input.resource.directionApplied'
             : status === 'pending' ? 'chat.input.resource.directionPending'
-            : status === 'withdrawn' ? 'chat.input.resource.withdrawn' : 'chat.input.resource.directionUnapplied'];
+            : status === 'withdrawn' ? 'chat.input.resource.directionUnapplied' : 'chat.input.resource.directionUnapplied'];
           return <Flex key={direction.id} direction="row" align="center" gap={4} data-pt-resource-direction={status}>
             <span>{statusLabel}</span>
             <span>{direction.resources.map(item => item.name).join(' · ')}</span>
@@ -169,8 +204,7 @@ export function ConversationPane({ topicId, topicTitle, controller, extensions, 
         <Composer key={topicId} draft={controller.draft!} streaming={!!session.running} paused={session.paused}
           catalog={catalog}
           executionSpaceId={session.executionSpaceId} onBindSpace={controller.bindSpace}
-          resourceTargets={controller.resourceTargets} resourceTarget={controller.resourceTarget}
-          onResourceTargetChange={controller.selectResourceTarget}
+          resourceTargets={controller.resourceTargets} resourceTarget={controller.selectResourceTarget}
           directionEditing={!!session.directionEdit}
           directionUnavailable={!!session.directionEdit && (session.running?.id !== session.directionEdit.turnId
             || session.running?.boundary !== 'settled')}

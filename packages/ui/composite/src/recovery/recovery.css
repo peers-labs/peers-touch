@@ -9,9 +9,12 @@
 .ptc-recovery-heading h2 { margin: 0; color: var(--pt-text); font-size: 13px; font-weight: 600; }
 .ptc-recovery-heading p, .ptc-recovery p { margin: 4px 0 0; color: var(--pt-secondary); font-size: 12px; line-height: 1.6; }
 .ptc-recovery-heading > div { min-width: 0; }
-.ptc-recovery-status-control { display: flex; align-items: center; gap: 8px; min-height: 24px; }
+.ptc-recovery-status-control { display: flex; align-items: center; justify-content: flex-end; gap: 8px; min-height: 24px; }
 .ptc-recovery-status-retry { display: inline-flex; }
-.ptc-recovery-status-retry[data-visible="false"] { visibility: hidden; }
+/* Collapse the hidden retry action entirely so the status tag keeps the same
+   right edge as the protection tag on the row below (visibility:hidden used
+   to reserve its width and push "Uploaded" left). */
+.ptc-recovery-status-retry[data-visible="false"] { display: none; }
 .ptc-recovery-notice { padding: 12px 16px; overflow-wrap: anywhere; }
 .ptc-recovery-phrase { width: 100%; display: flex; flex-direction: column; gap: 10px; }
 .ptc-recovery-phrase-actions { display: flex; gap: 8px; }
@@ -22,6 +25,7 @@
 .ptc-recovery-footer { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 12px 16px; }
 .ptc-recovery-restore { display: flex; flex-direction: column; gap: 12px; }
 .ptc-recovery-restore p { margin: 0; color: var(--pt-secondary); font-size: 13px; }
+.ptc-recovery-restore [data-recovery-forgot-phrase] { align-self: flex-start; padding-inline: 0; }
 @media (max-width: 700px) {
   .ptc-recovery-heading { flex-wrap: wrap; }
   .ptc-recovery-words { grid-template-columns: repeat(3, minmax(0, 1fr)); }

@@ -37,7 +37,10 @@ function MomentsSessionView() {
   const feedback = useScopedFeedback();
   useEffect(() => {
     const errors = [
-      { id: 'moments.public-feed.read', error: readError, category: 'function' as const },
+      // Public-feed identity/writer notices are account-state guidance, not a
+      // blocking function failure: keep them in the single bottom-right stack
+      // so read/recovery prompts never split across top and bottom corners.
+      { id: 'moments.public-feed.read', error: readError, category: 'process' as const },
       { id: 'moments.public-feed.recovery', error: recoveryError, category: 'process' as const },
     ];
     for (const { id, error, category } of errors) {

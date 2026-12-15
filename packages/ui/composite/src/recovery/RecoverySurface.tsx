@@ -31,12 +31,13 @@ export function RecoverySurface({
   const mounted = useRef(true);
   const [restoreOpen, setRestoreOpen] = useState(false);
   const [restoreInput, setRestoreInput] = useState('');
+  const [forgotOpen, setForgotOpen] = useState(false);
   useEffect(() => {
     mounted.current = true;
     return () => { mounted.current = false; };
   }, []);
   useEffect(() => {
-    if (restored) { setRestoreInput(''); setRestoreOpen(false); }
+    if (restored) { setRestoreInput(''); setForgotOpen(false); setRestoreOpen(false); }
   }, [restored]);
   const busy = generating || (model.loading && !model.statusKnown) || model.creating || model.restoring;
   const refreshStatus = async () => {
@@ -79,6 +80,7 @@ export function RecoverySurface({
   const closeRestore = () => {
     if (model.restoring) return;
     setRestoreInput('');
+    setForgotOpen(false);
     setRestoreOpen(false);
     onRestoreInputChange();
   };
@@ -96,9 +98,10 @@ export function RecoverySurface({
       <div className="ptc-recovery-heading">
         <div><h2>{c.title}</h2><p>{c.subtitle}</p></div>
         <Button actionId="recovery-restore-open" data-recovery-restore-open density="compact"
-          emphasis="quiet" label={c.restoreOpen} title={restoreReason}
+          emphasis="secondary" leading={<Icon iconId="archive-restore" size={15} />}
+          label={c.restoreOpen} title={restoreReason}
           availability={restoreReason ? { kind: 'disabled', reason: restoreReason } : undefined}
-          onActivate={() => { setRestoreOpen(true); onRestoreInputChange(); }} />
+          onActivate={() => { setForgotOpen(false); setRestoreOpen(true); onRestoreInputChange(); }} />
       </div>
       <ListSection inset>
         <ListRow label={c.backupStatus} description={time ?? (!model.exists ? c.noBackup : undefined)}
@@ -178,6 +181,13 @@ export function RecoverySurface({
             value={restoreInput} disabled={model.restoring} placeholder={c.restorePlaceholder}
             onValueChange={value => { setRestoreInput(value); onRestoreInputChange(); }} />
           <span>{wordCount}/24</span>
+          <Button actionId="recovery-forgot-phrase" data-recovery-forgot-phrase density="compact"
+            emphasis="quiet" leading={<Icon iconId="key-round" size={14} />}
+            aria-expanded={forgotOpen} label={c.forgotPhrase}
+            onActivate={() => setForgotOpen(open => !open)} />
+          {forgotOpen && (
+            <Alert variant="inline" tone="warning" title={c.forgotPhrase} description={c.forgotPhraseHelp} />
+          )}
           <Alert variant="inline" tone="info" title={c.restoreInfo} />
         </div>
       </Dialog>

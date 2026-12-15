@@ -744,6 +744,30 @@ body:has([data-chat-rail-resize][data-dragging='true']) {
   min-height: 28px;
   border-radius: 6px;
 }
+/* The whole action bar — including the terminal-error delete-only row — stays
+   hidden at rest and appears only when the message row is hovered or
+   keyboard-focused, matching the topic-row menu and artifact actions. */
+.sc-assistant-message .sc-msg-actions-bar,
+.sc-user-message .sc-msg-actions-bar {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 160ms ease;
+}
+.sc-assistant-message.is-hovered .sc-msg-actions-bar,
+.sc-assistant-message:hover .sc-msg-actions-bar,
+.sc-assistant-message:focus-within .sc-msg-actions-bar,
+.sc-user-message.is-hovered .sc-msg-actions-bar,
+.sc-user-message:hover .sc-msg-actions-bar,
+.sc-user-message:focus-within .sc-msg-actions-bar,
+.sc-msg-actions-bar:focus-within,
+.sc-msg-actions-bar:has([aria-expanded='true']) {
+  opacity: 1;
+  pointer-events: auto;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sc-assistant-message .sc-msg-actions-bar,
+  .sc-user-message .sc-msg-actions-bar { transition: none; }
+}
 
 /* Quiet ghost mini icon button (message card copy/delete). */
 .sc-mini-button {
