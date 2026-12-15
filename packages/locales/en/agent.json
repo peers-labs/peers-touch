@@ -868,6 +868,8 @@
   "agent.chat.navigation.label": "Locate conversation task",
   "agent.chat.navigation.list": "Conversation tasks",
   "agent.chat.navigation.attachment": "Attachment task",
+  "agent.chat.navigation.jump": "Jump to this turn",
+  "agent.chat.navigation.turn": "Turn {{n}}",
   "agent.chat.workflow": "Workflow",
   "agent.chat.collapsePanel": "Collapse panel",
   "agent.chat.expandPanel": "Expand panel",

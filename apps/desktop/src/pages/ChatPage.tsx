@@ -192,6 +192,10 @@ export function ChatPage({ narrow }: { onOpenProfile?: () => void; narrow?: bool
           listLabel={t('agent.chat.navigation.list')}
           placement="right"
           appearance="glass"
+          variant="piano"
+          navigateLabel={t('agent.chat.navigation.jump')}
+          turnLabel={(turnNumber) => t('agent.chat.navigation.turn', { n: turnNumber })}
+          onWheelScroll={(deltaY) => scrollRef.current?.scrollBy({ top: deltaY })}
           onNavigate={id => {
             setSearchQuery('');
             pinConversationIndex(id);

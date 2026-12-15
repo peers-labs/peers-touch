@@ -6,6 +6,7 @@ import {
   type MutableRefObject, type RefObject,
 } from 'react';
 import { Popover } from './overlays';
+import { PianoConversationRail } from './piano-conversation-index';
 import './conversation-index.css';
 
 export interface ConversationIndexItem {
@@ -24,6 +25,17 @@ export interface ConversationIndexProps {
   placement?: 'left' | 'right';
   /** Frosted surface for a list that overlays reading content. */
   appearance?: 'raised' | 'glass';
+  /**
+   * `dots` is the default compact dot rail with the choice card. `piano` is
+   * the opt-in centre-packed magnetic dash rail with a hover preview card.
+   */
+  variant?: 'dots' | 'piano';
+  /** Localized label for the piano preview card's go action. */
+  navigateLabel?: string;
+  /** Localized piano chip formatter; receives the 1-based turn number. */
+  turnLabel?: (turnNumber: number) => string;
+  /** Forward wheel deltas over the piano rail to the transcript scroller. */
+  onWheelScroll?: (deltaY: number) => void;
 }
 
 /** Fixed row pitch in the choice card. The CSS row height consumes it too. */
@@ -210,7 +222,8 @@ const HOVER_CLOSE_DELAY_MS = 200;
  */
 export function ConversationIndex({
   items, activeId, onNavigate, label, listLabel, disabled = false,
-  placement = 'right', appearance = 'glass',
+  placement = 'right', appearance = 'glass', variant = 'dots',
+  navigateLabel, turnLabel, onWheelScroll,
 }: ConversationIndexProps) {
   const count = items.length;
   const [open, setOpen] = useState(false);
@@ -297,7 +310,13 @@ export function ConversationIndex({
 
   return <nav className="pt-conversation-index" aria-label={label}
     data-pt-conversation-index data-count={count} data-open={open || undefined}
-    data-disabled={disabled || undefined} data-placement={placement}>
+    data-disabled={disabled || undefined} data-placement={placement}
+    data-variant={variant === 'piano' ? 'piano' : undefined}>
+    {variant === 'piano' ? (
+      <PianoConversationRail items={items} activeId={activeId} onNavigate={onNavigate}
+        label={label} placement={placement} disabled={disabled}
+        navigateLabel={navigateLabel} turnLabel={turnLabel} onWheelScroll={onWheelScroll} />
+    ) : (
     <Popover open={open} onOpenChange={handleOpenChange}
       placement={placement} label={listLabel} className="pt-conversation-index-popover"
       appearance={appearance} overlapAnchor centerAlong gap={0}
@@ -311,6 +330,7 @@ export function ConversationIndex({
         onPointerLeave={scheduleClose}
         onClick={handleRailClick} />
     </Popover>
+    )}
   </nav>;
 }
 

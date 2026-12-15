@@ -1,0 +1,228 @@
+/* Piano-magnetic conversation request rail.
+   Geometry values mirror piano-conversation-index.tsx; color/material use
+   Peers tokens so the rail inherits the root UIProvider light/dark theme. */
+
+.pt-conversation-index[data-variant='piano'] {
+  /* Match the production 28px index lane (see conversationLayout). */
+  width: 28px;
+  align-items: stretch;
+}
+
+/* The shared rail class supplies the contract/anchor hook; the piano modifiers
+   override the dot-button chrome without touching the default dots rendering. */
+.pt-conversation-index-rail.pt-piano-rail {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  border-radius: var(--pt-radius-md, 10px);
+  touch-action: none;
+  cursor: pointer;
+}
+
+.pt-conversation-index-rail.pt-piano-rail:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 2px var(--pt-focus, var(--pt-accent, #3b6ef6));
+}
+
+.pt-piano-rail {
+  position: relative;
+  /* Outer 30% fade the overflow dashes; the central band stays fully solid. */
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent 0%,
+    black 30%,
+    black 70%,
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    transparent 0%,
+    black 30%,
+    black 70%,
+    transparent 100%
+  );
+}
+
+.pt-piano-track {
+  position: absolute;
+  inset: 0;
+  will-change: transform;
+  transition: transform var(--pt-motion-fast, 160ms) var(--pt-motion-out, cubic-bezier(0.22, 1, 0.36, 1));
+}
+
+.pt-piano-halo {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  border-radius: 50%;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--pt-accent, #3b6ef6) 7%, transparent),
+    transparent 68%
+  );
+  transition: opacity 160ms ease;
+}
+
+.pt-piano-key {
+  position: absolute;
+  left: 2px;
+  top: 0;
+  border-radius: 999px;
+  background: var(--pt-muted, #c6cad3);
+  transform-origin: left center;
+  cursor: pointer;
+  will-change: width, height, transform;
+  transition:
+    width var(--pt-motion-fast, 160ms) var(--pt-motion-out, ease),
+    height var(--pt-motion-fast, 160ms) var(--pt-motion-out, ease),
+    background-color 120ms ease;
+}
+
+/* Enlarge the hit target without changing the visual dash. */
+.pt-piano-key::after {
+  content: '';
+  position: absolute;
+  inset: -9px -12px -9px -4px;
+}
+
+.pt-piano-key:hover {
+  background: var(--pt-secondary, #5b6470);
+}
+
+/* Persistent current-turn cue while collapsed: a quiet accent tint, stronger
+   than the resting nubs. Engaged hot/top rules override it. */
+.pt-piano-key--current {
+  background: color-mix(in srgb, var(--pt-accent, #3b6ef6) 52%, var(--pt-muted, #c6cad3));
+}
+
+/* Neighbours get a muted accent tint; only the nearest/current dash is solid. */
+.pt-piano-key--hot,
+.pt-piano-key--hot:hover {
+  background: color-mix(in srgb, var(--pt-accent, #3b6ef6) 42%, var(--pt-muted, #c6cad3));
+}
+
+.pt-piano-key--top,
+.pt-piano-key--top:hover {
+  background: var(--pt-accent, #3b6ef6);
+}
+
+/* The Popover surface only portals and positions; the card itself owns the
+   glass material and padding so the caret can protrude without clipping. The
+   triple-class specificity also wins over the glass appearance background. */
+.pt-overlay.pt-popover.pt-piano-card-popover {
+  width: min(340px, calc(100vw - 32px));
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  overflow: visible;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.pt-piano-card {
+  position: relative;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 16px 18px;
+  border: 1px solid var(--pt-glass-border, var(--pt-border, #e7e9ee));
+  border-radius: var(--pt-radius-lg, 16px);
+  background: var(--pt-glass-surface-modal, var(--pt-surface, var(--pt-raised, #ffffff)));
+  -webkit-backdrop-filter: blur(var(--pt-glass-blur, 22px)) saturate(1.15);
+  backdrop-filter: blur(var(--pt-glass-blur, 22px)) saturate(1.15);
+  box-shadow: var(--pt-shadow-float, 0 18px 48px -12px rgba(16, 24, 40, 0.22));
+  color: var(--pt-text, #1a1d20);
+}
+
+.pt-piano-card__caret {
+  position: absolute;
+  left: -6px;
+  top: 50%;
+  width: 10px;
+  height: 10px;
+  background: var(--pt-glass-surface-modal, var(--pt-surface, var(--pt-raised, #ffffff)));
+  border-left: 1px solid var(--pt-glass-border, var(--pt-border, #e7e9ee));
+  border-bottom: 1px solid var(--pt-glass-border, var(--pt-border, #e7e9ee));
+  transform: translateY(-50%) rotate(45deg);
+}
+
+/* Mirror the caret when the card opens to the left of the rail. */
+.pt-piano-card-popover[data-placement='left'] .pt-piano-card__caret,
+.pt-piano-card-popover[data-placement='left-bottom'] .pt-piano-card__caret {
+  left: auto;
+  right: -6px;
+  border-left: 0;
+  border-bottom: 0;
+  border-right: 1px solid var(--pt-glass-border, var(--pt-border, #e7e9ee));
+  border-top: 1px solid var(--pt-glass-border, var(--pt-border, #e7e9ee));
+  transform: translateY(-50%) rotate(-45deg);
+}
+
+.pt-piano-card__top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.pt-piano-card__chip {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  line-height: 1.4;
+  color: var(--pt-accent, #3b6ef6);
+  background: color-mix(in srgb, var(--pt-accent, #3b6ef6) 10%, transparent);
+  padding: 3px 8px;
+  border-radius: 999px;
+}
+
+.pt-piano-card__q {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.5;
+  letter-spacing: -0.01em;
+  color: var(--pt-text, #1a1d20);
+}
+
+.pt-piano-card__a {
+  margin-top: 8px;
+  font-size: 13px;
+  line-height: 1.65;
+  color: var(--pt-secondary, #5b6470);
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.pt-piano-card__go {
+  margin-top: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--pt-accent, #3b6ef6);
+  cursor: pointer;
+}
+
+.pt-piano-card__go:focus-visible {
+  outline: 2px solid var(--pt-focus, var(--pt-accent, #3b6ef6));
+  outline-offset: 3px;
+  border-radius: var(--pt-radius-sm, 4px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pt-piano-key,
+  .pt-piano-track,
+  .pt-piano-halo {
+    transition: none !important;
+  }
+}
