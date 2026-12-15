@@ -1,18 +1,9 @@
 import { ConversationIndex, type ConversationIndexProps } from '@peers-touch/ui';
 
-export function RequestIndex({
-  items, activeId, onNavigate, label, listLabel, disabled, placement, appearance,
-}: ConversationIndexProps) {
-  return (
-    <ConversationIndex
-      items={items}
-      activeId={activeId}
-      onNavigate={onNavigate}
-      label={label}
-      listLabel={listLabel}
-      disabled={disabled}
-      placement={placement}
-      appearance={appearance}
-    />
-  );
+// Thin desktop adapter: every ConversationIndex prop (including variant and
+// the piano-only navigate/turn/wheel hooks) must reach the shared primitive.
+// Hand-picking a subset silently dropped `variant="piano"` and left the
+// production rail on the default dots rendering.
+export function RequestIndex(props: ConversationIndexProps) {
+  return <ConversationIndex {...props} />;
 }

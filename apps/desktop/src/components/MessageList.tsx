@@ -301,82 +301,113 @@ export function MessageList({
   }, [scrollRef]);
 
   useLayoutEffect(() => {
-    const element = scrollRef?.current;
-    if (!element) return;
-    const initial = scrollBounds(element);
-    readingScroll.current = {
-      // A newly mounted Topic starts at its tail. Unmeasured row estimates
-      // describe layout, not a reader gesture; navigation and scrolling below
-      // are the only ways to detach the established reading position.
-      ...initial, following: true, clampedTop: null,
-    };
-    const notifyUserScrollIntent = () => {
-      // A real gesture supersedes any in-flight programmatic glide guard.
-      programmaticScrollRef.current = false;
-      if (programmaticTimer.current !== null) {
-        clearTimeout(programmaticTimer.current);
-        programmaticTimer.current = null;
-      }
-      userScrollIntentRef.current?.();
-    };
-    const observe = () => {
-      const previous = readingScroll.current;
-      if (!previous) return;
-      const next = scrollBounds(element);
-      retainClampedPosition(previous, next);
-      // A scroll event caused by clamping a shrinking card is not reader input.
-      if (next.end === previous.end && next.top !== previous.top) {
-        previous.following = next.end - next.top <= 1;
-        previous.clampedTop = null;
-      }
-      Object.assign(previous, next);
-      // Scrollbar drags and trackpad inertia arrive as scroll events without a
-      // wheel gesture. Programmatic locate jumps are guarded; every other
-      // scroll is reader-owned and releases the index pin.
-      if (!programmaticScrollRef.current) userScrollIntentRef.current?.();
-    };
-    const detachOnWheel = (event: WheelEvent) => {
-      const reading = readingScroll.current;
-      if (event.deltaY || event.deltaX) notifyUserScrollIntent();
-      if (!reading || !event.deltaY) return;
-      reading.clampedTop = null;
-      if (event.deltaY < 0) reading.following = false;
-    };
-    const handleTouchMove = () => notifyUserScrollIntent();
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (SCROLL_INTENT_KEYS.has(event.key)) notifyUserScrollIntent();
-    };
-    // A scrollbar drag produces scroll events but no wheel intent. Releasing
-    // tail-follow on a gutter press keeps the measurement re-pin from fighting
-    // the drag and lets the reader stop at (and reach) the final item.
-    const detachOnGutterPointer = (event: PointerEvent) => {
-      const reading = readingScroll.current;
-      if (event.button !== 0) return;
-      const bounds = element.getBoundingClientRect();
-      const inVerticalGutter = element.scrollHeight > element.clientHeight
-        && event.clientX >= bounds.right - geometry.scrollbar.gutter;
-      const inHorizontalGutter = element.scrollWidth > element.clientWidth
-        && event.clientY >= bounds.bottom - geometry.scrollbar.gutter;
-      if (inVerticalGutter || inHorizontalGutter) {
-        if (reading) {
-          reading.following = false;
-          reading.clampedTop = null;
+    let disposeListeners: (() => void) | null = null;
+    let cancelled = false;
+    let frame = 0;
+    let attempts = 0;
+
+    const attach = (element: HTMLDivElement) => {
+      const initial = scrollBounds(element);
+      readingScroll.current = {
+        // A newly mounted Topic starts at its tail. Unmeasured row estimates
+        // describe layout, not a reader gesture; navigation and scrolling below
+        // are the only ways to detach the established reading position.
+        ...initial, following: true, clampedTop: null,
+      };
+      const notifyUserScrollIntent = () => {
+        // A real gesture supersedes any in-flight programmatic glide guard.
+        programmaticScrollRef.current = false;
+        if (programmaticTimer.current !== null) {
+          clearTimeout(programmaticTimer.current);
+          programmaticTimer.current = null;
         }
-        notifyUserScrollIntent();
+        userScrollIntentRef.current?.();
+      };
+      const observe = () => {
+        const previous = readingScroll.current;
+        if (!previous) return;
+        const next = scrollBounds(element);
+        retainClampedPosition(previous, next);
+        // A scroll event caused by clamping a shrinking card is not reader input.
+        if (next.end === previous.end && next.top !== previous.top) {
+          previous.following = next.end - next.top <= 1;
+          previous.clampedTop = null;
+        }
+        Object.assign(previous, next);
+        // Scrollbar drags and trackpad inertia arrive as scroll events without a
+        // wheel gesture. Programmatic locate jumps are guarded; every other
+        // scroll is reader-owned and releases the index pin.
+        if (!programmaticScrollRef.current) userScrollIntentRef.current?.();
+      };
+      const detachOnWheel = (event: WheelEvent) => {
+        const reading = readingScroll.current;
+        if (event.deltaY || event.deltaX) notifyUserScrollIntent();
+        if (!reading || !event.deltaY) return;
+        reading.clampedTop = null;
+        if (event.deltaY < 0) reading.following = false;
+      };
+      const handleTouchMove = () => notifyUserScrollIntent();
+      const handleKeyDown = (event: KeyboardEvent) => {
+        if (SCROLL_INTENT_KEYS.has(event.key)) notifyUserScrollIntent();
+      };
+      // A scrollbar drag produces scroll events but no wheel intent. Releasing
+      // tail-follow on a gutter press keeps the measurement re-pin from fighting
+      // the drag and lets the reader stop at (and reach) the final item.
+      const detachOnGutterPointer = (event: PointerEvent) => {
+        const reading = readingScroll.current;
+        if (event.button !== 0) return;
+        const bounds = element.getBoundingClientRect();
+        const inVerticalGutter = element.scrollHeight > element.clientHeight
+          && event.clientX >= bounds.right - geometry.scrollbar.gutter;
+        const inHorizontalGutter = element.scrollWidth > element.clientWidth
+          && event.clientY >= bounds.bottom - geometry.scrollbar.gutter;
+        if (inVerticalGutter || inHorizontalGutter) {
+          if (reading) {
+            reading.following = false;
+            reading.clampedTop = null;
+          }
+          notifyUserScrollIntent();
+        }
+      };
+      element.addEventListener('scroll', observe, { passive: true });
+      element.addEventListener('wheel', detachOnWheel, { passive: true });
+      element.addEventListener('touchmove', handleTouchMove, { passive: true });
+      element.addEventListener('keydown', handleKeyDown);
+      element.addEventListener('pointerdown', detachOnGutterPointer, { passive: true });
+      disposeListeners = () => {
+        readingScroll.current = null;
+        element.removeEventListener('scroll', observe);
+        element.removeEventListener('wheel', detachOnWheel);
+        element.removeEventListener('touchmove', handleTouchMove);
+        element.removeEventListener('keydown', handleKeyDown);
+        element.removeEventListener('pointerdown', detachOnGutterPointer);
+      };
+    };
+
+    const tryAttach = () => {
+      if (cancelled) return;
+      const element = scrollRef?.current ?? null;
+      if (element) {
+        attach(element);
+        return;
+      }
+      // ScrollArea publishes its viewport through useImperativeHandle, whose
+      // layout effect commits after this child effect on the initial mount, so
+      // the forwarded ref can still be null here. The dependency is the stable
+      // ref object, so an early `return` would never retry and the real-scroll
+      // pin-release / tail-follow listeners would stay unbound. Wait for the
+      // commit to expose the node instead.
+      if (attempts < 20) {
+        attempts += 1;
+        frame = requestAnimationFrame(tryAttach);
       }
     };
-    element.addEventListener('scroll', observe, { passive: true });
-    element.addEventListener('wheel', detachOnWheel, { passive: true });
-    element.addEventListener('touchmove', handleTouchMove, { passive: true });
-    element.addEventListener('keydown', handleKeyDown);
-    element.addEventListener('pointerdown', detachOnGutterPointer, { passive: true });
+    tryAttach();
+
     return () => {
-      readingScroll.current = null;
-      element.removeEventListener('scroll', observe);
-      element.removeEventListener('wheel', detachOnWheel);
-      element.removeEventListener('touchmove', handleTouchMove);
-      element.removeEventListener('keydown', handleKeyDown);
-      element.removeEventListener('pointerdown', detachOnGutterPointer);
+      cancelled = true;
+      cancelAnimationFrame(frame);
+      disposeListeners?.();
     };
   }, [scrollRef]);
 
