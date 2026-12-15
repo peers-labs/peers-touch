@@ -54,10 +54,10 @@
   scroll-padding-top: var(--ptc-mobile-agent-reading-top-inset, var(--pt-control-comfortable));
 }
 .ptc-mobile-agent-reading-chrome {
-  /* Offset by the same top inset the section reserves for the status bar;
-     the absolute chrome otherwise anchors at the padding-box top (under the
-     status bar). */
-  position: absolute; inset: env(safe-area-inset-top, 0px) 0 auto 0; z-index: 3;
+  /* Anchored to the reading surface, which already starts below the
+     section's top safe-area padding; top:0 therefore lands under the status
+     bar inset without double-offsetting. */
+  position: absolute; inset: 0 0 auto; z-index: 3;
 }
 .ptc-mobile-agent-reading-recovery {
   position: sticky; top: 0; z-index: 2;
