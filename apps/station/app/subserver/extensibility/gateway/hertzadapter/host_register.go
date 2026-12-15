@@ -28,7 +28,7 @@ const PathHostRegister = "/api/v1/extensibility/host/plugins/install"
 // reads the verified subject/role the middleware injected and enforces
 // owner/admin server-side. The request body is never trusted for identity or
 // role.
-func (h *Handler) HostRegister(_ context.Context, c *app.RequestContext) {
+func (h *Handler) HostRegister(ctx context.Context, c *app.RequestContext) {
 	subject := h.Subject(c)
 	if strings.TrimSpace(subject) == "" {
 		writeJSON(c, http.StatusUnauthorized, map[string]any{
@@ -46,7 +46,7 @@ func (h *Handler) HostRegister(_ context.Context, c *app.RequestContext) {
 	}
 	role := fallback
 	if h.Service != nil {
-		role = h.Service.ResolveSubjectRole(subject, fallback)
+		role = h.Service.ResolveSubjectRole(ctx, subject, fallback)
 	}
 	if role != gateway.RoleOwner && role != gateway.RoleAdmin {
 		writeJSON(c, http.StatusForbidden, map[string]any{

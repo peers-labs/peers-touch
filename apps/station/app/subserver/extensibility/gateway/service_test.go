@@ -1,6 +1,7 @@
 package gateway
 
 import (
+	"context"
 	"testing"
 	"time"
 )
@@ -23,7 +24,7 @@ func TestServiceIssueAdjudicateRevokeEndToEnd(t *testing.T) {
 	catalog.SetDefaultAgent("ptid-user", "peer-builtin")
 	catalog.PutAgent("ptid-user", "research", "agent-research")
 
-	token, _, err := svc.Issue(IssueInput{
+	token, _, err := svc.Issue(context.Background(), IssueInput{
 		PluginID: "peers.notes", PluginVersion: "1.2.0", Installation: "inst-1",
 		SubjectPTID: "ptid-user", DeviceID: "dev-1", Scopes: []string{"notes.read"},
 	})
@@ -43,7 +44,7 @@ func TestServiceIssueAdjudicateRevokeEndToEnd(t *testing.T) {
 	}
 
 	// Allowed proxied read.
-	allow := svc.Adjudicate(token, CallRequest{
+	allow := svc.Adjudicate(context.Background(), token, CallRequest{
 		Capability: "notes.read", Scope: "notes.read",
 		Method: "GET", Path: "/v1/notes/42", UserRole: RoleMember,
 	})
@@ -52,7 +53,7 @@ func TestServiceIssueAdjudicateRevokeEndToEnd(t *testing.T) {
 	}
 
 	// Path outside the declared template is denied.
-	denyPath := svc.Adjudicate(token, CallRequest{
+	denyPath := svc.Adjudicate(context.Background(), token, CallRequest{
 		Capability: "notes.read", Scope: "notes.read",
 		Method: "GET", Path: "/v1/admin", UserRole: RoleMember,
 	})
@@ -62,7 +63,7 @@ func TestServiceIssueAdjudicateRevokeEndToEnd(t *testing.T) {
 
 	// Uninstall revocation cuts the token immediately.
 	revocation.RevokeInstallation("inst-1")
-	revoked := svc.Adjudicate(token, CallRequest{Capability: "notes.read", Scope: "notes.read"})
+	revoked := svc.Adjudicate(context.Background(), token, CallRequest{Capability: "notes.read", Scope: "notes.read"})
 	if revoked.Code != CodeTokenRevoked {
 		t.Fatalf("expected revoked, got %s", revoked.Code)
 	}
@@ -78,14 +79,14 @@ func TestServiceIssueRejectsNonConsentedOrUnknown(t *testing.T) {
 	svc := NewService(issuer, catalog, nil, nil, nil)
 
 	// Unknown installation.
-	if _, _, err := svc.Issue(IssueInput{PluginID: "p", PluginVersion: "1", Installation: "i", SubjectPTID: "u"}); err == nil {
+	if _, _, err := svc.Issue(context.Background(), IssueInput{PluginID: "p", PluginVersion: "1", Installation: "i", SubjectPTID: "u"}); err == nil {
 		t.Fatal("unknown catalog record must not mint")
 	}
 
 	catalog.PutPolicy("p", "1", "i", CatalogEntry{
 		Install: InstallState{Exists: true, Enabled: true, Consent: false},
 	})
-	if _, _, err := svc.Issue(IssueInput{PluginID: "p", PluginVersion: "1", Installation: "i", SubjectPTID: "u"}); err == nil {
+	if _, _, err := svc.Issue(context.Background(), IssueInput{PluginID: "p", PluginVersion: "1", Installation: "i", SubjectPTID: "u"}); err == nil {
 		t.Fatal("missing consent must not mint")
 	}
 }
@@ -103,7 +104,7 @@ func TestServiceAdjudicateExpiredToken(t *testing.T) {
 		t.Fatal(err)
 	}
 	clock = base.Add(2 * time.Minute)
-	d := svc.Adjudicate(token, CallRequest{Capability: "x"})
+	d := svc.Adjudicate(context.Background(), token, CallRequest{Capability: "x"})
 	if d.Code != CodeTokenInvalid {
 		t.Fatalf("expired token should map to token_invalid, got %s", d.Code)
 	}
