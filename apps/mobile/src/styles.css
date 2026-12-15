@@ -274,6 +274,44 @@ textarea {
   gap: 10px;
 }
 
+/* Language menu: right-aligned names plus a reserved trailing check slot on
+   every row, so the selected row's check never shifts the labels. */
+.mobile-language-menu .pt-menu-item {
+  width: 100%;
+  justify-content: flex-end;
+}
+
+.mobile-language-menu .pt-menu-item .pt-button-content {
+  flex: 1 1 auto;
+  display: flex;
+  justify-content: flex-end;
+  min-width: 0;
+}
+
+.mobile-lang-option {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  width: 100%;
+}
+
+.mobile-lang-option__name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mobile-lang-option__check {
+  flex: 0 0 18px;
+  width: 18px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--pt-accent, #2f9e44);
+}
+
 .entry-active-station {
   display: flex;
   align-items: center;
@@ -389,20 +427,25 @@ textarea {
    the prototype's .ma-launch-brand (not the legacy horizontal row). */
 .launch-brand {
   display: flex;
+  flex: 0 0 auto;
   flex-direction: column;
   align-items: center;
   text-align: center;
-  gap: 10px;
+  gap: 12px;
 }
 
 .launch-brand-logo {
   display: block;
   flex: 0 0 auto;
-  width: 64px;
-  height: 64px;
-  border-radius: 16px;
+  width: 88px;
+  min-width: 88px;
+  height: 88px;
+  min-height: 88px;
+  border-radius: 22px;
   object-fit: cover;
-  filter: drop-shadow(0 7px 14px rgba(15, 23, 42, 0.1));
+  /* Keep the mark visually centered even if the source tile has padding. */
+  object-position: center;
+  filter: drop-shadow(0 9px 18px rgba(15, 23, 42, 0.12));
 }
 
 .launch-brand-copy {
@@ -771,7 +814,7 @@ textarea {
 
 .auth-gate-brand {
   display: grid;
-  grid-template-columns: 44px minmax(0, 1fr);
+  grid-template-columns: 56px minmax(0, 1fr);
   align-items: center;
   gap: 12px;
   width: 100%;
@@ -780,10 +823,14 @@ textarea {
 
 .auth-gate-logo {
   display: block;
-  width: 44px;
-  height: 44px;
-  border-radius: 8px;
+  flex: 0 0 auto;
+  width: 56px;
+  min-width: 56px;
+  height: 56px;
+  min-height: 56px;
+  border-radius: 14px;
   object-fit: cover;
+  object-position: center;
 }
 
 .auth-gate-brand-copy {
