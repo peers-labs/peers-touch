@@ -66,6 +66,7 @@ describe('Settings surface composition', () => {
     expect(html).toContain('class="pt-segmented sc-settings__groups" role="group"');
     expect(html).toContain('class="sc-settings__sidebar"');
     expect(html).toContain('data-settings-section="account"');
+    expect(html).toContain('data-settings-section="notifications"');
     expect(html).toContain('data-settings-section="security"');
     expect(html).toContain('data-settings-section="general"');
   });

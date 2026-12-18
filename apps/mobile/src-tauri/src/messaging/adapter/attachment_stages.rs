@@ -142,11 +142,7 @@ impl MobileMessagingStore {
             .map_err(|_| "mobile messaging store lock poisoned")?;
         let mut message = connection.query_row(
             "SELECT message_id, plaintext, reply_to_message_id, thread_root_message_id
-             FROM messaging_pending_messages WHERE conversation_id=?1 AND message_id=?2
-             UNION ALL
-             SELECT message_id, plaintext, reply_to_message_id, thread_root_message_id
-             FROM messaging_message_projections WHERE conversation_id=?1 AND message_id=?2
-             LIMIT 1",
+             FROM messaging_messages WHERE conversation_id=?1 AND message_id=?2",
             params![conversation_id, message_id],
             |row| Ok(AdoptedComposerMessage {
                 message_id: row.get(0)?, plaintext: row.get(1)?,

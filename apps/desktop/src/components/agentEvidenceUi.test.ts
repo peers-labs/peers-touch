@@ -259,6 +259,13 @@ describe('Agent evidence UI projections', () => {
     const palette = readFileSync(new URL('./agent/AgentCommandPalette.tsx', import.meta.url), 'utf8');
     const suggestions = readFileSync(new URL('../../../../packages/ui/web/src/command-suggestions.tsx', import.meta.url), 'utf8');
     const attachments = readFileSync(new URL('./composer/AttachmentStage.tsx', import.meta.url), 'utf8');
+    const addMenu = readFileSync(new URL('./composer/ComposerAddMenu.tsx', import.meta.url), 'utf8');
+    // The attachment-choose marker moved with the extracted shared resource
+    // controls; ChatInput reaches it through ComposerAddMenu.
+    const resourceControls = readFileSync(
+      new URL('../../../../packages/ui/web/src/composer-resource-controls.tsx', import.meta.url),
+      'utf8',
+    );
     const details = readFileSync(new URL('./portal/views/TurnDetailsView.tsx', import.meta.url), 'utf8');
 
     expect(assistant).toContain('data-budget-notice');
@@ -306,7 +313,9 @@ describe('Agent evidence UI projections', () => {
     expect(composer).toContain('<AgentCommandPalette');
     expect(palette).toContain('<AgentCommandSuggestions');
     expect(suggestions).toContain('data-pt-agent-command-palette');
-    expect(composer).toContain('data-pt-agent-composer-attachment-choose');
+    expect(composer).toContain('<ComposerAddMenu');
+    expect(addMenu).toContain('<ComposerResourceControls');
+    expect(resourceControls).toContain('data-pt-agent-composer-attachment-choose');
     expect(composer).toContain(
       'requestAnimationFrame(() => textareaRef.current?.focus())',
     );

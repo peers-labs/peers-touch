@@ -75,6 +75,16 @@ export const CapabilityMethod = {
   TelemetryTrack: 'telemetry.track',
   TelemetryReportError: 'telemetry.reportError',
   TelemetryMark: 'telemetry.mark',
+  // D21 plugin store gateway. The Rust gateway owns the trust/PDP decision
+  // (StoreMethod in store_gateway.rs); these strings must stay byte-for-byte
+  // aligned with it so a granted storefront manifest passes the TS adoption
+  // gate and the JSON schema enum.
+  StoreListSources: 'store.listSources',
+  StoreListEntries: 'store.listEntries',
+  StoreAddSource: 'store.addSource',
+  StoreRemoveSource: 'store.removeSource',
+  StoreInstall: 'store.install',
+  StoreUninstall: 'store.uninstall',
 } as const;
 
 export type CapabilityMethod = (typeof CapabilityMethod)[keyof typeof CapabilityMethod];

@@ -157,7 +157,8 @@ Argon2id parameters and archive encoding/decoding for both Desktop and Mobile.
 Host adapters supply active identity, protected storage and Station requests;
 they do not define a second archive derivation.
 The current archive and pending-request decoder accepts format 6 only, with
-explicit scope and epoch. DR wire version 2 authenticates the complete header.
+explicit scope and epoch. DR wire version 1 — the pre-launch baseline for the
+hardened AAD/ledger format — authenticates the complete header.
 Failure and membership evidence is recorded in
 [`crypto-hardening-verification.md`](crypto-hardening-verification.md).
 

@@ -10,7 +10,7 @@ use super::{index_message_search, load_pending_attachments, MobileMessagingStore
 pub(super) fn dependency(table: &str) -> bool {
     matches!(
         table,
-        "messaging_message_projections"
+        "messaging_messages"
             | "messaging_conversations"
             | "messaging_conversation_members"
             | "messaging_service_messages"
@@ -114,7 +114,7 @@ impl MobileMessagingStore {
             {
                 let mut statement = transaction.prepare(
                 "SELECT rowid, conversation_id, message_id, COALESCE(edited_text, plaintext)
-                 FROM messaging_message_projections
+                 FROM messaging_messages
                  WHERE rowid > ?1 ORDER BY rowid LIMIT 128",
             ).map_err(|error| error.to_string())?;
                 let rows = statement
@@ -246,9 +246,10 @@ impl MobileMessagingStore {
                          FROM messaging_attachment_projections attachment
                          WHERE attachment.message_id = message.message_id), '')
                     || COALESCE(message.edited_text, message.plaintext),
-                    message.sender_ptid, message.committed_at_unix_ms
+                    message.sender_ptid,
+                    COALESCE(message.committed_at_unix_ms, message.created_at_unix_ms)
              FROM messaging_message_search_fts
-             JOIN messaging_message_projections message
+             JOIN messaging_messages message
                ON message.conversation_id = messaging_message_search_fts.conversation_id
               AND message.message_id = messaging_message_search_fts.message_id
              JOIN messaging_conversations conversation
@@ -263,9 +264,11 @@ impl MobileMessagingStore {
                AND NOT EXISTS(SELECT 1 FROM messaging_service_messages service
                  WHERE service.conversation_id = message.conversation_id
                    AND service.message_id = message.message_id)
-               AND (message.committed_at_unix_ms, message.message_id, message.conversation_id)
+               AND (COALESCE(message.committed_at_unix_ms, message.created_at_unix_ms),
+                    message.message_id, message.conversation_id)
                     < (?3, ?4, ?5)
-             ORDER BY message.committed_at_unix_ms DESC, message.message_id DESC,
+             ORDER BY COALESCE(message.committed_at_unix_ms, message.created_at_unix_ms) DESC,
+                      message.message_id DESC,
                       message.conversation_id DESC LIMIT ?6",
             )
             .map_err(|error| error.to_string())?;
@@ -360,12 +363,13 @@ impl MobileMessagingStore {
                             WHERE attachment.message_id = message.message_id), '')
                         || COALESCE(message.edited_text, message.plaintext)
                       ELSE '' END, COALESCE(message.sender_ptid, ''),
-                    CASE WHEN requested.kind = 'message' THEN message.committed_at_unix_ms
+                    CASE WHEN requested.kind = 'message'
+                         THEN COALESCE(message.committed_at_unix_ms, message.created_at_unix_ms)
                          ELSE conversation.updated_at_unix_ms END
              FROM requested JOIN messaging_conversations conversation
                ON conversation.conversation_id = requested.container
               AND 'station:' || conversation.authority_station_id = requested.authority
-             LEFT JOIN messaging_message_projections message
+             LEFT JOIN messaging_messages message
                ON requested.kind = 'message' AND message.conversation_id = requested.container
               AND message.message_id = requested.id
              WHERE conversation.active = 1
@@ -423,11 +427,12 @@ mod tests {
             let id = format!("message-{index:04}");
             connection
                 .execute(
-                    "INSERT INTO messaging_message_projections(
+                    "INSERT INTO messaging_messages(
                     conversation_id, event_id, event_sequence, message_id, sender_ptid,
-                    sender_device_id, plaintext, edited_text, delivery_state, committed_at_unix_ms
+                    sender_device_id, plaintext, edited_text, delivery_state,
+                    committed_at_unix_ms, created_at_unix_ms
                  ) VALUES('conversation', ?1, ?2, ?1, 'ptid:alice', 'device',
-                          '原始内容', '周会目录 Camino山友', 'received', ?2)",
+                          '原始内容', '周会目录 Camino山友', 'received', ?2, ?2)",
                     params![id, index as i64 + 1],
                 )
                 .unwrap();
@@ -486,7 +491,7 @@ mod tests {
         let connection = store.connection.lock().unwrap();
         let originals: i64 = connection
             .query_row(
-                "SELECT count(*) FROM messaging_message_projections
+                "SELECT count(*) FROM messaging_messages
              WHERE plaintext = '原始内容' AND edited_text = '周会目录 Camino山友'",
                 [],
                 |row| row.get(0),

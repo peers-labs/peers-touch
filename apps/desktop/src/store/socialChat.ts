@@ -390,7 +390,7 @@ interface SocialChatState {
   threadHasMore: Record<string, boolean>;
   threadNextCursor: Record<string, string | null>;
   messageHasMore: Record<string, boolean>;
-  messageNextBeforeSequence: Record<string, number | null>;
+  messageNextBeforeCursor: Record<string, string | null>;
   messageLoadingMore: Record<string, boolean>;
   groupMembers: Record<string, GroupMember[]>;
   loading: boolean;
@@ -967,7 +967,7 @@ const initialSocialState: Pick<
   | 'threadHasMore'
   | 'threadNextCursor'
   | 'messageHasMore'
-  | 'messageNextBeforeSequence'
+  | 'messageNextBeforeCursor'
   | 'messageLoadingMore'
   | 'groupMembers'
   | 'loading'
@@ -1025,7 +1025,7 @@ const initialSocialState: Pick<
   threadHasMore: {},
   threadNextCursor: {},
   messageHasMore: {},
-  messageNextBeforeSequence: {},
+  messageNextBeforeCursor: {},
   messageLoadingMore: {},
   groupMembers: {},
   loading: false,
@@ -1150,7 +1150,7 @@ export const useSocialChatStore = createDesktopStore<SocialChatState>('socialCha
       threadHasMore: {},
       threadNextCursor: {},
       messageHasMore: {},
-      messageNextBeforeSequence: {},
+      messageNextBeforeCursor: {},
       messageLoadingMore: {},
       groupMembers: {},
       loading: false,
@@ -1645,9 +1645,9 @@ export const useSocialChatStore = createDesktopStore<SocialChatState>('socialCha
             ...state.messageHasMore,
             [ulid]: page.hasMore,
           },
-          messageNextBeforeSequence: {
-            ...state.messageNextBeforeSequence,
-            [ulid]: page.nextBeforeSequence ?? null,
+          messageNextBeforeCursor: {
+            ...state.messageNextBeforeCursor,
+            [ulid]: page.nextBeforeCursor ?? null,
           },
           loading: false,
         };
@@ -1734,8 +1734,8 @@ export const useSocialChatStore = createDesktopStore<SocialChatState>('socialCha
         threadHasMore: omitConversationThreadEntries(state.threadHasMore, ulid),
         threadNextCursor: omitConversationThreadEntries(state.threadNextCursor, ulid),
         messageHasMore: { ...state.messageHasMore, [ulid]: false },
-        messageNextBeforeSequence: {
-          ...state.messageNextBeforeSequence,
+        messageNextBeforeCursor: {
+          ...state.messageNextBeforeCursor,
           [ulid]: null,
         },
         messageLoadingMore: { ...state.messageLoadingMore, [ulid]: false },
@@ -1761,14 +1761,14 @@ export const useSocialChatStore = createDesktopStore<SocialChatState>('socialCha
   loadOlderMessages: async (ulid, kind) => {
     const scope = messagingDomainRuntime.requireActiveScope();
     const activeKind = kind ?? get().activeTab;
-    const beforeSequence = get().messageNextBeforeSequence[ulid];
-    if (!beforeSequence || !get().messageHasMore[ulid]) return;
+    const beforeCursor = get().messageNextBeforeCursor[ulid];
+    if (!beforeCursor || !get().messageHasMore[ulid]) return;
     set((state) => ({
       messageLoadingMore: { ...state.messageLoadingMore, [ulid]: true },
     }));
     try {
       const page = await imServiceV1.messaging.listMessages(ulid, {
-        beforeSequence,
+        beforeCursor,
       });
       const projections = page.messages;
       const serviceMessages = await fetchServiceMessageMap(ulid);
@@ -1806,9 +1806,9 @@ export const useSocialChatStore = createDesktopStore<SocialChatState>('socialCha
           reactions,
           pinnedMessages,
           messageHasMore: { ...state.messageHasMore, [ulid]: page.hasMore },
-          messageNextBeforeSequence: {
-            ...state.messageNextBeforeSequence,
-            [ulid]: page.nextBeforeSequence ?? null,
+          messageNextBeforeCursor: {
+            ...state.messageNextBeforeCursor,
+            [ulid]: page.nextBeforeCursor ?? null,
           },
           messageLoadingMore: { ...state.messageLoadingMore, [ulid]: false },
         };

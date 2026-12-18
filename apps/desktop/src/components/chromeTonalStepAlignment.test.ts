@@ -10,6 +10,12 @@ import { describe, expect, it } from 'vitest';
 const chatCss = readFileSync(new URL('../ui/chat.css', import.meta.url), 'utf8');
 const northstarCss = readFileSync(new URL('../ui/northstar.css', import.meta.url), 'utf8');
 const globalCss = readFileSync(new URL('../index.css', import.meta.url), 'utf8');
+// The settings scroll lane moved into the composite SettingsScrollSurface;
+// .sc-settings__scroll survives only as a legacy alias on that element.
+const settingsScrollCss = readFileSync(
+  new URL('../../../../packages/ui/composite/src/settings/settings-scroll.css', import.meta.url),
+  'utf8',
+);
 
 function rule(stylesheet: string, selector: string): string {
   const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -26,14 +32,19 @@ describe('settings scroll lanes share one fixed right boundary', () => {
     // The single outer settings pane owns the page scrollbar lane; the capped
     // provider picker keeps its own in-well lane. Nested split-pane locking was
     // removed when every tab became one Federation single-scroll column.
-    const scrollers = [
+    const northstarScrollers = [
       '.sc-settings__sidebar',
-      '.sc-settings__scroll',
       '.sc-provider-menu__list',
     ];
-    for (const selector of scrollers) {
+    for (const selector of northstarScrollers) {
       expect(rule(northstarCss, selector)).toContain('scrollbar-gutter: stable');
     }
+    // The single outer settings pane is the composite scroll surface; its
+    // canonical rule is .ptc-settings-scroll (the element also carries the
+    // legacy .sc-settings__scroll alias).
+    expect(rule(settingsScrollCss, '.ptc-settings-scroll')).toContain(
+      'scrollbar-gutter: stable',
+    );
   });
 
   it('no longer carries the retired split-pane scroll-lock rule', () => {
@@ -85,7 +96,7 @@ describe('level-3 content fields keep their accepted reading and group materials
     // The outer pane is the only level-3 surface; the stacked provider detail
     // is transparent so it reads on that same field instead of painting a
     // second nested field.
-    expect(rule(northstarCss, '.sc-settings__scroll')).toContain(
+    expect(rule(settingsScrollCss, '.ptc-settings-scroll')).toContain(
       'background: var(--pt-reading)',
     );
     expect(rule(northstarCss, '.sc-provider-layout__detail')).toContain(

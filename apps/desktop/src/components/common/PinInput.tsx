@@ -49,8 +49,9 @@ interface PinDigitInputProps {
 
 const PinDigitInput = memo(
   ({ value, disabled, focused, onChange, onKeyDown, onFocus, onPaste, index, inputRef }: PinDigitInputProps) => {
-    const borderColor = value ? 'var(--pt-primary)' : 'var(--pt-border)';
-    const boxShadow = focused ? '0 0 0 2px var(--pt-primarySubtle)' : 'none';
+    // Match the northstar `.sc-pin-input` contract: primary border on focus or
+    // filled, 44x48 cells, 10px radius, 20px/600 digit, primary caret.
+    const borderColor = value || focused ? 'var(--pt-primary)' : 'var(--pt-border)';
 
     return (
       <input
@@ -67,18 +68,17 @@ const PinDigitInput = memo(
         onPaste={onPaste}
         style={{
           width: 44,
-          height: 52,
-          borderRadius: 12,
-          border: `2px solid ${borderColor}`,
-          background: 'var(--pt-subtle)',
+          height: 48,
+          borderRadius: 10,
+          border: `1.5px solid ${borderColor}`,
+          background: 'var(--pt-surface)',
           color: 'var(--pt-text)',
-          fontSize: 22,
-          fontWeight: 'bold',
+          fontSize: 20,
+          fontWeight: 600,
           textAlign: 'center',
           outline: 'none',
-          boxShadow,
-          transition: 'border-color 0.2s ease, box-shadow 0.2s ease',
-          caretColor: 'transparent',
+          transition: 'border-color 0.2s ease',
+          caretColor: 'var(--pt-primary)',
         }}
       />
     );

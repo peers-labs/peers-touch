@@ -46,6 +46,13 @@ export type MessagingProfileReadiness =
   | 'recovery_required'
   | 'inactive';
 
+export interface MessagingRecoveryLocalState {
+  phraseGenerated: boolean;
+  phraseGeneratedAtUnixMs?: number | null;
+  backupFileSaved: boolean;
+  backupFileSavedAtUnixMs?: number | null;
+}
+
 export interface MessagingRecoveryStatus {
   readiness: MessagingProfileReadiness;
   identity: MessagingRecoveryIdentity | null;
@@ -54,6 +61,14 @@ export interface MessagingRecoveryStatus {
   pending?: MessagingPendingRecoveryRevision | null;
   protectionReady?: boolean | null;
   recoveryIssue?: RecoveryIssue | null;
+  localRecovery?: MessagingRecoveryLocalState | null;
+}
+
+export interface MessagingRecoveryExportResult {
+  cancelled: boolean;
+  fileName?: string;
+  revisionId?: string;
+  savedAtUnixMs?: number;
 }
 
 export interface MessagingPendingRecoveryRevision {
@@ -157,6 +172,12 @@ export const messagingRecoveryService = {
 
   generatePhrase(): Promise<{ words: string[]; wordCount: number }> {
     return invokeRecovery('messaging_recovery_generate_phrase');
+  },
+
+  exportRecoveryFile(recoveryPhrase: string): Promise<MessagingRecoveryExportResult> {
+    return invokeRecovery('messaging_recovery_export_file', {
+      input: { recoveryPhrase },
+    });
   },
 
   createRevision(recoveryPhrase: string): Promise<MessagingRecoveryBackupResult> {

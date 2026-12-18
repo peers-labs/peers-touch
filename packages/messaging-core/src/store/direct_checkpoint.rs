@@ -63,7 +63,8 @@ pub fn install_direct_authority_checkpoint(
     let committed_state_count = transaction
         .query_row(
             "SELECT
-           (SELECT COUNT(*) FROM messaging_message_projections WHERE conversation_id = ?1)
+           (SELECT COUNT(*) FROM messaging_messages
+             WHERE conversation_id = ?1 AND event_id <> '')
          + (SELECT COUNT(*) FROM messaging_consumption_markers WHERE conversation_id = ?1)
          + (SELECT COUNT(*) FROM messaging_local_commands WHERE conversation_id = ?1)
          + (SELECT COUNT(*) FROM direct_sessions WHERE conversation_id = ?1)",
@@ -268,7 +269,8 @@ mod tests {
         assert_eq!(
             connection
                 .query_row(
-                    "SELECT (SELECT COUNT(*) FROM messaging_message_projections)
+                    "SELECT (SELECT COUNT(*) FROM messaging_messages
+                              WHERE event_id <> '')
              + (SELECT COUNT(*) FROM messaging_consumption_markers)
              + (SELECT COUNT(*) FROM messaging_local_commands)
              + (SELECT COUNT(*) FROM direct_sessions)",

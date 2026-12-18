@@ -52,9 +52,10 @@ use messaging_core::mls::outbound::{
 use messaging_core::mls::startup::restore_persisted_mls_state;
 use messaging_core::mls::MlsItemProcessor;
 use messaging_core::outbox::{
-    CommandDispatchProgress, CommandOutboxWorker, CommandRetryPolicy, DeliveryReceiptDispatcher,
-    DirectEditIntent, DirectForwardIntent, DirectOutboundPreparer, DirectSendIntent,
-    DirectSessionBootstrapper, MetadataInteraction, MetadataInteractionPreparer,
+    is_unsupported_wire_version_error, CommandDispatchProgress, CommandOutboxWorker,
+    CommandRetryPolicy, DeliveryReceiptDispatcher, DirectEditIntent, DirectForwardIntent,
+    DirectOutboundPreparer, DirectSendIntent, DirectSessionBootstrapper, MetadataInteraction,
+    MetadataInteractionPreparer, UNSUPPORTED_WIRE_VERSION_CODE,
 };
 use messaging_core::proto::actor::{ActorDevice, ActorKind, ActorRef};
 use messaging_core::proto::chat::{
@@ -198,6 +199,9 @@ pub enum MessageDraftResumeProgress {
     Idle,
     Prepared,
     RetryScheduled { next_attempt_at_unix_ms: i64 },
+    /// The draft hit a permanent failure (e.g. incompatible wire version) and
+    /// was moved to `failed`; the automatic drain must not retry it.
+    Terminalized,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -3468,6 +3472,15 @@ impl MobileMessagingEngine {
             return Ok(MessageDraftResumeProgress::Idle);
         };
         if let Err(error) = self.prepare_message_draft(&draft) {
+            if is_unsupported_wire_version_error(&error) {
+                log::warn!(
+                    target: "messaging-lifecycle",
+                    "mobile draft blocked by incompatible wire version; terminalizing: {error}"
+                );
+                self.store
+                    .terminalize_message_draft(&draft, UNSUPPORTED_WIRE_VERSION_CODE)?;
+                return Ok(MessageDraftResumeProgress::Terminalized);
+            }
             log::warn!(
                 target: "messaging-lifecycle",
                 "mobile messaging draft preparation remains pending: {error}"

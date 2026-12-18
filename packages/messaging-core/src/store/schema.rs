@@ -200,35 +200,55 @@ CREATE INDEX IF NOT EXISTS idx_messaging_membership_intents_pending
 CREATE UNIQUE INDEX IF NOT EXISTS uidx_messaging_membership_intents_active_conversation
     ON messaging_membership_intents(conversation_id)
     WHERE state IN ('pending_plan', 'prepared', 'superseded');
-CREATE TABLE IF NOT EXISTS messaging_pending_messages (
+-- ADR-3 (MPU-20261217): the single timeline/content table. One row per
+-- (conversation_id, message_id): the local send-admission row is inserted at
+-- submit time and the authoritative event promotes the SAME row via UPSERT.
+-- The former messaging_pending_messages and messaging_message_projections
+-- tables are merged by the 20261029 -> 20261217 rebuild migration. Transport
+-- ledgers (outbox/attempts/send_intents/delivery_devices) stay separate.
+CREATE TABLE IF NOT EXISTS messaging_messages (
     conversation_id TEXT NOT NULL,
-    conversation_kind INTEGER NOT NULL,
-    command_kind INTEGER NOT NULL DEFAULT 1,
     message_id TEXT NOT NULL,
+    conversation_kind INTEGER NOT NULL DEFAULT 1,
+    command_kind INTEGER NOT NULL DEFAULT 1,
     sender_ptid TEXT NOT NULL,
     sender_device_id TEXT NOT NULL,
     send_intent_id TEXT NOT NULL DEFAULT '',
-    plaintext TEXT NOT NULL,
+    plaintext TEXT NOT NULL DEFAULT '',
     reply_to_message_id TEXT NOT NULL DEFAULT '',
     thread_root_message_id TEXT NOT NULL DEFAULT '',
-    state TEXT NOT NULL,
-    attempt_count INTEGER NOT NULL,
-    next_attempt_at_unix_ms INTEGER NOT NULL,
-    last_error_code TEXT NOT NULL,
+    attempt_count INTEGER NOT NULL DEFAULT 0,
+    next_attempt_at_unix_ms INTEGER NOT NULL DEFAULT 0,
+    last_error_code TEXT NOT NULL DEFAULT '',
     created_at_unix_ms INTEGER NOT NULL,
     mentions_json TEXT NOT NULL DEFAULT '',
+    event_id TEXT NOT NULL DEFAULT '',
+    event_sequence INTEGER,
+    committed_at_unix_ms INTEGER,
+    -- Single unified lifecycle/verdict column. The legacy pending.state values
+    -- were already surfaced AS delivery_state by the UNION; the rebuild maps
+    -- them verbatim. Transport retry counters stay orthogonal columns.
+    delivery_state TEXT NOT NULL DEFAULT 'pending',
+    edited_text TEXT,
+    edited_at_unix_ms INTEGER,
+    retracted INTEGER NOT NULL DEFAULT 0,
+    hidden_for_actor INTEGER NOT NULL DEFAULT 0,
+    moderated INTEGER NOT NULL DEFAULT 0,
+    moderation_reason_code TEXT,
     PRIMARY KEY(conversation_id, message_id)
 );
-CREATE INDEX IF NOT EXISTS idx_messaging_pending_messages_thread
-    ON messaging_pending_messages(
+CREATE INDEX IF NOT EXISTS idx_messaging_messages_thread
+    ON messaging_messages(
         conversation_id, thread_root_message_id, created_at_unix_ms, message_id
     );
+CREATE INDEX IF NOT EXISTS idx_messaging_messages_retry
+    ON messaging_messages(delivery_state, next_attempt_at_unix_ms);
 -- MP-D33: one user send action (device-scoped intent) admits exactly one
 -- message. The partial index ignores legacy/empty-intent rows. It backs the
 -- idempotent read-before-create in submit_message; the Station wire contract
 -- is intentionally unchanged.
-CREATE UNIQUE INDEX IF NOT EXISTS uidx_messaging_pending_messages_send_intent
-    ON messaging_pending_messages(sender_device_id, send_intent_id)
+CREATE UNIQUE INDEX IF NOT EXISTS uidx_messaging_messages_send_intent
+    ON messaging_messages(sender_device_id, send_intent_id)
     WHERE send_intent_id <> '';
 -- MP-D33 durable admission ledger. Pending message rows are deleted on
 -- commit, but the (device, send intent) -> message binding must survive so a
@@ -381,36 +401,9 @@ CREATE TABLE IF NOT EXISTS messaging_authority_events (
     PRIMARY KEY(conversation_id, event_sequence),
     UNIQUE(conversation_id, event_id)
 );
-CREATE TABLE IF NOT EXISTS messaging_message_projections (
-    conversation_id TEXT NOT NULL,
-    event_id TEXT NOT NULL,
-    event_sequence INTEGER NOT NULL,
-    message_id TEXT NOT NULL,
-    sender_ptid TEXT NOT NULL,
-    sender_device_id TEXT NOT NULL,
-    plaintext TEXT NOT NULL,
-    delivery_state TEXT NOT NULL,
-    committed_at_unix_ms INTEGER NOT NULL,
-    reply_to_message_id TEXT,
-    thread_root_message_id TEXT,
-    edited_text TEXT,
-    edited_at_unix_ms INTEGER,
-    retracted INTEGER NOT NULL DEFAULT 0,
-    hidden_for_actor INTEGER NOT NULL DEFAULT 0,
-    moderated INTEGER NOT NULL DEFAULT 0,
-    moderation_reason_code TEXT,
-    mentions_json TEXT NOT NULL DEFAULT '',
-    PRIMARY KEY(conversation_id, event_id)
-);
-CREATE UNIQUE INDEX IF NOT EXISTS idx_messaging_projection_message
-    ON messaging_message_projections(conversation_id, message_id);
-CREATE INDEX IF NOT EXISTS idx_messaging_message_projections_thread
-    ON messaging_message_projections(
-        conversation_id, thread_root_message_id, event_sequence
-    );
--- Common read model for non-E2EE Station service messages. The ordinary row
--- carries fallback text; this row preserves the typed protobuf content and
--- untrusted source context without introducing a second event schema.
+-- ADR-3: messaging_message_projections is merged into messaging_messages.
+-- Fresh installs never create the legacy table; 20261029 databases are rebuilt
+-- by the versioned migration in this module.
 CREATE TABLE IF NOT EXISTS messaging_service_messages (
     conversation_id TEXT NOT NULL,
     event_id TEXT NOT NULL,
@@ -602,11 +595,17 @@ CREATE TABLE IF NOT EXISTS messaging_receipt_outbox (
 );
 CREATE TABLE IF NOT EXISTS messaging_schema_baseline (
     id INTEGER PRIMARY KEY CHECK(id = 1),
-    identity INTEGER NOT NULL CHECK(identity = 20261029)
+    identity INTEGER NOT NULL CHECK(identity = 20261217)
 );
 INSERT OR IGNORE INTO messaging_schema_baseline(id, identity)
-VALUES (1, 20261029);
+VALUES (1, 20261217);
 "#;
+
+/// Current canonical schema identity (ADR-3 single timeline table).
+pub const CURRENT_SCHEMA_IDENTITY: i64 = 20261217;
+/// Previous frozen baseline whose two content tables are rebuilt into the
+/// `messaging_messages` table by the versioned migration.
+pub const LEGACY_SCHEMA_IDENTITY: i64 = 20261029;
 
 pub trait MessagingSchemaBackend {
     fn execute_batch(&self, sql: &str) -> Result<(), String>;
@@ -662,6 +661,150 @@ const ADDITIVE_COLUMN_MIGRATIONS: &[(&str, &str, &str)] = &[
     ),
 ];
 
+/// Backfill the unified table from the two legacy content tables. The canonical
+/// batch has already created the empty `messaging_messages` table and the FTS
+/// table. Authority rows land first; in-flight pending rows then insert or, on
+/// the rare overlap (crash window), merge only transport columns and never
+/// overwrite authority event/content/moderation fields.
+const LEGACY_REBUILD_BACKFILL_SQL: &str = r#"
+INSERT INTO messaging_messages (
+    conversation_id, message_id, conversation_kind, command_kind,
+    sender_ptid, sender_device_id, send_intent_id, plaintext, mentions_json,
+    reply_to_message_id, thread_root_message_id, created_at_unix_ms,
+    committed_at_unix_ms, event_id, event_sequence, delivery_state,
+    attempt_count, next_attempt_at_unix_ms, last_error_code,
+    edited_text, edited_at_unix_ms, retracted, hidden_for_actor,
+    moderated, moderation_reason_code
+)
+SELECT
+    j.conversation_id, j.message_id, COALESCE(c.kind, 1), 1,
+    j.sender_ptid, j.sender_device_id, '', j.plaintext,
+    COALESCE(j.mentions_json, ''), COALESCE(j.reply_to_message_id, ''),
+    COALESCE(j.thread_root_message_id, ''), j.committed_at_unix_ms,
+    j.committed_at_unix_ms, j.event_id, j.event_sequence, j.delivery_state,
+    0, 0, '', j.edited_text, j.edited_at_unix_ms, j.retracted,
+    j.hidden_for_actor, j.moderated, j.moderation_reason_code
+FROM messaging_message_projections j
+LEFT JOIN messaging_conversations c ON c.conversation_id = j.conversation_id;
+
+-- In-flight pending rows that have no authority row yet become new rows.
+INSERT INTO messaging_messages (
+    conversation_id, message_id, conversation_kind, command_kind,
+    sender_ptid, sender_device_id, send_intent_id, plaintext, mentions_json,
+    reply_to_message_id, thread_root_message_id, created_at_unix_ms,
+    committed_at_unix_ms, event_id, event_sequence, delivery_state,
+    attempt_count, next_attempt_at_unix_ms, last_error_code,
+    edited_text, edited_at_unix_ms, retracted, hidden_for_actor,
+    moderated, moderation_reason_code
+)
+SELECT
+    p.conversation_id, p.message_id, p.conversation_kind, p.command_kind,
+    p.sender_ptid, p.sender_device_id, COALESCE(p.send_intent_id, ''),
+    p.plaintext, COALESCE(p.mentions_json, ''),
+    COALESCE(p.reply_to_message_id, ''), COALESCE(p.thread_root_message_id, ''),
+    p.created_at_unix_ms, NULL, '', NULL, p.state,
+    p.attempt_count, p.next_attempt_at_unix_ms, COALESCE(p.last_error_code, ''),
+    NULL, NULL, 0, 0, 0, NULL
+FROM messaging_pending_messages p
+WHERE NOT EXISTS (
+    SELECT 1 FROM messaging_messages m
+    WHERE m.conversation_id = p.conversation_id
+      AND m.message_id = p.message_id
+);
+
+-- Rare overlap (crash window): the authority row already exists. Merge only
+-- transport columns; never overwrite authority state/event/content.
+UPDATE messaging_messages
+SET conversation_kind = (
+        SELECT p.conversation_kind FROM messaging_pending_messages p
+        WHERE p.conversation_id = messaging_messages.conversation_id
+          AND p.message_id = messaging_messages.message_id),
+    command_kind = (
+        SELECT p.command_kind FROM messaging_pending_messages p
+        WHERE p.conversation_id = messaging_messages.conversation_id
+          AND p.message_id = messaging_messages.message_id),
+    send_intent_id = (
+        SELECT COALESCE(p.send_intent_id, '') FROM messaging_pending_messages p
+        WHERE p.conversation_id = messaging_messages.conversation_id
+          AND p.message_id = messaging_messages.message_id),
+    attempt_count = (
+        SELECT p.attempt_count FROM messaging_pending_messages p
+        WHERE p.conversation_id = messaging_messages.conversation_id
+          AND p.message_id = messaging_messages.message_id),
+    next_attempt_at_unix_ms = (
+        SELECT p.next_attempt_at_unix_ms FROM messaging_pending_messages p
+        WHERE p.conversation_id = messaging_messages.conversation_id
+          AND p.message_id = messaging_messages.message_id),
+    last_error_code = (
+        SELECT COALESCE(p.last_error_code, '') FROM messaging_pending_messages p
+        WHERE p.conversation_id = messaging_messages.conversation_id
+          AND p.message_id = messaging_messages.message_id)
+WHERE EXISTS (
+    SELECT 1 FROM messaging_pending_messages p
+    WHERE p.conversation_id = messaging_messages.conversation_id
+      AND p.message_id = messaging_messages.message_id
+);
+
+DELETE FROM messaging_message_search_fts;
+-- Mirror the live refresh indexer: edited text wins, and retracted /
+-- actor-hidden / moderated rows are not indexed (the refresh path deletes
+-- their FTS row and inserts nothing).
+INSERT INTO messaging_message_search_fts (
+    conversation_id, message_id, plaintext, attachment_filenames
+)
+SELECT
+    m.conversation_id, m.message_id, COALESCE(m.edited_text, m.plaintext),
+    COALESCE((
+        SELECT group_concat(a.filename, ' ')
+        FROM messaging_attachment_projections a
+        WHERE a.message_id = m.message_id
+    ), '')
+FROM messaging_messages m
+WHERE m.retracted = 0
+  AND m.hidden_for_actor = 0
+  AND m.moderated = 0;
+"#;
+
+/// Drop the legacy content tables and rebuild the baseline table so its CHECK
+/// accepts the new identity. Runs only after the Rust reconciliation passes.
+const LEGACY_REBUILD_FINALIZE_SQL: &str = r#"
+DROP TABLE messaging_pending_messages;
+DROP TABLE messaging_message_projections;
+CREATE TABLE messaging_schema_baseline_v2 (
+    id INTEGER PRIMARY KEY CHECK(id = 1),
+    identity INTEGER NOT NULL CHECK(identity = 20261217)
+);
+INSERT INTO messaging_schema_baseline_v2(id, identity) VALUES (1, 20261217);
+DROP TABLE messaging_schema_baseline;
+ALTER TABLE messaging_schema_baseline_v2 RENAME TO messaging_schema_baseline;
+"#;
+
+/// Audited delivery lifecycle vocabulary. The legacy pending transport states
+/// (`pending`/`submitted`/`retry_wait`/`failed`) were already read as
+/// `delivery_state` through the old UNION; the authority verdict states are
+/// `accepted`/`delivered`/`read` (ranked) plus MP-D34 aggregate labels.
+pub const DELIVERY_STATE_PENDING: &str = "pending";
+pub const DELIVERY_STATE_DRAFT: &str = "draft";
+pub const DELIVERY_STATE_SUBMITTED: &str = "submitted";
+pub const DELIVERY_STATE_RETRY_WAIT: &str = "retry_wait";
+pub const DELIVERY_STATE_FAILED: &str = "failed";
+pub const DELIVERY_STATE_ACCEPTED: &str = "accepted";
+pub const DELIVERY_STATE_DELIVERED: &str = "delivered";
+pub const DELIVERY_STATE_READ: &str = "read";
+
+/// Normalize a legacy/raw state into the canonical column spelling. The
+/// vocabulary is shared verbatim with the old UNION, so recognized values pass
+/// through; only empty input collapses to `pending`. Unknown forward-compatible
+/// labels are preserved rather than guessed into a wrong state.
+pub fn normalize_delivery_state(raw: &str) -> String {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        DELIVERY_STATE_PENDING.to_string()
+    } else {
+        trimmed.to_string()
+    }
+}
+
 pub fn ensure_messaging_schema<B: MessagingSchemaBackend>(backend: &B) -> Result<(), String> {
     let has_store = backend.table_exists("messaging_device_identity")?;
     let has_baseline = backend.table_exists("messaging_schema_baseline")?;
@@ -671,8 +814,16 @@ pub fn ensure_messaging_schema<B: MessagingSchemaBackend>(backend: &B) -> Result
                 .to_string(),
         );
     }
-    if has_baseline {
-        validate_canonical_baseline(backend)?;
+    let identity = if has_baseline {
+        Some(backend.query_i64("SELECT identity FROM messaging_schema_baseline WHERE id = 1")?)
+    } else {
+        None
+    };
+    let is_legacy = identity == Some(LEGACY_SCHEMA_IDENTITY);
+    if has_baseline && identity != Some(CURRENT_SCHEMA_IDENTITY) && !is_legacy {
+        return Err(
+            "messaging schema baseline identity is invalid; reset the local database".to_string(),
+        );
     }
 
     backend.execute_batch("PRAGMA foreign_keys = ON; BEGIN IMMEDIATE;")?;
@@ -686,6 +837,9 @@ pub fn ensure_messaging_schema<B: MessagingSchemaBackend>(backend: &B) -> Result
             }
         }
         backend.execute_batch(MESSAGING_SCHEMA_SQL)?;
+        if is_legacy {
+            migrate_legacy_single_timeline(backend)?;
+        }
         validate_canonical_baseline(backend)
     })();
     match installation {
@@ -702,10 +856,91 @@ pub fn ensure_messaging_schema<B: MessagingSchemaBackend>(backend: &B) -> Result
     }
 }
 
+/// Rebuild the 20261029 two-table store into the single timeline table. Both a
+/// row-count reconciliation and a content fingerprint must match before the
+/// legacy tables are dropped; any mismatch returns an error so the outer
+/// transaction rolls back.
+fn migrate_legacy_single_timeline<B: MessagingSchemaBackend>(backend: &B) -> Result<(), String> {
+    backend.execute_batch(LEGACY_REBUILD_BACKFILL_SQL)?;
+
+    let authority_count =
+        backend.query_i64("SELECT COUNT(*) FROM messaging_message_projections")?;
+    let pending_only_count = backend.query_i64(
+        "SELECT COUNT(*) FROM messaging_pending_messages p
+         WHERE NOT EXISTS (
+             SELECT 1 FROM messaging_message_projections j
+             WHERE j.conversation_id = p.conversation_id
+               AND j.message_id = p.message_id
+         )",
+    )?;
+    let merged_count = backend.query_i64("SELECT COUNT(*) FROM messaging_messages")?;
+    let expected = authority_count + pending_only_count;
+    if merged_count != expected {
+        return Err(format!(
+            "messaging single-timeline migration reconciliation failed: merged={merged_count} expected={expected} (authority={authority_count}, pending_only={pending_only_count})"
+        ));
+    }
+
+    // Content fingerprint: a bounded polynomial length digest over the columns
+    // that define a message's identity/body/relations. It catches column
+    // truncation, swaps and lost content that a bare row count cannot. The
+    // merged table is authority content plus pending-only content (overlap
+    // rows keep the authority content because the overlap UPDATE only touches
+    // transport columns), so the source and target fingerprints must agree.
+    let authority_fp = backend.query_i64(&format!(
+        "SELECT COALESCE(SUM(({CONTENT_FP_EXPR}) % {FP_MOD}), 0) % {FP_MOD} \
+         FROM messaging_message_projections j"
+    ))?;
+    let pending_only_fp = backend.query_i64(&format!(
+        "SELECT COALESCE(SUM(({CONTENT_FP_EXPR_P}) % {FP_MOD}), 0) % {FP_MOD} \
+         FROM messaging_pending_messages p \
+         WHERE NOT EXISTS (SELECT 1 FROM messaging_message_projections j \
+                           WHERE j.conversation_id = p.conversation_id \
+                             AND j.message_id = p.message_id)"
+    ))?;
+    let merged_fp = backend.query_i64(&format!(
+        "SELECT COALESCE(SUM(({CONTENT_FP_EXPR_M}) % {FP_MOD}), 0) % {FP_MOD} \
+         FROM messaging_messages m"
+    ))?;
+    let expected_fp = (authority_fp + pending_only_fp) % FP_MOD;
+    if merged_fp != expected_fp {
+        return Err(format!(
+            "messaging single-timeline content fingerprint mismatch: merged={merged_fp} expected={expected_fp} (authority={authority_fp}, pending_only={pending_only_fp})"
+        ));
+    }
+
+    backend.execute_batch(LEGACY_REBUILD_FINALIZE_SQL)
+}
+
+/// Modulus keeps the aggregate fingerprint bounded for very large stores.
+const FP_MOD: i64 = 1_000_003;
+/// Per-row content fingerprint over canonical non-null content columns for the
+/// projection source alias `j`.
+const CONTENT_FP_EXPR: &str = "(length(j.conversation_id) * 104729 \
+     + length(j.message_id) * 1000003 \
+     + length(j.plaintext) * 97 \
+     + length(COALESCE(j.mentions_json, '')) * 31 \
+     + length(COALESCE(j.reply_to_message_id, '')) * 17 \
+     + length(COALESCE(j.thread_root_message_id, '')) * 13)";
+/// Same fingerprint for the pending source alias `p`.
+const CONTENT_FP_EXPR_P: &str = "(length(p.conversation_id) * 104729 \
+     + length(p.message_id) * 1000003 \
+     + length(p.plaintext) * 97 \
+     + length(COALESCE(p.mentions_json, '')) * 31 \
+     + length(COALESCE(p.reply_to_message_id, '')) * 17 \
+     + length(COALESCE(p.thread_root_message_id, '')) * 13)";
+/// Same fingerprint for the merged table alias `m`.
+const CONTENT_FP_EXPR_M: &str = "(length(m.conversation_id) * 104729 \
+     + length(m.message_id) * 1000003 \
+     + length(m.plaintext) * 97 \
+     + length(COALESCE(m.mentions_json, '')) * 31 \
+     + length(COALESCE(m.reply_to_message_id, '')) * 17 \
+     + length(COALESCE(m.thread_root_message_id, '')) * 13)";
+
 fn validate_canonical_baseline<B: MessagingSchemaBackend>(backend: &B) -> Result<(), String> {
     let matching_baselines = backend.query_i64(
         "SELECT COUNT(*) FROM messaging_schema_baseline
-         WHERE id = 1 AND identity = 20261029",
+         WHERE id = 1 AND identity = 20261217",
     )?;
     if matching_baselines != 1 {
         return Err(
@@ -725,6 +960,7 @@ mod tests {
         tables: RefCell<BTreeSet<String>>,
         columns: RefCell<BTreeSet<(String, String)>>,
         baseline_rows: Cell<i64>,
+        identity: Cell<i64>,
         batches: RefCell<Vec<String>>,
     }
 
@@ -734,6 +970,7 @@ mod tests {
                 tables: RefCell::new(BTreeSet::new()),
                 columns: RefCell::new(BTreeSet::new()),
                 baseline_rows: Cell::new(0),
+                identity: Cell::new(0),
                 batches: RefCell::new(Vec::new()),
             }
         }
@@ -762,6 +999,9 @@ mod tests {
                 self.tables
                     .borrow_mut()
                     .insert("messaging_schema_baseline".to_string());
+                self.tables
+                    .borrow_mut()
+                    .insert("messaging_messages".to_string());
                 // CREATE TABLE IF NOT EXISTS adds the column only when the
                 // table is newly created; an existing table is untouched.
                 if !existed {
@@ -771,6 +1011,20 @@ mod tests {
                     ));
                 }
                 self.baseline_rows.set(1);
+                // A fresh canonical batch installs the current identity; a
+                // pre-existing legacy identity is preserved until finalize.
+                if self.identity.get() == 0 {
+                    self.identity.set(CURRENT_SCHEMA_IDENTITY);
+                }
+            }
+            if sql == LEGACY_REBUILD_FINALIZE_SQL {
+                self.identity.set(CURRENT_SCHEMA_IDENTITY);
+                self.tables
+                    .borrow_mut()
+                    .remove("messaging_pending_messages");
+                self.tables
+                    .borrow_mut()
+                    .remove("messaging_message_projections");
             }
             Ok(())
         }
@@ -786,8 +1040,20 @@ mod tests {
                 .contains(&(table.to_string(), column.to_string())))
         }
 
-        fn query_i64(&self, _sql: &str) -> Result<i64, String> {
-            Ok(self.baseline_rows.get())
+        fn query_i64(&self, sql: &str) -> Result<i64, String> {
+            if sql.contains("SELECT identity FROM messaging_schema_baseline") {
+                return Ok(self.identity.get());
+            }
+            if sql.contains("identity = 20261217") {
+                return Ok(if self.identity.get() == CURRENT_SCHEMA_IDENTITY {
+                    1
+                } else {
+                    0
+                });
+            }
+            // The synthetic backend does not model row counts; the migration
+            // reconciliation compares three counts that all default to zero.
+            Ok(0)
         }
     }
 
@@ -861,15 +1127,16 @@ mod tests {
             ]
             .map(str::to_string),
         );
-        backend.baseline_rows.set(1);
+        backend.identity.set(LEGACY_SCHEMA_IDENTITY);
 
         ensure_messaging_schema(&backend).expect("additive migration");
 
         let batches = backend.batches.borrow();
         assert!(
-            batches.iter().any(|sql| sql.contains(
-                "ALTER TABLE messaging_pending_messages"
-            ) && sql.contains("send_intent_id")),
+            batches
+                .iter()
+                .any(|sql| sql.contains("ALTER TABLE messaging_pending_messages")
+                    && sql.contains("send_intent_id")),
             "expected additive send_intent_id migration, got: {batches:?}"
         );
         assert!(backend.columns.borrow().contains(&(
@@ -877,9 +1144,10 @@ mod tests {
             "send_intent_id".to_string()
         )));
         assert!(
-            batches.iter().any(|sql| sql.contains(
-                "ALTER TABLE messaging_command_attempts"
-            ) && sql.contains("required_device_count")),
+            batches
+                .iter()
+                .any(|sql| sql.contains("ALTER TABLE messaging_command_attempts")
+                    && sql.contains("required_device_count")),
             "expected additive required_device_count migration, got: {batches:?}"
         );
         assert!(backend.columns.borrow().contains(&(

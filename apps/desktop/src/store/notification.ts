@@ -38,6 +38,9 @@ interface NotificationStore {
   unreadTotal: number;
   unreadByCategory: Record<number, number>;
   loading: boolean;
+  // Last history load failed against the Station; the settings history surface
+  // renders a localized retry state instead of a misleading empty list.
+  loadError: boolean;
   hasMore: boolean;
   nextCursor: string;
   pollTimer: ReturnType<typeof setInterval> | null;
@@ -49,6 +52,9 @@ interface NotificationStore {
   markRead: (ids: string[]) => Promise<void>;
   markAllRead: (category?: number) => Promise<void>;
   deleteNotifications: (ids: string[]) => Promise<void>;
+  // Station exposes no bulk-delete endpoint, so clear-all deletes the
+  // currently loaded history window by id and then re-syncs unread counts.
+  clearAllNotifications: () => Promise<void>;
   startPolling: () => void;
   stopPolling: () => void;
 }
@@ -58,6 +64,7 @@ const initialNotificationState = {
   unreadTotal: 0,
   unreadByCategory: {} as Record<number, number>,
   loading: false,
+  loadError: false,
   hasMore: false,
   nextCursor: '',
   pollTimer: null as ReturnType<typeof setInterval> | null,
@@ -77,10 +84,10 @@ export const useNotificationStore = createDesktopStore<NotificationStore>('notif
   loadNotifications: async () => {
     const actorPtid = currentAuthenticatedActorPtid();
     if (!actorPtid) {
-      set({ loading: false });
+      set({ loading: false, loadError: false });
       return;
     }
-    set({ loading: true });
+    set({ loading: true, loadError: false });
     try {
       const resp = await api.notificationList(undefined, undefined, undefined, 20);
       if (currentAuthenticatedActorPtid() !== actorPtid) return;
@@ -91,15 +98,16 @@ export const useNotificationStore = createDesktopStore<NotificationStore>('notif
         hasMore: !!resp.nextCursor,
         nextCursor: resp.nextCursor || '',
         loading: false,
+        loadError: false,
       });
     } catch (err) {
       if (currentAuthenticatedActorPtid() !== actorPtid) return;
       if (isUnauthorizedError(err)) {
-        set({ loading: false });
+        set({ loading: false, loadError: false });
         return;
       }
       log.error('notification', 'Failed to load notifications', err);
-      set({ loading: false });
+      set({ loading: false, loadError: true });
     }
   },
 
@@ -229,10 +237,36 @@ export const useNotificationStore = createDesktopStore<NotificationStore>('notif
     }
   },
 
+  clearAllNotifications: async () => {
+    const actorPtid = currentAuthenticatedActorPtid();
+    if (!actorPtid) return;
+    const ids = get().notifications.map((notification) => notification.id);
+    if (ids.length === 0) return;
+    try {
+      await api.notificationDelete(ids);
+      if (currentAuthenticatedActorPtid() !== actorPtid) return;
+
+      set((prev) => ({
+        notifications: deleteChatNotifications(prev.notifications, ids),
+        unreadTotal: 0,
+        unreadByCategory: {},
+        hasMore: false,
+        nextCursor: '',
+      }));
+      // The local list only covers the loaded history window; re-sync counts
+      // from Station so unloaded older unread items stay truthful.
+      void get().refreshUnreadCounts();
+    } catch (err) {
+      if (currentAuthenticatedActorPtid() !== actorPtid) return;
+      if (isUnauthorizedError(err)) return;
+      log.error('notification', 'Failed to clear notifications', err);
+    }
+  },
+
   startPolling: () => {
     if (!currentAuthenticatedActorPtid()) {
       get().stopPolling();
-      set({ notifications: [], unreadTotal: 0, unreadByCategory: {}, loading: false });
+      set({ notifications: [], unreadTotal: 0, unreadByCategory: {}, loading: false, loadError: false });
       return;
     }
     const { pollTimer } = get();

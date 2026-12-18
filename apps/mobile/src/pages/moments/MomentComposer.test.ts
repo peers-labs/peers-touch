@@ -291,7 +291,9 @@ describe('Moment composer media restoration', () => {
       new URL('./MomentComposer.css', import.meta.url),
       'utf8',
     );
-    const inputIndex = source.indexOf('<textarea');
+    // The body field now composes the shared @peers-touch/ui TextArea (which
+    // renders a native <textarea>); accept either source spelling.
+    const inputIndex = Math.max(source.indexOf('<TextArea'), source.indexOf('<textarea'));
     const mediaIndex = source.indexOf('className="moment-composer-media"');
     const audienceIndex = source.indexOf(
       'data-acceptance-id="social-audience-select"',

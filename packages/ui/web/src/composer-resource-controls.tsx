@@ -312,6 +312,48 @@ export function ComposerResourceStrip({ items, onRemove, targetControl, removeLa
   </div>;
 }
 
+/**
+ * Controlled execution-space menu: the single chooser for a working directory,
+ * worktree, task directory or sandbox. The composer binds it through
+ * {@link ComposerExecutionSpace}; other flows (e.g. creating a task) embed it
+ * directly so directory/sandbox selection never forks into a bespoke control.
+ */
+export interface ExecutionSpaceSelectProps {
+  value: string;
+  choices: readonly ComposerResourceItem[];
+  onChange: (id: string) => void;
+  /** Accessible name / fallback trigger label. */
+  label: string;
+  /** Render each choice's detail (path or sandbox capability) under its name. */
+  showDetail?: boolean;
+  fullWidth?: boolean;
+  /** Composer footer opens upward; a centered dialog field opens downward. */
+  placement?: 'top' | 'bottom';
+  className?: string;
+}
+
+export function ExecutionSpaceSelect({ value, choices, onChange, label, showDetail = false, fullWidth = false, placement = 'bottom', className }: ExecutionSpaceSelectProps) {
+  const selected = choices.find(item => item.id === value) ?? choices[0];
+  return (
+    <Menu className={className} label={label} placement={placement} actions={choices.map(choice => ({
+      id: `execution.space.${choice.id}`,
+      label: showDetail && choice.detail ? (
+        <span className="pt-execution-space-option">
+          <span className="pt-execution-space-option__label">{choice.label}</span>
+          <span className="pt-execution-space-option__detail">{choice.detail}</span>
+        </span>
+      ) : choice.label,
+      leading: <Icon iconId={choice.id === value ? 'check' : 'folder'} size={14} />,
+      onActivate: () => onChange(choice.id),
+    }))}>
+      <Button actionId="execution.space.choose" emphasis="quiet" density="compact" fullWidth={fullWidth}
+        contentAlign="start" leading={<Icon iconId="folder" size={14} />}
+        label={selected?.label ?? label}
+        trailing={<Icon iconId="chevron-down" size={12} />} />
+    </Menu>
+  );
+}
+
 export function ComposerExecutionSpace({ space, choices, onConfirm, labels }: {
   space?: ComposerResourceItem;
   choices: readonly ComposerResourceItem[];
@@ -319,21 +361,12 @@ export function ComposerExecutionSpace({ space, choices, onConfirm, labels }: {
   labels: { title: string; choose: string; hint: string; fixed: string; confirm: string };
 }) {
   const [selectedId, setSelectedId] = useState(choices[0]?.id ?? '');
-  const selected = choices.find(item => item.id === selectedId);
   return <div className="pt-composer-space" data-pt-execution-space={space?.id ?? 'unbound'}>
     {space ? <Tooltip label={`${labels.fixed} ${space.detail ?? ''}`} placement="top">
       <span className="pt-composer-space__fixed"><Icon iconId="lock" size={13} />
         <span>{labels.title}</span><span className="pt-composer-resources__label">{space.label}</span></span>
     </Tooltip> : <>
-      <Menu label={labels.choose} placement="top" actions={choices.map(choice => ({
-        id: `execution.space.${choice.id}`, label: choice.label,
-        leading: <Icon iconId={choice.id === selectedId ? 'check' : 'folder'} size={14} />,
-        onActivate: () => setSelectedId(choice.id),
-      }))}>
-        <Button actionId="execution.space.choose" emphasis="quiet" density="compact"
-          leading={<Icon iconId="folder" size={14} />} label={selected?.label ?? labels.choose}
-          trailing={<Icon iconId="chevron-down" size={12} />} />
-      </Menu>
+      <ExecutionSpaceSelect value={selectedId} choices={choices} onChange={setSelectedId} label={labels.choose} placement="top" />
       <Tooltip label={labels.hint} placement="top">
         <Button actionId="execution.space.confirm" emphasis="secondary" density="compact"
           label={labels.confirm} onActivate={() => onConfirm(selectedId)} />

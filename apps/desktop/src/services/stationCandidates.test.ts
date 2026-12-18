@@ -128,6 +128,42 @@ describe("buildStationCandidateCatalog", () => {
     expect(catalog.activeStationPeerId).toBe("peer-1");
   });
 
+  it("dedups endpoint spellings that differ only by host case or default port", () => {
+    const catalog = buildStationCandidateCatalog({
+      verifiedEntries: [],
+      activeStationPeerId: null,
+      localCandidates: [
+        localCandidate("environment", "http://Station.Example:80/"),
+        localCandidate("injected", "http://station.example"),
+      ],
+      xconfigSuggestions: [
+        xconfigSuggestion("cloud-1", "https://station.example:443/"),
+      ],
+    });
+
+    // http default-port/case collapse to one http origin; the https:443 form is
+    // a distinct scheme/TLS identity and remains a separate suggestion.
+    expect(catalog.suggestions.map((candidate) => candidate.canonicalOrigin)).toEqual([
+      "http://station.example",
+      "https://station.example",
+    ]);
+  });
+
+  it("suppresses a suggestion matching any verified route, not only active", () => {
+    const entry = entryWithRoutes("peer-1", [
+      makeRoute({ route_id: "standby-1", endpoint_origin: "https://standby.example" }),
+      makeRoute({ route_id: "active-1", endpoint_origin: "https://active.example" }),
+    ]);
+    entry.active_route_id = "active-1";
+    const catalog = buildStationCandidateCatalog({
+      verifiedEntries: [entry],
+      activeStationPeerId: "peer-1",
+      localCandidates: [localCandidate("environment", "https://standby.example/")],
+      xconfigSuggestions: [],
+    });
+    expect(catalog.suggestions).toHaveLength(0);
+  });
+
   it("ignores relay suggestions and preserves cloud actionable flag", () => {
     const catalog = buildStationCandidateCatalog({
       verifiedEntries: [],

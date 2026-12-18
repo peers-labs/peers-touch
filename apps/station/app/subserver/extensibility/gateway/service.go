@@ -52,9 +52,9 @@ type IssueInput struct {
 // resolveRole returns the trusted role for a subject. A configured resolver is
 // authoritative (and fails closed to anonymous when it cannot resolve);
 // otherwise the transport-supplied role is used.
-func (s *Service) resolveRole(subjectPTID string, fallback Role) Role {
+func (s *Service) resolveRole(ctx context.Context, subjectPTID string, fallback Role) Role {
 	if s.Roles != nil {
-		if role, ok := s.Roles.ResolveRole(context.Background(), subjectPTID); ok {
+		if role, ok := s.Roles.ResolveRole(ctx, subjectPTID); ok {
 			return role
 		}
 		return RoleAnonymous
@@ -65,12 +65,12 @@ func (s *Service) resolveRole(subjectPTID string, fallback Role) Role {
 // ResolveSubjectRole exposes the same authoritative role resolution to
 // transport control-plane handlers (e.g. the session-JWT Host registration)
 // that authenticate a user rather than a delegated token.
-func (s *Service) ResolveSubjectRole(subjectPTID string, fallback Role) Role {
-	return s.resolveRole(subjectPTID, fallback)
+func (s *Service) ResolveSubjectRole(ctx context.Context, subjectPTID string, fallback Role) Role {
+	return s.resolveRole(ctx, subjectPTID, fallback)
 }
 
 // Issue mints a delegated token only for an enabled, consented catalog record.
-func (s *Service) Issue(in IssueInput) (string, *Claims, error) {
+func (s *Service) Issue(ctx context.Context, in IssueInput) (string, *Claims, error) {
 	if s.Catalog == nil {
 		return "", nil, errors.New("gateway service: catalog is required")
 	}
@@ -88,7 +88,7 @@ func (s *Service) Issue(in IssueInput) (string, *Claims, error) {
 	// Resolve the trusted role and enforce any role the verified grant requires
 	// for the requested scopes BEFORE minting. A member can never obtain an
 	// admin.* delegated token even if it requests the scope.
-	role := s.resolveRole(in.SubjectPTID, in.Role)
+	role := s.resolveRole(ctx, in.SubjectPTID, in.Role)
 	for _, scope := range in.Scopes {
 		if required, needsRole := grant.RequiredRoleFor(scope); needsRole && roleRank(role) < roleRank(required) {
 			return "", nil, &RoleDeniedError{Scope: scope, Required: required, Actual: role}
@@ -138,7 +138,7 @@ type CallRequest struct {
 // Adjudicate verifies the token, loads the authoritative grant/install from
 // the catalog and runs the ordered decision chain. The caller must not supply
 // its own grant.
-func (s *Service) Adjudicate(token string, call CallRequest) Decision {
+func (s *Service) Adjudicate(ctx context.Context, token string, call CallRequest) Decision {
 	auth := NewAuthorizer(s.Issuer, s.Revocation, s.Audit, s.Quota)
 
 	claims, err := s.Issuer.Verify(token)
@@ -170,7 +170,7 @@ func (s *Service) Adjudicate(token string, call CallRequest) Decision {
 	trustedRole := call.UserRole
 	switch {
 	case s.Roles != nil:
-		trustedRole = s.resolveRole(claims.SubjectPTID, RoleAnonymous)
+		trustedRole = s.resolveRole(ctx, claims.SubjectPTID, RoleAnonymous)
 	case claims.Role != "":
 		trustedRole = claims.Role
 	}

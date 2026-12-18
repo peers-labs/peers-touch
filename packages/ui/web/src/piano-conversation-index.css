@@ -80,12 +80,9 @@
     background-color 120ms ease;
 }
 
-/* Enlarge the hit target without changing the visual dash. */
-.pt-piano-key::after {
-  content: '';
-  position: absolute;
-  inset: -9px -12px -9px -4px;
-}
+/* Hit routing is geometric on the rail (see handleRailClick): an enlarged
+   pseudo hit-box here overlaps neighbouring dashes at the minimum 6px pitch
+   and lets a later dash steal the press, so we never expand per-key targets. */
 
 .pt-piano-key:hover {
   background: var(--pt-secondary, #5b6470);

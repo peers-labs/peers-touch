@@ -9,18 +9,26 @@ import { resultAnswerText, resultFileChanges, resultTurnExport, type ResultFileC
 import type { ConversationMessage } from './types';
 
 /** A turn's deliverables and actions share its actual content and write receipts. */
-export function ResultView({ message, onRetry, retryUnavailable, onFork, onFeedback, onFollowUp }: {
+export function ResultView({ message, onRetry, retryUnavailable, onFork, onFeedback, onFollowUp, onOpenLocation, onOpenThread, onForward, forwardTargets }: {
   message: ConversationMessage;
   onRetry?: () => void;
   retryUnavailable?: ReturnType<typeof resultRetry>['unavailable'];
   onFork?: () => void;
   onFeedback?: (value: 'up' | 'down' | undefined) => void;
   onFollowUp?: (text: string) => void;
+  /** Open the topic thread surface for this conversation. */
+  onOpenThread?: () => void;
+  /** Forward this result into another topic; '__new__' creates one. Message id is implicit. */
+  onForward?: (targetTopicId: string) => void;
+  forwardTargets?: readonly { id: string; title: string }[];
+  /** Open the file in the right Workbench File module instead of a preview Dialog. */
+  onOpenLocation?: (path: string) => void;
 }) {
   const prefs = usePrefs(), t = makeTranslate(prefs.locale);
   const [expanded, setExpanded] = useState(true);
   const [review, setReview] = useState<readonly ResultFileChange[] | null>(null);
   const [copyFailed, setCopyFailed] = useState(false);
+  const [forwardOpen, setForwardOpen] = useState(false);
   const answer = resultAnswerText(message);
   const files = resultFileChanges(message.parts
     ? message.parts.flatMap(part => part.kind === 'tool' ? [part.tool] : [])
@@ -69,7 +77,13 @@ export function ResultView({ message, onRetry, retryUnavailable, onFork, onFeedb
             return <ListRow key={file.path} wrap="never" data-pt-result-file={file.path}
               label={<Link href={`computer:///${file.path.split('/').map(encodeURIComponent).join('/')}`}
                 style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0, width: '100%' }}
-                title={file.path} onClick={event => { event.preventDefault(); setReview([file]); }}>
+                title={file.path} onClick={event => {
+                  event.preventDefault();
+                  // Primary file access lives in the right Workbench File module;
+                  // the diff Dialog remains available via "review all changes".
+                  if (onOpenLocation) onOpenLocation(file.path);
+                  else setReview([file]);
+                }}>
                 <Text tone={file.kind === 'added' ? 'success' : file.kind === 'deleted' ? 'danger' : 'warning'}>
                   <Icon iconId={file.kind === 'added' ? 'file-plus-corner' : 'file-diff'} size={16} />
                 </Text>
@@ -94,8 +108,11 @@ export function ResultView({ message, onRetry, retryUnavailable, onFork, onFeedb
             emphasis="quiet" density="compact" onActivate={onRetry} />}
           {onFork && <IconButton actionId={actionId('fork')} iconId="git-branch" label={t('agent.result.fork')}
             emphasis="quiet" density="compact" onActivate={onFork} />}
-          <IconButton actionId={actionId('export')} iconId="download" label={t('agent.result.export')}
-            emphasis="quiet" density="compact" onActivate={exportResult} />
+          {onOpenThread && <IconButton actionId={actionId('thread')} iconId="messages-square"
+            label={t('agent.result.thread')} emphasis="quiet" density="compact" onActivate={onOpenThread} />}
+          {onForward && <IconButton actionId={actionId('forward')} iconId="forward"
+            label={t('agent.result.forward')} emphasis="quiet" density="compact"
+            onActivate={() => setForwardOpen(true)} />}
           {onFeedback && (['up', 'down'] as const).map(value => <IconButton key={value}
             actionId={actionId(value)} iconId={value === 'up' ? 'thumbs-up' : 'thumbs-down'}
             label={t(value === 'up' ? 'agent.result.helpful' : 'agent.result.unhelpful')}
@@ -128,6 +145,24 @@ export function ResultView({ message, onRetry, retryUnavailable, onFork, onFeedb
                 beforeLabel={t('agent.tool.before')} afterLabel={t('agent.tool.after')} />
               : <Alert tone="warning" title={t('agent.result.diffUnavailable')} />}
           </section>)}
+        </Flex>
+      </Dialog>}
+      {forwardOpen && onForward && <Dialog open title={t('agent.result.forwardTitle')} width={420}
+        closeLabel={t('common.cancel')} onDismiss={() => setForwardOpen(false)}
+        footer={<Button actionId={actionId('forwardCancel')} emphasis="quiet"
+          label={t('common.cancel')} onActivate={() => setForwardOpen(false)} />}>
+        <Flex direction="column" gap={4} data-pt-agent-forward-dialog={message.id}>
+          <Button actionId={actionId('forwardNew')} emphasis="quiet" contentAlign="start"
+            leading={<Icon iconId="plus" size={15} />}
+            label={t('agent.result.forwardNew')}
+            onActivate={() => { setForwardOpen(false); onForward('__new__'); }} />
+          {forwardTargets && forwardTargets.length > 0
+            ? forwardTargets.map(target => (
+              <Button key={target.id} actionId={actionId(`forwardTarget.${target.id}`)} emphasis="quiet"
+                contentAlign="start" leading={<Icon iconId="hash" size={15} />} label={target.title}
+                onActivate={() => { setForwardOpen(false); onForward(target.id); }} />
+            ))
+            : <Text tone="muted">{t('agent.result.forwardEmpty')}</Text>}
         </Flex>
       </Dialog>}
     </>

@@ -1,11 +1,12 @@
 use crate::error::{AppResult, ErrorCode};
 use crate::model::common::PeersResponse;
 use prost::Message;
-use reqwest::blocking::Client;
+use reqwest::blocking::{Client, ClientBuilder};
 use reqwest::header::{HeaderMap, HeaderName, HeaderValue};
 use reqwest::Method;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use station_trust::{endpoint_tls_client_config, VerifiedEndpointTlsTrust};
 use std::collections::HashMap;
 use std::fmt;
 use std::io::{Cursor, Read};
@@ -94,6 +95,123 @@ impl StationRouteSecurity {
             && url.query().is_none()
             && url.fragment().is_none()
     }
+}
+
+/// SHA-256 over DER SubjectPublicKeyInfo is always 32 bytes.
+pub const STATION_TLS_SPKI_SHA256_LEN: usize = 32;
+
+/// Endpoint-scoped TLS trust policy for reqwest clients that dial a canonical
+/// Station HTTPS origin directly.
+///
+/// The primary authenticated Station data plane travels over the route-pinned
+/// libp2p secure stream in `station-libp2p-http`; this policy governs the
+/// auxiliary blocking reqwest path (for example base-URL JSON calls).
+/// [`StationTlsPolicy::SystemRoots`] preserves the compiled-in root
+/// validation. [`StationTlsPolicy::PinLeafSpkiSha256`] installs the shared
+/// `station-trust` SPKI verifier and fails closed on mismatch. There is
+/// intentionally no accept-any-certificate variant.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum StationTlsPolicy {
+    #[default]
+    SystemRoots,
+    // MSL-D08 slice 3: constructed once the verified outer-origin SPKI is
+    // persisted on the active route and injected via StationClient.
+    #[allow(dead_code)]
+    PinLeafSpkiSha256(Vec<u8>),
+}
+
+impl StationTlsPolicy {
+    /// Build a leaf SPKI pin, rejecting any digest that is not exactly
+    /// [`STATION_TLS_SPKI_SHA256_LEN`] bytes.
+    // MSL-D08 slice 3: called by the route/material trust wiring.
+    #[allow(dead_code)]
+    pub fn pin_leaf_spki_sha256(digest: Vec<u8>) -> Result<Self, StationClientError> {
+        if digest.len() != STATION_TLS_SPKI_SHA256_LEN {
+            return Err(StationClientError::new(
+                StationClientErrorKind::Network,
+                invalid_spki_length_message(digest.len()),
+                None,
+            ));
+        }
+        Ok(Self::PinLeafSpkiSha256(digest))
+    }
+
+    /// Map verified endpoint connection-material trust to a direct-origin
+    /// policy. Only an explicit leaf SPKI pin is enforced here. WebPKI and
+    /// plaintext-bootstrap keep default roots; CA trust is enforced by the
+    /// discovery client that first verified the material.
+    // MSL-D08 slice 3: called by the route/material trust wiring.
+    #[allow(dead_code)]
+    pub fn from_verified_endpoint_trust(trust: &VerifiedEndpointTlsTrust) -> Self {
+        match trust {
+            VerifiedEndpointTlsTrust::LeafSpkiSha256(digest) => {
+                Self::PinLeafSpkiSha256(digest.to_vec())
+            }
+            VerifiedEndpointTlsTrust::WebPki
+            | VerifiedEndpointTlsTrust::AuthenticatedPlaintextBootstrap
+            | VerifiedEndpointTlsTrust::CertificateAuthorityDer(_) => Self::SystemRoots,
+        }
+    }
+
+    /// The station-trust descriptor that builds the rustls configuration.
+    /// `None` means the client keeps its default root validation.
+    fn verified_trust(&self) -> Result<Option<VerifiedEndpointTlsTrust>, StationClientError> {
+        match self {
+            Self::SystemRoots => Ok(None),
+            Self::PinLeafSpkiSha256(digest) => {
+                let pin = digest.as_slice().try_into().map_err(|_| {
+                    StationClientError::new(
+                        StationClientErrorKind::Network,
+                        invalid_spki_length_message(digest.len()),
+                        None,
+                    )
+                })?;
+                Ok(Some(VerifiedEndpointTlsTrust::LeafSpkiSha256(pin)))
+            }
+        }
+    }
+
+    /// Apply the policy to a blocking reqwest builder. A pin installs the
+    /// shared SPKI verifier through a preconfigured rustls `ClientConfig`;
+    /// the default policy leaves the builder untouched so historical root
+    /// validation is preserved exactly.
+    fn apply_to_builder(
+        &self,
+        builder: ClientBuilder,
+    ) -> Result<ClientBuilder, StationClientError> {
+        let Some(trust) = self.verified_trust()? else {
+            return Ok(builder);
+        };
+        let config = endpoint_tls_client_config(&trust).map_err(|error| {
+            StationClientError::new(
+                StationClientErrorKind::Network,
+                format!("invalid Station TLS trust configuration: {error}"),
+                None,
+            )
+        })?;
+        let Some(config) = config else {
+            return Ok(builder);
+        };
+        Ok(builder.use_preconfigured_tls(config))
+    }
+}
+
+fn invalid_spki_length_message(length: usize) -> String {
+    format!(
+        "invalid Station TLS SPKI pin length: expected {STATION_TLS_SPKI_SHA256_LEN} bytes, got {length}"
+    )
+}
+
+/// Build the blocking reqwest client for a direct Station-origin call.
+fn build_station_http_client(
+    timeout: Duration,
+    tls_policy: &StationTlsPolicy,
+) -> Result<Client, StationClientError> {
+    let builder = Client::builder().timeout(timeout);
+    tls_policy
+        .apply_to_builder(builder)?
+        .build()
+        .map_err(network_error)
 }
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
@@ -448,6 +566,7 @@ pub struct StationClient {
     device_id: Arc<RwLock<Option<String>>>,
     resource_origins: Arc<RwLock<HashMap<String, Vec<String>>>>,
     expected_scope: Option<StationRequestScope>,
+    tls_policy: StationTlsPolicy,
 }
 
 impl StationClient {
@@ -457,7 +576,32 @@ impl StationClient {
             device_id: Arc::new(RwLock::new(None)),
             resource_origins: Arc::new(RwLock::new(HashMap::new())),
             expected_scope: None,
+            tls_policy: StationTlsPolicy::SystemRoots,
         }
+    }
+
+    /// Inject the endpoint-scoped TLS policy used by direct Station-origin
+    /// reqwest calls (for example [`Self::request_json_response_base_url`]).
+    /// The route-pinned secure data-plane executor is unaffected.
+    // MSL-D08 slice 3: called when StationRuntime builds its client from the
+    /// persisted active-route material pin.
+    #[allow(dead_code)]
+    pub fn with_tls_policy(mut self, tls_policy: StationTlsPolicy) -> Self {
+        self.tls_policy = tls_policy;
+        self
+    }
+
+    /// Update the direct-origin TLS policy, e.g. after the active route or
+    /// verified connection material changes.
+    // MSL-D08 slice 3: called on station/route switch once the pin is persisted.
+    #[allow(dead_code)]
+    pub fn set_tls_policy(&mut self, tls_policy: StationTlsPolicy) {
+        self.tls_policy = tls_policy;
+    }
+
+    #[allow(dead_code)]
+    pub fn tls_policy(&self) -> &StationTlsPolicy {
+        &self.tls_policy
     }
 
     #[cfg(test)]
@@ -1088,7 +1232,15 @@ impl StationClient {
         query: Option<&[(&str, String)]>,
         body: Option<Value>,
     ) -> Result<JsonHttpResponse, StationClientError> {
-        external_json_response(base_url, method, path, token, query, body)
+        external_json_response(
+            base_url,
+            method,
+            path,
+            token,
+            query,
+            body,
+            &self.tls_policy,
+        )
     }
 
     pub fn request_proto<Req, Resp>(
@@ -1885,12 +2037,10 @@ fn external_json_response(
     token: &str,
     query: Option<&[(&str, String)]>,
     body: Option<Value>,
+    tls_policy: &StationTlsPolicy,
 ) -> Result<JsonHttpResponse, StationClientError> {
     let url = format!("{}{}", base_url.trim_end_matches('/'), path);
-    let client = Client::builder()
-        .timeout(INTERACTIVE_REQUEST_TIMEOUT)
-        .build()
-        .map_err(network_error)?;
+    let client = build_station_http_client(INTERACTIVE_REQUEST_TIMEOUT, tls_policy)?;
     let mut request = client
         .request(method, url)
         .bearer_auth(token)
@@ -2139,6 +2289,89 @@ pub fn probe_station(url: &str) -> (bool, Option<String>, Option<String>, Option
 mod tests {
     use super::*;
     use search_core::model::wire::{HydrationRequest, QueryIntent, SearchResponse};
+
+    #[test]
+    fn tls_policy_defaults_to_system_roots_and_builds_client() {
+        let policy = StationTlsPolicy::default();
+        assert_eq!(policy, StationTlsPolicy::SystemRoots);
+        assert_eq!(policy.verified_trust().unwrap(), None);
+        assert!(build_station_http_client(Duration::from_secs(1), &policy).is_ok());
+    }
+
+    #[test]
+    fn tls_policy_rejects_wrong_length_spki_pins() {
+        for length in [0usize, 1, 31, 33, 64] {
+            let digest = vec![0xAB_u8; length];
+            assert!(
+                StationTlsPolicy::pin_leaf_spki_sha256(digest.clone()).is_err(),
+                "length {length} must be rejected"
+            );
+            let policy = StationTlsPolicy::PinLeafSpkiSha256(digest);
+            assert!(policy.verified_trust().is_err());
+        }
+    }
+
+    #[test]
+    fn tls_policy_accepts_32_byte_pin_and_selects_spki_config() {
+        let digest = [0x35_u8; STATION_TLS_SPKI_SHA256_LEN];
+        let policy = StationTlsPolicy::pin_leaf_spki_sha256(digest.to_vec()).unwrap();
+        assert_eq!(
+            policy.verified_trust().unwrap(),
+            Some(station_trust::VerifiedEndpointTlsTrust::LeafSpkiSha256(digest))
+        );
+
+        // The shared station-trust helper must produce the pinned rustls config.
+        let trust = station_trust::VerifiedEndpointTlsTrust::LeafSpkiSha256(digest);
+        let config = station_trust::endpoint_tls_client_config(&trust)
+            .unwrap()
+            .expect("leaf SPKI trust always yields a client config");
+
+        // The reqwest blocking builder accepts the preconfigured config and
+        // the policy-driven client builds without a network round trip.
+        let builder = Client::builder()
+            .timeout(Duration::from_secs(1))
+            .use_preconfigured_tls(config);
+        assert!(builder.build().is_ok());
+        assert!(build_station_http_client(Duration::from_secs(1), &policy).is_ok());
+    }
+
+    #[test]
+    fn tls_policy_maps_verified_material_trust_to_explicit_policy() {
+        let pinned = StationTlsPolicy::from_verified_endpoint_trust(
+            &station_trust::VerifiedEndpointTlsTrust::LeafSpkiSha256([9_u8; 32]),
+        );
+        assert_eq!(
+            pinned,
+            StationTlsPolicy::PinLeafSpkiSha256(vec![9_u8; 32])
+        );
+        assert_eq!(
+            StationTlsPolicy::from_verified_endpoint_trust(
+                &station_trust::VerifiedEndpointTlsTrust::WebPki
+            ),
+            StationTlsPolicy::SystemRoots
+        );
+        assert_eq!(
+            StationTlsPolicy::from_verified_endpoint_trust(
+                &station_trust::VerifiedEndpointTlsTrust::AuthenticatedPlaintextBootstrap
+            ),
+            StationTlsPolicy::SystemRoots
+        );
+        assert_eq!(
+            StationTlsPolicy::from_verified_endpoint_trust(
+                &station_trust::VerifiedEndpointTlsTrust::CertificateAuthorityDer(vec![1, 2, 3])
+            ),
+            StationTlsPolicy::SystemRoots
+        );
+    }
+
+    #[test]
+    fn station_client_exposes_injected_tls_policy() {
+        let client = StationClient::testing_unavailable();
+        assert_eq!(client.tls_policy(), &StationTlsPolicy::SystemRoots);
+        let pin = StationTlsPolicy::pin_leaf_spki_sha256([7_u8; 32].to_vec()).unwrap();
+        let pinned = client.with_tls_policy(pin.clone());
+        assert_eq!(pinned.tls_policy(), &pin);
+    }
 
     #[test]
     fn multipart_file_preserves_declared_type_original_bytes_and_upload_scope() {

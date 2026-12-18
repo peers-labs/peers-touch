@@ -496,9 +496,11 @@ review and Acceptance chain. To produce a development installer instead, use
 `make package PRODUCT=desktop FLAVOR=dev TARGET=dmg` on macOS.
 
 - macOS builds only the Tauri `.app` bundle, ad-hoc signs and verifies it, then
-  atomically replaces `~/Applications/Peers Dev.app`. It unregisters and removes
-  the build copy and registers the installed app so Launchpad keeps one entry.
-  Account, chat and WebView data directories are preserved.
+  atomically replaces `~/Applications/Peers Dev.app` (or
+  `~/Applications/Peers Dev (<worktree>).app` for a linked Git worktree). It
+  unregisters and removes the build copy and registers the installed app so
+  Launchpad keeps one entry. Account, chat and WebView data directories are
+  preserved.
 - Linux builds only the Tauri AppImage and installs it without root:
   `${XDG_DATA_HOME:-$HOME/.local/share}/peers-touch/apps/peers-dev.AppImage`,
   `${PT_DESKTOP_INSTALL_BIN_DIR:-$HOME/.local/bin}/peers-dev`, the matching
@@ -512,6 +514,13 @@ Both use application identifier `com.peers.touch.desktop.dev` and deep-link
 scheme `peers-touch-dev://`. Override the identifier with
 `PT_DESKTOP_APP_ID` or artifact destination with
 `PT_DESKTOP_INSTALL_DIR`; Linux also accepts `PT_DESKTOP_INSTALL_BIN_DIR`.
+When run from a linked Git worktree, the program name is automatically suffixed
+with the worktree directory name (for example `Peers Dev (peers-android)`), so
+parallel checkouts produce distinct `.app` names and install paths; the primary
+checkout keeps `Peers Dev`. Set `PT_DESKTOP_WORKTREE_SUFFIX` to a custom label
+(empty disables the suffix). The bundle identifier is not renamed by this
+suffix; the known tauri-cli `--config identifier` limitation means the macOS
+`Info.plist` identity still follows the committed `tauri.conf.json`.
 Missing Linux system prerequisites fail before build with exact `pkg-config`
 module and distro package hints. The command never installs OS packages,
 requests root, starts Station or deploys Station.

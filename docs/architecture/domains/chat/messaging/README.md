@@ -80,8 +80,10 @@ device-addressed Direct sessions 与 RFC 9420 MLS。
 | [message-publishing.md](./message-publishing.md) | 通用 HTTP 发布、稳定授权、统一内容与事件聚合 |
 | [module-layout.md](./module-layout.md) | 目标模块布局与依赖方向 |
 | [integration.md](./integration.md) | 影响面、原子切换与删除矩阵 |
+| [projection-read-kernel.md](./projection-read-kernel.md) | ADR-1 列契约/具名 mapper 已落地（PR #93）；§11 为已批准的 ADR-3 单时间线表终态设计与迁移 |
 | [../api-ownership/README.md](../../../engineering/api-governance/README.md) | Accepted canonical API owner, route/store hard cut, Conversation DDD, and cross-domain Federation boundary |
 | [../chat-lifecycle/README.md](../lifecycle/README.md) | 当前 Chat 全生命周期产品合同与执行入口 |
+| [execution-plans/20261217-single-message-timeline/plan.md](./execution-plans/20261217-single-message-timeline/plan.md) | **当前**：ADR-3 单表 `messaging_messages` 终态整合计划（9 切片，含 20261029→20261217 迁移、双端切换、备份兼容、Mobile 判决全链路与原生验收） |
 | [execution-plans/20261101-send-admission-delivery-verdict/plan.md](./execution-plans/20261101-send-admission-delivery-verdict/plan.md) | MP-D33 send-intent 幂等准入 + MP-D34 送达判定视野（60s/24h）与常规负载横向验收 |
 | [execution-plans/20261015-message-publishing-acceptance-v5/plan.md](./execution-plans/20261015-message-publishing-acceptance-v5/plan.md) | 通用 Message Publishing 正式验收计划；v5 保持直接管理 HTTP，并为 Native 接入已有 HTTPS Relay |
 | [execution-plans/20260808-messaging-platform.md](./execution-plans/20260808-messaging-platform.md) | 已终止的历史实现与证据计划 |

@@ -11,7 +11,7 @@ import { observeSearchMessagingTarget } from './searchTargetObservation';
 
 type Social = Pick<ReturnType<typeof useSocialChatStore.getState>,
   'currentUserPtid' | 'activeTab' | 'activeSessionUlid' | 'activeGroupUlid' | 'openThreadRootUlid'
-  | 'conversations' | 'messages' | 'threadMessages' | 'messageHasMore' | 'messageNextBeforeSequence'
+  | 'conversations' | 'messages' | 'threadMessages' | 'messageHasMore' | 'messageNextBeforeCursor'
   | 'messageLoadingMore' | 'threadLoading' | 'threadLoadingMore' | 'threadHasMore' | 'threadNextCursor'
   | 'threadError' | 'threadCounts' | 'loading' | 'getIMConversations' | 'getIMMessages'
   | 'getIMThreadMessages' | 'getIMSenderProfile' | 'reactions' | 'pinnedMessages'>;
@@ -48,7 +48,7 @@ function fixture(thread = false) {
     conversations: [create(ConversationSchema, { conversationId: 'conversation',
       kind: ConversationKind.DIRECT, status: ConversationStatus.ACTIVE, authorityStationPeerId: 'station' })],
     messages: { conversation: messages }, threadMessages: { [threadKey]: [reply] },
-    messageHasMore: { conversation: true }, messageNextBeforeSequence: { conversation: 12 },
+    messageHasMore: { conversation: true }, messageNextBeforeCursor: { conversation: 'mp1.cursor-12' },
     messageLoadingMore: { conversation: false }, loading: false, threadLoading: { [threadKey]: false },
     threadLoadingMore: {}, threadHasMore: {}, threadNextCursor: {}, threadError: {}, threadCounts: {},
     reactions: { root: [{ actorPtid: 'alice', emoji: '👍' }] }, pinnedMessages: {},
@@ -101,7 +101,7 @@ describe('original Messaging loaded target observation', () => {
         profileIdSha256: Buffer.from(await webcrypto.subtle.digest(
           'SHA-256', new TextEncoder().encode(owner.scope.profileId))).toString('hex'),
       },
-      window: { loaded: true, hasMore: true, nextBeforeSequence: 12 } });
+      window: { loaded: true, hasMore: true, nextBeforeCursor: 'mp1.cursor-12' } });
     if (!result.accepted) throw new Error(result.reason);
     expect(result.messages.map(item => item.id)).toEqual(thread ? ['root', 'filler', 'reply'] : ['root', 'filler']);
     expect(result.messages[0]).toMatchObject({ from: 'peer', authorId: 'bob' });
@@ -142,7 +142,7 @@ describe('original Messaging loaded target observation', () => {
       if (change === 'open') useSearchStore.setState({ openObservation: { ...useSearchStore.getState().openObservation! } });
       if (change === 'content') owner.social.messages.conversation[0].content = 'changed';
       if (change === 'order') owner.social.messages.conversation.reverse();
-      if (change === 'cursor') owner.social.messageNextBeforeSequence.conversation = 13;
+      if (change === 'cursor') owner.social.messageNextBeforeCursor.conversation = 'mp1.cursor-13';
       if (change === 'reaction') owner.social.reactions.root = [];
       if (change === 'destination') owner.social.activeSessionUlid = 'different';
       if (change === 'thread') owner.social.threadMessages['friend:conversation:root'] = [];

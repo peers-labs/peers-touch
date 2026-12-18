@@ -47,6 +47,22 @@
    stays a pure tile control — labelled it fills the wrapper, icon-only it
    hugs its tiles while the wrapper's transparent remainder absorbs space. */
 .sc-rail-tabs { flex: 1 1 auto; min-width: 0; }
+/* D20 pending incoming friend-request count on the Contacts segment
+   (north-star .sk-subnav-label / .sk-tab-request-count parity). The pill is
+   inline with the tab label and reuses the peers-ui Badge markup; only its
+   geometry/skin are scoped to the compact segmented island. */
+.sc-rail-tab-label { display: inline-flex; align-items: center; gap: 5px; }
+.sc-rail-tab-count { line-height: 1; }
+.sc-rail-tab-count .pt-badge-count {
+  min-width: 15px;
+  height: 15px;
+  padding: 0 4px;
+  font-size: 10px;
+  font-weight: 650;
+  line-height: 15px;
+  background: var(--pt-danger);
+  color: var(--pt-onPrimary);
+}
 /* Frameless rail tiles (prototype .sk-rail-new): no border in ANY state,
    hover flattens into a faint ink wash and brightens the glyph to ink. */
 .sc-rail-icon { flex-shrink: 0; color: var(--pt-secondary); }
@@ -3657,6 +3673,14 @@ body:has([data-chat-rail-resize][data-dragging='true']) {
   min-height: 0;
   padding: 24px;
 }
+.sc-direct-open-failed {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 14px;
+  width: min(420px, 100%);
+}
+.sc-direct-open-failed [data-chat-direct-open-retry] { align-self: center; }
 .sc-conversation__loading-more {
   display: flex;
   justify-content: center;

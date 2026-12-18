@@ -11,11 +11,14 @@
 
 pub mod cutover;
 pub mod delegation;
+pub mod event_policy;
 pub mod install;
 pub mod migration;
 pub mod projection;
 pub mod runtime;
 pub mod station_registration;
+pub mod store_catalog;
+pub mod store_gateway;
 
 use std::sync::OnceLock;
 
@@ -26,8 +29,18 @@ use std::sync::OnceLock;
 pub fn shared_install_kernel() -> &'static install::PluginInstallKernel {
     static KERNEL: OnceLock<install::PluginInstallKernel> = OnceLock::new();
     KERNEL.get_or_init(|| {
-        install::PluginInstallKernel::for_desktop_data()
-            .expect("resolve desktop plugins data root for extensibility kernel")
+        let kernel = install::PluginInstallKernel::for_desktop_data()
+            .expect("resolve desktop plugins data root for extensibility kernel");
+        // Idempotent first-launch bootstrap of built-in taps (e.g. the official
+        // peers-plugins source). Failure is non-fatal: source management and
+        // installs remain usable, and the error is visible in logs.
+        if let Err(error) = kernel.ensure_builtin_sources() {
+            tracing::warn!(
+                target: "peers.extensibility",
+                "failed to seed built-in plugin sources: {error}"
+            );
+        }
+        kernel
     })
 }
 

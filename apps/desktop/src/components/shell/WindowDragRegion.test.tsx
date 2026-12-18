@@ -163,6 +163,9 @@ describe('Desktop window chrome composition', () => {
     const contentHeaders = new Set([
       'components/profile/PublicProfileCard.tsx:pp-author-head',
       'components/chat/message/ServiceMessageCard.tsx:sc-activity__head',
+      // Inner "Conversation files" group label inside the FileDock scroll body;
+      // the dock's pane chrome is the WorkbenchPanel .wb-shell-header drag region.
+      'components/agent/workbench/file/FileDock.tsx:sc-file-dock-conversation__head',
       'components/settings/channels/ChannelManagementPanels.tsx:pt-channel-panel-header',
       'components/settings/channels/LarkChannelsSettings.tsx:pt-channel-collection-title',
       'components/settings/channels/LarkChannelsSettings.tsx:pt-channel-workspace__header',

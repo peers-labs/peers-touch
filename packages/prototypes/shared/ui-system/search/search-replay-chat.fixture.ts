@@ -83,7 +83,7 @@ export async function messagingReplayFixture(threaded = false, requirements?: Or
     conversation: { conversationId: 'conversation', authorityStationPeerId: 'station', kind: 'CONVERSATION_KIND_DIRECT' },
     conversationDisplay: { id: 'conversation', kind: 'friend', title: 'Original Author', lastActivityMs: 12, muted: false },
     preview: { id: ids[1], type: 1, senderPtid: author.actorId, body: samples[1].textDigest },
-    window: { loaded: true, hasMore: true, nextBeforeSequence: 10 },
+    window: { loaded: true, hasMore: true, nextBeforeCursor: 'mp1.cursor-10' },
     senders: [{ id: author.actorId, name: 'Original Author', avatar: '', isSelf: false }],
     messages, ...(threaded ? { thread: { rootId: 'root', replies: [messages[2]], window: { loaded: true },
       loadedMessageIds: ['reply'], replySource: 'loaded-thread' } } : {}),

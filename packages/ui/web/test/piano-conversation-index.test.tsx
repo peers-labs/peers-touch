@@ -167,6 +167,18 @@ describe('piano rail interaction', () => {
     expect(onNavigate).toHaveBeenCalledExactlyOnceWith('r4');
   });
 
+  it('maps a rail/gap click to the same geometric index as hover', async () => {
+    const { rail, onNavigate } = await renderPiano();
+    // jsdom reports a zero-height rail, so the component keeps its 320px
+    // fallback viewport. With 8 sparse items pitch is 9px and the pack is
+    // centre-packed at trackY 127.5px; the centre of index 3 is 155.5px.
+    const railRect = new DOMRect(0, 0, 28, 320);
+    vi.spyOn(rail, 'getBoundingClientRect').mockReturnValue(railRect);
+    const click = new MouseEvent('click', { bubbles: true, cancelable: true, clientY: 155.5 });
+    await act(async () => rail.dispatchEvent(click));
+    expect(onNavigate).toHaveBeenCalledExactlyOnceWith('r3');
+  });
+
   it('navigates with arrow keys and activates with Enter', async () => {
     const { rail, onNavigate } = await renderPiano();
     await act(async () => rail.focus());

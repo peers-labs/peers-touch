@@ -64,6 +64,9 @@ export function messageProjectionMetadata(
     messagingState: metadata.messagingState,
     moderated: metadata.moderated ?? false,
     moderationReasonCode: metadata.moderationReasonCode,
+    attemptCount: metadata.attemptCount,
+    nextAttemptAtUnixMs: metadata.nextAttemptAtUnixMs,
+    lastErrorCode: metadata.lastErrorCode,
     reactions: metadata.reactions ?? [],
     pinnedByPtid: metadata.pinnedByPtid,
     pinnedAtUnixMs: metadata.pinnedAtUnixMs,
@@ -95,6 +98,9 @@ export function projectMessagingMessage(
     messagingState: message.state,
     moderated: message.moderated,
     moderationReasonCode: message.moderationReasonCode,
+    attemptCount: message.attemptCount,
+    nextAttemptAtUnixMs: message.nextAttemptAtUnixMs,
+    lastErrorCode: message.lastErrorCode,
     reactions: message.reactions.map((reaction) => ({ ...reaction })),
     pinnedByPtid: message.pinnedByPtid,
     pinnedAtUnixMs: message.pinnedAtUnixMs,
@@ -111,6 +117,9 @@ export interface MessagingProjectionMetadata {
   messagingState?: MessagingMessageProjection['state'];
   moderated: boolean;
   moderationReasonCode?: string;
+  attemptCount?: number;
+  nextAttemptAtUnixMs?: number;
+  lastErrorCode?: string;
   reactions: MessagingReactionProjection[];
   pinnedByPtid?: string;
   pinnedAtUnixMs?: number;

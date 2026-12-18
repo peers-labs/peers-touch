@@ -16,6 +16,51 @@ const DEFAULT_APP_ID = DEV_IDENTITY.identifier;
 const PRODUCT_NAME = DEV_IDENTITY.displayName;
 const DEEP_LINK_SCHEME = DEV_IDENTITY.deepLinkScheme;
 
+// Linked worktrees install side by side, so the displayed program name must
+// identify the checkout. The primary checkout keeps the registered dev name.
+const WORKTREE_SUFFIX_ENV = 'PT_DESKTOP_WORKTREE_SUFFIX';
+const MAX_WORKTREE_SUFFIX_LENGTH = 48;
+
+// Keep the suffix safe for both the visible name and the `.app` file name.
+function sanitizeWorktreeSuffix(raw) {
+  return String(raw ?? '')
+    .replace(/[\u0000-\u001f\u007f/\\:]/gu, ' ')
+    .replace(/\s+/gu, ' ')
+    .trim()
+    .slice(0, MAX_WORKTREE_SUFFIX_LENGTH)
+    .trim();
+}
+
+function isLinkedWorktree(root) {
+  // A linked worktree stores a one-line gitdir pointer in `.git`; the primary
+  // worktree has a real `.git` directory.
+  try {
+    return fs.statSync(path.join(root, '.git')).isFile();
+  } catch {
+    return false;
+  }
+}
+
+// Resolve the optional worktree label appended to the product name. An explicit
+// env value always wins (empty value disables the suffix); otherwise only
+// linked worktrees are labelled so the canonical install stays stable.
+export function resolveDesktopWorktree(root, environment = process.env) {
+  const explicit = environment[WORKTREE_SUFFIX_ENV];
+  if (explicit !== undefined) {
+    const label = sanitizeWorktreeSuffix(explicit);
+    return label ? { label } : null;
+  }
+  if (!root || !isLinkedWorktree(root)) {
+    return null;
+  }
+  const label = sanitizeWorktreeSuffix(path.basename(path.resolve(root)));
+  return label ? { label } : null;
+}
+
+function resolveProductName(worktree) {
+  return worktree?.label ? `${PRODUCT_NAME} (${worktree.label})` : PRODUCT_NAME;
+}
+
 const LINUX_PKG_CONFIG_REQUIREMENTS = [
   {
     module: 'glib-2.0',
@@ -76,8 +121,9 @@ function validateAppId(environment) {
   return appId;
 }
 
-function macOSInstallSettings(environment, homeDirectory) {
+function macOSInstallSettings(environment, homeDirectory, worktree = null) {
   const appId = validateAppId(environment);
+  const productName = resolveProductName(worktree);
   const installDirectory = path.posix.resolve(
     environment.PT_DESKTOP_INSTALL_DIR?.trim()
       || path.posix.join(homeDirectory, 'Applications'),
@@ -85,15 +131,16 @@ function macOSInstallSettings(environment, homeDirectory) {
   return {
     platform: 'darwin',
     appId,
-    productName: PRODUCT_NAME,
+    productName,
     deepLinkScheme: DEEP_LINK_SCHEME,
     installDirectory,
-    installPath: path.posix.join(installDirectory, `${PRODUCT_NAME}.app`),
+    installPath: path.posix.join(installDirectory, `${productName}.app`),
   };
 }
 
-function linuxInstallSettings(environment, homeDirectory) {
+function linuxInstallSettings(environment, homeDirectory, worktree = null) {
   const appId = validateAppId(environment);
+  const productName = resolveProductName(worktree);
   const dataHome = path.posix.resolve(
     environment.XDG_DATA_HOME?.trim()
       || path.posix.join(homeDirectory, '.local', 'share'),
@@ -110,7 +157,7 @@ function linuxInstallSettings(environment, homeDirectory) {
   return {
     platform: 'linux',
     appId,
-    productName: PRODUCT_NAME,
+    productName,
     deepLinkScheme: DEEP_LINK_SCHEME,
     dataHome,
     installDirectory,
@@ -141,10 +188,12 @@ function linuxInstallSettings(environment, homeDirectory) {
 export function desktopInstallSettings(
   environment = process.env,
   homeDirectory = os.homedir(),
+  worktree = null,
 ) {
   const { platform: _platform, ...settings } = macOSInstallSettings(
     environment,
     homeDirectory,
+    worktree,
   );
   return settings;
 }
@@ -153,12 +202,13 @@ export function desktopInstallSettingsForPlatform(
   platform,
   environment = process.env,
   homeDirectory = environment.HOME || os.homedir(),
+  worktree = null,
 ) {
   if (platform === 'darwin') {
-    return macOSInstallSettings(environment, homeDirectory);
+    return macOSInstallSettings(environment, homeDirectory, worktree);
   }
   if (platform === 'linux') {
-    return linuxInstallSettings(environment, homeDirectory);
+    return linuxInstallSettings(environment, homeDirectory, worktree);
   }
   throw new DevctlError(
     ERROR_CODES.UNSUPPORTED_MODE,

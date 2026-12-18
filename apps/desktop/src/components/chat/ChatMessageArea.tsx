@@ -10,6 +10,8 @@ import {
 } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
+  Alert as PtAlert,
+  Button as PtButton,
   Empty as PtEmpty,
   Icon,
   IconButton as PtIconButton,
@@ -88,18 +90,29 @@ const EMPTY_PROJECTED_MESSAGES: ChatMessage[] = [];
 
 interface ChatMessageAreaProps {
   directOpenIntent: DirectConversationOpenIntent | null;
+  /**
+   * Peer identity for a direct conversation that Station created but the
+   * local projection has not surfaced yet (a brand-new empty federated
+   * direct has no inbox event to project it). Keyed by conversation id so it
+   * only applies while that exact session is active.
+   */
+  directPeerOverride?: { conversationId: string; peerPtid: string } | null;
   /** Measured frame pressure; controls follow the same assembly snapshot. */
   compressed?: boolean;
   compactTools?: boolean;
   /** Presentation Back preserves runtime selection and the working instance. */
   onBack?: () => void;
+  /** Re-attempt creating the direct conversation after a visible failure. */
+  onRetryDirect?: () => void;
 }
 
 export function ChatMessageArea({
   directOpenIntent,
+  directPeerOverride = null,
   compressed = false,
   compactTools = false,
   onBack,
+  onRetryDirect,
 }: ChatMessageAreaProps) {
   const { t } = useTranslation('chat');
   const {
@@ -251,6 +264,15 @@ export function ChatMessageArea({
   const activeConversation = activeUlid
     ? getIMConversations().find((conversation) => conversation.kind === activeKind && conversation.id === activeUlid)
     : undefined;
+  // Bridge the window where Station has created the direct but the local
+  // projection has not surfaced it yet (empty new federated direct). The
+  // first send drives session bootstrap; once projection lands the real
+  // conversation value wins.
+  const directPeerOverridePtid = activeKind === 'friend'
+    && directPeerOverride?.conversationId === activeUlid
+    ? directPeerOverride.peerPtid
+    : '';
+  const effectivePeerPtid = activeConversation?.peerPtid || directPeerOverridePtid || '';
   // Subscribe to the raw slice identity explicitly: the projected array is
   // read through a store getter, so its useMemo needs the raw identity to
   // invalidate when messages actually change.
@@ -772,7 +794,7 @@ export function ChatMessageArea({
             const outcome = activeTab === 'friend'
               ? await sendFriendMessage(
                 activeUlid,
-                activeConversation?.peerPtid || '',
+                effectivePeerPtid,
                 content,
                 draft.messageType,
                 replyRef,
@@ -804,7 +826,7 @@ export function ChatMessageArea({
         return clearComposer;
       }
       if (activeTab === 'friend') {
-        const receiverPtid = activeConversation?.peerPtid || '';
+        const receiverPtid = effectivePeerPtid;
         // MP-D33: one user send action keeps one send intent; the BFF
         // dedupes on (device, intent) and a lost IPC answer is reconciled
         // by status lookup rather than resend.
@@ -1182,21 +1204,25 @@ export function ChatMessageArea({
           </div>
         </header></WindowDragRegion>
 
-        {/* The pane always stays open: creation failures are reported through
-            the shell-wide floating toast, never as a content-replacing inline
-            error. Re-open by selecting the contact again. */}
+        {/* Creation failures stay visible in the pane with a retry action;
+            the shell toast is a supplement, not the only signal. */}
         <WindowDragRegion mode="self"><div className="sc-conversation__center" aria-live="polite">
           {directOpenIntent.phase === 'creating' ? (
             <PtSpin size="small" label={t('common.state.loading', { ns: 'common' })} />
           ) : (
-            <PtEmpty
-              icon={<Icon iconId="message-circle" size={36} className="sc-conversation-empty__icon" />}
-              description={
-                <span className="sc-conversation-empty__hint">
-                  {t('chat.social.messageArea.noMessages')}
-                </span>
-              }
-            />
+            <div className="sc-direct-open-failed" data-chat-direct-open-failed>
+              <PtAlert variant="inline" tone="danger"
+                title={t('chat.social.messageArea.openFailedTitle')}
+                description={directOpenIntent.error?.message
+                  || t('chat.social.messageArea.openFailed')} />
+              {onRetryDirect ? (
+                <PtButton actionId="chat-direct-open-retry" data-chat-direct-open-retry
+                  emphasis="primary" density="compact"
+                  label={t('chat.social.messageArea.retryOpen')}
+                  leading={<Icon iconId="refresh-cw" size={14} />}
+                  onActivate={onRetryDirect} />
+              ) : null}
+            </div>
           )}
         </div></WindowDragRegion>
 

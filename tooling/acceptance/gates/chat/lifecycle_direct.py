@@ -288,7 +288,7 @@ class LifecycleDirectGate(NativeTwoClientGate):
             "messagePage",
             {
                 "conversationId": conversation_id,
-                "beforeSequence": first_page.get("nextBeforeSequence"),
+                "beforeCursor": first_page.get("nextBeforeCursor"),
                 "limit": 1,
             },
         )
@@ -297,7 +297,8 @@ class LifecycleDirectGate(NativeTwoClientGate):
         self.assert_condition(
             "direct_history_pagination",
             first_page.get("hasMore") is True
-            and isinstance(first_page.get("nextBeforeSequence"), int)
+            and isinstance(first_page.get("nextBeforeCursor"), str)
+            and bool(first_page.get("nextBeforeCursor"))
             and len(first_ids) == 1
             and len(second_ids) == 1
             and first_ids[0] != second_ids[0],

@@ -25,6 +25,15 @@ export interface RecoveryProblem {
   revisionId?: string;
 }
 
+export interface RecoveryLocalState {
+  /** This profile/account has generated a phrase at least once. */
+  phraseGenerated: boolean;
+  phraseGeneratedAt?: number;
+  /** An encrypted backup file has been saved at least once, anywhere. */
+  backupFileSaved: boolean;
+  backupFileSavedAt?: number;
+}
+
 export interface RecoveryModel {
   identityReady: boolean;
   statusKnown: boolean;
@@ -40,6 +49,10 @@ export interface RecoveryModel {
   loading: boolean;
   creating: boolean;
   restoring: boolean;
+  /** Desktop file-export progress; optional for hosts without file export. */
+  exporting?: boolean;
+  /** Local-only phrase/file markers; null until the first status read. */
+  local?: RecoveryLocalState | null;
 }
 
 export interface RecoverySurfaceProps {
@@ -56,6 +69,8 @@ export interface RecoverySurfaceProps {
   onSavedChange: (saved: boolean) => void;
   onCopy: () => void;
   onBackup: () => void;
+  /** Export the current encrypted envelope to a user-chosen local file (desktop). */
+  onExportFile?: () => void;
   onRefresh: () => void | Promise<void>;
   onRestore: (phrase: string) => void;
   onRestoreInputChange: () => void;

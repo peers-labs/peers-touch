@@ -142,6 +142,50 @@ Lynx 插件 runtime（SDK event.on / unsubscribe）
 - **授权即资源**：把“可订阅哪些事件”建模为能力资源（建议 `event.subscribe` + 资源模式 `event.<eventName>`，支持 `event.moment.*` 这类段通配，复用 `proxy.rs::path_matches` 同款段匹配语义，避免前缀越权）。授权数据进入现有 grant/policy，不另建表。
 - **信任决定投影宽严**：L0/已显式授权的高信任插件可拿完整 payload；L2/L3 默认最小投影（信号 + 必要 id），敏感类别（`auth.*`、身份/PII、完整消息体）默认不授予，需要 owner 单独 consent。投影是 wrapper 的策略函数，不是新控制引擎。
 
+#### 6.1.1 落地架构：Rust Capability Gateway 是 Lynx 通路的权威 PEP
+
+§6.1 上图是目标控制面。核对真实投递链路后，Lynx 插件的事件并不经过渲染层 `PluginEventWrapper`：SDK 的 `events.subscribe` 进入 Rust `applets_invoke`，事件由 Rust 每会话订阅表 + outbox 承载，经 `events.poll/drain` 或调用响应里的 `__events` 下行，再由 `lynx-host-element.ts` 交给 SDK `onEvent`。因此**对 Lynx 插件，权威裁决与载荷投影必须落在 Rust 网关内**，TS wrapper 是渲染层原生消费者的对等实现与策略校验参考，不另建第二条投递通道。
+
+```text
+渲染层可信宿主模块                         Desktop Rust Capability Gateway（权威）
+kernel/events/bus.ts（全开放底座）
+  moment.* / chat.message.* / auth.* …
+        │  仅宿主可信代码可发布
+        ▼  Tauri ingress（唯一域事件入口）
+ applets_ingest_host_event { topic, payload }
+        │
+        ▼
+┌──────────────────────────────────────────────────────────────────────┐
+│ extensibility/event_policy.rs        纯 PDP（已合入，30 测）            │
+│   canonical_event_name / authorize / project_payload                 │
+│   输入来自受信 manifest 权限 + 内核 InstalledRecord.trust_tier +      │
+│   grant/consent；绝不取自插件参数                                    │
+│                                                                      │
+│ application/applets/mod.rs  事件桥（与 outbox 同处）                   │
+│   handle_events subscribe：authorize → 每会话 topic→Projection        │
+│   ingest_host_event：按订阅匹配 + 逐会话 project_payload             │
+└──────────────────────────────────────────────────────────────────────┘
+        │ 授权且匹配
+        ▼
+ 每会话 event_outbox（既有，容量上限/丢弃策略不变）
+        │ events.poll/drain 或响应 __events
+        ▼
+ lynx-host-element → AppletSDK onEvent → 插件 handler（只收到投影后帧）
+
+插件订阅方向：
+ sdk.events.subscribe(event)
+   → applets_invoke("events.subscribe")      # 外层精确 manifest 授权（既有）
+   → handle_events → event_policy::authorize # 资源级 event.<name> + 信任/grant
+   → 记录订阅{topic, projection}；deny → typed error，不建句柄
+```
+
+两类事件明确分流，避免把请求相关流误套域事件目录：
+
+- **RPC 派生流**（`task.event`、`skill.stream`、`agent.stream`、`atelier.projection.event`）：与具体能力调用/任务绑定，沿用既有能力门与 outbox，不经过域事件 PDP。
+- **域事件总线**（`moment.*`、`chat.message.*`、`auth.*`、`presence.*` 等）：走本切片的 `event_policy` 资源授权与投影，经唯一 ingress 进入 outbox。
+
+不变量：插件永远拿不到 `eventBus` 本身；授权/投影/审计权威唯一在 Rust；投影在入 outbox 前按会话完成，低信任会话不会在队列里残留高敏明文。渲染层 `PluginEventWrapper` 与 Rust `event_policy` 共用同一套矩阵（TS 全量矩阵仅作 parity 参考，不进生产 barrel）。
+
 ### 6.2 契约（proposal，需评审定稿）
 
 SDK（`@peers-touch/applet-sdk`）新增：
@@ -210,3 +254,11 @@ await sdk.events.unsubscribe(sub.id);
 
 - 本设计是 C1–C8（PR #56）之后的**新架构增量**，建议在 #56 收尾/合并后以堆叠分支或独立 PR 落地；设计文档先随 #56 文档提交评审，不与 C1–C8 实现混杂。
 - 架构批准后，由 `pt-architecture-execution-methodology` 出执行计划，并吸收 `feat/plugin-git-tap-m1` 的 `plugin_sources` 存储基座，不重复实现。
+
+### 11.1 实现状态（2026-12-16）
+
+- D19 源植入/生命周期已随 #80 入 `master`；D20 好友角标（#82 `d4f285b2d`）、D22 授权内核 + TS wrapper（#83 `a2002a23c`）、D21 `store.*` 网关接线 + tap 清单目录（#84 `ac8291165`）、OPP 决议（#53 `b51b7caf3`）均已合并入 `master`。
+- D21 的 store 能力是对同一安装内核的 applet 适配层，不新增存储或第二授权源；信任与授权边界、独立评审 findings 与 UNPROVEN 缺口见执行计划
+  [`execution-plans/20261215-peers-plugin-lifecycle-slice1.md`](execution-plans/20261215-peers-plugin-lifecycle-slice1.md) §9。
+- 事件桥已落地：Rust 权威 PEP/outbox/ingress（#89 `7ae7b9377f`）+ 渲染层 `kernel/events/bus → applets_ingest_host_event` 映射适配器（`extensibility/events/hostEventBridge.ts`、`services/hostEventBridge.ts`）。剩余仅无头 Chromium 精确源码 Journey 与真实运行验收，接缝与测试见执行计划 §9.6。
+- 官方 peers-plugins tap 的“源码仓≠可安装包”断层已在该仓 `fix/self-contained-plugin-artifacts` 修复（根 bundle 入库 + `build-plugins.mjs`），待 GitHub PR 合并，见 §9.7。

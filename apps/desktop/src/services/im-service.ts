@@ -923,22 +923,22 @@ const messagingService: MessagingServiceContract = {
 
   async listMessages(conversationId, options = {}) {
     const response = await cmd<
-      { conversation_id: string; before_sequence?: number; limit?: number; anchor_message_id?: string },
+      { conversation_id: string; before_cursor?: string; limit?: number; anchor_message_id?: string },
       {
         messages: MessagingMessageWire[]
         has_more: boolean
-        next_before_sequence?: number
+        next_before_cursor?: string
       }
     >('messaging_list_messages', {
       conversation_id: conversationId,
-      before_sequence: options.beforeSequence,
+      before_cursor: options.beforeCursor,
       limit: options.limit,
       anchor_message_id: options.anchorMessageId,
     })
     return {
       messages: response.messages.map(projectMessagingMessage),
       hasMore: response.has_more,
-      nextBeforeSequence: response.next_before_sequence,
+      nextBeforeCursor: response.next_before_cursor,
     }
   },
 
@@ -961,8 +961,9 @@ const messagingService: MessagingServiceContract = {
         command_id: string
         message_id: string
         // pending: draft re-prepared · retrying: exact command re-queued ·
-        // redriving: authority already accepted it; re-checking delivery.
-        state: 'pending' | 'retrying' | 'redriving'
+        // redriving: authority already accepted it; re-checking delivery ·
+        // failed: retry hit a permanent failure (e.g. incompatible wire version).
+        state: 'pending' | 'retrying' | 'redriving' | 'failed'
       }
     >('messaging_retry_message', {
       conversation_id: conversationId,

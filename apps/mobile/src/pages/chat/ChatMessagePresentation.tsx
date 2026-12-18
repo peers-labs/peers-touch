@@ -25,6 +25,12 @@ import { MobileChatAudio } from '../../features/chat/MobileChatAudio';
 import type { MobileChatAttachmentDraft } from '../../features/chat/chatAttachmentDraftState';
 import type { ChatMessageCommandOutcome } from '../../features/chat/messageCommandState';
 import type { MessageDeliveryDisplayState } from '../../features/chat/messageProjection';
+import {
+  buildVerdictTechnicalDetail,
+  formatVerdictClockTime,
+  type MessageVerdict,
+  type MessageVerdictGlyph,
+} from '../../features/chat/messageVerdict';
 
 export function MessageDeliveryStatus({
   state,
@@ -84,6 +90,230 @@ export function MessageDeliveryStatus({
       className="message-status-icon"
       data-message-delivery="sent"
     />
+  );
+}
+
+/** Inline SVG verdict glyphs (T7 prototype paths; no emoji). */
+export function MessageVerdictGlyph({
+  glyph,
+  size = 13,
+  spinning = false,
+}: {
+  readonly glyph: MessageVerdictGlyph;
+  readonly size?: number;
+  readonly spinning?: boolean;
+}) {
+  const spinClass = spinning ? ' message-verdict-glyph--spin' : '';
+  const common = {
+    width: size,
+    height: size,
+    viewBox: '0 0 24 24',
+    fill: 'none',
+    stroke: 'currentColor',
+    strokeLinecap: 'round' as const,
+    strokeLinejoin: 'round' as const,
+    'aria-hidden': true,
+    focusable: false as const,
+    className: `message-verdict-glyph${spinClass}`,
+  };
+  switch (glyph) {
+    case 'clock':
+      return (
+        <svg {...common} strokeWidth={2.2}>
+          <circle cx="12" cy="12" r="9" />
+          <path d="M12 7v5l3 2" />
+        </svg>
+      );
+    case 'spinner':
+      return (
+        <svg {...common} strokeWidth={2.4}>
+          <path d="M21 12a9 9 0 1 1-6.22-8.56" />
+        </svg>
+      );
+    case 'retry-spinner':
+      return (
+        <svg {...common} strokeWidth={2.3}>
+          <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+          <path d="M21 3v6h-6" />
+        </svg>
+      );
+    case 'check':
+      return (
+        <svg {...common} strokeWidth={2.3}>
+          <path d="M20 6 9 17l-5-5" />
+        </svg>
+      );
+    case 'double-check':
+      return (
+        <svg {...common} strokeWidth={2.3}>
+          <path d="M18 7l-8.5 8.5L5 11" />
+          <path d="M22 7l-8.5 8.5L11 13" />
+        </svg>
+      );
+    case 'alert-circle':
+      return (
+        <svg {...common} strokeWidth={2.3}>
+          <circle cx="12" cy="12" r="9" />
+          <path d="M12 8v5" />
+          <path d="M12 16h.01" />
+        </svg>
+      );
+    case 'alert-triangle':
+      return (
+        <svg {...common} strokeWidth={2.1}>
+          <path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
+          <path d="M12 9v4" />
+          <path d="M12 17h.01" />
+        </svg>
+      );
+  }
+}
+
+/**
+ * Fixed-structure in-bubble footer: time is flex-none and the status area
+ * truncates with ellipsis, so state switches never squeeze the time.
+ */
+export function MessageBubbleFooter({
+  timeLabel,
+  verdict,
+}: {
+  readonly timeLabel: string;
+  readonly verdict: MessageVerdict;
+}) {
+  const { t } = useMobileI18n();
+  const iconOnly = verdict.footerLabelKey === null;
+  const label = verdict.footerLabelKey
+    ? t(verdict.footerLabelKey, verdict.footerLabelParams)
+    : null;
+  const ariaLabel = t(verdict.ariaLabelKey, verdict.ariaLabelParams);
+  const spinning = verdict.glyph === 'spinner' || verdict.glyph === 'retry-spinner';
+  return (
+    <span className={`message-bubble-foot is-${verdict.tone}`}>
+      <span className="message-bubble-foot__time">{timeLabel}</span>
+      <span
+        className={`message-bubble-foot__status is-${verdict.tone}`}
+        data-message-delivery={verdict.kind}
+        data-verdict-state={verdict.state ?? ''}
+        role={iconOnly ? 'img' : undefined}
+        aria-label={iconOnly ? ariaLabel : undefined}
+      >
+        <MessageVerdictGlyph
+          glyph={verdict.glyph}
+          size={verdict.glyph === 'double-check' ? 15 : 12}
+          spinning={spinning}
+        />
+        {label ? (
+          <span className="message-bubble-foot__label">{label}</span>
+        ) : null}
+      </span>
+    </span>
+  );
+}
+
+/**
+ * Attached verdict strip for retry_wait / failed / terminal. Human copy is
+ * primary; the raw error code is only reachable in the collapsed technical
+ * details. Resend reuses the page-owned retry handler (same message identity
+ * path as the legacy meta-row retry).
+ */
+export function MessageVerdictStrip({
+  verdict,
+  resendable,
+  onRetry,
+}: {
+  readonly verdict: MessageVerdict;
+  readonly resendable: boolean;
+  readonly onRetry: () => void;
+}) {
+  const { t, language } = useMobileI18n();
+  if (!verdict.strip) return null;
+  const isRetry = verdict.strip === 'retry';
+  const isTerminal = verdict.strip === 'terminal';
+  const reasonText = verdict.reason
+    ? t(verdict.reason.key, verdict.reason.params)
+    : t('mobile.chat.verdictReasonFallback');
+  const nextTime = verdict.nextAttemptAtUnixMs
+    ? formatVerdictClockTime(verdict.nextAttemptAtUnixMs, language)
+    : null;
+  const detail = buildVerdictTechnicalDetail(verdict);
+  const showResend = resendable && !isRetry;
+  return (
+    <div
+      className={`message-verdict-strip is-${verdict.strip}`}
+      role={isRetry ? 'status' : 'alert'}
+      data-verdict-strip={verdict.strip}
+    >
+      <span className="message-verdict-strip__icon" aria-hidden="true">
+        <MessageVerdictGlyph
+          glyph={verdict.glyph}
+          size={15}
+          spinning={isRetry}
+        />
+      </span>
+      <div className="message-verdict-strip__body">
+        <p className="message-verdict-strip__line">
+          {isRetry ? null : (
+            <span className="message-verdict-tag">
+              {isTerminal
+                ? t('mobile.chat.verdictTerminalTag')
+                : t('mobile.chat.verdictRetryableTag')}
+            </span>
+          )}
+          <span className="message-verdict-strip__title">
+            {isRetry
+              ? reasonText
+              : isTerminal
+                ? t('mobile.chat.verdictTerminalTitle')
+                : t('mobile.chat.commandFailedNoRetry')}
+          </span>
+          {isRetry && nextTime ? (
+            <>
+              <span className="message-verdict-strip__sep" aria-hidden="true">·</span>
+              <span className="message-verdict-strip__next">
+                {t('mobile.chat.verdictRetryNext', { time: nextTime })}
+              </span>
+            </>
+          ) : null}
+        </p>
+        {!isRetry ? (
+          <p className="message-verdict-strip__reason">{reasonText}</p>
+        ) : null}
+        {isTerminal ? (
+          <p className="message-verdict-strip__hint">
+            {t('mobile.chat.verdictTerminalHint')}
+          </p>
+        ) : null}
+        <details className="message-verdict-debug">
+          <summary>{t('mobile.chat.verdictDebugTitle')}</summary>
+          <code>{detail}</code>
+        </details>
+      </div>
+      {showResend ? (
+        <button
+          type="button"
+          className={`message-verdict-resend${isTerminal ? ' is-outline' : ' is-solid'}`}
+          data-verdict-resend="true"
+          aria-label={t('mobile.chat.retryCommand')}
+          onClick={onRetry}
+        >
+          <svg
+            width="12"
+            height="12"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth={2.4}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+            <path d="M3 3v5h5" />
+          </svg>
+          <span>{t('mobile.chat.retryCommand')}</span>
+        </button>
+      ) : null}
+    </div>
   );
 }
 

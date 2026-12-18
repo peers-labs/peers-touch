@@ -46,20 +46,14 @@
   mask-image: linear-gradient(to right, #000 calc(100% - 1.6em), transparent 100%);
 }
 
-.pt-agent-titlebar__input {
+.pt-agent-titlebar__rename-frame {
   flex: 1 1 auto;
   min-width: 0;
-  height: 28px;
-  padding: 0 8px;
-  border: 1px solid var(--pt-primary, #1677ff);
-  border-radius: 6px;
-  background: var(--pt-surface, #fff);
-  color: var(--pt-text, rgba(0, 0, 0, 0.88));
-  font-size: 14px;
+}
+
+/* The inline-edit TextField owns frame border/focus; keep the title weight. */
+.pt-agent-titlebar__input {
   font-weight: 600;
-  line-height: 26px;
-  outline: none;
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--pt-primary, #1677ff) 16%, transparent);
 }
 
 .pt-agent-titlebar__actions {

@@ -631,6 +631,13 @@ pub struct MessagingMessageProjection {
     #[serde(skip_serializing_if = "Option::is_none")]
     pinned_at_unix_ms: Option<i64>,
     read_by_ptids: Vec<String>,
+    /// MP-D34 local transport verdict facts (T6). `state` already carries the
+    /// unified delivery lifecycle; these expose retry/error detail to the UI.
+    attempt_count: i64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    next_attempt_at_unix_ms: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    last_error_code: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -852,6 +859,9 @@ fn message_projection(
         pinned_by_ptid: message.pinned_by_ptid,
         pinned_at_unix_ms: message.pinned_at_unix_ms,
         read_by_ptids: message.read_by_ptids,
+        attempt_count: message.attempt_count,
+        next_attempt_at_unix_ms: message.next_attempt_at_unix_ms,
+        last_error_code: message.last_error_code,
     })
 }
 

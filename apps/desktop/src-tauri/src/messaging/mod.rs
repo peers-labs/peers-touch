@@ -77,6 +77,7 @@ pub use engine::{
     MetadataInteraction, PreparedGroupConversation, RetryMessageOutcome, SubmitMessageOutcome,
 };
 pub use group_genesis::StationGroupGenesisTransport;
+pub(crate) use lifecycle::hydrate_created_conversation;
 pub(crate) use lifecycle::hydrate_projections_from_station;
 pub use lifecycle::MessagingLifecycleWorker;
 pub use membership_transition::StationMembershipTransitionTransport;

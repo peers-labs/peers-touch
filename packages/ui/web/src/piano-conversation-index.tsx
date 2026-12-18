@@ -1,6 +1,6 @@
 import {
   useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState,
-  type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent,
+  type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent,
 } from 'react';
 import { Popover } from './overlays';
 import { Icon } from './icon';
@@ -317,6 +317,15 @@ export function PianoConversationRail({
     navigate(index);
   }, [navigate]);
 
+  // Clicks on the rail/track/gap resolve through the same geometry as hover.
+  // Dash clicks carry their exact bound index and stop propagation; the
+  // closest guard only covers a key-originated event that still reaches here.
+  const handleRailClick = useCallback((event: ReactMouseEvent<HTMLDivElement>) => {
+    if (disabled) return;
+    if ((event.target as HTMLElement | null)?.closest?.('.pt-piano-key')) return;
+    navigate(indexFromClientY(event.clientY));
+  }, [disabled, indexFromClientY, navigate]);
+
   const previewIndex = hoverIndex ?? activeIndex;
   const previewItem = items[previewIndex];
   const positionAnchor = hoverIndex !== null ? keyRefs.current[hoverIndex] : null;
@@ -395,6 +404,7 @@ export function PianoConversationRail({
         onPointerMove={handlePointerMove}
         onPointerLeave={scheduleClose}
         onKeyDown={handleKeyDown}
+        onClick={handleRailClick}
       >
         <span
           ref={haloRef}

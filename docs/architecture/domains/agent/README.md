@@ -1,8 +1,8 @@
 # Agent 架构
 
 > **Status**: active
-> **Version**: v1.9
-> **Created**: 2026-04-11 | **Updated**: 2026-12-09
+> **Version**: v1.10
+> **Created**: 2026-04-11 | **Updated**: 2026-12-17
 > **Owner**: Peers-Touch Agent Team
 > **Module**: `apps/station/app/subserver/agent/`, `apps/desktop/src-tauri/src/application/agent_turn/`, `apps/desktop/src-tauri/src/application/mcp/`
 
@@ -40,6 +40,7 @@ WebView renderer、Desktop Rust、Station 的 Agent 能力边界、设计目标�
 |---|---|
 | [design.md](./design.md) | Agent 根模块的当前所有权、运行时拓扑与能力边界 |
 | [desktop-peer-primary-entry.md](./desktop-peer-primary-entry.md) | **桌面小派一级入口 + 打开即会话 + 桌面能力准入闭环（accepted，2026-12-10）** — Rail 第一入口/冷启动默认 Peer、沉浸式会话；修复 mobile-only 能力全量硬门导致桌面 Peer 被 `client_capability_unavailable` 拒绝的 P0；S1–S4 切片，桌面 message/social 列二期 |
+| [unified-agent-work-hierarchy.md](./unified-agent-work-hierarchy.md) | **统一 Agent 模型 + 工作树 IA（draft v1.2，2026-12-17）** — 小派与自定义 Agent 收敛为一个注册表、保留 `system-owned` 身份与沉浸/工作台两种姿态；含 TRAE/豆包/Manus/ChatGPT/Claude 调研与双轴终态 IA（UIA-D01..D06）。**§12 是可直接开工的阶段 A 原型 brief**：v1.1 落地 ChatRail 式紧凑 tab+搜索+加号头部与单一统一工作列表（轻待办可勾选、重工作带进度/步骤、对话带 fork）；v1.2 明确新建差异——新对话隐式通用空间、新任务必选目录，并复用 composer 的 `ExecutionSpaceSelect`/`WORKSPACE_CHOICES`（本机目录/Worktree/任务目录/沙箱），任务以目录 chip 回显。owner 接受前不改生产路由/Proto |
 | [web-search.md](./web-search.md) | **Agent 外网检索一级声明（WS-D01，2026-12-09）** — `web_search` Provider SPI 与外部实体 SearXNG（`EXT-SEARCH-SEARXNG`，免-key 自托管）登记；区别于社交 Search 域；[部署指南](../../../station/web-search.md) |
 | [decisions.md](./decisions.md) | 当前 Agent 根模块采用的已接受决策索引 |
 | [data-model.md](./data-model.md) | Agent、Conversation、Turn、Capability Binding 与 ToolCall 的权威模型 |

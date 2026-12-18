@@ -525,7 +525,7 @@ func canonicalRemoteDirectBundle() *kemodel.DirectKeyBundle {
 			),
 		}},
 		PublishedAtUnixMs:     time.Now().UTC().UnixMilli(),
-		SupportedWireVersions: []uint32{2},
+		SupportedWireVersions: []uint32{domain.CurrentDirectWireVersion},
 	}
 }
 

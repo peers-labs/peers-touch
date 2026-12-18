@@ -1030,8 +1030,26 @@ class NativeProductClosureStaticTests(unittest.TestCase):
             'window, "AXMain", deadline=deadline, required=focus_state == "no-value"',
             self.macos_adapter,
         )
+        # The single AXFocused window read was split into three fail-closed
+        # focus guards. When AXFocusedUIElement reports no-value, each guard
+        # must become required so a missing focus signal cannot pass as a
+        # focused/frontmost window.
         self.assertIn(
-            'window, "AXFocused", deadline=deadline, required=focus_state == "no-value"',
+            'application, "AXFocusedWindow", required=focus_state == "no-value",',
+            self.macos_adapter,
+        )
+        self.assertIn(
+            'application, "AXFrontmost", deadline=deadline, '
+            'required=focus_state == "no-value"',
+            self.macos_adapter,
+        )
+        self.assertIn(
+            "application, window, deadline=deadline, "
+            'required=focus_state == "no-value",',
+            self.macos_adapter,
+        )
+        self.assertIn(
+            "reads.window_is_focused(",
             self.macos_adapter,
         )
         click_start = self.source.index(
@@ -1252,15 +1270,38 @@ class NativeProductClosureStaticTests(unittest.TestCase):
         local_binding_start = self.runtime_binding.index(
             "class LocalMacOSRuntimeBinding("
         )
+        self.assertIn(
+            "class LocalMacOSRuntimeBinding(LocalDesktopRuntimeBinding):",
+            self.runtime_binding,
+        )
         yield_start = self.runtime_binding.index(
             "    def request_cooperative_activation(",
             local_binding_start,
         )
-        yield_end = self.runtime_binding.index(
-            "    def binary_identity(",
-            yield_start,
-        )
+        # binary_identity was lifted onto LocalDesktopRuntimeBinding and the
+        # macOS override no longer declares it, so the method body is bounded
+        # by the next sibling method or the next top-level class instead.
+        next_method = self.runtime_binding.find("\n    def ", yield_start + 1)
+        next_class = self.runtime_binding.find("\nclass ", yield_start + 1)
+        yield_end_candidates = [
+            position
+            for position in (next_method, next_class)
+            if position != -1
+        ]
+        self.assertTrue(yield_end_candidates)
+        yield_end = min(yield_end_candidates)
         yield_source = self.runtime_binding[yield_start:yield_end]
+        # Identity provenance moved to the shared local base: the base class
+        # owns binary_identity and the macOS binding inherits it.
+        local_base_start = self.runtime_binding.index(
+            "class LocalDesktopRuntimeBinding("
+        )
+        base_binary_identity = self.runtime_binding.index(
+            "    def binary_identity(",
+            local_base_start,
+        )
+        self.assertLess(local_base_start, base_binary_identity)
+        self.assertLess(base_binary_identity, local_binding_start)
         self.assertIn('"acceptance_yield_activation"', yield_source)
         self.assertIn('"acceptance_request_activation"', yield_source)
         self.assertIn("if source is not None:", yield_source)
@@ -1278,8 +1319,7 @@ class NativeProductClosureStaticTests(unittest.TestCase):
         )
         self.assertNotIn("call_async_harness", yield_source)
         self.assertIn(
-            'source.invoke_app_result(\n'
-            '                "acceptance_yield_activation"',
+            'source.invoke_app_result("acceptance_yield_activation"',
             yield_source,
         )
         self.assertIn(
@@ -1639,7 +1679,9 @@ class NativeProductClosureStaticTests(unittest.TestCase):
         """
         schema = MESSAGING_SCHEMA.read_text(encoding="utf-8")
         assert "send_intent_id TEXT NOT NULL DEFAULT ''" in schema
-        assert "uidx_messaging_pending_messages_send_intent" in schema
+        # ADR-3 merged table owns the MP-D33 admission uniqueness.
+        assert "uidx_messaging_messages_send_intent" in schema
+        assert "ON messaging_messages(sender_device_id, send_intent_id)" in schema
         # The admission ledger survives pending-row deletion on commit.
         assert "CREATE TABLE IF NOT EXISTS messaging_send_intents" in schema
         # Additive single-writer migration keeps frozen-baseline DBs usable.
@@ -2586,11 +2628,23 @@ class NativeProductClosureStaticTests(unittest.TestCase):
         self.assertIn("feedbackChannel.notify({ message, tone: 'success' })", feedback)
         host = (ROOT / "packages/ui/web/src/feedback.tsx").read_text()
         self.assertIn('className="pt-toast-host"', host)
-        css = (ROOT / "packages/ui/web/src/styles.css").read_text()
-        toast = css.split(".pt-toast-host{", 1)[1].split("}", 1)[0]
-        self.assertIn("position:fixed", toast)
-        self.assertIn("top:var(--pt-space-md)", toast)
-        self.assertIn("pointer-events:none", toast)
+        feedback_css = (
+            ROOT / "packages/ui/web/src/feedback.css"
+        ).read_text(encoding="utf-8")
+        host_rule = feedback_css.split(".pt-toast-host {", 1)[1].split("}", 1)[0]
+        self.assertIn("position: fixed", host_rule)
+        # Process-category toasts keep the default bottom anchor.
+        self.assertIn("bottom: var(--pt-space-md)", host_rule)
+        # The host layer must not capture pointer events; only the toast card
+        # itself is interactive, so it cannot block composer hit testing.
+        self.assertIn("pointer-events: none", host_rule)
+        toast_rule = feedback_css.split(".pt-toast {", 1)[1].split("}", 1)[0]
+        self.assertIn("pointer-events: auto", toast_rule)
+        function_rule = feedback_css.split(
+            '.pt-toast-host[data-category="function"] {', 1
+        )[1].split("}", 1)[0]
+        self.assertIn("top: var(--pt-space-md)", function_rule)
+        self.assertIn("bottom: auto", function_rule)
 
     def test_bounded_thread_summary_preserves_reply_identity(self) -> None:
         message_row = (
@@ -3727,10 +3781,50 @@ class NativeProductClosureStaticTests(unittest.TestCase):
         self.assertIn("data-chat-side-panel-open=", chat_page)
         self.assertIn("data-drawer-catalog", chat_page)
         self.assertIn("<ChatLeafFrame width={pose.leafWidth} offset={pose.leafX}", chat_page)
+        # The old single composite inert expression was split by surface. The
+        # same fail-closed invariant survives in each branch: a catalog, work
+        # area, or leaf transition that is not fully interactive must stay
+        # inert and aria-hidden so native controls cannot be driven.
         self.assertIn(
-            "inert={!pose.catalogInteractive || !!assembly.leaf || assembly.leafProgress > 0 || (assembly.open && assembly.navigation < 1)}",
+            "inert={!pose.catalogInteractive}\n"
+            "        aria-hidden={!pose.catalogInteractive}",
             chat_page,
         )
+        self.assertIn(
+            "inert={!assembly.open || assembly.navigation < 1}\n"
+            "        aria-hidden={!assembly.open || assembly.navigation < 1}",
+            chat_page,
+        )
+        self.assertIn(
+            "inert={!pose.workInteractive || "
+            "(!!assembly.leaf && assembly.leafProgress === 0)}",
+            chat_page,
+        )
+        self.assertIn(
+            "aria-hidden={!pose.workInteractive || "
+            "(!!assembly.leaf && assembly.leafProgress === 0)}",
+            chat_page,
+        )
+        self.assertIn(
+            "visible={!!assembly.leaf || assembly.leafProgress > 0}",
+            chat_page,
+        )
+        self.assertIn(
+            "interactive={!!assembly.leaf && assembly.leafProgress >= 1}",
+            chat_page,
+        )
+        self.assertIn(
+            "inputReady={assembly.open && assembly.navigation >= 1 && "
+            "!!assembly.leaf && assembly.leafProgress >= 1}",
+            chat_page,
+        )
+        # The frame prop is the actual DOM gate: ChatLeafSurface must map a
+        # non-interactive transition onto inert/aria-hidden on the leaf root.
+        leaf_surface = (
+            ROOT / "packages/ui/composite/src/chat/ChatLeafSurface.tsx"
+        ).read_text(encoding="utf-8")
+        self.assertIn("inert={!interactive}", leaf_surface)
+        self.assertIn("aria-hidden={!interactive}", leaf_surface)
         self.assertIn("docked={pose.leafDocked}", chat_page)
         self.assertIn("width: var(--pt-chat-leaf-width);", leaf_css)
         self.assertIn("box-sizing: border-box;", leaf_css)

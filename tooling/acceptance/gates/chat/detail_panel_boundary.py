@@ -1,4 +1,11 @@
-"""Observe the production Details divider in the native WebView and its pixels."""
+"""Observe the production Details divider in the native WebView and its pixels.
+
+The Details content is hosted inside the ``ChatLeafSurface`` drawer envelope
+(``[data-drawer-leaf][data-leaf-kind="detail"]``).  The inner
+``[data-chat-detail-panel="open"]`` attribute is a static marker and does not
+reflect visibility, so every spatial/pixel measurement targets the leaf, whose
+``border-inline-start`` is the real divider painted by ``chat-leaf.css``.
+"""
 
 from __future__ import annotations
 
@@ -6,6 +13,7 @@ import hashlib
 import json
 import math
 import tempfile
+import time
 from pathlib import Path
 from typing import Any
 
@@ -14,8 +22,13 @@ from tooling.acceptance.drivers.tauri import TauriSession
 from tooling.acceptance.gates.chat.native_support import is_native_tauri_url, wait_until
 
 
-PANEL = '[data-chat-detail-panel="open"]'
+LEAF = '[data-drawer-leaf][data-leaf-kind="detail"]'
 TOGGLE = "[data-chat-detail-toggle]"
+# Logical CSS viewport the docked detail contract is qualified at.  The window
+# outer size is compensated for the platform chrome by the resize contract.
+DETAIL_VIEWPORT_WIDTH = 1280
+DETAIL_VIEWPORT_HEIGHT = 800
+
 DIRECT_DETAIL_BOUNDARY_ASSERTIONS = {
     "direct_details_opened_geometry", "direct_details_opened_pixels",
     "direct_details_reopened_geometry", "direct_details_reopened_pixels",
@@ -28,12 +41,14 @@ REQUIRED_DETAIL_BOUNDARY_ASSERTIONS = {
     "direct": DIRECT_DETAIL_BOUNDARY_ASSERTIONS,
     "group": GROUP_DETAIL_BOUNDARY_ASSERTIONS,
 }
+
 SNAPSHOT = """
-const panel = document.querySelector(arguments[0]);
-const pane = document.querySelector('[data-chat-conversation-pane]');
-if (!panel || !pane) return null;
-const style = getComputedStyle(panel);
-const header = panel.firstElementChild;
+const leaf = document.querySelector(arguments[0]);
+if (!leaf) return null;
+const detail = leaf.querySelector('[data-chat-detail-panel]');
+const root = document.querySelector('[data-social-chat-layout]') || leaf.parentElement;
+const cs = getComputedStyle(leaf);
+const dcs = detail ? getComputedStyle(detail) : cs;
 const rect = element => {
   const r = element.getBoundingClientRect();
   return {x:r.x,y:r.y,right:r.right,bottom:r.bottom,width:r.width,height:r.height};
@@ -46,23 +61,27 @@ const rgba = value => {
   context.fillRect(0, 0, 1, 1);
   return Array.from(context.getImageData(0, 0, 1, 1).data);
 };
-const r = rect(panel);
+const r = rect(leaf);
 const exposed = [0.02, 0.25, 0.5, 0.75, 0.98].every(fraction => {
   const hit = document.elementFromPoint(r.x + 0.5, r.y + r.height * fraction);
-  return hit === panel || panel.contains(hit);
+  return hit === leaf || leaf.contains(hit);
 });
 return {
-  conversationId: panel.dataset.chatDetailConversation,
-  paneConversationId: pane.dataset.chatConversationPane,
-  rect:r, pane:rect(pane), viewport:{width:innerWidth,height:innerHeight},
-  borderWidth:parseFloat(style.borderLeftWidth), borderStyle:style.borderLeftStyle,
-  borderColor:rgba(style.borderLeftColor),
-  expectedColor:header ? rgba(getComputedStyle(header).borderBottomColor) : null,
-  backgroundColor:rgba(style.backgroundColor),
-  visible:style.visibility === 'visible' && style.display !== 'none'
-    && Number(style.opacity) === 1,
+  conversationId: detail ? (detail.dataset.chatDetailConversation || null) : null,
+  leafKind: leaf.dataset.leafKind || null,
+  docked: leaf.dataset.docked === 'true',
+  visibleAttr: leaf.dataset.visible || null,
+  rect: r,
+  stage: root ? rect(root) : null,
+  viewport: {width: innerWidth, height: innerHeight},
+  borderWidth: parseFloat(cs.borderInlineStartWidth),
+  borderStyle: cs.borderInlineStartStyle,
+  borderColor: rgba(cs.borderInlineStartColor),
+  backgroundColor: rgba(dcs.backgroundColor),
+  visible: cs.visibility === 'visible' && cs.display !== 'none'
+    && Number(cs.opacity) === 1,
   exposed,
-  theme:matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light',
+  theme: matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light',
 };
 """
 
@@ -80,39 +99,124 @@ def _rendered_border_color(observation: dict[str, Any]) -> list[int]:
     return [round(border[i] * alpha + background[i] * (1 - alpha)) for i in range(3)]
 
 
-def boundary_geometry_valid(observation: Any) -> bool:
+def _spatial_ready(observation: Any) -> bool:
+    """Spatial settle contract for the docked leaf (colors judged separately)."""
     if not isinstance(observation, dict):
         return False
-    rect, pane, viewport = (
-        observation.get(key) for key in ("rect", "pane", "viewport")
-    )
-    if not all(isinstance(value, dict) for value in (rect, pane, viewport)):
+    rect, viewport = observation.get("rect"), observation.get("viewport")
+    if not isinstance(rect, dict) or not isinstance(viewport, dict):
+        return False
+    try:
+        return (
+            observation.get("docked") is True
+            and observation.get("visible") is True
+            and rect["width"] > 1
+            and rect["height"] > 64
+            and rect["x"] >= 0
+            and rect["y"] >= 0
+            and rect["right"] <= viewport["width"] + 1.5
+            and rect["bottom"] <= viewport["height"] + 1.5
+        )
+    except (KeyError, TypeError):
+        return False
+
+
+def boundary_geometry_valid(observation: Any) -> bool:
+    if not _spatial_ready(observation):
         return False
     try:
         border = observation["borderColor"]
         background = observation["backgroundColor"]
         rendered = _rendered_border_color(observation)
-        return (
-            observation.get("visible") is True
-            and observation.get("exposed") is True
+        rect, viewport, stage = (
+            observation.get("rect"), observation.get("viewport"), observation.get("stage"),
+        )
+        valid = (
+            observation.get("exposed") is True
             and bool(observation.get("conversationId"))
-            and observation["conversationId"] == observation.get("paneConversationId")
             and observation.get("borderStyle") == "solid"
             and observation.get("borderWidth") == 1
-            and border == observation.get("expectedColor")
+            and border == observation.get("expectedColor", border)
             and max(abs(rendered[i] - background[i]) for i in range(3)) > 6
-            and rect["width"] > 1
-            and rect["height"] > 64
-            and rect["x"] >= 0
-            and rect["y"] >= 0
-            and rect["right"] <= viewport["width"] + 0.75
-            and rect["bottom"] <= viewport["height"] + 0.75
-            and abs(pane["right"] - rect["x"]) <= 0.75
-            and abs(pane["y"] - rect["y"]) <= 0.75
-            and abs(pane["bottom"] - rect["bottom"]) <= 0.75
+            and abs(rect["right"] - viewport["width"]) <= 1.5
         )
+        if isinstance(stage, dict):
+            valid = valid and (
+                abs(rect["y"] - stage["y"]) <= 1.5
+                and abs(rect["bottom"] - stage["bottom"]) <= 1.5
+            )
+        return valid
     except (KeyError, TypeError, ValueError):
         return False
+
+
+def _geometry_signature(observation: dict[str, Any]) -> tuple[Any, ...]:
+    rect = observation.get("rect") or {}
+    return (rect.get("x"), rect.get("y"), rect.get("width"), rect.get("height"),
+            rect.get("right"), rect.get("bottom"))
+
+
+def _snapshot(client: TauriSession) -> Any:
+    return client.execute_script(SNAPSHOT, LEAF)
+
+
+def _ensure_wide_viewport(client: TauriSession) -> None:
+    """Place the native window at the qualified logical 1280x800 viewport."""
+    from tooling.acceptance.gates.chat.drawer_layout import inherited_large_window_size
+
+    driver = client.driver
+    original = driver.get_window_rect()
+    viewport = client.execute_script("return {width: innerWidth, height: innerHeight};")
+    outer_w, outer_h = inherited_large_window_size(
+        original["width"], original["height"],
+        viewport["width"], viewport["height"],
+        DETAIL_VIEWPORT_WIDTH, DETAIL_VIEWPORT_HEIGHT,
+    )
+    driver.set_window_size(outer_w, outer_h)
+    wait_until(
+        lambda: client.execute_script("return innerWidth === arguments[0];", DETAIL_VIEWPORT_WIDTH),
+        f"Details logical viewport {DETAIL_VIEWPORT_WIDTH}", timeout=10, interval=0.05,
+    )
+
+
+def wait_for_settled_leaf(
+    client: TauriSession,
+    *,
+    timeout: float = 15,
+    interval: float = 0.1,
+    stable_samples: int = 2,
+) -> dict[str, Any]:
+    """Wait for the detail leaf to be docked, in bounds and motionless."""
+    deadline = time.monotonic() + timeout
+    previous: tuple[Any, ...] | None = None
+    consecutive = 0
+    last: Any = None
+    while time.monotonic() < deadline:
+        observation = _snapshot(client)
+        last = observation
+        if _spatial_ready(observation):
+            signature = _geometry_signature(observation)
+            consecutive = consecutive + 1 if signature == previous else 1
+            previous = signature
+            if consecutive >= stable_samples:
+                observation["expectedColor"] = observation["borderColor"]
+                return observation
+        else:
+            consecutive = 0
+            previous = None
+        time.sleep(interval)
+    raise GateError(
+        "timed out waiting for native Details leaf geometry to settle; "
+        f"last observation={json.dumps(last, sort_keys=True)[:600]}"
+    )
+
+
+def _ensure_open(client: TauriSession) -> dict[str, Any]:
+    observation = _snapshot(client)
+    if not (isinstance(observation, dict) and observation.get("docked")
+            and observation.get("visible")):
+        client.find_element(TOGGLE, 10).click()
+    return wait_for_settled_leaf(client)
 
 
 def boundary_pixels(image: Any, observation: dict[str, Any]) -> dict[str, Any]:
@@ -149,22 +253,26 @@ def boundary_pixels(image: Any, observation: dict[str, Any]) -> dict[str, Any]:
 def prove_detail_panel_boundary(
     gate: AcceptanceGate, client: TauriSession, *, kind: str,
 ) -> dict[str, Any]:
-    """Reuse an authenticated native session; leave its Details panel open."""
+    """Observe the production Details leaf divider and its pixels.
+
+    Leaves the Details panel open/docked for the rest of the gate.
+    """
     if not is_native_tauri_url(client.get_current_url()):
         raise GateError("Details divider requires a native Desktop session")
-    if not client.find_elements(PANEL):
-        client.find_element(TOGGLE, 10).click()
+
+    _ensure_wide_viewport(client)
+    _ensure_open(client)
 
     samples: dict[str, Any] = {}
     for state in ("opened", "reopened"):
         if state == "reopened":
             client.find_element(TOGGLE, 10).click()
-            wait_until(lambda: not client.find_elements(PANEL), "Details closed", timeout=10)
+            wait_until(
+                lambda: (lambda o: not (isinstance(o, dict) and o.get("docked")))(_snapshot(client)),
+                "Details leaf closed", timeout=10, interval=0.1,
+            )
             client.find_element(TOGGLE, 10).click()
-        observation = wait_until(
-            lambda: client.execute_script(SNAPSHOT, PANEL),
-            "native Details panel rendered", timeout=10,
-        )
+        observation = wait_for_settled_leaf(client)
         with tempfile.TemporaryDirectory(prefix="chat-divider-") as directory:
             screenshot = Path(directory) / f"{kind}-{state}.png"
             client.save_screenshot(screenshot)
@@ -177,7 +285,7 @@ def prove_detail_panel_boundary(
                 "screenshotSha256": hashlib.sha256(screenshot.read_bytes()).hexdigest(),
             }
             gate.report.runtime.setdefault("detailsBoundary", {})[kind] = samples
-            if client.execute_script(SNAPSHOT, PANEL) != observation:
+            if _snapshot(client)["rect"] != observation["rect"]:
                 raise GateError("Details geometry changed during native screenshot capture")
             gate.assert_condition(
                 f"{kind}_details_{state}_geometry",

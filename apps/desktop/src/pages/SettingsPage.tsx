@@ -4,7 +4,6 @@ import {
   Alert,
   Button,
   DataTable,
-  Dialog,
   Empty,
   Flex,
   Select,
@@ -25,7 +24,7 @@ import {
   Code, PenTool, Clock, Shield, ShieldCheck, File,
   Edit, Package, Plus, Send, RefreshCw,
   GitBranch, HardDrive, Image, Trash2, Server, AlertTriangle, RotateCcw,
-  ChevronDown, ChevronRight, Info, Blocks,
+  ChevronDown, ChevronRight, Info, Blocks, Bell,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { getVersion } from '@tauri-apps/api/app';
@@ -42,7 +41,9 @@ import { SettingsScrollPresentation } from '../components/settings/SettingsScrol
 import { ChatStorageSettings } from '../components/settings/ChatStorageSettings';
 import { RecoverySettings } from '../components/settings/RecoverySettings';
 import { NetworkSettings } from '../components/settings/NetworkSettings';
+import { PinSecurityDialog, type PinSecurityMode } from '../components/settings/PinSecurityDialog';
 import { ExtensionsSettingsTab } from '../components/settings/ExtensionsSettingsTab';
+import { NotificationsSettings } from '../components/settings/NotificationsSettings';
 import { ComputerUseSettingsSection } from '../components/settings/ComputerUseSettingsSection';
 import { usePrefetch } from '../kernel/usePrefetch';
 import {
@@ -140,6 +141,14 @@ function useSettingsSections(): SectionDef[] {
         render: () => <RecoverySettings />,
       },
       {
+        key: 'notifications',
+        label: t('settings.tab.notifications'),
+        icon: Bell,
+        order: 20,
+        policy: { cache: 'selected-only' },
+        render: () => <NotificationsSettings />,
+      },
+      {
         key: 'storage',
         label: t('settings.tab.storage'),
         icon: HardDrive,
@@ -198,7 +207,7 @@ const SETTINGS_GROUP_ORDER: TabGroupDef[] = [
     key: 'general',
     labelKey: 'settings.group.general',
     icon: Settings,
-    sectionKeys: ['account', 'security', 'general'],
+    sectionKeys: ['account', 'notifications', 'security', 'general'],
   },
   {
     key: 'ai',
@@ -229,7 +238,7 @@ function useTabGroups(): TabGroupDef[] {
     // Only keep section keys that actually exist in the registry or local definitions
     const knownKeys = new Set([
       ...allSections,
-      'security', 'network', 'storage', 'applets', 'extensions', 'general', 'tools', 'help',
+      'security', 'notifications', 'network', 'storage', 'applets', 'extensions', 'general', 'tools', 'help',
     ]);
     return SETTINGS_GROUP_ORDER.map((g) => ({
       key: g.key,
@@ -830,8 +839,6 @@ export function StatisticsTab() {
 
 // --- Security Section: PIN management for GeneralTab ---
 
-const PIN_LENGTH = 6;
-
 function SecuritySection() {
   const { t } = useTranslation('settings');
   // Active account snapshot is owned by `runtimes/settingsRuntime.ts`;
@@ -847,192 +854,14 @@ function SecuritySection() {
   const accountId = activeAccount?.id ?? '';
   const loading = activeAccount === null;
 
-  // Modal workflow states
-  const [modalMode, setModalMode] = useState<'set' | 'change' | 'remove' | null>(null);
-  const [step, setStep] = useState<'verify' | 'create' | 'confirm'>('verify');
-  const [digits, setDigits] = useState<string[]>(Array(PIN_LENGTH).fill(''));
-  const [error, setError] = useState('');
-  const [saving, setSaving] = useState(false);
-  const [verifiedPin, setVerifiedPin] = useState('');
-  const inputRefs = useRef<(HTMLInputElement | null)[]>([]);
+  // The set/change/remove multi-step workflow lives in PinSecurityDialog,
+  // which owns its digit state and is remounted fresh on each open.
+  const [modalMode, setModalMode] = useState<PinSecurityMode | null>(null);
+  const closeModal = useCallback(() => setModalMode(null), []);
 
-  const resetModal = useCallback(() => {
-    setModalMode(null);
-    setStep('verify');
-    setDigits(Array(PIN_LENGTH).fill(''));
-    setError('');
-    setSaving(false);
-    setVerifiedPin('');
-  }, []);
-
-  const handleDigitChange = useCallback((index: number, value: string) => {
-    if (!/^\d*$/.test(value)) return;
-    const digit = value.slice(-1);
-    setDigits(prev => {
-      const next = [...prev];
-      next[index] = digit;
-      return next;
-    });
-    // Auto-advance to next input
-    if (digit && index < PIN_LENGTH - 1) {
-      inputRefs.current[index + 1]?.focus();
-    }
-  }, []);
-
-  const handleKeyDown = useCallback((index: number, e: React.KeyboardEvent) => {
-    if (e.key === 'Backspace') {
-      setDigits(prev => {
-        // If current cell empty, move focus back and clear previous
-        if (!prev[index] && index > 0) {
-          inputRefs.current[index - 1]?.focus();
-          const next = [...prev];
-          next[index - 1] = '';
-          return next;
-        }
-        return prev;
-      });
-    }
-  }, []);
-
-  // Centralized PIN submission handler — routes by mode + step
-  const handleSubmit = useCallback(async () => {
-    if (saving) return;
-    setSaving(true);
-    setError('');
-
-    try {
-      if (modalMode === 'set') {
-        if (step === 'create') {
-          // Store the new PIN, advance to confirmation step
-          const pin = digits.join('');
-          setVerifiedPin(pin);
-          setStep('confirm');
-          setDigits(Array(PIN_LENGTH).fill(''));
-          setTimeout(() => inputRefs.current[0]?.focus(), 50);
-          setSaving(false);
-          return;
-        }
-        if (step === 'confirm') {
-          const confirm = digits.join('');
-          if (confirm !== verifiedPin) {
-            setError(t('settings.security.pinMismatch', { defaultValue: 'PINs do not match. Try again.' }));
-            setStep('create');
-            setDigits(Array(PIN_LENGTH).fill(''));
-            setTimeout(() => inputRefs.current[0]?.focus(), 50);
-            setSaving(false);
-            return;
-          }
-          await api.accountSetPin(accountId, verifiedPin);
-          await refreshActiveAccount();
-          notifySuccess(t('settings.security.pinSetSuccess', { defaultValue: 'PIN has been set successfully.' }));
-          resetModal();
-          return;
-        }
-      }
-
-      if (modalMode === 'change') {
-        if (step === 'verify') {
-          // Verify current PIN before allowing change
-          const pin = digits.join('');
-          await api.accountUnlock(accountId, pin);
-          setStep('create');
-          setDigits(Array(PIN_LENGTH).fill(''));
-          setTimeout(() => inputRefs.current[0]?.focus(), 50);
-          setSaving(false);
-          return;
-        }
-        if (step === 'create') {
-          const newPin = digits.join('');
-          setVerifiedPin(newPin);
-          setStep('confirm');
-          setDigits(Array(PIN_LENGTH).fill(''));
-          setTimeout(() => inputRefs.current[0]?.focus(), 50);
-          setSaving(false);
-          return;
-        }
-        if (step === 'confirm') {
-          const confirm = digits.join('');
-          if (confirm !== verifiedPin) {
-            setError(t('settings.security.pinMismatch', { defaultValue: 'PINs do not match. Try again.' }));
-            setStep('create');
-            setDigits(Array(PIN_LENGTH).fill(''));
-            setTimeout(() => inputRefs.current[0]?.focus(), 50);
-            setSaving(false);
-            return;
-          }
-          await api.accountSetPin(accountId, verifiedPin);
-          notifySuccess(t('settings.security.pinChangedSuccess', { defaultValue: 'PIN has been changed successfully.' }));
-          resetModal();
-          return;
-        }
-      }
-
-      if (modalMode === 'remove') {
-        // Verify current PIN then remove it
-        const pin = digits.join('');
-        await api.accountRemovePin(accountId, pin);
-        await refreshActiveAccount();
-        notifySuccess(t('settings.security.pinRemovedSuccess', { defaultValue: 'PIN has been removed.' }));
-        resetModal();
-        return;
-      }
-    } catch (err: unknown) {
-      const errorMessage = err instanceof Error ? err.message : 'Operation failed';
-      setError(errorMessage);
-      setDigits(Array(PIN_LENGTH).fill(''));
-      setTimeout(() => inputRefs.current[0]?.focus(), 50);
-    } finally {
-      setSaving(false);
-    }
-  }, [modalMode, step, digits, verifiedPin, accountId, saving, resetModal, refreshActiveAccount, t]);
-
-  // Auto-submit when all 6 digits are filled
-  useEffect(() => {
-    if (modalMode && digits.every(d => d !== '') && !saving) {
-      handleSubmit();
-    }
-  }, [digits, modalMode, saving, handleSubmit]);
-
-  const openSetPin = useCallback(() => {
-    setModalMode('set');
-    setStep('create');
-    setDigits(Array(PIN_LENGTH).fill(''));
-    setError('');
-    setTimeout(() => inputRefs.current[0]?.focus(), 100);
-  }, []);
-
-  const openChangePin = useCallback(() => {
-    setModalMode('change');
-    setStep('verify');
-    setDigits(Array(PIN_LENGTH).fill(''));
-    setError('');
-    setTimeout(() => inputRefs.current[0]?.focus(), 100);
-  }, []);
-
-  const openRemovePin = useCallback(() => {
-    setModalMode('remove');
-    setStep('verify');
-    setDigits(Array(PIN_LENGTH).fill(''));
-    setError('');
-    setTimeout(() => inputRefs.current[0]?.focus(), 100);
-  }, []);
-
-  const modalTitle = useMemo(() => {
-    if (modalMode === 'set') {
-      return step === 'confirm'
-        ? t('settings.security.confirmPin', { defaultValue: 'Confirm PIN' })
-        : t('settings.security.setPin', { defaultValue: 'Set PIN' });
-    }
-    if (modalMode === 'change') {
-      if (step === 'verify') return t('settings.security.enterCurrentPin', { defaultValue: 'Enter Current PIN' });
-      if (step === 'create') return t('settings.security.enterNewPin', { defaultValue: 'Enter New PIN' });
-      return t('settings.security.confirmNewPin', { defaultValue: 'Confirm New PIN' });
-    }
-    if (modalMode === 'remove') {
-      return t('settings.security.enterPinToRemove', { defaultValue: 'Enter PIN to Remove' });
-    }
-    return '';
-  }, [modalMode, step, t]);
+  const openSetPin = useCallback(() => setModalMode('set'), []);
+  const openChangePin = useCallback(() => setModalMode('change'), []);
+  const openRemovePin = useCallback(() => setModalMode('remove'), []);
 
   if (loading) {
     return (
@@ -1088,57 +917,16 @@ function SecuritySection() {
         </SettingsRow>
       </SettingsSection>
 
-      {/* PIN entry dialog — shared by set / change / remove flows */}
-      <Dialog
-        open={!!modalMode}
-        onDismiss={resetModal}
-        title={modalTitle}
-        width={360}
-        closeLabel={t('settings.danger.confirmCancel')}
-        contentStyle={{ padding: '32px 24px 24px' }}
-      >
-        <Flex align="center" gap={20}>
-          <span className="sc-pin-dialog__icon">
-            <ShieldCheck size={24} />
-          </span>
-
-          <Flex align="center" gap={4}>
-            <Text strong style={{ fontSize: 18 }}>{modalTitle}</Text>
-            <Text tone="secondary" style={{ fontSize: 13, textAlign: 'center' }}>
-              {step === 'confirm'
-                ? t('settings.security.confirmHint', { defaultValue: 'Enter the same PIN again to confirm.' })
-                : step === 'verify'
-                  ? t('settings.security.verifyHint', { defaultValue: 'Enter your current PIN to continue.' })
-                  : t('settings.security.createHint', { defaultValue: 'Choose a 6-digit PIN.' })
-              }
-            </Text>
-          </Flex>
-
-          <Flex direction="row" gap={8} justify="center" style={{ margin: '8px 0' }}>
-            {Array.from({ length: PIN_LENGTH }).map((_, i) => (
-              <input
-                key={i}
-                ref={(el) => { inputRefs.current[i] = el; }}
-                type="password"
-                inputMode="numeric"
-                maxLength={1}
-                value={digits[i]}
-                onChange={(e) => handleDigitChange(i, e.target.value)}
-                onKeyDown={(e) => handleKeyDown(i, e)}
-                onFocus={(e) => e.target.select()}
-                className="sc-pin-input"
-                data-filled={digits[i] ? true : undefined}
-              />
-            ))}
-          </Flex>
-
-          {error && (
-            <Text tone="danger" style={{ fontSize: 13 }}>{error}</Text>
-          )}
-
-          {saving && <Spin active size="small" />}
-        </Flex>
-      </Dialog>
+      {/* PIN entry dialog — shared by set / change / remove flows. Mounted
+          only while open so each session starts from clean digit state. */}
+      {modalMode && (
+        <PinSecurityDialog
+          mode={modalMode}
+          accountId={accountId}
+          onClose={closeModal}
+          onAccountChanged={refreshActiveAccount}
+        />
+      )}
     </>
   );
 }

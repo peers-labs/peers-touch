@@ -178,7 +178,7 @@ pub fn finish_revision(
 // authority-backed, non-hidden rows and never cross a local retention floor.
 const RECOVERABLE_MESSAGES: &str = "WITH recoverable_messages AS (
     SELECT message.*, authority.event_hash
-    FROM messaging_message_projections message
+    FROM messaging_messages message
     JOIN messaging_authority_events authority
       ON authority.conversation_id = message.conversation_id
      AND authority.event_id = message.event_id
@@ -318,8 +318,10 @@ pub fn snapshot(
             "{RECOVERABLE_MESSAGES}
              SELECT conversation_id, event_id, event_sequence, event_hash,
                     message_id, sender_ptid, sender_device_id, plaintext,
-                    committed_at_unix_ms, retracted, reply_to_message_id,
-                    thread_root_message_id, edited_text, edited_at_unix_ms
+                    committed_at_unix_ms, retracted,
+                    NULLIF(reply_to_message_id, ''),
+                    NULLIF(thread_root_message_id, ''),
+                    edited_text, edited_at_unix_ms
              FROM recoverable_messages
              ORDER BY conversation_id, event_sequence, event_id"
         ))
@@ -556,14 +558,15 @@ pub fn stage_history(
     for message in &archive.messages {
         transaction
             .execute(
-                "INSERT INTO messaging_message_projections(
+                "INSERT INTO messaging_messages(
                     conversation_id, event_id, event_sequence, message_id,
                     sender_ptid, sender_device_id, plaintext,
-                    delivery_state, committed_at_unix_ms,
+                    delivery_state, committed_at_unix_ms, created_at_unix_ms,
                     reply_to_message_id, thread_root_message_id,
                     edited_text, edited_at_unix_ms, retracted
-                 ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 'restored', ?8,
-                           ?9, ?10, ?11, ?12, ?13)",
+                 ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 'restored', ?8, ?8,
+                           COALESCE(?9, ''), COALESCE(?10, ''),
+                           ?11, ?12, ?13)",
                 params![
                     message.conversation_id,
                     message.event_id,
@@ -787,7 +790,7 @@ pub fn apply_reconciliation(
         };
         transaction
             .execute(
-                "UPDATE messaging_message_projections
+                "UPDATE messaging_messages
                  SET plaintext = '', edited_text = NULL, edited_at_unix_ms = NULL,
                      retracted = MAX(retracted, ?3),
                      hidden_for_actor = MAX(hidden_for_actor, ?4)
@@ -1036,7 +1039,7 @@ mod tests {
         )
         .unwrap();
         tx.execute(
-            "UPDATE messaging_message_projections
+            "UPDATE messaging_messages
              SET reply_to_message_id = 'message-1', thread_root_message_id = 'message-1',
                  edited_text = 'editedneedle', edited_at_unix_ms = 3000
              WHERE message_id = 'reply-message'",
@@ -1093,7 +1096,7 @@ mod tests {
             .query_row(
                 "SELECT plaintext, COALESCE(edited_text, plaintext), reply_to_message_id,
                         thread_root_message_id, committed_at_unix_ms, edited_at_unix_ms
-                 FROM messaging_message_projections WHERE message_id = 'reply-message'",
+                 FROM messaging_messages WHERE message_id = 'reply-message'",
                 [],
                 |row| {
                     Ok((
@@ -1168,7 +1171,7 @@ mod tests {
         let redacted: (String, Option<String>, Option<i64>, bool) = tx
             .query_row(
                 "SELECT plaintext, edited_text, edited_at_unix_ms, retracted
-             FROM messaging_message_projections WHERE message_id = 'reply-message'",
+             FROM messaging_messages WHERE message_id = 'reply-message'",
                 [],
                 |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
             )
@@ -1225,7 +1228,7 @@ mod tests {
         let reexport = || snapshot(&tx, &expected.ptid, &expected.actor_identity_seed, 2).unwrap();
         assert_eq!(reexport(), expected);
         tx.execute(
-            "UPDATE messaging_message_projections SET hidden_for_actor = 1",
+            "UPDATE messaging_messages SET hidden_for_actor = 1",
             [],
         )
         .unwrap();
@@ -1281,7 +1284,7 @@ mod tests {
                (SELECT COUNT(*) FROM messaging_message_search_fts),
                (SELECT COUNT(*) FROM message_redaction_tombstones)
              FROM chat_retention_floor floor
-             JOIN messaging_message_projections message USING (conversation_id)",
+             JOIN messaging_messages message USING (conversation_id)",
                 [],
                 |row| {
                     Ok((

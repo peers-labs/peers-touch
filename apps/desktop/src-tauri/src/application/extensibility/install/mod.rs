@@ -26,6 +26,8 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use sha2::{Digest, Sha256};
+
 use crate::infrastructure::storage::{self, StorageKind};
 
 pub use error::{FetchedSource, InstallError};
@@ -42,6 +44,17 @@ pub use source::{fetch_source, GitTransport, PluginSourceTransport, SourceSpec};
 
 /// Maximum prior revisions retained per plugin for rollback.
 const MAX_HISTORY: usize = 5;
+
+/// Canonical official plugin tap. This is the single source of truth for the
+/// built-in source surfaced by the host and the default storefront entry
+/// (UEA D21, owner-accepted 2026-12-15). The frontend projects the id for
+/// badges but must not duplicate the URL.
+pub const OFFICIAL_SOURCE_ID: &str = "peers-plugins";
+pub const OFFICIAL_SOURCE_NAME: &str = "Peers Plugin Store";
+pub const OFFICIAL_SOURCE_LOCATOR: &str =
+    "https://github.com/peers-labs/peers-plugins.git";
+/// Track the tap's default branch until OPP `git-tap` adds SHA pinning.
+pub const OFFICIAL_SOURCE_REFERENCE: Option<&str> = None;
 
 static STAGING_COUNTER: AtomicU64 = AtomicU64::new(0);
 
@@ -146,12 +159,76 @@ impl PluginInstallKernel {
         Ok(self.store.upsert_source(record)?)
     }
 
+    /// Register a user-authored source without requiring an operator-chosen id
+    /// or kind. The kernel infers the transport from the locator and mints a
+    /// short opaque id from a locator digest plus a random salt; the same
+    /// locator is rejected instead of creating a second tap.
+    pub fn add_source_auto(
+        &self,
+        name: impl Into<String>,
+        locator: impl Into<String>,
+        kind: Option<SourceKind>,
+        reference: Option<String>,
+    ) -> Result<SourceRecord, InstallError> {
+        let locator = locator.into().trim().to_string();
+        validate_source_locator(&locator).map_err(|detail| InstallError::InvalidRequest { detail })?;
+        let kind = kind.unwrap_or_else(|| infer_source_kind(&locator));
+        let sources = self.store.list_sources()?;
+        let locator_key = normalize_source_locator(&locator);
+        if let Some(existing) = sources
+            .iter()
+            .find(|source| normalize_source_locator(&source.locator) == locator_key)
+        {
+            return Err(InstallError::Conflict {
+                detail: format!("source {} is already registered", existing.id),
+            });
+        }
+        let id = mint_source_id(&locator, &sources)?;
+        let name = {
+            let trimmed = name.into().trim().to_string();
+            if trimmed.is_empty() {
+                default_source_name(&locator)
+            } else {
+                trimmed
+            }
+        };
+        let record = SourceRecord {
+            id,
+            name,
+            locator,
+            kind,
+            reference,
+            enabled: true,
+            added_at: now_secs(),
+        };
+        Ok(self.store.upsert_source(record)?)
+    }
+
     pub fn list_sources(&self) -> Result<Vec<SourceRecord>, InstallError> {
         Ok(self.store.list_sources()?)
     }
 
     pub fn remove_source(&self, id: &str) -> Result<bool, InstallError> {
         Ok(self.store.remove_source(id)?)
+    }
+
+    /// Bootstrap built-in sources exactly once per source id.
+    ///
+    /// This is the host's first-launch seeding hook. It never overwrites an
+    /// operator-managed record with the same id and never resurrects a source
+    /// the operator removed (the persistent `builtin_seeded` marker). Returns
+    /// the resulting source list.
+    pub fn ensure_builtin_sources(&self) -> Result<Vec<SourceRecord>, InstallError> {
+        let official = SourceRecord {
+            id: OFFICIAL_SOURCE_ID.to_string(),
+            name: OFFICIAL_SOURCE_NAME.to_string(),
+            locator: OFFICIAL_SOURCE_LOCATOR.to_string(),
+            kind: SourceKind::Git,
+            reference: OFFICIAL_SOURCE_REFERENCE.map(str::to_string),
+            enabled: true,
+            added_at: now_secs(),
+        };
+        Ok(self.store.seed_builtin_sources_once(&[official])?)
     }
 
     /// Install using a previously registered source id.
@@ -484,6 +561,108 @@ impl PluginInstallKernel {
         })?;
         Ok(dir)
     }
+}
+
+/// Infer the source transport from a locator. A URL scheme (`https://`,
+/// `ssh://`, `file://`, …) or an SCP-like `git@host:org/repo` is Git;
+/// anything else is treated as a local directory path.
+pub fn infer_source_kind(locator: &str) -> SourceKind {
+    let value = locator.trim();
+    let is_url = value.contains("://");
+    let is_scp_like = value.contains('@') && value.contains(':') && !value.starts_with('/');
+    if is_url || is_scp_like {
+        SourceKind::Git
+    } else {
+        SourceKind::Local
+    }
+}
+
+/// Lightweight structural validation for a user-supplied source locator.
+///
+/// This is deliberately NOT the clone-time transport allowlist (that is a
+/// separate security gate). It rejects empty/control-character input and
+/// structurally malformed URL/SCP spellings early, so the UI can surface an
+/// immediate readable error instead of a confusing `git clone` failure. Local
+/// paths (including ones containing spaces or `:`) remain accepted.
+pub fn validate_source_locator(locator: &str) -> Result<(), String> {
+    let value = locator.trim();
+    if value.is_empty() {
+        return Err("source locator is required".to_string());
+    }
+    if value.chars().any(char::is_control) {
+        return Err("source locator must not contain line breaks or control characters".to_string());
+    }
+    if let Some((scheme, rest)) = value.split_once("://") {
+        if scheme.is_empty() || scheme.chars().any(char::is_whitespace) {
+            return Err("source locator has an invalid URL scheme".to_string());
+        }
+        let after_user = rest.split_once('@').map(|(_, r)| r).unwrap_or(rest);
+        let authority = after_user.split('/').next().unwrap_or("");
+        if authority.is_empty() {
+            return Err("source locator is missing a host".to_string());
+        }
+    } else if value.contains('@') && value.contains(':') && !value.starts_with('/') {
+        // SCP-like [user@]host:path
+        let after_user = value.split_once('@').map(|(_, r)| r).unwrap_or(value);
+        let (host, path) = after_user.split_once(':').unwrap_or(("", ""));
+        if host.is_empty() || path.is_empty() {
+            return Err("SCP-style locator must be host:path".to_string());
+        }
+    }
+    Ok(())
+}
+
+/// Normalise a locator for duplicate detection: trim whitespace, drop trailing
+/// slashes and an optional trailing `.git` suffix (case-insensitive).
+pub fn normalize_source_locator(locator: &str) -> String {
+    let mut value = locator.trim().to_string();
+    while value.ends_with('/') {
+        value.pop();
+    }
+    if value.len() >= 4 && value[value.len() - 4..].eq_ignore_ascii_case(".git") {
+        value.truncate(value.len() - 4);
+    }
+    value
+}
+
+/// Derive a display name from the last non-empty path/repository segment.
+fn default_source_name(locator: &str) -> String {
+    let normalized = normalize_source_locator(locator);
+    normalized
+        .rsplit(|c| c == '/' || c == '\\')
+        .find(|segment| !segment.is_empty())
+        .unwrap_or("plugin source")
+        .to_string()
+}
+
+/// Encode a small integer as fixed-width lowercase base36.
+fn base36_short(value: u32, width: usize) -> String {
+    const ALPHABET: &[u8; 36] = b"0123456789abcdefghijklmnopqrstuvwxyz";
+    let mut n = value;
+    let mut chars = Vec::with_capacity(width);
+    for _ in 0..width {
+        chars.push(ALPHABET[(n % 36) as usize] as char);
+        n /= 36;
+    }
+    chars.into_iter().rev().collect()
+}
+
+/// Mint a short opaque source id (`s-<8 hex digest>-<4 base36 random>`). The
+/// digest ties the id to the locator; the random salt avoids collisions and
+/// predictable ids. Collisions against existing ids retry.
+fn mint_source_id(locator: &str, sources: &[SourceRecord]) -> Result<String, InstallError> {
+    let mut hasher = Sha256::new();
+    hasher.update(normalize_source_locator(locator).as_bytes());
+    let digest = format!("{:x}", hasher.finalize());
+    let prefix = &digest[..8];
+    for _ in 0..16 {
+        let id = format!("s-{prefix}-{}", base36_short(rand::random::<u32>(), 4));
+        if !sources.iter().any(|source| source.id == id) {
+            return Ok(id);
+        }
+    }
+    // Practically unreachable; keep a longer random suffix as a safe fallback.
+    Ok(format!("s-{prefix}-{:016x}", rand::random::<u64>()))
 }
 
 /// Normalise the tap-relative plugin subdirectory. Empty/`.` means the tap root.
@@ -957,6 +1136,64 @@ mod tests {
         assert!(kernel.remove_source("official").unwrap());
     }
 
+    #[test]
+    fn builtin_official_source_seeds_once_and_is_idempotent() {
+        let root = TempRoot::new("builtin-seed");
+        let kernel = PluginInstallKernel::new(root.path());
+
+        let first = kernel.ensure_builtin_sources().unwrap();
+        let official = first
+            .iter()
+            .find(|s| s.id == OFFICIAL_SOURCE_ID)
+            .expect("official source seeded");
+        assert_eq!(official.kind, SourceKind::Git);
+        assert_eq!(official.locator, OFFICIAL_SOURCE_LOCATOR);
+        assert!(official.enabled);
+
+        // A second bootstrap pass neither duplicates nor rewrites the record.
+        let second = kernel.ensure_builtin_sources().unwrap();
+        assert_eq!(
+            second.iter().filter(|s| s.id == OFFICIAL_SOURCE_ID).count(),
+            1
+        );
+    }
+
+    #[test]
+    fn removed_builtin_source_is_not_resurrected() {
+        let root = TempRoot::new("builtin-remove");
+        let kernel = PluginInstallKernel::new(root.path());
+
+        kernel.ensure_builtin_sources().unwrap();
+        assert!(kernel.remove_source(OFFICIAL_SOURCE_ID).unwrap());
+
+        // The one-time marker persists, so re-running bootstrap must not re-add it.
+        let sources = kernel.ensure_builtin_sources().unwrap();
+        assert!(sources.iter().all(|s| s.id != OFFICIAL_SOURCE_ID));
+    }
+
+    #[test]
+    fn builtin_seed_preserves_operator_owned_same_id_source() {
+        let root = TempRoot::new("builtin-override");
+        let kernel = PluginInstallKernel::new(root.path());
+        kernel
+            .register_source(
+                OFFICIAL_SOURCE_ID,
+                "My Team Tap",
+                SourceKind::Git,
+                "https://example.invalid/team.git",
+                None,
+            )
+            .unwrap();
+
+        let sources = kernel.ensure_builtin_sources().unwrap();
+        let record = sources
+            .iter()
+            .find(|s| s.id == OFFICIAL_SOURCE_ID)
+            .expect("same-id source retained");
+        assert_eq!(record.name, "My Team Tap");
+        assert_eq!(record.locator, "https://example.invalid/team.git");
+    }
+
     /// Exact-source journey against the real peers-plugins checkout.
     ///
     /// Run with:
@@ -993,5 +1230,112 @@ mod tests {
         assert!(kernel.uninstall("peers.hello").unwrap());
         assert!(kernel.uninstall("peers.storefront").unwrap());
         assert!(kernel.list_installed().unwrap().is_empty());
+    }
+
+    #[test]
+    fn infer_source_kind_distinguishes_url_scp_and_path() {
+        assert_eq!(
+            infer_source_kind("https://github.com/o/r.git"),
+            SourceKind::Git
+        );
+        assert_eq!(infer_source_kind("ssh://git@host/o/r"), SourceKind::Git);
+        assert_eq!(infer_source_kind("git@github.com:o/r.git"), SourceKind::Git);
+        assert_eq!(infer_source_kind("file:///tmp/tap"), SourceKind::Git);
+        assert_eq!(infer_source_kind("/srv/taps/team"), SourceKind::Local);
+        assert_eq!(infer_source_kind("./relative/tap"), SourceKind::Local);
+    }
+
+    #[test]
+    fn normalize_source_locator_strips_suffix_and_slash() {
+        assert_eq!(
+            normalize_source_locator("https://x/o/r.git/"),
+            "https://x/o/r"
+        );
+        assert_eq!(
+            normalize_source_locator("  /tmp/tap/ "),
+            "/tmp/tap"
+        );
+    }
+
+    #[test]
+    fn validate_source_locator_accepts_valid_shapes_and_rejects_malformed() {
+        for ok in [
+            "https://github.com/o/r.git",
+            "ssh://git@github.com/o/r",
+            "git@github.com:o/r.git",
+            "/srv/taps/team",
+            "/path/with space/tap",
+            "./relative/tap",
+            "C:\\taps\\team",
+        ] {
+            assert!(validate_source_locator(ok).is_ok(), "should accept {ok:?}");
+        }
+        for bad in [
+            "",
+            "   ",
+            "https://example.com/o/r\n--upload-pack=evil",
+            "https:///missing-host",
+            "git@host:",
+            "git@:path",
+            "not a url with\nnewline",
+        ] {
+            assert!(validate_source_locator(bad).is_err(), "should reject {bad:?}");
+        }
+    }
+
+    #[test]
+    fn add_source_auto_rejects_control_character_locator() {
+        let root = TempRoot::new("auto-source-bad");
+        let kernel = PluginInstallKernel::new(root.path());
+        let err = kernel
+            .add_source_auto("", "https://x/o/r.git\n--upload-pack=evil", None, None)
+            .unwrap_err();
+        assert!(matches!(err, InstallError::InvalidRequest { .. }));
+    }
+
+    #[test]
+    fn add_source_auto_mints_short_id_and_infers_kind_and_name() {
+        let root = TempRoot::new("auto-source");
+        let kernel = PluginInstallKernel::new(root.path());
+
+        let source = kernel
+            .add_source_auto("", "https://github.com/team/my-tap.git", None, None)
+            .unwrap();
+        assert!(source.id.starts_with("s-"));
+        assert!(source.id.len() <= 20, "id should stay short: {}", source.id);
+        assert_eq!(source.kind, SourceKind::Git);
+        assert_eq!(source.name, "my-tap");
+
+        let local = kernel
+            .add_source_auto("Team Tap", "/srv/taps/local", None, None)
+            .unwrap();
+        assert_eq!(local.kind, SourceKind::Local);
+        assert_eq!(local.name, "Team Tap");
+        assert_ne!(source.id, local.id);
+
+        // Same locator (different trailing slash/.git spelling) is a conflict.
+        let duplicate = kernel.add_source_auto(
+            "Dup",
+            "https://github.com/team/my-tap/",
+            None,
+            None,
+        );
+        assert!(matches!(duplicate, Err(InstallError::Conflict { .. })));
+
+        // Empty locator is rejected.
+        assert!(kernel.add_source_auto("X", "  ", None, None).is_err());
+    }
+
+    #[test]
+    fn minted_source_ids_are_unique_across_many_adds() {
+        let root = TempRoot::new("auto-source-ids");
+        let kernel = PluginInstallKernel::new(root.path());
+        let mut ids = std::collections::HashSet::new();
+        for index in 0..20 {
+            let locator = format!("/tmp/taps/tap-{index}");
+            let source = kernel.add_source_auto("", locator, None, None).unwrap();
+            let id = source.id.clone();
+            assert!(ids.insert(id.clone()), "duplicate id {id}");
+        }
     }
 }

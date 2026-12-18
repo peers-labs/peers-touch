@@ -419,7 +419,7 @@ describe('Messaging message projection', () => {
           read_by_ptids: ['ptid:test:bob'],
         }],
         has_more: true,
-        next_before_sequence: 7,
+        next_before_cursor: 'mp1.cursor-7',
       },
     })
 
@@ -452,13 +452,13 @@ describe('Messaging message projection', () => {
         mentionAll: false,
       }],
       hasMore: true,
-      nextBeforeSequence: 7,
+      nextBeforeCursor: 'mp1.cursor-7',
     })
     expect(invokeMock).toHaveBeenCalledOnce()
     expect(invokeMock).toHaveBeenCalledWith('messaging_list_messages', {
       input: {
         conversation_id: 'conversation-1',
-        before_sequence: undefined,
+        before_cursor: undefined,
         limit: undefined,
       },
     })
@@ -706,7 +706,7 @@ describe('Messaging @mention envelope', () => {
             mentions_json: '{"all":true,"m":[["ptid:test:bob",0,4,"Bob"]]}',
           }],
           has_more: false,
-          next_before_sequence: null,
+          next_before_cursor: null,
         },
       })
       .mockResolvedValueOnce({
@@ -728,7 +728,7 @@ describe('Messaging @mention envelope', () => {
             mentions_json: '{not-json',
           }],
           has_more: false,
-          next_before_sequence: null,
+          next_before_cursor: null,
         },
       })
 

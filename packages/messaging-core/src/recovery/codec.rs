@@ -875,6 +875,46 @@ mod tests {
     }
 
     #[test]
+    fn exported_file_with_canonical_kdf_round_trips_from_disk() {
+        use super::super::{generate_recovery_phrase, CanonicalRecoveryKdf};
+        let phrase = generate_recovery_phrase().expect("phrase");
+        let archive = archive();
+        let encoded = encode_recovery_revision(
+            &CanonicalRecoveryKdf,
+            &phrase,
+            "file-rev-1",
+            "device-1",
+            10,
+            1,
+            &archive,
+        )
+        .unwrap();
+        let path = std::env::temp_dir().join(format!(
+            "peers-export-acceptance-{}-{}.json",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::write(&path, &encoded.bytes).unwrap();
+        let bytes = std::fs::read(&path).unwrap();
+        let sha = Sha256::digest(&bytes);
+        let decoded = decode_recovery_revision(
+            &CanonicalRecoveryKdf,
+            &phrase,
+            "ptid:alice",
+            "file-rev-1",
+            &bytes,
+            &sha,
+        )
+        .expect("exported file must decrypt with the same phrase");
+        assert_eq!(decoded.archive.messages.len(), 1);
+        assert_eq!(decoded.archive.actor_identity_seed, [7; 32]);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
     fn recovery_revision_round_trips_all_sections() {
         let expected = archive();
         let encoded = encode_recovery_revision(

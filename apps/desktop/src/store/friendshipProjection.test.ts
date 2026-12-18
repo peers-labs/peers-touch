@@ -13,6 +13,7 @@ import {
   chatActorIdentityMetadataParts,
   isSameStationActor,
   localFederationFallback,
+  pendingIncomingCount,
   projectChatFriendContacts,
   projectChatFriendRequestPeers,
   projectMutualFriends,
@@ -61,6 +62,22 @@ function acceptedRequest(
     senderAvatar: '',
     receiverDisplayName: '',
     receiverAvatar: '',
+  };
+}
+
+function friendRequest(overrides: Partial<FriendRequestData> & Pick<FriendRequestData, 'id' | 'senderPtid' | 'receiverPtid' | 'status'>): FriendRequestData {
+  return {
+    federationId: 'federation-current',
+    senderHomeStationPeerId: '',
+    receiverHomeStationPeerId: '',
+    message: '',
+    createdAt: '',
+    respondedAt: '',
+    senderDisplayName: '',
+    senderAvatar: '',
+    receiverDisplayName: '',
+    receiverAvatar: '',
+    ...overrides,
   };
 }
 
@@ -418,6 +435,74 @@ describe('projectChatFriendRequestPeers', () => {
         receiverDisplayName: 'Alice',
       },
     ], 'ptid:self')).toHaveLength(2);
+  });
+});
+
+describe('pendingIncomingCount', () => {
+  const self = 'ptid:self';
+
+  it('counts each distinct incoming peer with a pending request once', () => {
+    const requests = [
+      friendRequest({ id: 'r-alice-1', senderPtid: 'ptid:alice', receiverPtid: self, status: 1, createdAt: '2026-09-17T09:00:00.000Z' }),
+      friendRequest({ id: 'r-alice-2', senderPtid: 'ptid:alice', receiverPtid: self, status: 1, createdAt: '2026-09-17T09:05:00.000Z' }),
+      friendRequest({ id: 'r-bob', senderPtid: 'ptid:bob', receiverPtid: self, status: 1 }),
+    ];
+
+    expect(pendingIncomingCount(requests, self)).toBe(2);
+  });
+
+  it('excludes outgoing pending requests the viewer sent', () => {
+    const requests = [
+      friendRequest({ id: 'r-out', senderPtid: self, receiverPtid: 'ptid:carol', status: 1 }),
+      friendRequest({ id: 'r-in', senderPtid: 'ptid:dan', receiverPtid: self, status: 1 }),
+    ];
+
+    expect(pendingIncomingCount(requests, self)).toBe(1);
+  });
+
+  it('excludes processed accepted, rejected and expired requests', () => {
+    const requests = [
+      friendRequest({ id: 'r-accepted', senderPtid: 'ptid:alice', receiverPtid: self, status: 2 }),
+      friendRequest({ id: 'r-rejected', senderPtid: 'ptid:bob', receiverPtid: self, status: 3 }),
+      friendRequest({ id: 'r-expired', senderPtid: 'ptid:carol', receiverPtid: self, status: 4 }),
+    ];
+
+    expect(pendingIncomingCount(requests, self)).toBe(0);
+  });
+
+  it('does not count settled rows for peers locally dismissed from history', () => {
+    // Dismissal is a History-section archive action: the dismissed store only
+    // ever contains counterparty peers whose latest rows are settled.
+    const dismissedPeer = 'ptid:dismissed';
+    const requests = [
+      friendRequest({ id: 'r-dismissed-accepted', senderPtid: dismissedPeer, receiverPtid: self, status: 2, respondedAt: '2026-09-17T10:00:00.000Z' }),
+      friendRequest({ id: 'r-dismissed-rejected', senderPtid: dismissedPeer, receiverPtid: self, status: 3, respondedAt: '2026-09-17T09:00:00.000Z' }),
+      friendRequest({ id: 'r-active', senderPtid: 'ptid:erin', receiverPtid: self, status: 1 }),
+    ];
+
+    expect(pendingIncomingCount(requests, self)).toBe(1);
+  });
+
+  it('counts a fresh pending request from a previously dismissed peer (re-surface)', () => {
+    // The dismissed set hides settled history only. A brand-new pending
+    // incoming request must re-surface in the queue and raise the badge.
+    const reRequestingPeer = 'ptid:again';
+    const requests = [
+      friendRequest({ id: 'r-old-accepted', senderPtid: reRequestingPeer, receiverPtid: self, status: 2, respondedAt: '2026-09-17T08:00:00.000Z' }),
+      friendRequest({ id: 'r-new-pending', senderPtid: reRequestingPeer, receiverPtid: self, status: 1, createdAt: '2026-09-18T08:00:00.000Z' }),
+    ];
+
+    expect(pendingIncomingCount(requests, self)).toBe(1);
+  });
+
+  it('returns 0 for an empty viewer identity or an empty request list', () => {
+    const requests = [
+      friendRequest({ id: 'r-in', senderPtid: 'ptid:alice', receiverPtid: self, status: 1 }),
+    ];
+
+    expect(pendingIncomingCount(requests, '')).toBe(0);
+    expect(pendingIncomingCount(requests, '   ')).toBe(0);
+    expect(pendingIncomingCount([], self)).toBe(0);
   });
 });
 

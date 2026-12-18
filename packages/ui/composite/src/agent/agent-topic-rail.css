@@ -14,20 +14,25 @@
   overflow: hidden;
 }
 .ptc-agent-topic-rail--embedded { width: 100%; }
+/* Every header mode (title/tools, batch selection, search) shares one
+   reserved 34px row with identical insets, so swapping modes never pushes
+   the topic list. North-star geometry: 12px leading, 8px trailing. */
 .ptc-agent-topic-head {
   flex: 0 0 auto;
   min-width: 0;
-  padding: var(--pt-space-xxs) var(--pt-space-sm);
-  height: 44px;
+  height: 34px;
+  padding: 0 8px 0 12px;
   box-sizing: border-box;
   gap: var(--pt-space-xs);
 }
 .ptc-agent-topic-search { flex: 1 1 auto; min-width: 0; display: flex; }
-.ptc-agent-topic-search-frame {
-  flex: 1;
+/* Match the 28px compact icon buttons so the field fits the 34px row.
+   Scope + attribute specificity beats the library compact-search min-height. */
+.ptc-agent-topic-head .pt-field-frame.ptc-agent-topic-search-frame[data-density='compact'] {
+  flex: 1 1 auto;
   min-width: 0;
-  height: calc(var(--pt-control-compact) + var(--pt-space-xxs) * 2);
-  min-height: calc(var(--pt-control-compact) + var(--pt-space-xxs) * 2);
+  height: var(--pt-control-compact);
+  min-height: var(--pt-control-compact);
 }
 .ptc-agent-topic-search-input { min-height: 0; padding-top: 0; padding-bottom: 0; }
 .ptc-agent-topic-list { flex: 1; min-height: 0; padding: 0 var(--pt-space-xs) var(--pt-space-sm); }
@@ -42,11 +47,6 @@
 }
 .ptc-agent-topic-count { font-size: 11px; text-align: center; }
 .pa-topics__bar-spacer { flex: 1 1 auto; min-width: 0; }
-/* North-star topic header: one 34px row, 12px leading inset and 8px trailing. */
-.ptc-agent-topic-head.pa-topics__toolbar--heading {
-  height: 34px;
-  padding: 0 8px 0 12px;
-}
 .pa-topics__title {
   flex: 0 1 auto;
   min-width: 0;
@@ -73,7 +73,6 @@
   flex: 0 0 auto;
   gap: 2px;
 }
-.pa-topics__tool-reserved { display: inline-flex; }
 .pa-topics__toolbar .pa-topics__select-all {
   min-width: 0; min-height: 0; gap: 4px; font-size: 12px; color: var(--pt-secondary);
 }

@@ -663,6 +663,61 @@ pub fn applets_create_session(
     application_applets::applets_create_session(context, input, &data_dir)
 }
 
+/// Window label of the trusted shell renderer that owns the kernel event bus.
+/// Tauri defaults the single configured window to `"main"`; see tauri.conf.json.
+const TRUSTED_INGRESS_WINDOW_LABEL: &str = "main";
+
+/// Defense-in-depth caller policy for the privileged event ingress.
+///
+/// The primary boundary is Tauri IPC/origin isolation: Lynx applets reach the
+/// host only through [`applets_invoke`] and never obtain the raw ingress bridge.
+/// This check additionally rejects any independent/untrusted webview or window
+/// that might gain IPC access in a future topology (P3-5).
+fn ensure_trusted_ingress_caller(window_label: &str) -> Result<(), String> {
+    if window_label == TRUSTED_INGRESS_WINDOW_LABEL {
+        Ok(())
+    } else {
+        Err(format!(
+            "applets_ingest_host_event rejected: window '{window_label}' is not the trusted shell"
+        ))
+    }
+}
+
+/// Trusted-renderer ingress for host domain events into the D22 event bridge.
+/// The renderer classifies `kernel/events/bus` events into the canonical
+/// vocabulary; the Rust gateway authorizes per session at subscribe time and
+/// projects the payload before queueing. Not callable by applet sandboxes.
+#[tauri::command]
+pub fn applets_ingest_host_event(
+    window: Window,
+    topic: String,
+    payload: Option<serde_json::Value>,
+) -> Result<serde_json::Value, String> {
+    ensure_trusted_ingress_caller(window.label())?;
+    let delivered =
+        application_applets::ingest_host_event(&topic, payload.unwrap_or(serde_json::Value::Null))?;
+    Ok(json!({ "ok": true, "delivered": delivered }))
+}
+
+#[cfg(test)]
+mod ingress_caller_tests {
+    use super::ensure_trusted_ingress_caller;
+
+    #[test]
+    fn accepts_only_the_main_shell_window() {
+        assert!(ensure_trusted_ingress_caller("main").is_ok());
+    }
+
+    #[test]
+    fn rejects_other_and_empty_window_labels() {
+        for label in ["", "applet-lynx", "preview", "main-2", "Main"] {
+            let result = ensure_trusted_ingress_caller(label);
+            assert!(result.is_err(), "label {label:?} must be rejected");
+            assert!(result.unwrap_err().contains("not the trusted shell"));
+        }
+    }
+}
+
 #[tauri::command]
 pub fn applets_invoke(
     state: State<'_, Arc<AppState>>,

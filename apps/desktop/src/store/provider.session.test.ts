@@ -9,7 +9,12 @@ const api = vi.hoisted(() => ({
 }));
 const loadModels = vi.hoisted(() => vi.fn());
 vi.mock('./session', () => ({ useSessionStore: { getState: () => identity } }));
-vi.mock('./agent', () => ({ useAgentStore: { getState: () => ({ loadModels }) } }));
+vi.mock('./agent', () => ({
+  // The real agent store initializes availableModels: [] (agent.ts) and
+  // setRuntimeDefault reads it to resolve execution_selection, so the mock
+  // must honor that contract.
+  useAgentStore: { getState: () => ({ availableModels: [], loadModels }) },
+}));
 vi.mock('../services/desktop_api', () => ({ api }));
 
 import { useProviderStore } from './provider';
@@ -239,7 +244,9 @@ describe('Provider projection freshness', () => {
     api.getRuntimeDefault.mockResolvedValueOnce({ providerId: 'ark', modelId: 'other', revision: 5 });
     await useProviderStore.getState().setRuntimeDefault('ark', 'next').catch(() => undefined);
     await useProviderStore.getState().setRuntimeDefault('ark', 'next');
-    expect(api.setRuntimeDefault).toHaveBeenLastCalledWith('ark', 'next', 5);
+    // The store resolves execution_selection from availableModels; the session
+    // mock exposes none, so the fourth argument is explicitly undefined.
+    expect(api.setRuntimeDefault).toHaveBeenLastCalledWith('ark', 'next', 5, undefined);
     expect(useProviderStore.getState().defaultSaving).toBe(false);
   });
 

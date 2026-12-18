@@ -69,9 +69,11 @@ export interface ResolvedInstalledApplet {
 }
 
 export interface RegisterSourceInput {
-  id: string;
+  /** Omit to let the kernel mint a short opaque id from the locator. */
+  id?: string;
   name: string;
-  kind: SourceKind;
+  /** Omit to infer git/local from the locator protocol/path. */
+  kind?: SourceKind;
   locator: string;
   reference?: string;
 }
@@ -111,6 +113,11 @@ export const extensibilityApi = {
     invoke<SourceRecord>('extensibility_register_source', { input }),
 
   removeSource: (id: string) => invoke<boolean>('extensibility_remove_source', { id }),
+
+  /** Re-register the pinned official tap after the owner removed it. The
+   *  canonical identity stays owned by the Rust kernel. */
+  restoreOfficialSource: () =>
+    invoke<SourceRecord>('extensibility_restore_official_source'),
 
   listInstalled: () => invoke<InstalledRecord[]>('extensibility_list_installed'),
 

@@ -38,7 +38,7 @@ describe('saved result regeneration through the real conversation owner', () => 
     const catalog = { providers: structuredClone(INITIAL_PROVIDERS), defaultModel: modelKey('openai', 'gpt-5.4') };
     function Host() {
       const controller = useConversations('agent-dogfood', [], catalog);
-      return <UIProvider><ConversationPane topicId={controller.topicId} topicTitle="Result"
+      return <UIProvider><ConversationPane topicId={controller.topicId} topicTitle="Result" agentId="agent-dogfood"
         controller={controller} extensions={[]} catalog={catalog} /></UIProvider>;
     }
     await act(async () => root.render(<Host />));
@@ -55,7 +55,7 @@ describe('saved result regeneration through the real conversation owner', () => 
     const catalog = { providers: structuredClone(INITIAL_PROVIDERS), defaultModel: modelKey('openai', 'gpt-5.4') };
     function Host() {
       const controller = useConversations('agent-dogfood', [], catalog);
-      return <UIProvider><ConversationPane topicId={controller.topicId} topicTitle="Result"
+      return <UIProvider><ConversationPane topicId={controller.topicId} topicTitle="Result" agentId="agent-dogfood"
         controller={controller} extensions={[]} catalog={catalog} /></UIProvider>;
     }
     await act(async () => root.render(<Host />));
@@ -79,7 +79,7 @@ describe('saved result regeneration through the real conversation owner', () => 
     const catalog = { providers: structuredClone(INITIAL_PROVIDERS), defaultModel: modelKey('openai', 'gpt-5.4') };
     function Host() {
       const controller = useConversations('agent-dogfood', [], catalog);
-      return <UIProvider><ConversationPane topicId={controller.topicId} topicTitle="Result"
+      return <UIProvider><ConversationPane topicId={controller.topicId} topicTitle="Result" agentId="agent-dogfood"
         controller={controller} extensions={[]} catalog={catalog} /></UIProvider>;
     }
     await act(async () => root.render(<Host />));

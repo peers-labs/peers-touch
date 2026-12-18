@@ -53,6 +53,8 @@ export interface AgentTopicRailProps {
   selectedTopicId: string | null;
   collapsed: boolean;
   fullWidth?: boolean;
+  /** Hide the create/search tiles because an external unified header owns them. */
+  hideCreateAndSearch?: boolean;
   onToggle: () => void;
   onSelect: (id: string) => void;
   onNewTopic: () => void;
@@ -105,7 +107,7 @@ function groupByDate(topics: readonly TopicRecord[], t: Translate): DateGroup[] 
 }
 
 export function AgentTopicRail({
-  topicCount, topics, selectedTopicId, collapsed, fullWidth = false, onToggle,
+  topicCount, topics, selectedTopicId, collapsed, fullWidth = false, hideCreateAndSearch = false, onToggle,
   onSelect, onNewTopic, onRename, onPin, onDelete, t, comparePlacement,
   syncingLabel, errorLabel, onRetry,
 }: AgentTopicRailProps) {
@@ -296,7 +298,7 @@ export function AgentTopicRail({
           use the same reserved header rather than moving the action rail. */}
       {(!searchOpen || selectionMode) && (
         <Flex direction="row" align="center" gap={selectionMode ? 4 : 6}
-          className={`ptc-agent-topic-head pa-topics__toolbar${selectionMode ? '' : ' pa-topics__toolbar--heading'}`}>
+          className="ptc-agent-topic-head pa-topics__toolbar">
           {selectionMode ? (
             <>
               <Checkbox
@@ -342,15 +344,17 @@ export function AgentTopicRail({
               </strong>
               <span className="pa-topics__bar-spacer" />
               <span className="pa-topics__tools">
-                <IconButton
-                  actionId="agent.topic.create"
-                  iconId="message-square-plus"
-                  iconSize={15}
-                  label={t('agent.topic.new')}
-                  emphasis="quiet"
-                  density="compact"
-                  onActivate={onNewTopic}
-                />
+                {!hideCreateAndSearch && (
+                  <IconButton
+                    actionId="agent.topic.create"
+                    iconId="message-square-plus"
+                    iconSize={15}
+                    label={t('agent.topic.new')}
+                    emphasis="quiet"
+                    density="compact"
+                    onActivate={onNewTopic}
+                  />
+                )}
                 <IconButton
                   actionId="agent.topic.batch-select"
                   iconId="list-checks"
@@ -360,37 +364,17 @@ export function AgentTopicRail({
                   density="compact"
                   onActivate={() => setSelectionMode(true)}
                 />
-                <IconButton
-                  actionId="agent.topic.search-open"
-                  iconId="search"
-                  iconSize={15}
-                  label={t('agent.topic.search')}
-                  emphasis="quiet"
-                  density="compact"
-                  onActivate={() => setSearchOpen(true)}
-                />
-                {/* Filtering is a reserved affordance: it stays visible with a
-                    concrete reason, but never dispatches a filter. */}
-                <span className="pa-topics__tool-reserved" title={t('agent.topic.filterReserved')}>
+                {!hideCreateAndSearch && (
                   <IconButton
-                    actionId="agent.topic.filter-reserved"
-                    iconId="sliders-horizontal"
+                    actionId="agent.topic.search-open"
+                    iconId="search"
                     iconSize={15}
-                    label={t('agent.topic.filterReserved')}
+                    label={t('agent.topic.search')}
                     emphasis="quiet"
                     density="compact"
-                    availability={{ kind: 'disabled', reason: t('agent.topic.filterReserved') }}
+                    onActivate={() => setSearchOpen(true)}
                   />
-                </span>
-                <IconButton
-                  actionId="agent.topic.collapse-header"
-                  iconId="panel-left-close"
-                  iconSize={15}
-                  label={t('agent.common.collapse')}
-                  emphasis="quiet"
-                  density="compact"
-                  onActivate={onToggle}
-                />
+                )}
               </span>
             </>
           )}

@@ -7,6 +7,7 @@ import {
   type MessagingPendingRecoveryRevision, type MessagingRecoveryBackupResult,
   type MessagingRecoveryIdentity, type MessagingProfileReadiness,
   type MessagingRecoveryRestoreResult, type MessagingRecoveryRevision,
+  type MessagingRecoveryLocalState, type MessagingRecoveryExportResult,
 } from '../services/messaging-recovery-service';
 
 interface MessagingRecoveryState {
@@ -19,6 +20,9 @@ interface MessagingRecoveryState {
   pending: MessagingPendingRecoveryRevision | null;
   exists: boolean;
   protectionReady: boolean | null;
+  /** Local-only generation/file-save markers; never contains the phrase/path. */
+  localRecovery: MessagingRecoveryLocalState | null;
+  exporting: boolean;
   loading: boolean;
   creating: boolean;
   restoring: boolean;
@@ -32,6 +36,7 @@ interface MessagingRecoveryActions {
   refresh(): Promise<void>;
   createRevision(recoveryPhrase: string): Promise<MessagingRecoveryBackupResult>;
   retryRevision(revisionId: string): Promise<MessagingRecoveryBackupResult>;
+  exportFile(recoveryPhrase: string): Promise<MessagingRecoveryExportResult>;
   restoreLatest(recoveryPhrase: string): Promise<MessagingRecoveryRestoreResult>;
 }
 
@@ -40,6 +45,7 @@ type MessagingRecoveryStore = MessagingRecoveryState & MessagingRecoveryActions;
 const initialState: MessagingRecoveryState = {
   readiness: 'unknown', scopeVersion: 0, statusKnown: false,
   identity: null, latest: null, pending: null, exists: false, protectionReady: null,
+  localRecovery: null, exporting: false,
   loading: false, creating: false, restoring: false, statusError: null, operationError: null,
 };
 
@@ -144,6 +150,7 @@ export const useMessagingRecoveryStore = createDesktopStore<MessagingRecoverySto
             identity: status.identity, latest: status.latest, pending, exists: status.exists,
             protectionReady: status.protectionReady ?? (
               old.latest?.revision === status.latest?.revision ? old.protectionReady : null),
+            localRecovery: status.localRecovery ?? old.localRecovery,
             statusError: status.recoveryIssue?.message ?? null,
             operationError: completed ? null : old.operationError,
             loading: false,
@@ -160,6 +167,40 @@ export const useMessagingRecoveryStore = createDesktopStore<MessagingRecoverySto
 
       retryRevision(revisionId) {
         return submitBackup(() => messagingRecoveryService.retryRevision(revisionId), revisionId);
+      },
+
+      async exportFile(recoveryPhrase): Promise<MessagingRecoveryExportResult> {
+        if (!currentAuthenticatedActorPtid()) throw new Error('authentication required');
+        if (get().exporting || get().creating || get().restoring) {
+          throw new Error('recovery operation in progress');
+        }
+        const isCurrent = currentRecoveryScopeGuard();
+        set({ exporting: true, operationError: null });
+        try {
+          const result = await messagingRecoveryService.exportRecoveryFile(recoveryPhrase);
+          if (!isCurrent()) return result;
+          if (!result.cancelled) {
+            const now = result.savedAtUnixMs ?? Date.now();
+            set({
+              localRecovery: {
+                phraseGenerated: true,
+                phraseGeneratedAtUnixMs: get().localRecovery?.phraseGeneratedAtUnixMs ?? now,
+                backupFileSaved: true,
+                backupFileSavedAtUnixMs: now,
+              },
+            });
+          }
+          return result;
+        } catch (error) {
+          if (isCurrent()) {
+            set({
+              operationError: { operation: 'backup', message: message(error) },
+            });
+          }
+          throw error;
+        } finally {
+          if (isCurrent()) set({ exporting: false });
+        }
       },
 
       async restoreLatest(recoveryPhrase): Promise<MessagingRecoveryRestoreResult> {

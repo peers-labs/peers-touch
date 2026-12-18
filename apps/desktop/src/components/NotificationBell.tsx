@@ -22,8 +22,8 @@ const TARGET_SOCIAL_COMMENT = 'social-comment';
 const CATEGORY_LABEL_KEY: Record<number, string> = {
   1: 'moments.notification.categorySocial',
   2: 'moments.notification.categoryChat',
-  3: 'moments.notification.categoryTask',
-  4: 'moments.notification.categorySystem',
+  3: 'moments.notification.categorySystem',
+  4: 'moments.notification.categoryTask',
 };
 
 function isCommentMention(item: NotificationData): boolean {

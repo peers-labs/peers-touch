@@ -53,7 +53,7 @@ impl MobileMessagingStore {
                         thread_root_message_id, edited_text, edited_at_unix_ms, retracted,
                         hidden_for_actor, moderated, moderation_reason_code
                  FROM conversation_messages
-                 ORDER BY pending_rank DESC, event_sequence DESC, committed_at_unix_ms DESC, message_id DESC
+                 ORDER BY {TIMELINE_ORDER_DESC}
                  LIMIT ?2"
             )).map_err(|_| INVALID)?;
             let mut rows = statement.query_map(params![conversation, limit + 1], conversation_message_from_row)
@@ -133,25 +133,21 @@ impl MobileMessagingStore {
             {
                 return Err(INVALID.into());
             }
-            let has_projection: bool = tx.query_row(
-                "SELECT EXISTS(SELECT 1 FROM messaging_message_projections
-                 WHERE conversation_id = ?1 AND message_id = ?2 AND sender_ptid = ?3 AND sender_device_id = ?4)",
-                params![conversation, send.message_id, actor, device], |row| row.get(0),
-            ).map_err(|_| INVALID)?;
-            let has_pending: bool = tx.query_row(
-                "SELECT EXISTS(SELECT 1 FROM messaging_pending_messages
+            // ADR-3: admission and authority projection are the same row.
+            let has_message: bool = tx.query_row(
+                "SELECT EXISTS(SELECT 1 FROM messaging_messages
                  WHERE conversation_id = ?1 AND message_id = ?2 AND sender_ptid = ?3 AND sender_device_id = ?4)",
                 params![conversation, send.message_id, actor, device], |row| row.get(0),
             ).map_err(|_| INVALID)?;
             let authority_consumed: bool = tx.query_row(
-                "SELECT EXISTS(SELECT 1 FROM messaging_message_projections p
+                "SELECT EXISTS(SELECT 1 FROM messaging_messages p
                  JOIN messaging_authority_events e ON e.conversation_id = p.conversation_id
                    AND e.event_id = p.event_id AND e.event_sequence = p.event_sequence
                  WHERE p.conversation_id = ?1 AND p.message_id = ?2)",
                 params![conversation, send.message_id], |row| row.get(0),
             ).map_err(|_| INVALID)?;
             if committed && !authority_consumed { return Err("MESSAGE_COMMAND_READBACK_UNAVAILABLE".into()); }
-            if (committed && !has_projection) || (!committed && !has_pending && !has_projection) {
+            if !has_message {
                 return Err("MESSAGE_COMMAND_READBACK_UNAVAILABLE".into());
             }
             let outcome = match state.as_str() {
@@ -222,11 +218,10 @@ mod tests {
             "SELECT command_bytes FROM messaging_command_outbox WHERE command_id = 'command-1'", [], |row| row.get(0)
         ).unwrap();
         store.connection.lock().unwrap().execute_batch(
-            "INSERT INTO messaging_message_projections(conversation_id, event_id, event_sequence,
-                message_id, sender_ptid, sender_device_id, plaintext, delivery_state, committed_at_unix_ms, edited_text)
-             VALUES('self-direct', 'event-1', 1, 'message-1', 'ptid:alice', 'device-1',
-                'original approved text', 'committed', 30, 'later UI edit');
-             DELETE FROM messaging_pending_messages;
+            "UPDATE messaging_messages SET event_id = 'event-1', event_sequence = 1,
+                plaintext = 'original approved text', delivery_state = 'committed',
+                committed_at_unix_ms = 30, edited_text = 'later UI edit'
+             WHERE conversation_id = 'self-direct' AND message_id = 'message-1';
              INSERT INTO messaging_authority_events(conversation_id, event_id, event_sequence, event_hash, committed_at_unix_ms)
              VALUES('self-direct', 'event-1', 1, zeroblob(32), 30);
              UPDATE messaging_local_commands SET state = 'committed';
@@ -255,7 +250,7 @@ mod tests {
         seed(&store);
         assert_eq!(prepare(&store, &[8; 32], &mut || Err("cancelled".into())).unwrap_err(), "cancelled");
         assert!(prepare(&store, &[8; 31], &mut || Ok(())).is_err());
-        for table in ["messaging_local_commands", "messaging_command_outbox", "messaging_command_attempts", "messaging_pending_messages"] {
+        for table in ["messaging_local_commands", "messaging_command_outbox", "messaging_command_attempts", "messaging_messages"] {
             let count: i64 = store.connection.lock().unwrap().query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |r| r.get(0)).unwrap();
             assert_eq!(count, 0, "{table}");
         }

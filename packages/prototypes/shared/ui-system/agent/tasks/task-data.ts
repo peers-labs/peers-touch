@@ -44,7 +44,7 @@ const light = (task: Partial<Task> & Pick<Task, 'id' | 'title' | 'status'>): Tas
   ...task,
 });
 
-export const SEED_TASKS: readonly Task[] = [
+const SEED_TASK_ROWS: readonly Task[] = [
   // ── Light: one-line reminders, no progress chrome ──────────────────────
   light({
     id: 'mind-call-mom',
@@ -166,6 +166,7 @@ export const SEED_TASKS: readonly Task[] = [
     status: 'waiting_user',
     depth: 'heavy',
     category: 'work',
+    workspaceId: 'workspace-local',
     progress: 40,
     createdAtLabel: '16:41',
     updatedLabel: '16:41',
@@ -192,6 +193,7 @@ export const SEED_TASKS: readonly Task[] = [
     status: 'waiting_approval',
     depth: 'heavy',
     category: 'work',
+    workspaceId: 'workspace-local',
     progress: 20,
     createdAtLabel: '16:42',
     updatedLabel: '16:42',
@@ -221,6 +223,7 @@ export const SEED_TASKS: readonly Task[] = [
     status: 'active',
     depth: 'heavy',
     category: 'work',
+    workspaceId: 'workspace-local',
     progress: 62,
     nextStep: '等待 scope 决策后，定稿发布说明的「非目标」段落。',
     blockedReason: '等待你确认消息 / 社交范围（见「等你」）。',
@@ -245,6 +248,7 @@ export const SEED_TASKS: readonly Task[] = [
     status: 'done',
     depth: 'heavy',
     category: 'work',
+    workspaceId: 'workspace-local',
     progress: 100,
     createdAtLabel: '12:02',
     updatedLabel: '12:04',
@@ -256,6 +260,14 @@ export const SEED_TASKS: readonly Task[] = [
     artifactIds: [],
   },
 ];
+
+// Prototype-only agent scoping for the work tree. Work/engineering ledger
+// items belong to workspace-runner; life/social/admin reminders belong to Peer.
+// This is seed presentation scope, not a Station ownership contract.
+export const SEED_TASKS: readonly Task[] = SEED_TASK_ROWS.map(task => ({
+  ...task,
+  agentId: task.agentId ?? (task.category === 'work' ? 'agent-dogfood' : 'agent-assistant'),
+}));
 
 export const DEMO_GOAL_STEPS: readonly string[][] = [
   ['收集本周 merged PR 与提交', '归纳风险与遗留', '生成一页复盘与结论'],

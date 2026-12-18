@@ -22,7 +22,7 @@ function useRecoveryFailure(
 /** Both hosts consume this complete surface; only data and commands differ. */
 export function RecoverySurface({
   model, locale, words, phraseSaved, generating, phraseError, restored, feedback,
-  onGenerate, onSavedChange, onCopy, onBackup, onRefresh, onRestore, onRestoreInputChange,
+  onGenerate, onSavedChange, onCopy, onBackup, onExportFile, onRefresh, onRestore, onRestoreInputChange,
 }: RecoverySurfaceProps) {
   const c = recoveryCopy(locale);
   const [visible, setVisible] = useState(false);
@@ -92,6 +92,18 @@ export function RecoverySurface({
     year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit',
   }) : undefined;
   const statusRetryVisible = !!model.statusError || checkingStatus;
+  const formatTime = (value?: number | null) => value
+    ? new Date(value).toLocaleString(locale, {
+      year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit',
+    })
+    : undefined;
+  const local = model.local ?? null;
+  const phraseGenerated = local?.phraseGenerated ?? !!words;
+  const fileSaved = local?.backupFileSaved ?? false;
+  const exportReason = busy || model.exporting ? c.busy
+    : !model.identityReady ? c.noIdentity
+      : !words ? c.generateFirst
+        : !phraseSaved ? c.saveFirst : undefined;
 
   return (
     <div className="ptc-recovery" data-recovery-surface>
@@ -122,6 +134,19 @@ export function RecoverySurface({
         <ListRow label={c.protectionStatus} description={c.protectionDesc}
           control={<Tag data-recovery-protection tone={!pending && model.protectionReady === true
             ? 'success' : pending || model.protectionReady === false ? 'warning' : 'neutral'}>{protectionState}</Tag>} />
+        {local && <>
+          <ListRow label={c.localPhraseLabel}
+            description={phraseGenerated ? formatTime(local.phraseGeneratedAt) : undefined}
+            control={<Tag data-recovery-local-phrase
+              tone={phraseGenerated ? 'success' : 'neutral'}>
+              {phraseGenerated ? c.generatedState : c.notGenerated}
+            </Tag>} />
+          <ListRow label={c.localFileLabel} description={c.exportDesc}
+            control={<Tag data-recovery-local-file
+              tone={fileSaved ? 'success' : 'neutral'}>
+              {fileSaved ? c.savedState : c.notSaved}
+            </Tag>} />
+        </>}
         {!model.identityReady && model.statusKnown && <ListRow label={c.noIdentity} />}
         {pending && <div className="ptc-recovery-notice" data-recovery-backup-progress>
           <Alert variant="inline" tone="info"
@@ -144,7 +169,7 @@ export function RecoverySurface({
                 <span data-recovery-word>{word}</span>
               </li>)}
             </ol> : <div className="ptc-recovery-hidden">{c.hidden}</div>}
-            <Checkbox data-recovery-saved checked={phraseSaved} disabled={busy || !!pending}
+            <Checkbox data-recovery-saved checked={phraseSaved} disabled={busy}
               label={c.saved} onCheckedChange={onSavedChange} />
             <p data-recovery-saved-hint>{phraseSaved ? c.savedDone : c.savedHint}</p>
           </div> : <Button actionId="recovery-generate" data-recovery-generate
@@ -154,6 +179,12 @@ export function RecoverySurface({
             onActivate={onGenerate} />} />}
         {restored && <ListRow data-recovery-restored label={c.restored} description={c.restoredDesc} />}
         <div className="ptc-recovery-footer">
+          {onExportFile && <Button actionId="recovery-export-file" data-recovery-export-file
+            label={model.exporting ? c.exporting : c.exportFile}
+            execution={model.exporting ? 'pending' : 'idle'}
+            title={exportReason}
+            availability={exportReason ? { kind: 'disabled', reason: exportReason } : undefined}
+            onActivate={onExportFile} />}
           <Button actionId="recovery-backup-create" data-recovery-backup-create emphasis="primary"
             label={model.creating ? c.creating : pending ? pending.receiptVerified ? c.retryKeys : c.retryUpload
               : model.operationError?.operation === 'backup' ? c.retryCreate : c.create}

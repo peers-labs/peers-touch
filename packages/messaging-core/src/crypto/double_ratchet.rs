@@ -62,7 +62,10 @@ impl std::fmt::Display for DrError {
 // ---------------------------------------------------------------------------
 
 /// Wire version tag. Increment for breaking wire-format changes.
-pub const WIRE_VERSION: u32 = 2;
+///
+/// Pre-launch baseline: the hardened AAD/ledger format ships as version 1,
+/// so there is no legacy wire version to negotiate or migrate.
+pub const WIRE_VERSION: u32 = 1;
 
 /// Maximum number of message keys to skip in a single chain advance.
 pub const MAX_SKIP: u32 = 1024;

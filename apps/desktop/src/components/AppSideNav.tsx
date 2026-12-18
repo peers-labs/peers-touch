@@ -1,7 +1,6 @@
 import { useCallback, useEffect, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Badge, Button, IconButton, geometry } from '@peers-touch/ui';
-import { NotificationBell } from './NotificationBell';
 import { WindowDragRegion } from './shell/WindowDragRegion';
 import { UserProfilePopover, useUserAvatar } from './UserProfilePopover';
 import { UserSquareAvatar } from './common/UserSquareAvatar';
@@ -209,7 +208,6 @@ export function AppSideNav({ page, navigation }: AppSideNavProps) {
       <span className="ds-rail-spacer" />
 
       <div className="ds-rail-group">
-        <NotificationBell />
         <PrimaryNavAnchor pageId="settings">
           <IconButton actionId="primary-nav.settings" iconId="settings" iconSize={19}
             label={t('layout.nav.settings')}

@@ -71,8 +71,9 @@ use messaging_core::mls::startup::restore_persisted_mls_state;
 use messaging_core::mls::MlsItemProcessor;
 pub use messaging_core::outbox::MetadataInteraction;
 use messaging_core::outbox::{
-    CommandDispatchProgress, CommandOutboxWorker, CommandRetryPolicy, DeliveryReceiptDispatcher,
-    DirectEditIntent, DirectOutboundPreparer, DirectSendIntent, MetadataInteractionPreparer,
+    is_unsupported_wire_version_error, CommandDispatchProgress, CommandOutboxWorker,
+    CommandRetryPolicy, DeliveryReceiptDispatcher, DirectEditIntent, DirectOutboundPreparer,
+    DirectSendIntent, MetadataInteractionPreparer, UNSUPPORTED_WIRE_VERSION_CODE,
 };
 use messaging_core::proto::actor::ActorDevice;
 use messaging_core::proto::actor_device_ref;
@@ -2260,13 +2261,27 @@ impl MessagingEngine {
             return Ok(false);
         };
         if let Err(error) = self.prepare_message_draft(token, &draft) {
-            tracing::warn!(
-                conversation_id = %draft.conversation_id,
-                message_id = %draft.message_id,
-                error = %error,
-                "messaging message draft resume deferred"
-            );
-            self.schedule_message_draft_retry(&draft, now_unix_ms)?;
+            if is_unsupported_wire_version_error(&error) {
+                tracing::warn!(
+                    conversation_id = %draft.conversation_id,
+                    message_id = %draft.message_id,
+                    error = %error,
+                    "messaging draft blocked by incompatible wire version; terminalizing"
+                );
+                self.store.terminalize_message_draft(
+                    &draft.conversation_id,
+                    &draft.message_id,
+                    UNSUPPORTED_WIRE_VERSION_CODE,
+                )?;
+            } else {
+                tracing::warn!(
+                    conversation_id = %draft.conversation_id,
+                    message_id = %draft.message_id,
+                    error = %error,
+                    "messaging message draft resume deferred"
+                );
+                self.schedule_message_draft_retry(&draft, now_unix_ms)?;
+            }
         }
         Ok(true)
     }
@@ -2634,6 +2649,24 @@ impl MessagingEngine {
                         state: "pending",
                     }),
                     Err(error) => {
+                        if is_unsupported_wire_version_error(&error) {
+                            tracing::warn!(
+                                conversation_id,
+                                message_id,
+                                error = %error,
+                                "messaging manual retry blocked by incompatible wire version"
+                            );
+                            self.store.terminalize_message_draft(
+                                &draft.conversation_id,
+                                &draft.message_id,
+                                UNSUPPORTED_WIRE_VERSION_CODE,
+                            )?;
+                            return Ok(RetryMessageOutcome {
+                                command_id: None,
+                                message_id: message_id.to_string(),
+                                state: "failed",
+                            });
+                        }
                         tracing::warn!(
                             conversation_id,
                             message_id,
@@ -2670,11 +2703,11 @@ impl MessagingEngine {
     pub fn conversation_message_page(
         &self,
         conversation_id: &str,
-        before_sequence: Option<i64>,
+        before_cursor: Option<&str>,
         limit: usize,
     ) -> Result<ConversationMessagePage, String> {
         self.store
-            .conversation_message_page(conversation_id, before_sequence, limit)
+            .conversation_message_page(conversation_id, before_cursor, limit)
     }
 
     pub(crate) fn message_anchor_page(
@@ -2695,18 +2728,12 @@ impl MessagingEngine {
             return Ok(ConversationMessagePage {
                 messages: vec![anchor],
                 has_more: false,
-                next_before_sequence: None,
+                next_before_cursor: None,
             });
         }
-        let sequence = anchor
-            .event_sequence
-            .ok_or_else(|| "message anchor sequence missing".to_string())?;
-        let before = sequence
-            .checked_add(1)
-            .ok_or_else(|| "message anchor sequence invalid".to_string())?;
         let page = self
             .store
-            .conversation_message_page(conversation_id, Some(before), limit)?;
+            .conversation_message_page_for_anchor(conversation_id, &anchor, limit)?;
         if !page
             .messages
             .iter()
@@ -5607,11 +5634,12 @@ mod tests {
                    (conversation_id,authority_station_id,federation_id,kind,name,owner_ptid,
                     membership_epoch,mls_epoch,active,updated_at_unix_ms)
                  VALUES ('conversation','station','federation',2,'fixture','ptid:alice',1,1,1,10);
-                 INSERT INTO messaging_message_projections
+                 INSERT INTO messaging_messages
                    (conversation_id,event_id,event_sequence,message_id,sender_ptid,
-                    sender_device_id,plaintext,delivery_state,committed_at_unix_ms)
+                    sender_device_id,plaintext,delivery_state,committed_at_unix_ms,
+                    created_at_unix_ms)
                  VALUES ('conversation','event',1,'message','ptid:alice','device','',
-                         'consumed',10);",
+                         'consumed',10,10);",
                 )
                 .unwrap();
             connection

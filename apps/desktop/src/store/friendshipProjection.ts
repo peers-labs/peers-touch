@@ -292,6 +292,38 @@ export function friendRequestTime(request: FriendRequestData): number {
   return Date.parse(request.respondedAt || request.createdAt) || 0;
 }
 
+/** relationship.proto FriendRequestState.PENDING, normalized onto FriendRequestData.status. */
+const FRIEND_REQUEST_STATE_PENDING = 1;
+
+/**
+ * Distinct incoming peers whose latest request still awaits the viewer's
+ * decision. This is the single count source for the D20 Contacts-tab attention
+ * badge and must stay identical to the Contacts `incoming` queue: it reuses
+ * projectChatFriendRequestPeers so repeated attempts from one counterparty
+ * collapse to one row and the badge never counts attempts or drifts from the
+ * visible list.
+ *
+ * Local dismissal only hides settled (accepted/rejected) history rows, which
+ * the pending status filter excludes here. A fresh pending request from a
+ * previously dismissed peer re-surfaces and is counted again.
+ */
+export function pendingIncomingCount(
+  friendRequests: readonly FriendRequestData[],
+  currentUserPtid: string,
+): number {
+  const currentPtid = currentUserPtid.trim();
+  if (!currentPtid) return 0;
+  return projectChatFriendRequestPeers(friendRequests, currentPtid).reduce(
+    (total, peer) => (
+      peer.direction === 'incoming'
+      && peer.request.status === FRIEND_REQUEST_STATE_PENDING
+        ? total + 1
+        : total
+    ),
+    0,
+  );
+}
+
 function localPartFromHandle(handle: string): string {
   const value = handle.trim().replace(/^@/, '');
   const separator = value.indexOf('@');

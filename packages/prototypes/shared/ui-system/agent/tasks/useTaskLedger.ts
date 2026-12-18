@@ -105,7 +105,7 @@ export function useTaskLedger() {
   }, []);
 
   /** Create a goal and simulate the goal → steps → artifact loop. */
-  const createGoal = useCallback((raw: string) => {
+  const createGoal = useCallback((raw: string, options?: { agentId?: string; workspaceId?: string }) => {
     const title = raw.trim();
     if (!title) return null;
     goalSequence += 1;
@@ -119,6 +119,8 @@ export function useTaskLedger() {
       status: 'active',
       depth: 'heavy',
       category: 'work',
+      agentId: options?.agentId,
+      workspaceId: options?.workspaceId,
       progress: 4,
       createdAtLabel: nowLabel(),
       updatedLabel: nowLabel(),

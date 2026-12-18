@@ -106,7 +106,7 @@ func TestCanonicalDirectInventoryRequiresCompleteBundle(t *testing.T) {
 }
 
 func TestDirectFetchRejectsInvalidStoredVersionsWithoutConsumingKeys(t *testing.T) {
-	for _, versions := range []string{"", "0", "1", "2,garbage", "garbage,2", "2,1", "4294967296"} {
+	for _, versions := range []string{"", "0", "2", "3", "1,2", "2,garbage", "garbage,2", "2,1", "4294967296"} {
 		t.Run(versions, func(t *testing.T) {
 			device := domain.Endpoint{ActorPTID: "ptid:version-admission", DeviceID: "device-1"}
 			store := newCanonicalStoreForTest(t, device)
@@ -141,7 +141,7 @@ func TestDirectFetchRejectsInvalidStoredVersionsWithoutConsumingKeys(t *testing.
 			if err != nil || count != int64(len(bundle.OneTimePreKeys)) {
 				t.Fatalf("rejected fetch changed key inventory: count=%d error=%v", count, err)
 			}
-			setVersions("2")
+			setVersions("1")
 			first, err := fetch()
 			if err != nil || len(first) != 1 || len(first[0].OneTimePreKeys) != 1 {
 				t.Fatalf("current-version retry failed: bundles=%+v error=%v", first, err)
@@ -1011,7 +1011,7 @@ func canonicalDirectBundle(
 		SignedPreKeyID:        signedPreKeyID,
 		SignedPreKeyPublic:    bytes.Repeat([]byte{20}, 32),
 		SignedPreKeySignature: bytes.Repeat([]byte{21}, 64),
-		SupportedWireVersions: []uint32{2},
+		SupportedWireVersions: []uint32{domain.CurrentDirectWireVersion},
 	}
 }
 

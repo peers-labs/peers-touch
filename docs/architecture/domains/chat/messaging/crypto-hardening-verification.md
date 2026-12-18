@@ -1,8 +1,15 @@
 # 消息密码学与恢复加固验证
 
 FH-04 至 FH-06 收紧现有共享核心的失败边界。Double Ratchet 只发行和接纳
-wire version 2；恢复档案与待确认请求只接纳完整 format 6。旧数据由操作者
+当前线版本；恢复档案与待确认请求只接纳完整 format 6。旧数据由操作者
 重新创建，本次没有删除任何现存数据库。
+
+> 发布前版本复位（2026-12）：加固集成期间该 AAD/ledger 线格式曾临时标记为
+> wire version 2，但产品尚未发布、不存在已上线的 v1 旧格式。发布基线统一
+> 重置为 wire version 1（客户端 `WIRE_VERSION` 与 Station
+> `CurrentDirectWireVersion` 同步为 1），仅改版本标签，AAD/ledger 字节格式
+> 不变；因此不再保留 v1/v2 协商或兼容分支。复位前写入开发库的 `2` 身份声明
+> 属于过期开发数据，需重新发布密钥或将开发数据对齐为 `1`。
 
 DR 的 AAD 以域和长度编码绑定 session、version、DH 公钥、当前计数器、
 上一链计数器及调用方上下文。发送先在候选状态完成 DH、计数器和 AEAD，

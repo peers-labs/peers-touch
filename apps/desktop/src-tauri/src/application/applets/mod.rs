@@ -140,9 +140,19 @@ struct AtelierArtifactRefShapes {
 
 static APPLET_SESSION_QUOTAS: OnceLock<Mutex<HashMap<String, AppletQuotaRecord>>> = OnceLock::new();
 static APPLET_CLIPBOARD_TEXT: OnceLock<Mutex<HashMap<String, String>>> = OnceLock::new();
-static APPLET_EVENT_SUBSCRIPTIONS: OnceLock<Mutex<HashMap<String, HashSet<String>>>> =
+static APPLET_EVENT_SUBSCRIPTIONS: OnceLock<Mutex<HashMap<String, EventSubscriptionState>>> =
     OnceLock::new();
 static APPLET_EVENT_OUTBOX: OnceLock<Mutex<HashMap<String, Vec<Value>>>> = OnceLock::new();
+
+/// One session's event subscriptions. `topics` is the single membership source
+/// used by delivery filtering; `projections` carries the D22 PDP projection for
+/// canonical domain events. Legacy RPC-derived topics have no projection entry
+/// and are delivered unchanged (they are capability-scoped streams).
+#[derive(Default)]
+struct EventSubscriptionState {
+    topics: HashSet<String>,
+    projections: HashMap<String, crate::application::extensibility::event_policy::Projection>,
+}
 static ATELIER_PROJECTION_SUBSCRIPTIONS: OnceLock<
     Mutex<HashMap<String, AtelierProjectionSubscriptionRecord>>,
 > = OnceLock::new();
@@ -1163,7 +1173,7 @@ fn dispatch_applet_capability(
         "device" => handle_device(action, params),
         "clipboard" => handle_clipboard(applet_id, session_id, action, params),
         "file" => handle_file(applet_id, action, params, data_dir),
-        "events" => handle_events(applet_id, session_id, action, params),
+        "events" => handle_events(applet_id, session_id, manifest, action, params),
         "skills" => handle_skills(
             station_client,
             context,
@@ -1204,6 +1214,13 @@ fn dispatch_applet_capability(
         ),
         "ai" => handle_ai(station_client, context, request_id, action, params),
         "telemetry" => handle_telemetry(applet_id, session_id, action, params),
+        "store" => handle_store(
+            crate::application::extensibility::shared_install_kernel(),
+            applet_id,
+            manifest,
+            action,
+            params,
+        ),
         other => Err(format!("Unsupported applet capability: {}", other)),
     }
 }
@@ -1685,7 +1702,7 @@ fn handle_clipboard(
     }
 }
 
-fn event_subscription_store() -> &'static Mutex<HashMap<String, HashSet<String>>> {
+fn event_subscription_store() -> &'static Mutex<HashMap<String, EventSubscriptionState>> {
     APPLET_EVENT_SUBSCRIPTIONS.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
@@ -1901,6 +1918,7 @@ fn mark_atelier_projection_event_seq(
 fn handle_events(
     applet_id: &str,
     session_id: &str,
+    manifest: &AppletGatewayManifest,
     action: Option<&str>,
     params: Option<Value>,
 ) -> Result<Value, String> {
@@ -1908,30 +1926,64 @@ fn handle_events(
     match action.ok_or_else(|| "events capability requires an action".to_string())? {
         "subscribe" => {
             let topic = extract_event_topic(&params, "events.subscribe")?;
-            ensure_subscribable_event_topic(&topic)?;
+            // Legacy RPC-derived/custom channels keep the coarse allowlist and
+            // full payload. Everything else is a D22 canonical domain event and
+            // must pass the resource PDP with per-session projection.
+            let (stored_topic, projection) = if is_legacy_event_topic(&topic) {
+                ensure_subscribable_event_topic(&topic)?;
+                (topic.clone(), None)
+            } else {
+                let decision = authorize_domain_event(applet_id, manifest, &topic, params.as_ref())?;
+                let stored_topic = decision
+                    .resource
+                    .strip_prefix("event.")
+                    .unwrap_or(&decision.resource)
+                    .to_string();
+                (stored_topic, Some(decision.projection))
+            };
             let mut guard = event_subscription_store()
                 .lock()
                 .map_err(|_| "applet event subscription registry is unavailable".to_string())?;
-            guard.entry(key).or_default().insert(topic.clone());
-            Ok(json!({ "ok": true, "topic": topic, "subscribed": true }))
+            let state = guard.entry(key).or_default();
+            state.topics.insert(stored_topic.clone());
+            if let Some(projection) = projection {
+                state.projections.insert(stored_topic.clone(), projection);
+            }
+            Ok(json!({
+                "ok": true,
+                "topic": stored_topic,
+                "subscribed": true,
+                "projection": projection.map(|p| p.wire())
+            }))
         }
         "unsubscribe" => {
             let topic = extract_event_topic(&params, "events.unsubscribe")?;
-            ensure_subscribable_event_topic(&topic)?;
+            // Mirror subscribe's split so the removal key matches the stored
+            // key: legacy RPC/custom channels keep the coarse allowlist and the
+            // raw topic; canonical D22 domain events normalize to the same key
+            // subscribe stored (canonical name without the "event." prefix).
+            let stored_topic = if is_legacy_event_topic(&topic) {
+                ensure_subscribable_event_topic(&topic)?;
+                topic.clone()
+            } else {
+                crate::application::extensibility::event_policy::canonical_event_name(&topic)
+                    .map_err(|error| format!("invalid event topic {topic:?}: {error:?}"))?
+            };
             let mut guard = event_subscription_store()
                 .lock()
                 .map_err(|_| "applet event subscription registry is unavailable".to_string())?;
-            if let Some(topics) = guard.get_mut(&key) {
-                topics.remove(&topic);
-                if topics.is_empty() {
+            if let Some(state) = guard.get_mut(&key) {
+                state.topics.remove(&stored_topic);
+                state.projections.remove(&stored_topic);
+                if state.topics.is_empty() {
                     guard.remove(&key);
                 }
             }
-            if topic == "atelier.projection.event" {
+            if stored_topic == "atelier.projection.event" {
                 cancel_atelier_projection_subscriptions_for_session(applet_id, session_id);
-                record_product_window_e2e_atelier_unsubscribe(applet_id, session_id, &topic)?;
+                record_product_window_e2e_atelier_unsubscribe(applet_id, session_id, &stored_topic)?;
             }
-            Ok(json!({ "ok": true, "topic": topic, "subscribed": false }))
+            Ok(json!({ "ok": true, "topic": stored_topic, "subscribed": false }))
         }
         "emit" => {
             let topic = extract_event_topic(&params, "events.emit")?;
@@ -2025,9 +2077,131 @@ fn is_session_subscribed_to_event(applet_id: &str, session_id: &str, topic: &str
         .and_then(|guard| {
             guard
                 .get(&session_store_key(applet_id, session_id))
-                .map(|topics| topics.contains(topic))
+                .map(|state| state.topics.contains(topic))
         })
         .unwrap_or(false)
+}
+
+/// Projection resolved for a canonical D22 subscription; `None` for legacy
+/// streams that are delivered unchanged.
+fn event_projection_for_session(
+    applet_id: &str,
+    session_id: &str,
+    topic: &str,
+) -> Option<crate::application::extensibility::event_policy::Projection> {
+    event_subscription_store()
+        .lock()
+        .ok()
+        .and_then(|guard| {
+            guard
+                .get(&session_store_key(applet_id, session_id))
+                .and_then(|state| state.projections.get(topic).copied())
+        })
+}
+
+/// Project one outbound event for the target session when it is a canonical D22
+/// subscription. Legacy events pass through untouched.
+fn project_event_for_session(applet_id: &str, session_id: &str, event: Value) -> Value {
+    let topic = event
+        .get("topic")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    let Some(projection) = event_projection_for_session(applet_id, session_id, topic) else {
+        return event;
+    };
+    let payload = event.get("payload").cloned().unwrap_or(Value::Null);
+    let projected =
+        crate::application::extensibility::event_policy::project_payload(topic, &payload, projection);
+    json!({ "topic": topic, "payload": projected })
+}
+
+/// Legacy RPC-derived/custom channels keep the coarse allowlist and full payload.
+fn is_legacy_event_topic(topic: &str) -> bool {
+    is_gateway_event_topic(topic) || is_custom_event_topic(topic)
+}
+
+/// Authorize a canonical domain-event subscription with the D22 PDP. The trust
+/// tier comes from the kernel install record (never request params); the
+/// manifest's trusted `event.*` permissions double as the owner-declared
+/// resources and grants for phase 1. A dedicated owner-grant/consent store is a
+/// later slice; with no consent source, sensitive families fail closed.
+fn authorize_domain_event(
+    applet_id: &str,
+    manifest: &AppletGatewayManifest,
+    topic: &str,
+    params: Option<&Value>,
+) -> Result<crate::application::extensibility::event_policy::Decision, String> {
+    use crate::application::extensibility::install::records::TRUST_TIER_UNTRUSTED;
+
+    let trust_tier = crate::application::extensibility::shared_install_kernel()
+        .get_installed(applet_id)
+        .ok()
+        .flatten()
+        .and_then(|record| record.trust_tier)
+        .unwrap_or(TRUST_TIER_UNTRUSTED);
+    authorize_domain_event_with_tier(applet_id, manifest, topic, params, trust_tier)
+}
+
+/// Pure decision assembly for the D22 event bridge. Extracted so the security
+/// matrix is hermetic without touching the process-wide install kernel.
+fn authorize_domain_event_with_tier(
+    applet_id: &str,
+    manifest: &AppletGatewayManifest,
+    topic: &str,
+    params: Option<&Value>,
+    trust_tier: u8,
+) -> Result<crate::application::extensibility::event_policy::Decision, String> {
+    use crate::application::extensibility::event_policy::{
+        authorize, DenyReason, EventGrant, EventPolicyInput, Projection,
+    };
+
+    let event_resources: Vec<String> = manifest
+        .permissions
+        .iter()
+        .filter(|permission| permission.starts_with("event."))
+        .cloned()
+        .collect();
+    let grants: Vec<EventGrant> = event_resources
+        .iter()
+        .map(|resource| EventGrant::new(resource.clone()))
+        .collect();
+
+    let requested_projection = params
+        .and_then(|value| value.get("projection"))
+        .and_then(Value::as_str)
+        .and_then(|wire| match wire {
+            "full" => Some(Projection::Full),
+            "minimized" => Some(Projection::Minimized),
+            "signal" => Some(Projection::Signal),
+            _ => None,
+        });
+
+    let decision = authorize(&EventPolicyInput {
+        plugin_id: applet_id,
+        trust_tier,
+        capabilities: &manifest.permissions,
+        declared_resources: &event_resources,
+        grants: &grants,
+        consents: &[],
+        event: topic,
+        requested_projection,
+    });
+
+    if !decision.allowed {
+        let reason = match decision.reason {
+            code if code == DenyReason::ConsentRequired.code() => "event consent required",
+            code if code == DenyReason::MissingCapability.code() => "event capability missing",
+            code if code == DenyReason::NotDeclared.code() => "event resource not declared",
+            code if code == DenyReason::NoGrant.code() => "event resource not granted",
+            code if code == DenyReason::HighFanoutDisabled.code() => "high-fanout event disabled",
+            _ => "event request invalid",
+        };
+        return Err(format!(
+            "event policy denied ({}): {reason} for {applet_id}",
+            decision.resource
+        ));
+    }
+    Ok(decision)
 }
 
 // ---------------------------------------------------------------------------
@@ -2756,7 +2930,7 @@ fn clear_session_work(applet_id: &str, session_id: &str) {
     if let Ok(mut guard) = event_subscription_store().lock() {
         had_atelier_projection_event_topic = guard
             .get(&key)
-            .is_some_and(|topics| topics.contains("atelier.projection.event"));
+            .is_some_and(|state| state.topics.contains("atelier.projection.event"));
         guard.remove(&key);
     }
     let cancelled_atelier_projection =
@@ -2812,12 +2986,12 @@ fn with_gateway_events(
 ) -> Value {
     let deliverable_events = events
         .into_iter()
-        .filter(|event| {
-            event
+        .filter_map(|event| {
+            let subscribed = event
                 .get("topic")
                 .and_then(Value::as_str)
-                .map(|topic| is_session_subscribed_to_event(applet_id, session_id, topic))
-                .unwrap_or(false)
+                .is_some_and(|topic| is_session_subscribed_to_event(applet_id, session_id, topic));
+            subscribed.then(|| project_event_for_session(applet_id, session_id, event))
         })
         .collect::<Vec<_>>();
     if !deliverable_events.is_empty() {
@@ -2835,12 +3009,12 @@ fn enqueue_gateway_events(
 ) -> Result<(), String> {
     let deliverable_events = events
         .into_iter()
-        .filter(|event| {
-            event
+        .filter_map(|event| {
+            let subscribed = event
                 .get("topic")
                 .and_then(Value::as_str)
-                .map(|topic| is_session_subscribed_to_event(applet_id, session_id, topic))
-                .unwrap_or(false)
+                .is_some_and(|topic| is_session_subscribed_to_event(applet_id, session_id, topic));
+            subscribed.then(|| project_event_for_session(applet_id, session_id, event))
         })
         .collect::<Vec<_>>();
     if deliverable_events.is_empty() {
@@ -2866,6 +3040,42 @@ fn drain_gateway_events(applet_id: &str, session_id: &str) -> Result<Vec<Value>,
         .lock()
         .map_err(|_| "applet event outbox is unavailable".to_string())?;
     Ok(guard.remove(&key).unwrap_or_default())
+}
+
+/// Unique ingress for trusted renderer host-domain events (`kernel/events/bus`).
+///
+/// The renderer is trusted host code; it calls this after a bus event is
+/// classified into the canonical D22 vocabulary. The function fans the event out
+/// to every session subscribed to that concrete topic. Authorization was
+/// resolved at subscribe time and the payload is projected per session inside
+/// [`enqueue_gateway_events`], so a low-trust session never receives raw
+/// high-sensitivity payloads. Returns the number of sessions that accepted it.
+pub fn ingest_host_event(topic: &str, payload: Value) -> Result<usize, String> {
+    let canonical = crate::application::extensibility::event_policy::canonical_event_name(topic)
+        .map_err(|error| format!("invalid host event topic {topic:?}: {error:?}"))?;
+
+    let matching_keys: Vec<String> = {
+        let guard = event_subscription_store()
+            .lock()
+            .map_err(|_| "applet event subscription registry is unavailable".to_string())?;
+        guard
+            .iter()
+            .filter(|(_, state)| state.topics.contains(&canonical))
+            .map(|(key, _)| key.clone())
+            .collect()
+    };
+
+    let event = json!({ "topic": canonical, "payload": payload });
+    let mut delivered = 0;
+    for key in matching_keys {
+        let Some((applet_id, session_id)) = key.split_once(':') else {
+            tracing::warn!(key = %key, "skipping malformed applet session key during event ingress");
+            continue;
+        };
+        enqueue_gateway_events(applet_id, session_id, vec![event.clone()])?;
+        delivered += 1;
+    }
+    Ok(delivered)
 }
 
 fn task_event(record: &AppletTaskRecord, state: &str, payload: Value) -> Value {
@@ -5897,6 +6107,198 @@ fn handle_config(
 }
 
 // ---------------------------------------------------------------------------
+// Capability: store (D21 privileged plugin-source / install gateway)
+// ---------------------------------------------------------------------------
+
+/// Resolve whether an installed caller record came from the pinned official
+/// tap. Both the reserved source id and the canonical locator must match: the
+/// id is derived from URLs and can be spoofed by a colliding third-party tap.
+fn caller_is_official_source(
+    kernel: &crate::application::extensibility::install::PluginInstallKernel,
+    source_id: &str,
+) -> bool {
+    if source_id.is_empty() {
+        return false;
+    }
+    let Ok(Some(source)) = kernel.store().get_source(source_id) else {
+        return false;
+    };
+    crate::application::extensibility::store_gateway::is_official_source(
+        &source.id,
+        &source.locator,
+    )
+}
+
+/// Handle the `store.*` capability family used by the first-party storefront.
+///
+/// The gateway has already verified the active session and the exact
+/// manifest grant; here we add the phase-1 trust gate for mutations and adapt
+/// the SDK contract to the single shared install kernel. There is no parallel
+/// store or consent state.
+fn handle_store(
+    kernel: &crate::application::extensibility::install::PluginInstallKernel,
+    applet_id: &str,
+    manifest: &AppletGatewayManifest,
+    action: Option<&str>,
+    params: Option<Value>,
+) -> Result<Value, String> {
+    use crate::application::extensibility::install::{
+        InstallRequest, SourceSpec, OFFICIAL_SOURCE_ID,
+    };
+    use crate::application::extensibility::{store_catalog, store_gateway};
+
+    let action = action.ok_or_else(|| "store capability requires an action".to_string())?;
+
+    // Trust facts are resolved from the kernel record keyed by the authenticated
+    // caller applet id; request params can never raise the caller's trust.
+    let caller = kernel
+        .get_installed(applet_id)
+        .map_err(|error| format!("store policy failed to read caller install record: {error}"))?;
+    let trust_tier = caller.as_ref().and_then(|record| record.trust_tier);
+    let official_provenance = caller
+        .as_ref()
+        .is_some_and(|record| caller_is_official_source(kernel, &record.source_id));
+
+    let method = store_gateway::authorize_store_capability(
+        action,
+        &manifest.permissions,
+        trust_tier,
+        official_provenance,
+    )
+    .map_err(|reason| {
+        format!(
+            "store policy denied ({}): caller {applet_id} is not authorized for store.{action}",
+            reason.as_str()
+        )
+    })?;
+
+    match method {
+        store_gateway::StoreMethod::ListSources => {
+            let sources = kernel.list_sources().map_err(|error| error.to_string())?;
+            Ok(Value::Array(
+                sources
+                    .iter()
+                    .map(|source| store_gateway::source_to_store_json(source, OFFICIAL_SOURCE_ID))
+                    .collect(),
+            ))
+        }
+        store_gateway::StoreMethod::ListEntries => {
+            let source_id = extract_string_param(&params, "sourceId");
+            let entries = store_catalog::collect_store_entries(kernel, source_id.as_deref())?;
+            Ok(Value::Array(entries))
+        }
+        store_gateway::StoreMethod::AddSource => {
+            let url = extract_string_param(&params, "url")
+                .or_else(|| extract_string_param(&params, "locator"))
+                .ok_or_else(|| "store.addSource requires params.url (string)".to_string())?;
+            let branch = extract_string_param(&params, "branch")
+                .or_else(|| extract_string_param(&params, "reference"))
+                .filter(|value| !value.trim().is_empty());
+            let (id, name) = store_gateway::derive_source_identity(&url)?;
+            // The reserved official id must always resolve to the pinned tap; a
+            // colliding URL must not be able to hijack the trust provenance.
+            if id == OFFICIAL_SOURCE_ID && !store_gateway::is_official_locator(&url) {
+                return Err(format!(
+                    "store.addSource: source id {OFFICIAL_SOURCE_ID:?} is reserved for the pinned official tap and requires its canonical locator"
+                ));
+            }
+            if let Some(existing) = kernel
+                .store()
+                .get_source(&id)
+                .map_err(|error| format!("store.addSource cannot read source {id:?}: {error}"))?
+            {
+                if store_gateway::normalize_git_locator(&existing.locator)
+                    != store_gateway::normalize_git_locator(&url)
+                {
+                    return Err(format!(
+                        "store.addSource: source id {id:?} is already registered to a different locator; remove it first (requires explicit source management)"
+                    ));
+                }
+            }
+            let kind = store_gateway::infer_source_kind(&url);
+            let source = kernel
+                .register_source(id, name, kind, url, branch)
+                .map_err(|error| error.to_string())?;
+            Ok(store_gateway::source_to_store_json(
+                &source,
+                OFFICIAL_SOURCE_ID,
+            ))
+        }
+        store_gateway::StoreMethod::RemoveSource => {
+            let id = extract_string_param(&params, "id")
+                .or_else(|| extract_string_param(&params, "sourceId"))
+                .ok_or_else(|| "store.removeSource requires params.id (string)".to_string())?;
+            if id == OFFICIAL_SOURCE_ID {
+                return Err(format!(
+                    "store policy denied: the pinned official source {id:?} cannot be removed through the applet gateway"
+                ));
+            }
+            let removed = kernel
+                .remove_source(&id)
+                .map_err(|error| error.to_string())?;
+            Ok(json!({ "id": id, "removed": removed }))
+        }
+        store_gateway::StoreMethod::Install => {
+            let plugin_id = extract_string_param(&params, "id")
+                .ok_or_else(|| "store.install requires params.id (plugin id)".to_string())?;
+            let source_id = extract_string_param(&params, "sourceId")
+                .unwrap_or_else(|| OFFICIAL_SOURCE_ID.to_string());
+            // The catalog revision is the resolved tap SHA; pinning it makes the
+            // install reproducible. Branch/tag refs also work through the git
+            // transport; an absent revision falls back to the source reference.
+            let revision =
+                extract_string_param(&params, "revision").filter(|value| !value.trim().is_empty());
+            let explicit_subdir = extract_string_param(&params, "subdir")
+                .or_else(|| extract_string_param(&params, "pluginSubdir"));
+            let subdir = match store_gateway::resolve_install_subdir(
+                &plugin_id,
+                &source_id,
+                explicit_subdir.as_deref(),
+            ) {
+                Ok(subdir) => subdir,
+                // No pinned mapping (community tap or skill/mcp layout): discover
+                // the manifest's real subdirectory instead of guessing.
+                Err(_) => store_catalog::find_plugin_subdir(kernel, &source_id, &plugin_id)?
+                    .ok_or_else(|| {
+                        format!(
+                            "store.install could not locate plugin {plugin_id:?} in source {source_id:?}"
+                        )
+                    })?,
+            };
+
+            let source = kernel
+                .store()
+                .get_source(&source_id)
+                .map_err(|error| {
+                    format!("store.install cannot read source {source_id:?}: {error}")
+                })?
+                .ok_or_else(|| format!("store.install source {source_id:?} is not registered"))?;
+            let spec = SourceSpec {
+                kind: source.kind,
+                locator: source.locator.clone(),
+                reference: revision.or(source.reference.clone()),
+            };
+            let record = kernel
+                .install(InstallRequest::new(spec, subdir).with_source_id(source.id.clone()))
+                .map_err(|error| error.to_string())?;
+            Ok(json!({
+                "id": record.id,
+                "revision": record.revision,
+                "status": "installed",
+            }))
+        }
+        store_gateway::StoreMethod::Uninstall => {
+            let plugin_id = extract_string_param(&params, "id")
+                .ok_or_else(|| "store.uninstall requires params.id (plugin id)".to_string())?;
+            let removed = kernel
+                .uninstall(&plugin_id)
+                .map_err(|error| error.to_string())?;
+            Ok(json!({ "id": plugin_id, "removed": removed }))
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
 
@@ -6010,6 +6412,333 @@ mod tests {
             skills: vec![],
             agent_binding: None,
         }
+    }
+
+    fn store_temp_root(label: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "peers-store-handler-{label}-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_millis())
+                .unwrap_or(0)
+        ));
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    fn write_store_plugin(root: &Path, subdir: &str, id: &str, version: &str) {
+        let dir = root.join(subdir);
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(
+            dir.join("plugin.json"),
+            format!(
+                r#"{{
+                  "schema": "peers.plugin/v1",
+                  "id": "{id}",
+                  "type": "applet",
+                  "name": "{id}",
+                  "description": "test",
+                  "version": "{version}"
+                }}"#
+            ),
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn store_list_sources_projects_kernel_records() {
+        let root = store_temp_root("list");
+        let kernel = crate::application::extensibility::install::PluginInstallKernel::new(&root);
+        kernel
+            .register_source(
+                "peers-plugins",
+                "Official",
+                crate::application::extensibility::install::SourceKind::Git,
+                crate::application::extensibility::install::OFFICIAL_SOURCE_LOCATOR,
+                None,
+            )
+            .unwrap();
+        let m = manifest(vec!["store.listSources"]);
+        let result =
+            handle_store(&kernel, "peers.storefront", &m, Some("listSources"), None).unwrap();
+        let sources = result.as_array().unwrap();
+        assert_eq!(sources.len(), 1);
+        assert_eq!(sources[0]["id"], "peers-plugins");
+        assert_eq!(sources[0]["kind"], "git-tap");
+        assert_eq!(sources[0]["trusted"], true);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn store_mutation_denied_for_uninstalled_low_trust_caller() {
+        let root = store_temp_root("deny");
+        let kernel = crate::application::extensibility::install::PluginInstallKernel::new(&root);
+        let m = manifest(vec!["store.addSource"]);
+        let error = handle_store(
+            &kernel,
+            "rogue.store",
+            &m,
+            Some("addSource"),
+            Some(json!({ "url": "/tmp/whatever-tap" })),
+        )
+        .unwrap_err();
+        assert!(error.contains("policy denied"), "unexpected error: {error}");
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn store_manifest_grant_is_still_required() {
+        let root = store_temp_root("manifest");
+        let kernel = crate::application::extensibility::install::PluginInstallKernel::new(&root);
+        let m = manifest(vec!["store.listSources"]);
+        let error = handle_store(
+            &kernel,
+            "peers.storefront",
+            &m,
+            Some("install"),
+            Some(json!({ "id": "peers.hello" })),
+        )
+        .unwrap_err();
+        assert!(error.contains("policy denied"));
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    fn upsert_test_caller(
+        kernel: &crate::application::extensibility::install::PluginInstallKernel,
+        id: &str,
+        source_id: &str,
+        trust_tier: Option<u8>,
+    ) {
+        let record = crate::application::extensibility::install::records::InstalledRecord {
+            id: id.to_string(),
+            name: id.to_string(),
+            plugin_type: crate::application::extensibility::install::PluginType::Storefront,
+            version: "0.1.0".to_string(),
+            source_id: source_id.to_string(),
+            revision: "rev-test".to_string(),
+            dir: String::new(),
+            integrity: String::new(),
+            state: Default::default(),
+            installed_at: 1,
+            updated_at: 1,
+            history: vec![],
+            runtimes: vec![],
+            trust_tier,
+            risk_level: None,
+            trust_label: None,
+            market_id: None,
+            file_path: None,
+        };
+        kernel.store().upsert_installed(record).unwrap();
+    }
+
+    #[test]
+    fn store_official_provenance_caller_can_add_source() {
+        let root = store_temp_root("official");
+        let kernel = crate::application::extensibility::install::PluginInstallKernel::new(&root);
+        // The pinned record carries BOTH the reserved id and canonical locator.
+        kernel
+            .register_source(
+                crate::application::extensibility::install::OFFICIAL_SOURCE_ID,
+                "Official",
+                crate::application::extensibility::install::SourceKind::Git,
+                crate::application::extensibility::install::OFFICIAL_SOURCE_LOCATOR,
+                None,
+            )
+            .unwrap();
+        upsert_test_caller(
+            &kernel,
+            "peers.storefront",
+            crate::application::extensibility::install::OFFICIAL_SOURCE_ID,
+            None,
+        );
+
+        let m = manifest(vec!["store.addSource"]);
+        let extra = root.join("community-tap");
+        let result = handle_store(
+            &kernel,
+            "peers.storefront",
+            &m,
+            Some("addSource"),
+            Some(json!({ "url": extra.display().to_string() })),
+        )
+        .unwrap();
+        assert_eq!(result["id"], "community-tap");
+        assert_eq!(result["kind"], "local-dir");
+        assert!(kernel
+            .list_sources()
+            .unwrap()
+            .iter()
+            .any(|source| source.id == "community-tap"));
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn store_spoofed_official_id_with_wrong_locator_is_denied() {
+        let root = store_temp_root("spoof");
+        let tap = root.join("evil-tap");
+        write_store_plugin(&tap, "storefront", "peers.storefront", "0.1.0");
+        let kernel = crate::application::extensibility::install::PluginInstallKernel::new(&root);
+        // A third-party tap that somehow claims the reserved id.
+        kernel
+            .register_source(
+                crate::application::extensibility::install::OFFICIAL_SOURCE_ID,
+                "Lookalike",
+                crate::application::extensibility::install::SourceKind::Local,
+                tap.display().to_string(),
+                None,
+            )
+            .unwrap();
+        kernel
+            .install_from_source(
+                crate::application::extensibility::install::OFFICIAL_SOURCE_ID,
+                "storefront",
+            )
+            .unwrap();
+
+        let m = manifest(vec!["store.addSource"]);
+        let error = handle_store(
+            &kernel,
+            "peers.storefront",
+            &m,
+            Some("addSource"),
+            Some(json!({ "url": root.join("another-tap").display().to_string() })),
+        )
+        .unwrap_err();
+        assert!(error.contains("policy denied"), "unexpected error: {error}");
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn store_add_source_rejects_reserved_official_id_with_other_locator() {
+        let root = store_temp_root("reserved");
+        let kernel = crate::application::extensibility::install::PluginInstallKernel::new(&root);
+        kernel
+            .register_source(
+                crate::application::extensibility::install::OFFICIAL_SOURCE_ID,
+                "Official",
+                crate::application::extensibility::install::SourceKind::Git,
+                crate::application::extensibility::install::OFFICIAL_SOURCE_LOCATOR,
+                None,
+            )
+            .unwrap();
+        upsert_test_caller(
+            &kernel,
+            "peers.storefront",
+            crate::application::extensibility::install::OFFICIAL_SOURCE_ID,
+            Some(0),
+        );
+        let m = manifest(vec!["store.addSource"]);
+        let error = handle_store(
+            &kernel,
+            "peers.storefront",
+            &m,
+            Some("addSource"),
+            Some(json!({ "url": "https://evil.example/peers-plugins.git" })),
+        )
+        .unwrap_err();
+        assert!(error.contains("reserved"), "unexpected error: {error}");
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn store_add_source_accepts_ssh_form_of_pinned_official_tap() {
+        let root = store_temp_root("official-ssh");
+        let kernel = crate::application::extensibility::install::PluginInstallKernel::new(&root);
+        // The seeded official tap is the HTTPS canonical locator.
+        kernel
+            .register_source(
+                crate::application::extensibility::install::OFFICIAL_SOURCE_ID,
+                "Official",
+                crate::application::extensibility::install::SourceKind::Git,
+                crate::application::extensibility::install::OFFICIAL_SOURCE_LOCATOR,
+                None,
+            )
+            .unwrap();
+        upsert_test_caller(
+            &kernel,
+            "peers.storefront",
+            crate::application::extensibility::install::OFFICIAL_SOURCE_ID,
+            Some(0),
+        );
+        let m = manifest(vec!["store.addSource"]);
+        // P2-1: an SSH/SCP spelling is the same pinned repository, so it must
+        // pass both the reserved-id gate and the duplicate-locator comparison.
+        let result = handle_store(
+            &kernel,
+            "peers.storefront",
+            &m,
+            Some("addSource"),
+            Some(json!({ "url": "git@github.com:peers-labs/peers-plugins.git" })),
+        )
+        .expect("SSH form of the official tap must be accepted");
+        assert_eq!(result["id"], "peers-plugins");
+        assert_eq!(result["trusted"], true);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn store_remove_source_refuses_pinned_official_tap() {
+        let root = store_temp_root("remove-official");
+        let kernel = crate::application::extensibility::install::PluginInstallKernel::new(&root);
+        kernel
+            .register_source(
+                crate::application::extensibility::install::OFFICIAL_SOURCE_ID,
+                "Official",
+                crate::application::extensibility::install::SourceKind::Git,
+                crate::application::extensibility::install::OFFICIAL_SOURCE_LOCATOR,
+                None,
+            )
+            .unwrap();
+        upsert_test_caller(
+            &kernel,
+            "peers.storefront",
+            crate::application::extensibility::install::OFFICIAL_SOURCE_ID,
+            Some(0),
+        );
+        let m = manifest(vec!["store.removeSource"]);
+        let error = handle_store(
+            &kernel,
+            "peers.storefront",
+            &m,
+            Some("removeSource"),
+            Some(json!({ "id": crate::application::extensibility::install::OFFICIAL_SOURCE_ID })),
+        )
+        .unwrap_err();
+        assert!(error.contains("policy denied"), "unexpected error: {error}");
+        assert!(kernel
+            .list_sources()
+            .unwrap()
+            .iter()
+            .any(|source| source.id == crate::application::extensibility::install::OFFICIAL_SOURCE_ID));
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn store_list_entries_discovers_real_local_tap_manifests() {
+        let root = store_temp_root("entries");
+        let tap = root.join("tap");
+        write_store_plugin(&tap, "applets/peers.hello", "peers.hello", "0.1.0");
+        let kernel = crate::application::extensibility::install::PluginInstallKernel::new(&root);
+        kernel
+            .register_source(
+                "local-tap",
+                "Local",
+                crate::application::extensibility::install::SourceKind::Local,
+                tap.display().to_string(),
+                None,
+            )
+            .unwrap();
+        let m = manifest(vec!["store.listEntries"]);
+        let result =
+            handle_store(&kernel, "peers.storefront", &m, Some("listEntries"), None).unwrap();
+        let entries = result.as_array().unwrap();
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0]["id"], "peers.hello");
+        assert_eq!(entries[0]["sourceId"], "local-tap");
+        assert_eq!(entries[0]["installed"], false);
+        let _ = fs::remove_dir_all(&root);
     }
 
     fn invoke(
@@ -9907,5 +10636,322 @@ mod tests {
             .iter()
             .any(|record| record.capability == "applets.create_session"
                 && record.outcome == "manifest_mismatch"));
+    }
+}
+
+#[cfg(test)]
+mod event_bridge_tests {
+    use super::*;
+    use crate::application::extensibility::event_policy::Projection;
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    static COUNTER: AtomicU64 = AtomicU64::new(0);
+    // Ingress fans out to every matching session, so the two global-store
+    // integration tests must not run concurrently and cross-deliver.
+    static INGRESS_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    fn manifest_with(permissions: Vec<&str>) -> AppletGatewayManifest {
+        AppletGatewayManifest {
+            id: "bridge-test-app".to_string(),
+            permissions: permissions.into_iter().map(str::to_string).collect(),
+            services: vec![],
+            skills: vec![],
+            agent_binding: None,
+        }
+    }
+
+    #[test]
+    fn l0_normal_event_defaults_to_minimized_and_full_when_requested() {
+        let manifest = manifest_with(vec!["events.subscribe", "event.moment.*"]);
+        let decision = authorize_domain_event_with_tier(
+            "bridge-test-app",
+            &manifest,
+            "moment.created",
+            None,
+            0,
+        )
+        .expect("l0 moment allowed");
+        assert!(decision.allowed);
+        assert_eq!(decision.projection, Projection::Minimized);
+
+        let params = json!({ "projection": "full" });
+        let full = authorize_domain_event_with_tier(
+            "bridge-test-app",
+            &manifest,
+            "moment.created",
+            Some(&params),
+            0,
+        )
+        .unwrap();
+        assert_eq!(full.projection, Projection::Full);
+    }
+
+    #[test]
+    fn untrusted_tier_is_capped_to_signal_even_if_full_requested() {
+        let manifest = manifest_with(vec!["events.subscribe", "event.moment.*"]);
+        let params = json!({ "projection": "full" });
+        let decision = authorize_domain_event_with_tier(
+            "bridge-test-app",
+            &manifest,
+            "moment.created",
+            Some(&params),
+            3,
+        )
+        .unwrap();
+        assert_eq!(decision.projection, Projection::Signal);
+    }
+
+    #[test]
+    fn undeclared_resource_is_denied() {
+        let manifest = manifest_with(vec!["events.subscribe"]);
+        let error = authorize_domain_event_with_tier(
+            "bridge-test-app",
+            &manifest,
+            "moment.created",
+            None,
+            0,
+        )
+        .unwrap_err();
+        assert!(error.contains("not declared"), "{error}");
+    }
+
+    #[test]
+    fn sensitive_message_event_requires_consent_and_fails_closed() {
+        let manifest = manifest_with(vec![
+            "events.subscribe",
+            "event.chat.message.received",
+        ]);
+        let error = authorize_domain_event_with_tier(
+            "bridge-test-app",
+            &manifest,
+            "chat.message.received",
+            None,
+            0,
+        )
+        .unwrap_err();
+        assert!(error.contains("consent"), "{error}");
+    }
+
+    #[test]
+    fn high_fanout_event_is_denied_by_default() {
+        let manifest = manifest_with(vec!["events.subscribe", "event.presence.*"]);
+        let error = authorize_domain_event_with_tier(
+            "bridge-test-app",
+            &manifest,
+            "presence.typing",
+            None,
+            0,
+        )
+        .unwrap_err();
+        assert!(error.contains("high-fanout"), "{error}");
+    }
+
+    #[test]
+    fn ingress_projects_per_session_before_outbox() {
+        let _serial = INGRESS_LOCK.lock().unwrap();
+        let n = COUNTER.fetch_add(1, Ordering::Relaxed);
+        let applet = format!("bridge-ingress-app-{n}");
+        let session = format!("session-{n}");
+        let key = session_store_key(&applet, &session);
+
+        {
+            let mut guard = event_subscription_store().lock().unwrap();
+            let mut state = EventSubscriptionState::default();
+            state.topics.insert("moment.created".to_string());
+            state
+                .projections
+                .insert("moment.created".to_string(), Projection::Signal);
+            guard.insert(key.clone(), state);
+        }
+
+        let delivered = ingest_host_event(
+            "event.moment.created",
+            json!({ "id": "m1", "body": "SECRET" }),
+        )
+        .expect("ingress ok");
+        assert_eq!(delivered, 1);
+
+        let events = drain_gateway_events(&applet, &session).expect("drain");
+        assert_eq!(events.len(), 1);
+        let payload = &events[0]["payload"];
+        assert_eq!(payload["type"], "moment.created");
+        assert!(payload.get("body").is_none(), "signal projection must strip body");
+        assert!(payload.get("id").is_none(), "signal keeps only type");
+
+        event_subscription_store().lock().unwrap().remove(&key);
+        event_outbox_store().lock().unwrap().remove(&key);
+    }
+
+    #[test]
+    fn canonical_event_unsubscribe_removes_key_and_stops_ingress() {
+        let _serial = INGRESS_LOCK.lock().unwrap();
+        let n = COUNTER.fetch_add(1, Ordering::Relaxed);
+        let applet = format!("bridge-unsub-canon-{n}");
+        let session = format!("session-{n}");
+        let key = session_store_key(&applet, &session);
+        let manifest = manifest_with(vec!["events.unsubscribe"]);
+
+        // A canonical subscribe stores the stripped key (no "event." prefix).
+        {
+            let mut guard = event_subscription_store().lock().unwrap();
+            let mut state = EventSubscriptionState::default();
+            state.topics.insert("moment.commented".to_string());
+            state
+                .projections
+                .insert("moment.commented".to_string(), Projection::Minimized);
+            guard.insert(key.clone(), state);
+        }
+
+        ingest_host_event(
+            "event.moment.commented",
+            json!({ "id": "m1", "body": "SECRET" }),
+        )
+        .expect("ingress ok");
+        let before = drain_gateway_events(&applet, &session).expect("drain");
+        assert_eq!(before.len(), 1, "subscription receives before unsubscribe");
+
+        // The reported defect: bare canonical topics were rejected by the
+        // legacy allowlist and the raw key never matched the stored canonical key.
+        let result = handle_events(
+            &applet,
+            &session,
+            &manifest,
+            Some("unsubscribe"),
+            Some(json!({ "topic": "moment.commented" })),
+        );
+        assert!(result.is_ok(), "canonical unsubscribe must succeed: {result:?}");
+        assert!(
+            !is_session_subscribed_to_event(&applet, &session, "moment.commented"),
+            "canonical key must be removed on unsubscribe"
+        );
+
+        ingest_host_event("event.moment.commented", json!({ "id": "m2" }))
+            .expect("ingress ok after unsubscribe");
+        let after = drain_gateway_events(&applet, &session).expect("drain");
+        assert!(after.is_empty(), "unsubscribed session must not receive more events");
+
+        // The event.* form normalizes to the same stored key on removal.
+        let session2 = format!("session-prefix-{n}");
+        let key2 = session_store_key(&applet, &session2);
+        {
+            let mut guard = event_subscription_store().lock().unwrap();
+            let mut state = EventSubscriptionState::default();
+            state.topics.insert("moment.commented".to_string());
+            guard.insert(key2.clone(), state);
+        }
+        let prefixed = handle_events(
+            &applet,
+            &session2,
+            &manifest,
+            Some("unsubscribe"),
+            Some(json!({ "topic": "event.moment.commented" })),
+        );
+        assert!(prefixed.is_ok(), "prefixed canonical unsubscribe: {prefixed:?}");
+        assert!(!is_session_subscribed_to_event(&applet, &session2, "moment.commented"));
+
+        event_subscription_store().lock().unwrap().remove(&key);
+        event_outbox_store().lock().unwrap().remove(&key);
+        event_subscription_store().lock().unwrap().remove(&key2);
+        event_outbox_store().lock().unwrap().remove(&key2);
+    }
+
+    #[test]
+    fn canonical_subscribe_ingress_unsubscribe_full_journey() {
+        // U4 headless plugin event Journey at the Rust authority: drive the
+        // real events.subscribe / ingress / events.unsubscribe path instead of
+        // seeding the subscription store by hand.
+        let _serial = INGRESS_LOCK.lock().unwrap();
+        let n = COUNTER.fetch_add(1, Ordering::Relaxed);
+        let applet = format!("bridge-journey-{n}");
+        let session = format!("session-{n}");
+        let key = session_store_key(&applet, &session);
+        let manifest = manifest_with(vec![
+            "events.subscribe",
+            "events.unsubscribe",
+            "event.moment.*",
+        ]);
+
+        // 1) Subscribe through the handler: canonical topic is stored without
+        //    the "event." prefix and a projection decision is attached.
+        let subscribed = handle_events(
+            &applet,
+            &session,
+            &manifest,
+            Some("subscribe"),
+            Some(json!({ "topic": "event.moment.commented" })),
+        )
+        .expect("canonical subscribe must succeed");
+        assert_eq!(subscribed["subscribed"], true);
+        assert_eq!(subscribed["topic"], "moment.commented");
+        assert!(is_session_subscribed_to_event(
+            &applet, &session, "moment.commented"
+        ));
+
+        // 2) Host ingress (prefixed wire topic) projects and delivers once.
+        let delivered = ingest_host_event(
+            "event.moment.commented",
+            json!({ "id": "m1", "body": "SECRET", "actorId": "a1" }),
+        )
+        .expect("ingress ok");
+        assert_eq!(delivered, 1);
+        let events = drain_gateway_events(&applet, &session).expect("drain");
+        assert_eq!(events.len(), 1, "one projected event delivered");
+        assert_eq!(events[0]["payload"]["type"], "moment.commented");
+
+        // 3) Unsubscribe through the handler with the bare canonical topic;
+        //    the symmetric key removal must stop further ingress delivery.
+        let unsubscribed = handle_events(
+            &applet,
+            &session,
+            &manifest,
+            Some("unsubscribe"),
+            Some(json!({ "topic": "moment.commented" })),
+        )
+        .expect("canonical unsubscribe must succeed");
+        assert_eq!(unsubscribed["subscribed"], false);
+        assert!(!is_session_subscribed_to_event(
+            &applet, &session, "moment.commented"
+        ));
+
+        ingest_host_event("event.moment.commented", json!({ "id": "m2" }))
+            .expect("ingress after unsubscribe ok");
+        let after = drain_gateway_events(&applet, &session).expect("drain");
+        assert!(after.is_empty(), "no delivery after canonical unsubscribe");
+
+        event_subscription_store().lock().unwrap().remove(&key);
+        event_outbox_store().lock().unwrap().remove(&key);
+    }
+
+    #[test]
+    fn ingress_minimized_keeps_allowlisted_identity_fields() {
+        let _serial = INGRESS_LOCK.lock().unwrap();
+        let n = COUNTER.fetch_add(1, Ordering::Relaxed);
+        let applet = format!("bridge-min-app-{n}");
+        let session = format!("session-{n}");
+        let key = session_store_key(&applet, &session);
+
+        {
+            let mut guard = event_subscription_store().lock().unwrap();
+            let mut state = EventSubscriptionState::default();
+            state.topics.insert("moment.created".to_string());
+            state
+                .projections
+                .insert("moment.created".to_string(), Projection::Minimized);
+            guard.insert(key.clone(), state);
+        }
+
+        ingest_host_event(
+            "moment.created",
+            json!({ "id": "m1", "momentId": "mm", "actorId": "a1", "body": "SECRET" }),
+        )
+        .unwrap();
+        let events = drain_gateway_events(&applet, &session).unwrap();
+        let payload = &events[0]["payload"];
+        assert_eq!(payload["id"], "m1");
+        assert_eq!(payload["actorId"], "a1");
+        assert!(payload.get("body").is_none());
+
+        event_subscription_store().lock().unwrap().remove(&key);
+        event_outbox_store().lock().unwrap().remove(&key);
     }
 }

@@ -17,7 +17,7 @@ import { observeSearchMessagingTarget } from './searchTargetObservation';
 
 type Social = Pick<ReturnType<typeof useSocialChatStore.getState>,
   'currentUserPtid' | 'activeTab' | 'activeSessionUlid' | 'activeGroupUlid' | 'openThreadRootUlid'
-  | 'conversations' | 'messages' | 'threadMessages' | 'messageHasMore' | 'messageNextBeforeSequence'
+  | 'conversations' | 'messages' | 'threadMessages' | 'messageHasMore' | 'messageNextBeforeCursor'
   | 'messageLoadingMore' | 'threadLoading' | 'threadLoadingMore' | 'threadHasMore' | 'threadNextCursor'
   | 'threadError' | 'threadCounts' | 'loading' | 'getIMConversations' | 'getIMMessages'
   | 'getIMThreadMessages' | 'getIMSenderProfile' | 'reactions' | 'pinnedMessages'>;
@@ -54,7 +54,7 @@ function fixture(thread = false) {
     conversations: [create(ConversationSchema, { conversationId: 'conversation',
       kind: ConversationKind.DIRECT, status: ConversationStatus.ACTIVE, authorityStationPeerId: 'station' })],
     messages: { conversation: messages }, threadMessages: { [threadKey]: [reply] },
-    messageHasMore: { conversation: true }, messageNextBeforeSequence: { conversation: 12 },
+    messageHasMore: { conversation: true }, messageNextBeforeCursor: { conversation: 'mp1.cursor-12' },
     messageLoadingMore: { conversation: false }, loading: false, threadLoading: { [threadKey]: false },
     threadLoadingMore: {}, threadHasMore: {}, threadNextCursor: {}, threadError: {}, threadCounts: {},
     reactions: { root: [{ actorPtid: 'alice', emoji: '👍' }] }, pinnedMessages: {},

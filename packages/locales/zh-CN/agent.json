@@ -565,7 +565,6 @@
   "agent.sidebar.topic": "话题",
   "agent.sidebar.topicsCount": "话题 {{count}}",
   "agent.topic.title": "话题",
-  "agent.topic.filterReserved": "筛选即将推出",
   "agent.sidebar.topicSyncing": "同步中",
   "agent.sidebar.newTopic": "新话题",
   "agent.sidebar.noTopics": "暂无话题。",

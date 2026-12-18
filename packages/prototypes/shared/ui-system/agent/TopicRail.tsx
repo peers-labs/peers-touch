@@ -5,12 +5,13 @@ import type { TopicRecord } from './types';
 
 /** Prototype-only data and translation adapter. Presentation lives in UI. */
 export function TopicRail({
-  topics, selectedTopicId, collapsed, fullWidth, onToggle, onSelect, onNewTopic, onRename, onPin, onDelete,
+  topics, selectedTopicId, collapsed, fullWidth, hideCreateAndSearch, onToggle, onSelect, onNewTopic, onRename, onPin, onDelete,
 }: {
   topics: readonly TopicRecord[];
   selectedTopicId: string | null;
   collapsed: boolean;
   fullWidth: boolean;
+  hideCreateAndSearch?: boolean;
   onToggle: () => void;
   onSelect: (id: string) => void;
   onNewTopic: () => void;
@@ -27,6 +28,7 @@ export function TopicRail({
     t={(key, vars) => t(key as Parameters<typeof t>[0], vars)}
     comparePlacement={compareAgentTaskPlacement}
     selectedTopicId={selectedTopicId} collapsed={collapsed} fullWidth={fullWidth}
+    hideCreateAndSearch={hideCreateAndSearch}
     onToggle={onToggle} onSelect={onSelect} onNewTopic={onNewTopic}
     onRename={onRename} onPin={onPin} onDelete={onDelete}
   />;

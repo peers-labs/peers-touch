@@ -296,7 +296,13 @@ func (b DirectKeyBundle) Validate(operation string) error {
 	return nil
 }
 
-const CurrentDirectWireVersion uint32 = 2
+// CurrentDirectWireVersion is the single Direct wire format baseline.
+//
+// Pre-launch there is no released legacy format: the hardened AAD/ledger
+// format is the launch baseline version 1. Any incompatible break after
+// release must introduce a real version negotiation path rather than
+// shipping a phantom v2.
+const CurrentDirectWireVersion uint32 = 1
 
 func NormalizeSupportedWireVersions(
 	operation string,

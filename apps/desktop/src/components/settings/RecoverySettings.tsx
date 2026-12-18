@@ -39,7 +39,9 @@ function AuthenticatedRecoverySettings() {
 
   async function generate() {
     const state = useMessagingRecoveryStore.getState();
-    if (generatingRef.current || words || state.pending || (state.loading && !state.statusKnown) || state.creating || state.restoring
+    // A pending Station revision only blocks another Station upload; it must
+    // not block generating a phrase for an independent local file export.
+    if (generatingRef.current || words || (state.loading && !state.statusKnown) || state.creating || state.restoring
       || !state.identity?.ready) return;
     const isCurrent = guard();
     generatingRef.current = true;
@@ -95,6 +97,19 @@ function AuthenticatedRecoverySettings() {
     }
   }
 
+  async function exportFile() {
+    const state = useMessagingRecoveryStore.getState();
+    if (generatingRef.current || state.exporting || state.creating || state.restoring
+      || !state.identity?.ready || words?.length !== 24 || !phraseSaved) return;
+    const isCurrent = guard();
+    setPhraseError(null);
+    try {
+      const result = await state.exportFile(words!.join(' '));
+      if (!isCurrent()) return;
+      if (!result.cancelled) notifySuccess(c.exportDone);
+    } catch { /* The scoped store owns the exact operation failure. */ }
+  }
+
   return <RecoveryPresentation locale={i18n.language} feedback={feedbackChannel} model={{
     identityReady: recovery.identity?.ready === true, statusKnown: recovery.statusKnown,
     exists: recovery.exists, latestTime: recovery.latest?.createdAtUnixMs,
@@ -102,9 +117,11 @@ function AuthenticatedRecoverySettings() {
     protectionReady: recovery.protectionReady, pending: recovery.pending,
     statusError: recovery.statusError, operationError: recovery.operationError,
     loading: recovery.loading, creating: recovery.creating, restoring: recovery.restoring,
+    exporting: recovery.exporting, local: recovery.localRecovery,
   }} words={words} phraseSaved={phraseSaved} generating={generating} phraseError={phraseError}
     restored={restored} onGenerate={() => void generate()} onSavedChange={setPhraseSaved}
     onCopy={() => void copy()} onBackup={() => void backup()}
+    onExportFile={() => void exportFile()}
     onRefresh={() => recovery.refresh().catch(() => {})}
     onRestore={phrase => void restore(phrase)}
     onRestoreInputChange={() => { recovery.clearRestoreError(); setRestored(false); }} />;

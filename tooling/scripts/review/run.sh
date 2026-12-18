@@ -86,6 +86,22 @@ echo "== Primitive layer boundary =="
 node tooling/scripts/review/primitive-layer-guard.mjs
 
 echo
+echo "== Native form-control unification ratchet =="
+# Ordinary inputs/selects/textareas must compose peers Field/TextField/Select.
+# Exact reason-coded inventory; new/unlisted native controls fail and migrated
+# entries must be removed from the approved list (only shrinks).
+node tooling/scripts/review/native-control-guard.mjs
+node --test tooling/scripts/review/native-control-guard.test.mjs
+
+echo
+echo "== Global UI standards ratchet (buttons / danger color / CJK literals) =="
+# Baseline-only-shrinks enforcement for the rest of the machine-checkable UI
+# identity rules across desktop + mobile. New native buttons, hand-painted
+# semantic reds, or hardcoded CJK UI literals fail until migrated.
+node tooling/scripts/review/ui-standards-guard.mjs
+node --test tooling/scripts/review/ui-standards-guard.test.mjs
+
+echo
 echo "== Composite dependency and style boundary =="
 node tooling/scripts/ui-system/composite-layer-guard.mjs
 node --test --test-reporter=tap tooling/scripts/ui-system/composite-layer-guard.test.mjs

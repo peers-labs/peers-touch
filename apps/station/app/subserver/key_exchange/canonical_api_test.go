@@ -1032,7 +1032,7 @@ func directUploadRequest(
 			bytes.Repeat([]byte{21}, domain.DirectSignedPreKeySignatureLen),
 		),
 		OneTimePreKeys:        keys,
-		SupportedWireVersions: []uint32{2, 2},
+		SupportedWireVersions: []uint32{domain.CurrentDirectWireVersion, domain.CurrentDirectWireVersion},
 	}
 }
 
@@ -1046,7 +1046,7 @@ func directDomainBundle(
 		SignedPreKeyID:        signedPreKeyID,
 		SignedPreKeyPublic:    bytes.Repeat([]byte{20}, 32),
 		SignedPreKeySignature: bytes.Repeat([]byte{21}, 64),
-		SupportedWireVersions: []uint32{2},
+		SupportedWireVersions: []uint32{domain.CurrentDirectWireVersion},
 		PublishedAt:           time.Unix(1_800_000_000, 0).UTC(),
 	}
 }

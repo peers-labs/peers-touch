@@ -77,6 +77,9 @@ function describeReasonCode(
   if (reasonCode === 'prepare_failed') {
     return t('chat.social.messageArea.stateReasonPrepareFailed');
   }
+  if (reasonCode === 'unsupported_wire_version') {
+    return t('chat.social.messageArea.stateReasonUnsupportedWireVersion');
+  }
   if (reasonCode.startsWith('stale_')) {
     return t('chat.social.messageArea.stateReasonStalePlan');
   }

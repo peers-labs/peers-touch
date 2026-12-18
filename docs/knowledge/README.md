@@ -195,6 +195,7 @@ Pick one based on intent:
 - [`invariants/x-config-origins-never-extend-trust.md`](invariants/x-config-origins-never-extend-trust.md) — x-config origin lists choose fetch transport only; publisher trust stays app-baked, key rotation requires a release.
 - [`invariants/x-config-must-not-block-local-startup.md`](invariants/x-config-must-not-block-local-startup.md) — optional configuration I/O cannot block local startup or readers; denied watermarks stay unknown and concurrent refreshes coalesce.
 - [`invariants/client-settings-personalization-actor-scoped.md`](invariants/client-settings-personalization-actor-scoped.md) — client personalization is L2 `(app, station, actor)` `config.preference`, symmetric across Desktop/Mobile, hard-deleted on logout; no generic settings store.
+- [`invariants/messaging-single-timeline-table.md`](invariants/messaging-single-timeline-table.md) — chat messages have one `messaging_messages` content row; no pending/projections dual tables or UNION, unified time ordering/composite cursor, one-way 20261029→20261217 migration with pre-drop snapshot, recovery stays format 6.
 
 ### Pitfalls
 
@@ -269,6 +270,8 @@ Pick one based on intent:
 - [`pitfalls/peer-avatar-ephemeral-projection-flicker.md`](pitfalls/peer-avatar-ephemeral-projection-flicker.md) — the rotating station-resource projection token must never become the renderer avatar cache identity; the peer profile edge exposes canonical `avatar_identity` alongside the projected render URL.
 - [`pitfalls/device-inbox-poison-item-head-of-line-blocking.md`](pitfalls/device-inbox-poison-item-head-of-line-blocking.md) — a deterministically invalid inbox item (and an over-strict receiver invariant) must be quarantined and acked, never retried forever; submit must not inline the inbound drain.
 - [`pitfalls/acceptance-native-load-masquerades-as-input-failure.md`](pitfalls/acceptance-native-load-masquerades-as-input-failure.md) — high host load/disk pressure masquerades as AX -25204, rAF paint `hit:false`, restart `access_gate`, and (via synthetic PointerEvents lacking capture retarget) pointer-drag failure; diagnose layers before patching and never weaken guards.
+- [`pitfalls/extensions-settings-must-compose-ui-primitives.md`](pitfalls/extensions-settings-must-compose-ui-primitives.md) — Extensions settings must compose Field/TextField/Alert primitives; native control chrome and hand-painted danger text are rejected by `extensionsControls.test.ts` and the global ratchets.
+- [`pitfalls/rail-entry-prototype-must-pass-navigation-contract.md`](pitfalls/rail-entry-prototype-must-pass-navigation-contract.md) — a prototype-suggested rail entry (D21 `market` store) must not be wired as `pageId="applets"`; the owner-locked six-item rail and `navigationOwnership.test.ts` require an explicit contract amendment first.
 
 ### Playbooks
 

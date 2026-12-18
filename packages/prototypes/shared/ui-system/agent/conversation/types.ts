@@ -165,6 +165,8 @@ export interface ConversationMessage {
   requestDraft?: ComposerDraft;
   /** Browser-local prototype feedback. */
   feedback?: 'up' | 'down';
+  /** Set when this message was forwarded from another topic; labels the source. */
+  forwardedFrom?: string;
   /** Only recorded order is shown as a timeline; legacy flat messages keep their old view. */
   parts?: TurnPartView[];
   outputs?: OutputView[];

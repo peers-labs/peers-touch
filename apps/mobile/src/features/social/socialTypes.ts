@@ -85,6 +85,11 @@ export interface SocialMessage {
   }>;
   pinnedByPtid?: string;
   pinnedAtUnixMs?: number;
+  /** MP-D34/T7 local transport verdict detail, projected from the canonical
+   *  MessagingMessageProjection. Optional and backwards compatible. */
+  attemptCount?: number;
+  nextAttemptAtUnixMs?: number;
+  lastErrorCode?: string;
   encryptedPayload?: Uint8Array;
   attachments?: FriendMessageAttachment[];
 }

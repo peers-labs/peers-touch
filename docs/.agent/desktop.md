@@ -78,6 +78,17 @@ source ~/.cargo/env
 CI=false pnpm run tauri:build
 ```
 
+Desktop Rust unit tests — use the **serial** authority for the full
+`peers-touch-desktop` binary (parallel runs can flake on I/O/timing-sensitive
+SQLite/avatar/supervisor tests under load; see UEA follow-up P3-4):
+
+```bash
+# Full stable gate (--test-threads=1):
+tooling/scripts/check-desktop-rust-tests.sh
+# Fast targeted iteration (parallel is acceptable for one module):
+cd apps/desktop/src-tauri && cargo test --bin peers-touch-desktop <module>
+```
+
 ---
 
 ## 5. What This File Does Not Define

@@ -543,4 +543,41 @@ describe('mounted composer draft and completion lifetime', () => {
     expect(harness.discardAttachmentSource).not.toHaveBeenCalledWith('/staged/image.png');
     expect(input().value).toBe('Draft B');
   });
+
+  it('keeps a failed direct-open visible with the error and a retry action', async () => {
+    const previousSession = harness.state.activeSessionUlid;
+    harness.state.activeSessionUlid = '';
+    const onRetryDirect = vi.fn();
+    const intent = {
+      phase: 'failed' as const,
+      peerPtid: 'ptid:otepad',
+      federationId: 'peers',
+      federationName: 'Peers',
+      displayName: 'otepad',
+      username: 'otepad',
+      federatedHandle: '@otepad@station',
+      homeStationDomain: 'station',
+      homeStationPeerId: 'peer-station',
+      error: {
+        code: 'station_unreachable', title: 'title', message: 'station unreachable',
+        severity: 'error' as const, recoverable: true,
+      },
+    };
+    try {
+      await act(async () => root.render(
+        <UIProvider>
+          <ChatMessageArea directOpenIntent={intent} onRetryDirect={onRetryDirect} />
+        </UIProvider>,
+      ));
+      const failed = host.querySelector('[data-chat-direct-open-failed]');
+      expect(failed).not.toBeNull();
+      expect(failed?.textContent).toContain('station unreachable');
+      const retry = host.querySelector<HTMLButtonElement>('[data-chat-direct-open-retry]');
+      expect(retry).not.toBeNull();
+      await act(async () => retry!.click());
+      expect(onRetryDirect).toHaveBeenCalledOnce();
+    } finally {
+      harness.state.activeSessionUlid = previousSession;
+    }
+  });
 });

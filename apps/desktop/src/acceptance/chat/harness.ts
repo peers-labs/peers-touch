@@ -834,22 +834,22 @@ export function installAcceptanceHarness(): void {
 
     async messagePage({
       conversationId,
-      beforeSequence,
+      beforeCursor,
       limit = 50,
     }: {
       conversationId: string;
-      beforeSequence?: number;
+      beforeCursor?: string;
       limit?: number;
     }) {
       const page = await imServiceV1.messaging.listMessages(
         conversationId,
-        { beforeSequence, limit },
+        { beforeCursor, limit },
       );
       return {
         messageIds: page.messages.map(message => message.messageId),
         sequences: page.messages.map(message => message.eventSequence ?? 0),
         hasMore: page.hasMore,
-        nextBeforeSequence: page.nextBeforeSequence ?? null,
+        nextBeforeCursor: page.nextBeforeCursor ?? null,
       };
     },
 

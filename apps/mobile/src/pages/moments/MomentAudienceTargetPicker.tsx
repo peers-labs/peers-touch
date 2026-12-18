@@ -6,6 +6,7 @@ import {
   ShieldCheck,
   UsersRound,
 } from 'lucide-react';
+import { TextField } from '@peers-touch/ui';
 
 import { useMobileI18n } from '../../app/mobileI18n';
 import { useMobilePageDisposal } from '../../components/mobilePageLifetime';
@@ -175,11 +176,13 @@ export function MomentAudienceTargetPicker({
           <div className="moment-audience-target-search">
             <label>
               <Search size={17} />
-              <input
+              <TextField
                 value={query}
                 data-acceptance-id="social-audience-people-search"
                 aria-label={t('mobile.moments.audience.searchPeople')}
                 placeholder={t('mobile.moments.audience.searchPeople')}
+                framing="inline-edit"
+                style={{ flex: 1, minWidth: 0 }}
                 onChange={(event) => setQuery(event.target.value)}
               />
             </label>
