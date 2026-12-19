@@ -173,7 +173,7 @@ export const OUTPUT_EXAMPLES: readonly ConversationMessage[] = [
   { id: 'ex-user', turnId: 'ex-turn', role: 'user', status: 'completed', timestamp: '示例',
     content: '整理这一轮的执行过程和产出，给我可以阅读、查看、播放和下载的结果。' },
   { id: 'ex-answer', turnId: 'ex-turn', role: 'assistant', status: 'completed', timestamp: '示例',
-    model: '原型模拟', content: final, parts, outputs },
+    model: '原型模拟', turnDurationMs: 426000, content: final, parts, outputs },
   { id: 'ex-user-recovery', turnId: 'ex-recovery', role: 'user', status: 'completed', timestamp: '示例',
     content: '文件正在加载或暂时失效时，保留回答，也保留重新获取的入口。' },
   { id: 'ex-recovery', turnId: 'ex-recovery', role: 'assistant', status: 'cancelled', timestamp: '示例',
@@ -224,6 +224,7 @@ export const OUTPUT_EXAMPLES: readonly ConversationMessage[] = [
   { id: 'ex-user-question', turnId: 'ex-question', role: 'user', status: 'completed', timestamp: '示例',
     content: '从两种交付格式里选择一种。' },
   { id: 'ex-question', turnId: 'ex-question', role: 'assistant', status: 'completed', timestamp: '示例',
+    turnDurationMs: 487000,
     content: '请选定交付格式。',
     parts: [
       { id: 'question-text', kind: 'text', phase: 'progress', text: '两种格式都可以交付，请选择本次使用的格式。' },

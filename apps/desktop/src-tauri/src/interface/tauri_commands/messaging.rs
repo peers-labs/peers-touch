@@ -77,7 +77,7 @@ pub struct MessagingMentionInput {
 pub struct MessagingListMessagesInput {
     pub conversation_id: String,
     #[serde(default)]
-    pub before_sequence: Option<i64>,
+    pub before_cursor: Option<String>,
     #[serde(default = "default_message_page_limit")]
     pub limit: usize,
     #[serde(default)]
@@ -1236,11 +1236,30 @@ pub fn messaging_create_direct(
             Ok(conversation_id) => conversation_id,
             Err(error) => return AppResult::fail(ErrorCode::InternalError, error, None),
         };
+    // Project the brand-new conversation immediately. A newly created empty
+    // direct (especially a federated contact) has no inbox event, so the
+    // drain alone never writes messaging_conversations; without this the
+    // session list omits it and the first send fails with "conversation
+    // projection is unavailable". Failure here is non-fatal: creation is
+    // durable and the frontend bridge / later hydration can still recover.
+    if let Err(error) = crate::messaging::hydrate_created_conversation(
+        &engine,
+        &token,
+        &conversation_id,
+    ) {
+        tracing::warn!(error = %error, peer = %input.peer_ptid, "created direct conversation projection hydration failed");
+    }
+    // The conversation is durably created on Station above. Projection drain
+    // and profile wake are best-effort follow-ups: a transient Station error
+    // here must not turn a successful creation into a dead-end "open failed"
+    // (the frontend reloads sessions and the event stream catches up). This
+    // mirrors messaging_create_group, which already treats wake failure as a
+    // warning after durable preparation.
     if let Err(error) = engine.drain_once(&token, 100) {
-        return AppResult::fail(ErrorCode::InternalError, error, None);
+        tracing::warn!(error = %error, peer = %input.peer_ptid, "direct conversation drain failed after create");
     }
     if let Err(error) = state.messaging_engines.wake_profile(&account_id) {
-        return AppResult::fail(ErrorCode::InternalError, error, None);
+        tracing::warn!(error = %error, "messaging direct lifecycle wake failed after durable creation");
     }
     AppResult::success(json!({
         "conversation_id": conversation_id,
@@ -2814,7 +2833,7 @@ pub(crate) fn messaging_list_messages_result(
             None,
         );
     }
-    if input.anchor_message_id.is_some() && input.before_sequence.is_some() {
+    if input.anchor_message_id.is_some() && input.before_cursor.is_some() {
         return AppResult::fail(
             ErrorCode::InvalidArgument,
             "anchor and cursor are mutually exclusive",
@@ -2825,7 +2844,7 @@ pub(crate) fn messaging_list_messages_result(
         Some(anchor) => engine.message_anchor_page(&input.conversation_id, anchor, input.limit),
         None => engine.conversation_message_page(
             &input.conversation_id,
-            input.before_sequence,
+            input.before_cursor.as_deref(),
             input.limit,
         ),
     };
@@ -2836,7 +2855,7 @@ pub(crate) fn messaging_list_messages_result(
     AppResult::success(json!({
         "messages": page.messages.iter().map(message_projection_json).collect::<Vec<_>>(),
         "has_more": page.has_more,
-        "next_before_sequence": page.next_before_sequence,
+        "next_before_cursor": page.next_before_cursor,
     }))
 }
 

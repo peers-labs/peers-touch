@@ -121,4 +121,52 @@ describe('Recovery rendered actions and feedback', () => {
     await act(async () => { finish(); });
     expect(retry.getAttribute('aria-busy')).toBeNull();
   });
+
+  it('hides local file markers and export action for hosts without them', () => {
+    render();
+    expect(container.querySelector('[data-recovery-local-phrase]')).toBeNull();
+    expect(container.querySelector('[data-recovery-local-file]')).toBeNull();
+    expect(container.querySelector('[data-recovery-export-file]')).toBeNull();
+  });
+
+  it('renders never-generated / never-saved local markers', () => {
+    render({ local: { phraseGenerated: false, backupFileSaved: false } });
+    expect(container.querySelector('[data-recovery-local-phrase]')?.textContent).toContain('尚未生成');
+    expect(container.querySelector('[data-recovery-local-file]')?.textContent).toContain('尚未保存');
+  });
+
+  it('renders generated/saved markers independently of the chosen path', () => {
+    render({ local: {
+      phraseGenerated: true, phraseGeneratedAt: 1_700_000_000_000,
+      backupFileSaved: true, backupFileSavedAt: 1_700_000_001_000,
+    } });
+    expect(container.querySelector('[data-recovery-local-phrase]')?.textContent).toContain('已生成');
+    expect(container.querySelector('[data-recovery-local-file]')?.textContent).toContain('已保存');
+  });
+
+  it('keeps the phrase confirmation available while a Station backup is pending', () => {
+    const words = Array.from({ length: 24 }, (_, i) => `word${i}`);
+    render({ pending: { revisionId: 'reserved', recoveryEpoch: 1, receiptVerified: true } },
+      { words, phraseSaved: false, onExportFile: vi.fn() });
+    const checkbox = container.querySelector<HTMLInputElement>('[data-recovery-saved] input')
+      ?? container.querySelector<HTMLButtonElement>('[data-recovery-saved]');
+    expect(checkbox?.getAttribute('aria-disabled')).not.toBe('true');
+    expect(container.querySelector('[data-recovery-export-file]')).not.toBeNull();
+  });
+
+  it('gates the file export on a generated and confirmed phrase', () => {
+    const onExportFile = vi.fn();
+    render({ local: { phraseGenerated: true, backupFileSaved: false } }, { onExportFile });
+    const exportButton = button('[data-recovery-export-file]');
+    expect(exportButton.textContent).toContain('保存加密备份文件');
+    expect(disabled('[data-recovery-export-file]')).toBe(true);
+
+    const words = Array.from({ length: 24 }, (_, i) => `word${i}`);
+    render({}, { words, onExportFile });
+    expect(disabled('[data-recovery-export-file]')).toBe(true);
+    render({}, { words, phraseSaved: true, onExportFile });
+    expect(disabled('[data-recovery-export-file]')).toBe(false);
+    act(() => button('[data-recovery-export-file]').click());
+    expect(onExportFile).toHaveBeenCalledOnce();
+  });
 });

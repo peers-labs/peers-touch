@@ -192,6 +192,9 @@ vi.mock('./desktop_api', () => ({
     presenceNotify: mocks.presenceNotify,
     presenceQuery: mocks.presenceQuery,
   },
+  // A transitive runtime import (agent error classification) references this
+  // named constant; mirror the canonical wire value from desktop_api.
+  AGENT_TOOL_LOOP_BUDGET_EXHAUSTED_ERROR_TYPE: 'TOOL_LOOP_BUDGET_EXHAUSTED',
 }));
 
 describe('social realtime group membership side effects', () => {

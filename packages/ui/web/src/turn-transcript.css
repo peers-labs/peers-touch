@@ -21,6 +21,18 @@
 .pt-turn-transcript__record[open] .pt-turn-transcript__chevron { transform: rotate(90deg); }
 .pt-turn-transcript__duration { color: var(--pt-secondary); white-space: nowrap; }
 .pt-turn-transcript__status { color: var(--pt-muted); }
+.pt-turn-transcript__leading {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  /* The metadata row owns its internal gaps; keep it from stretching the
+     disclosure line or pushing the duration/chevron off the edge. */
+  flex: 0 1 auto;
+}
+.pt-turn-transcript__trigger--with-leading {
+  gap: var(--pt-space-sm);
+  width: 100%;
+}
 .pt-turn-transcript__process {
   padding: var(--pt-space-xs) 0 var(--pt-space-sm);
   min-width: 0;

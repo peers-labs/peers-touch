@@ -39,6 +39,7 @@ pub mod oss;
 pub mod presence;
 pub mod profile;
 pub mod provider;
+pub mod recovery_local_state;
 pub mod runtime_evidence;
 pub mod runtime_diagnostics;
 pub mod search;

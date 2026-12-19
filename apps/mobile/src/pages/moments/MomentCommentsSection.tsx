@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Icon, IconButton, MomentCommentRow } from '@peers-touch/ui';
+import { Button, Icon, IconButton, MomentCommentRow, TextField } from '@peers-touch/ui';
 
 import { notifySuccess } from '../../app/feedback/mobileFeedback';
 import { useMobileI18n } from '../../app/mobileI18n';
@@ -582,10 +582,12 @@ export function MomentCommentsSection({
                 className="moments-comment-input-field"
                 data-replying={Boolean(replyTarget)}
               >
-                <input
+                <TextField
                   value={commentText}
                   data-acceptance-id="social-comment-input"
                   aria-label={t('mobile.moments.comment.title')}
+                  framing="inline-edit"
+                  style={{ flex: 1, minWidth: 0, width: '100%' }}
                   onChange={(event) => setCommentText(event.target.value)}
                   placeholder={
                     replyTarget
@@ -626,10 +628,12 @@ export function MomentCommentsSection({
                 className="moments-comment-input-field"
                 data-replying={Boolean(replyTarget)}
               >
-                <input
+                <TextField
                   value={commentText}
                   data-acceptance-id="social-comment-input"
                   aria-label={t('mobile.moments.comment.title')}
+                  framing="inline-edit"
+                  style={{ flex: 1, minWidth: 0, width: '100%' }}
                   onChange={(event) => setCommentText(event.target.value)}
                   placeholder={
                     replyTarget

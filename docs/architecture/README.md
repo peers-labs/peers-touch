@@ -46,6 +46,7 @@
 | `bot` | domains | Peers-Touch Bot Team | [design.md](./domains/bot/design.md) | [6](./engineering/architecture-governance/architecture-modules.json) |
 | `chat-group-calling` | domains | Chat Product Team | [design.md](./domains/chat/calling/group/design.md) | [7](./engineering/architecture-governance/architecture-modules.json) |
 | `chat-storage-governance` | domains | Device Messaging Engine | [design.md](./domains/chat/storage-governance/design.md) | [18](./engineering/architecture-governance/architecture-modules.json) |
+| `federation-governance` | domains | Architecture Team | [design.md](./domains/federation/design.md) | [3](./engineering/architecture-governance/architecture-modules.json) |
 | `mobile-scan-login` | domains | Identity and Access | [design.md](./domains/identity/mobile-scan-login/design.md) | [6](./engineering/architecture-governance/architecture-modules.json) |
 | `oauth-login-broker` | domains | Identity and Access | [design.md](./domains/identity/oauth-login-broker/design.md) | [2](./engineering/architecture-governance/architecture-modules.json) |
 | `search` | domains | Search / Client / Station | [search.reuse-topology](./domains/search/architecture.svg) | [6](./engineering/architecture-governance/architecture-modules.json) |

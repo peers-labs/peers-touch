@@ -49,10 +49,10 @@ export {
 } from './piano-conversation-index';
 export type { PianoConversationRailProps, PianoRailMetrics } from './piano-conversation-index';
 export { ConversationTools } from './conversation-tools';
-export { ComposerResourceControls, ComposerResourcePicker, ComposerResourceStrip, ComposerExecutionSpace } from './composer-resource-controls';
+export { ComposerResourceControls, ComposerResourcePicker, ComposerResourceStrip, ComposerExecutionSpace, ExecutionSpaceSelect } from './composer-resource-controls';
 export { ComposerModelPicker, type ComposerModelChoice, type ComposerModelPickerProps } from './composer-model-picker';
 export type { ComposerResourceControlsProps, ComposerResourcePickerProps, ComposerResourceItem, ComposerResourceView,
-  ComposerPluginFamily, ComposerPluginAction } from './composer-resource-controls';
+  ComposerPluginFamily, ComposerPluginAction, ExecutionSpaceSelectProps } from './composer-resource-controls';
 export type { ConversationToolsProps, ConversationTool, ConversationSearchResult } from './conversation-tools';
 export { BrowserSurface } from './browser-surface';
 export type { BrowserSurfaceProps, BrowserSurfaceTab, BrowserSurfaceShortcut } from './browser-surface';

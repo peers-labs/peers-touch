@@ -110,7 +110,7 @@ function captureLoadedTarget(originalRequestId: string) {
     // Preserve what the original owner knows, including absent paging metadata.
     window: {
       loaded: social.messages[conversationId] !== undefined, loading: social.loading,
-      hasMore: social.messageHasMore[conversationId], nextBeforeSequence: social.messageNextBeforeSequence[conversationId],
+      hasMore: social.messageHasMore[conversationId], nextBeforeCursor: social.messageNextBeforeCursor[conversationId],
       loadingMore: social.messageLoadingMore[conversationId],
     },
     threadWindow: threadKey ? {

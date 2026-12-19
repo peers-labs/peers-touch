@@ -231,7 +231,8 @@ export interface MessagingConversationSummary {
 export interface MessagingMessagePage {
   messages: MessagingProjection[]
   hasMore: boolean
-  nextBeforeSequence?: number
+  /** Opaque keyset cursor (timeline_at, event_sequence, message_id); pass back as beforeCursor. */
+  nextBeforeCursor?: string
 }
 
 export interface MessagingCommandStatus {
@@ -313,7 +314,7 @@ export interface MessagingServiceContract {
   sendIntentStatus(sendIntentId: string): Promise<MessagingSendIntentStatus>
   listMessages(
     conversationId: string,
-    options?: { beforeSequence?: number; limit?: number; anchorMessageId?: string },
+    options?: { beforeCursor?: string; limit?: number; anchorMessageId?: string },
   ): Promise<MessagingMessagePage>
   listServiceMessages(
     conversationId: string,
@@ -321,7 +322,7 @@ export interface MessagingServiceContract {
   retryMessage(
     conversationId: string,
     messageId: string,
-  ): Promise<{ commandId?: string; messageId: string; state: 'pending' | 'retrying' | 'redriving' }>
+  ): Promise<{ commandId?: string; messageId: string; state: 'pending' | 'retrying' | 'redriving' | 'failed' }>
   listThreadMessages(
     conversationId: string,
     threadRootMessageId: string,

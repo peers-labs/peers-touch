@@ -4,6 +4,7 @@ import { Flexbox } from 'react-layout-kit';
 import { WindowDragRegion } from '../components/shell/WindowDragRegion';
 import { toast } from '@lobehub/ui';
 import { Typography, Spin, Alert, theme } from 'antd';
+import { TextField } from '@peers-touch/ui';
 import {
   Bot,
   ChartCandlestick,
@@ -180,35 +181,16 @@ export function AppletsPage({ onNavigate }: { onNavigate?: (page: Page) => void 
         gap={10}
         style={{ paddingBottom: 10, flexShrink: 0 }}
       >
-        <label
-          style={{
-            height: 36,
-            width: 'min(320px, calc(100% - 56px))',
-            display: 'flex',
-            alignItems: 'center',
-            gap: 8,
-            padding: '0 10px',
-            borderRadius: token.borderRadius,
-            border: `1px solid ${token.colorBorderSecondary}`,
-            background: token.colorBgContainer,
-            color: token.colorTextTertiary,
-          }}
-        >
-          <Search size={16} />
-          <input
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder={t('applet.page.searchPlaceholder')}
-            style={{
-              width: '100%',
-              border: 0,
-              outline: 'none',
-              background: 'transparent',
-              color: token.colorText,
-              fontSize: 13,
-            }}
-          />
-        </label>
+        <TextField
+          appearance="search"
+          density="normal"
+          value={query}
+          onValueChange={setQuery}
+          placeholder={t('applet.page.searchPlaceholder')}
+          leading={<Search size={16} />}
+          aria-label={t('applet.page.searchPlaceholder')}
+          style={{ width: 'min(320px, calc(100% - 56px))', flex: '0 0 auto' }}
+        />
 
         <div ref={importMenuRef} style={{ position: 'relative' }}>
           <button

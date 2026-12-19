@@ -353,8 +353,8 @@ export function Segmented<T extends string | number>({ options, value, onValueCh
       emphasis="quiet" aria-pressed={value === option.value}
       availability={disabled ? { kind: 'disabled', reason: 'Selection is unavailable' } : option.availability}
       {...option.attributes}
-      aria-label={collapsed ? textLabel : option.attributes?.['aria-label']}
-      title={collapsed ? textLabel : option.attributes?.title}
+      aria-label={collapsed ? textLabel ?? option.attributes?.['aria-label'] : option.attributes?.['aria-label']}
+      title={collapsed ? textLabel ?? option.attributes?.title : option.attributes?.title}
       onActivate={() => onValueChange?.(option.value)}>{option.leading}<span className="pt-segmented__label">{option.label}</span></Button>; })}
   </div>;
 }

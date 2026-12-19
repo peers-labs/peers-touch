@@ -348,7 +348,9 @@
   display: flex;
 }
 .sc-settings__sidebar {
-  width: 190px;
+  /* Sized for the longest bold section label ("Command Palette") plus icon,
+     button padding and the reserved scrollbar lane; labels stay one line. */
+  width: 208px;
   flex-shrink: 0;
   /* Level-2 zone: subtle fill, separated from the white content region by
      tonal step alone — no border-right hairline (north-star grammar #2). */
@@ -395,6 +397,12 @@
   width: 100%;
   justify-content: flex-start;
   gap: 10px;
+  /* Section labels are single-line rows; the shared Button defaults to
+     white-space: normal, which wrapped the bold "Command Palette" item. */
+  white-space: nowrap;
+}
+.sc-settings__side .pt-button-content > svg {
+  flex-shrink: 0;
 }
 .sc-settings__side.pt-button:hover {
   background: color-mix(in srgb, var(--pt-text) 4.5%, transparent);
@@ -1576,23 +1584,8 @@
   justify-content: center;
   color: var(--pt-primary);
 }
-.sc-pin-input {
-  width: 44px;
-  height: 48px;
-  text-align: center;
-  font-size: 20px;
-  font-weight: 600;
-  border-radius: 10px;
-  border: 1.5px solid var(--pt-border);
-  background: var(--pt-surface);
-  outline: none;
-  caret-color: var(--pt-primary);
-  transition: border-color 0.2s ease;
-}
-.sc-pin-input:focus,
-.sc-pin-input[data-filled='true'] {
-  border-color: var(--pt-primary);
-}
+/* PIN digit cells are owned by the canonical components/common/PinInput
+   primitive (inline token styles matching this former .sc-pin-input contract). */
 .sc-tools-alert {
   margin-bottom: 12px;
 }

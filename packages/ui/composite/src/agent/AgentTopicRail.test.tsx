@@ -102,7 +102,6 @@ describe('Compact Topic menu and toolbar affordances', () => {
     expect([...toolbar.querySelectorAll('[data-action-id]')].map(node =>
       node.getAttribute('data-action-id'))).toEqual([
       'agent.topic.create', 'agent.topic.batch-select', 'agent.topic.search-open',
-      'agent.topic.filter-reserved', 'agent.topic.collapse-header',
     ]);
     const title = toolbar.querySelector('.pa-topics__title')!;
     expect(title).not.toBeNull();
@@ -117,24 +116,10 @@ describe('Compact Topic menu and toolbar affordances', () => {
     expect(host.querySelector('[data-action-id="agent.topic.collapse"]')).not.toBeNull();
   });
 
-  it('keeps filter reserved with a concrete reason and never activates it', async () => {
-    await render(rows);
-    const filter = host.querySelector<HTMLButtonElement>(
-      '[data-action-id="agent.topic.filter-reserved"]',
-    )!;
-    expect(filter).not.toBeNull();
-    expect(filter.getAttribute('aria-disabled')).toBe('true');
-    expect(filter.getAttribute('title')).toBe('agent.topic.filterReserved');
-    expect(filter.textContent).toContain('agent.topic.filterReserved');
-    await act(async () => filter.click());
-    // The reserved control must not open search or any filter surface.
-    expect(host.querySelector('input[aria-label="agent.topic.search"]')).toBeNull();
-  });
-
-  it('collapses the rail through the header panel toggle', async () => {
+  it('collapses the rail through the bottom dock toggle', async () => {
     const onToggle = vi.fn();
-    await render(rows, undefined, { onToggle });
-    await click('agent.topic.collapse-header');
+    await render(rows, undefined, { fullWidth: false, onToggle });
+    await click('agent.topic.collapse');
     expect(onToggle).toHaveBeenCalledOnce();
   });
 

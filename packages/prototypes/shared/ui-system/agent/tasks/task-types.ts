@@ -72,6 +72,10 @@ export interface Artifact {
 
 export interface Task {
   id: string;
+  /** Prototype-only owning agent scope for the work tree; not a Station contract. */
+  agentId?: string;
+  /** Bound working/execution directory (WORKSPACE_CHOICES id). Tasks require one. */
+  workspaceId?: string;
   title: string;
   goal: string;
   acceptance: string;

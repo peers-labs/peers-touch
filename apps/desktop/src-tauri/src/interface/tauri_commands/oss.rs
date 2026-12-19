@@ -346,38 +346,57 @@ pub(crate) fn capture_screenshot_to_temp_file() -> Result<std::path::PathBuf, Ap
             )
         })?;
 
-    if !output.status.success() {
-        let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
-        let reason = if stderr.contains("could not create image from display")
-            || stderr.to_ascii_lowercase().contains("screen")
-        {
-            "capture_permission_or_display_failed"
-        } else {
-            "capture_cancelled_or_failed"
-        };
-        return Err(AppResult::fail(
-            ErrorCode::InvalidArgument,
-            if stderr.is_empty() {
-                "screenshot capture failed".to_string()
-            } else {
-                format!("screenshot capture failed: {stderr}")
-            },
-            Some(serde_json::json!({
-                "reason": reason,
-                "exit_code": output.status.code(),
-                "stderr": stderr,
-            })),
-        ));
+    let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+    let image_present = std::fs::metadata(&path)
+        .map(|meta| meta.len() > 0)
+        .unwrap_or(false);
+    if image_present {
+        return Ok(path);
     }
 
-    match std::fs::metadata(&path) {
-        Ok(meta) if meta.len() > 0 => Ok(path),
-        _ => Err(AppResult::fail(
-            ErrorCode::InvalidArgument,
-            "screenshot produced no image",
-            Some(serde_json::json!({ "reason": "empty_output" })),
-        )),
+    // Interactive capture (`screencapture -i`) writes no image when the user
+    // dismisses the selection. That is a normal cancel and must stay silent;
+    // permission/display and unexpected diagnostics remain actionable.
+    let reason = classify_capture_no_image(output.status.success(), &stderr);
+    let message = if reason == "capture_cancelled" {
+        "screenshot capture cancelled".to_string()
+    } else {
+        format!("screenshot capture failed: {stderr}")
+    };
+    Err(AppResult::fail(
+        ErrorCode::InvalidArgument,
+        message,
+        Some(serde_json::json!({
+            "reason": reason,
+            "exit_code": output.status.code(),
+            "stderr": stderr,
+        })),
+    ))
+}
+
+/// Classify an interactive `screencapture -i` outcome that produced no image.
+/// Pure so the cancel/permission/failure distinction is unit-testable.
+fn classify_capture_no_image(exit_success: bool, stderr: &str) -> &'static str {
+    let lower = stderr.to_ascii_lowercase();
+    if lower.contains("could not create image from display")
+        || lower.contains("screen recording")
+        || lower.contains("permission")
+        || lower.contains("screen")
+    {
+        return "capture_permission_or_display_failed";
     }
+    // A successful tool exit with no image means the interactive selection
+    // was dismissed (this macOS build exits 0 on Esc without writing a file).
+    if exit_success {
+        return "capture_cancelled";
+    }
+    // Non-zero exit with empty diagnostics is also a plain cancel.
+    if stderr.trim().is_empty() {
+        return "capture_cancelled";
+    }
+    // A non-empty diagnostic that is not a permission/display issue is a real
+    // failure worth surfacing.
+    "capture_cancelled_or_failed"
 }
 
 #[cfg(target_os = "macos")]
@@ -697,4 +716,43 @@ pub fn oss_invalidate_cache(
     state: State<'_, Arc<AppState>>,
 ) -> AppResult<StubPayload> {
     application_oss::oss_invalidate_cache(state.station.client(), &input.uri)
+}
+
+#[cfg(test)]
+mod capture_classification_tests {
+    use super::classify_capture_no_image;
+
+    #[test]
+    fn empty_diagnostics_are_user_cancel() {
+        // Esc/dismiss with non-zero exit and empty stderr.
+        assert_eq!(classify_capture_no_image(false, ""), "capture_cancelled");
+        assert_eq!(classify_capture_no_image(false, "   \n"), "capture_cancelled");
+    }
+
+    #[test]
+    fn successful_exit_without_image_is_cancel() {
+        // This macOS build exits 0 on Esc but writes no file.
+        assert_eq!(classify_capture_no_image(true, ""), "capture_cancelled");
+        assert_eq!(classify_capture_no_image(true, "  "), "capture_cancelled");
+    }
+
+    #[test]
+    fn display_permission_errors_stay_actionable() {
+        assert_eq!(
+            classify_capture_no_image(false, "could not create image from display"),
+            "capture_permission_or_display_failed"
+        );
+        assert_eq!(
+            classify_capture_no_image(false, "screen recording permission denied"),
+            "capture_permission_or_display_failed"
+        );
+    }
+
+    #[test]
+    fn unexpected_diagnostic_failure_still_reports() {
+        assert_eq!(
+            classify_capture_no_image(false, "some unexpected tool error"),
+            "capture_cancelled_or_failed"
+        );
+    }
 }

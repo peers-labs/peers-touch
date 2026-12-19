@@ -21,6 +21,7 @@ import {
   desktopInstallSettingsForPlatform,
   desktopInstallTauriArguments,
   desktopInstallTauriConfig,
+  resolveDesktopWorktree,
 } from './desktop-install.mjs';
 
 export {
@@ -34,6 +35,7 @@ export {
   linuxDesktopEntry,
   linuxDesktopLauncher,
   replaceDesktopApplication,
+  resolveDesktopWorktree,
   signDesktopApplication,
 } from './desktop-install.mjs';
 
@@ -936,10 +938,12 @@ export async function installDesktop(
       { platform },
     );
   }
+  const worktree = resolveDesktopWorktree(root, environment);
   const settings = desktopInstallSettingsForPlatform(
     platform,
     environment,
     homeDirectory,
+    worktree,
   );
   const values = desktopInstallValues(root, homeDirectory);
   const pnpm = findExecutable('pnpm', environment);

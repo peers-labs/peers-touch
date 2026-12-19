@@ -2,6 +2,7 @@ import {
   lazy,
   Suspense,
   type ComponentPropsWithoutRef,
+  type CSSProperties,
   useCallback,
   useEffect,
   useMemo,
@@ -814,26 +815,20 @@ function DocumentEditor({
       >
         {label}
       </div>
-      <textarea
+      <TextArea
         value={value}
         aria-label={label}
-        onChange={(event) => onChange(event.target.value)}
+        onValueChange={onChange}
         onBlur={onBlur}
+        framing="embedded"
+        minimumRows={10}
         style={{
           flex: 1,
-          width: '100%',
           minHeight: 280,
-          padding: '12px 14px',
-          resize: 'none',
-          border: 0,
-          outline: 'none',
           background: token.colorBgContainer,
-          color: token.colorText,
           fontFamily: "'JetBrains Mono', 'Fira Code', monospace",
-          fontSize: 13,
-          lineHeight: 1.65,
-          boxSizing: 'border-box',
-        }}
+          '--pt-textarea-min-height': '280px',
+        } as CSSProperties}
       />
     </section>
   );

@@ -61,7 +61,7 @@ type issueResponse struct {
 }
 
 // Issue handles POST /plugin-gateway/tokens.
-func (h *Handler) Issue(_ context.Context, c *app.RequestContext) {
+func (h *Handler) Issue(ctx context.Context, c *app.RequestContext) {
 	subject := h.Subject(c)
 	if subject == "" {
 		writeJSON(c, http.StatusUnauthorized, map[string]any{
@@ -79,7 +79,7 @@ func (h *Handler) Issue(_ context.Context, c *app.RequestContext) {
 	if h.RoleExtractor != nil {
 		role = h.RoleExtractor(c)
 	}
-	token, claims, err := h.Service.Issue(gateway.IssueInput{
+	token, claims, err := h.Service.Issue(ctx, gateway.IssueInput{
 		PluginID: req.PluginID, PluginVersion: req.PluginVersion, Installation: req.Installation,
 		SubjectPTID: subject, DeviceID: req.DeviceID, Scopes: req.Scopes, TTL: ttl, Role: role,
 	})
@@ -115,7 +115,7 @@ type adjudicateRequest struct {
 
 // Adjudicate handles POST /plugin-gateway/adjudicate. The delegated token is
 // read from the Authorization: Bearer header.
-func (h *Handler) Adjudicate(_ context.Context, c *app.RequestContext) {
+func (h *Handler) Adjudicate(ctx context.Context, c *app.RequestContext) {
 	token := bearerToken(string(c.GetHeader("Authorization")))
 	if token == "" {
 		writeDecision(c, http.StatusUnauthorized, gateway.Decision{
@@ -139,7 +139,7 @@ func (h *Handler) Adjudicate(_ context.Context, c *app.RequestContext) {
 		call.EPTrustConfigured = true
 		call.EPTrustCeiling = gateway.TrustTier(*req.EPTrustCeiling)
 	}
-	decision := h.Service.Adjudicate(token, call)
+	decision := h.Service.Adjudicate(ctx, token, call)
 	status := http.StatusForbidden
 	switch decision.Code {
 	case gateway.CodeAllow:

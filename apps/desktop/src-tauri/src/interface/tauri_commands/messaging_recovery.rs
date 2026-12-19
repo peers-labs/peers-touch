@@ -236,11 +236,23 @@ pub fn messaging_recovery_generate_phrase(
     state: State<'_, Arc<AppState>>,
     window: Window,
 ) -> AppResult<StubPayload> {
-    if let Err(error) = require_session(&state, &window) {
-        return error;
-    }
+    let session = match require_session(&state, &window) {
+        Ok(session) => session,
+        Err(error) => return error,
+    };
     match crypto::generate_recovery_mnemonic() {
         Ok(phrase) => {
+            // Record only that a phrase was generated; the phrase itself is
+            // never persisted. Best-effort: a marker failure must not hide
+            // the freshly generated words from the user.
+            let mut local =
+                crate::application::recovery_local_state::load(&session.actor_ptid);
+            local.mark_phrase_generated(crate::messaging::now_unix_ms());
+            if let Err(error) =
+                crate::application::recovery_local_state::save(&session.actor_ptid, &local)
+            {
+                tracing::warn!(%error, "failed to persist phrase-generated marker");
+            }
             let words = phrase.split_whitespace().collect::<Vec<_>>();
             to_stub(
                 "messaging_recovery_generate_phrase",
@@ -253,6 +265,143 @@ pub fn messaging_recovery_generate_phrase(
             None,
         ),
     }
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct MessagingRecoveryExportInput {
+    recovery_phrase: String,
+}
+
+/// Build the same self-contained encrypted envelope used for Station upload
+/// and write it to a user-chosen local file. This never contacts Station and
+/// never runs recovery-key publication, so it stays available even when the
+/// Secure Content supervisor is inactive.
+async fn export_recovery_file(
+    input: MessagingRecoveryExportInput,
+    state: &State<'_, Arc<AppState>>,
+    window: &Window,
+) -> AppResult<StubPayload> {
+    let recovery_phrase = Zeroizing::new(input.recovery_phrase);
+    let session = match require_session(state, window) {
+        Ok(session) => session,
+        Err(error) => return error,
+    };
+    if let Err(error) = validate_recovery_phrase(&recovery_phrase) {
+        return AppResult::fail(
+            ErrorCode::InvalidArgument,
+            format!("invalid recovery phrase: {error}"),
+            None,
+        );
+    }
+    let engine = match state.messaging_engines.get(&session.account_id) {
+        Ok(Some(engine)) => engine,
+        Ok(None) => {
+            return AppResult::fail(
+                ErrorCode::InternalError,
+                "encrypted backup requires an active profile engine",
+                None,
+            )
+        }
+        Err(error) => return AppResult::fail(ErrorCode::InternalError, error, None),
+    };
+    let version = match engine.store().device_enrollment() {
+        Ok(Some(enrollment)) => enrollment.certificate.observed_profile_version,
+        Ok(None) => {
+            return AppResult::fail(
+                ErrorCode::Conflict,
+                "Recovery requires a verified device enrollment",
+                None,
+            )
+        }
+        Err(error) => return AppResult::fail(ErrorCode::InternalError, error, None),
+    };
+    let archive = match engine.build_recovery_archive(version) {
+        Ok(archive) => archive,
+        Err(error) => {
+            return AppResult::fail(
+                ErrorCode::InternalError,
+                format!("failed to build recovery archive: {error}"),
+                None,
+            )
+        }
+    };
+    let now_ms = crate::messaging::now_unix_ms();
+    let revision_id = Ulid::new().to_string();
+    // A standalone file is self-contained; epoch 1 is bound inside the
+    // envelope and is sufficient for offline decode/restore.
+    let encoded = match messaging_core::recovery::encode_recovery_revision(
+        &messaging_core::recovery::CanonicalRecoveryKdf,
+        &recovery_phrase,
+        &revision_id,
+        &engine.endpoint().device_id,
+        now_ms,
+        1,
+        &archive,
+    ) {
+        Ok(encoded) => encoded,
+        Err(error) => {
+            return AppResult::fail(
+                ErrorCode::InternalError,
+                format!("failed to encrypt recovery archive: {error}"),
+                None,
+            )
+        }
+    };
+    let sha256_hex = hex::encode(encoded.sha256);
+    let default_name = format!("peers-recovery-{revision_id}.json");
+    let Some(destination) =
+        crate::infrastructure::native_file_dialog::save_single_file(default_name).await
+    else {
+        return to_stub(
+            "messaging_recovery_export_file",
+            json!({ "cancelled": true }),
+        );
+    };
+    if let Err(error) = std::fs::write(&destination, &encoded.bytes) {
+        return AppResult::fail(
+            ErrorCode::InternalError,
+            format!("failed to write encrypted backup file: {error}"),
+            None,
+        );
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(&destination, std::fs::Permissions::from_mode(0o600));
+    }
+    // Record only that a file was saved; the destination path is deliberately
+    // not persisted so the status is independent of the chosen location.
+    let mut local = crate::application::recovery_local_state::load(&session.actor_ptid);
+    local.mark_file_saved(now_ms, &revision_id, &sha256_hex);
+    if let Err(error) =
+        crate::application::recovery_local_state::save(&session.actor_ptid, &local)
+    {
+        tracing::warn!(%error, "failed to persist file-saved marker");
+    }
+    let file_name = destination
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or("peers-recovery.json")
+        .to_string();
+    to_stub(
+        "messaging_recovery_export_file",
+        json!({
+            "cancelled": false,
+            "fileName": file_name,
+            "revisionId": revision_id,
+            "savedAtUnixMs": now_ms,
+        }),
+    )
+}
+
+#[tauri::command]
+pub async fn messaging_recovery_export_file(
+    input: MessagingRecoveryExportInput,
+    state: State<'_, Arc<AppState>>,
+    window: Window,
+) -> Result<AppResult<StubPayload>, String> {
+    Ok(export_recovery_file(input, &state, &window).await)
 }
 
 #[tauri::command]
@@ -867,10 +1016,17 @@ pub fn messaging_recovery_status(
     {
         return AppResult::fail(ErrorCode::Conflict, "Recovery account or Station changed", None);
     }
+    let local = crate::application::recovery_local_state::load(&session.actor_ptid);
     to_stub("messaging_recovery_status", json!({
         "readiness": readiness_kind, "identity": identity, "exists": latest.is_some(),
         "latest": latest.as_ref().map(revision_json), "pending": pending,
         "protectionReady": protection_ready, "recoveryIssue": recovery_issue,
+        "localRecovery": {
+            "phraseGenerated": local.phrase_generated(),
+            "phraseGeneratedAtUnixMs": local.phrase_generated_at_unix_ms,
+            "backupFileSaved": local.backup_file_saved(),
+            "backupFileSavedAtUnixMs": local.backup_file_saved_at_unix_ms,
+        },
     }))
 }
 

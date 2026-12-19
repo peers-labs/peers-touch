@@ -22,10 +22,17 @@ describe('conversation header (north-star .sk-chat-head parity)', () => {
   it('places title + annotation on one baseline row at 15.5px', () => {
     const name = rule('.sc-chat-head-name');
     expect(name).toContain('align-items: baseline');
-    const strong = rule('.sc-chat-head-name strong');
-    expect(strong).toContain('font-size: 15.5px');
-    expect(strong).toContain('font-weight: 650');
-    expect(strong).toContain('flex-shrink: 1');
+    // The title is the <strong class="sc-chat-head__title"> inside the name
+    // row; the selector was tightened to the BEM class while keeping the same
+    // typographic contract.
+    const title = rule('.sc-chat-head__title');
+    expect(title).toContain('font-size: 15.5px');
+    expect(title).toContain('font-weight: 650');
+    expect(title).toContain('flex-shrink: 1');
+    const messageArea = readFileSync(
+      new URL('./ChatMessageArea.tsx', import.meta.url), 'utf8',
+    );
+    expect(messageArea).toContain('<strong className="sc-chat-head__title">');
   });
 
   it('renders the three ghost actions at 34px / r8 with 6px rhythm', () => {

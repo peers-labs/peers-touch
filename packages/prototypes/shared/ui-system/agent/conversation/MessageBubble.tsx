@@ -39,6 +39,9 @@ export function MessageBubble({
   onOpenLocation,
   onOpenUrl,
   onSourceFeedback,
+  onOpenThread,
+  onForwardMessage,
+  forwardTargets,
 }: {
   message: ConversationMessage;
   onClarificationAnswered?: (toolId: string, answer: string) => void;
@@ -50,6 +53,9 @@ export function MessageBubble({
   onOpenLocation?: (path: string) => void;
   onOpenUrl?: (url: string) => void;
   onSourceFeedback?: SourceFeedbackAction;
+  onOpenThread?: () => void;
+  onForwardMessage?: (messageId: string, targetTopicId: string) => void;
+  forwardTargets?: readonly { id: string; title: string }[];
 }) {
   if (message.role === 'user') return <UserBubble message={message} onFork={onFork} onOpenUrl={onOpenUrl} />;
   if (message.role === 'system') return <SystemNotice message={message} />;
@@ -61,6 +67,9 @@ export function MessageBubble({
       onOpenLocation={onOpenLocation}
       onOpenUrl={onOpenUrl}
       onSourceFeedback={onSourceFeedback}
+      onOpenThread={onOpenThread}
+      onForwardMessage={onForwardMessage}
+      forwardTargets={forwardTargets}
     />
   );
 }
@@ -133,6 +142,9 @@ function AssistantBubble({
   onOpenLocation,
   onOpenUrl,
   onSourceFeedback,
+  onOpenThread,
+  onForwardMessage,
+  forwardTargets,
 }: {
   message: ConversationMessage;
   onClarificationAnswered?: (toolId: string, answer: string) => void;
@@ -144,6 +156,9 @@ function AssistantBubble({
   onOpenLocation?: (path: string) => void;
   onOpenUrl?: (url: string) => void;
   onSourceFeedback?: SourceFeedbackAction;
+  onOpenThread?: () => void;
+  onForwardMessage?: (messageId: string, targetTopicId: string) => void;
+  forwardTargets?: readonly { id: string; title: string }[];
 }) {
   const { t } = usePrefsTranslation();
   const streaming = message.status === 'streaming';
@@ -177,6 +192,21 @@ function AssistantBubble({
     && referencedHrefs.has(mentions.find(mention => mention.title === tool.path)!.href));
   const hasProcess = !!(processParts?.length || (!message.parts
     && (message.thinking || processTools.length || message.attribution?.length)));
+  // Metadata shares the turn disclosure line when a process record exists, so
+  // the duration/chevron never sits on a separate row by itself.
+  const metaHeader = (
+    <Flex direction="row" align="center" gap={8} className="pa-msg__meta">
+      <Icon iconId="bot" size={15} label="Agent" />
+      {message.model && <Text tone="muted" className="pa-msg__model">{message.model}</Text>}
+      <Text tone="muted" className="pa-msg__time">{message.timestamp}</Text>
+      {message.forwardedFrom && (
+        <Tag tone="neutral" data-pt-agent-forwarded-from={message.forwardedFrom}>
+          <Icon iconId="forward" size={11} /> {t('agent.result.forwardedFrom', { name: message.forwardedFrom })}
+        </Tag>
+      )}
+      <StatusTag status={message.status} t={t} />
+    </Flex>
+  );
   return (
     <div
       className="pa-msg pa-msg--assistant"
@@ -184,16 +214,12 @@ function AssistantBubble({
       data-pt-agent-message-id={message.id}
       data-pt-agent-operation-status={message.status}
     >
-      <Flex direction="row" align="center" gap={8} className="pa-msg__meta">
-        <Icon iconId="bot" size={15} label="Agent" />
-        {message.model && <Text tone="muted" className="pa-msg__model">{message.model}</Text>}
-        <Text tone="muted" className="pa-msg__time">{message.timestamp}</Text>
-        <StatusTag status={message.status} t={t} />
-      </Flex>
+      {!hasProcess && metaHeader}
 
       <div className="pa-msg__bubble pa-msg__bubble--assistant">
         <TurnPresentation recordLabel={t('agent.turn.recordName')}
           duration={duration}
+          leading={hasProcess ? metaHeader : undefined}
           status={streaming ? t('agent.message.streaming') : undefined}
           process={hasProcess ? <>
         {!message.parts && message.attribution && (
@@ -246,7 +272,9 @@ function AssistantBubble({
         {message.outputs && <OutputCollection outputs={message.outputs} />}
 
         <ResultView message={message} onFork={onFork} onRetry={onRetry} retryUnavailable={retryUnavailable}
-          onFeedback={onFeedback} onFollowUp={onFollowUp} />
+          onFeedback={onFeedback} onFollowUp={onFollowUp} onOpenLocation={onOpenLocation}
+          onOpenThread={onOpenThread} forwardTargets={forwardTargets}
+          onForward={onForwardMessage ? (targetId) => onForwardMessage(message.id, targetId) : undefined} />
       </div>
     </div>
   );

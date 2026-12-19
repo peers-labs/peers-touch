@@ -55,8 +55,8 @@ WebDriver 无关；普通桌面会话同样会被挡。
   ConversationRail），小派只是 AgentRail 中一个条目，缺少「直接进小派会话」
   的冷启动解析。
 
-参考 Magi（`gdpa-agent-box-mcp/web/src/features/magi/module.tsx`）：
-侧栏 `sidebarEntry:{position:'top',order:0}` 第一入口，`/magi` 打开即单页
+参考同类常驻助理的第一入口实现（外部 gdpa-agent-box 的顶级侧边栏助理模块）：
+侧栏 `sidebarEntry:{position:'top',order:0}` 第一入口，该一级路由打开即单页
 对话；任务/目标面板是对话内辅助，不占主导航。
 
 ## 2. 已确认决策（owner，2026-12-10；IA 顺序 2026-12-11 修订）
@@ -173,7 +173,7 @@ WebDriver 无关；普通桌面会话同样会被挡。
 
 - 桌面端 `message.*`/`social.*` 的本地执行实现或桥接桌面私信/社交核心
   （二期；二期需另立设计并遵守原始 Direct/MLS、social-feed-journal owner）。
-- Magi 式常驻目标账本、异步委派回调、连续性文档（后续「管家化」演进，
+- 常驻目标账本、异步委派回调、连续性文档（后续「管家化」演进，
   复用 task-workbench / CollaborationTask，不新造烟囱）。
 - 不重构统一工具归属、不改写历史绑定/墓碑策略。
 

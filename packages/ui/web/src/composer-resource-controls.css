@@ -135,6 +135,31 @@
   color: var(--pt-muted);
 }
 
+.pt-execution-space-option {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  min-width: 0;
+  max-width: 340px;
+}
+.pt-execution-space-option__label {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.pt-execution-space-option__detail {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--pt-muted);
+  font-size: 11px;
+}
+
 .pt-composer-space__fixed {
   display: inline-flex;
   align-items: center;

@@ -439,7 +439,7 @@ describe('social chat conversation projection', () => {
         },
       },
       messageHasMore: { 'direct-conversation': true },
-      messageNextBeforeSequence: { 'direct-conversation': 7 },
+      messageNextBeforeCursor: { 'direct-conversation': 'mp1.cursor-7' },
       messageLoadingMore: { 'direct-conversation': true },
       openThreadRootUlid: root.ulid,
     });
@@ -461,7 +461,7 @@ describe('social chat conversation projection', () => {
     expect(state.lastPreviews['direct-conversation']).toBeUndefined();
     expect(state.lastPreviews['group-conversation']).toBeDefined();
     expect(state.messageHasMore['direct-conversation']).toBe(false);
-    expect(state.messageNextBeforeSequence['direct-conversation']).toBeNull();
+    expect(state.messageNextBeforeCursor['direct-conversation']).toBeNull();
     expect(state.messageLoadingMore['direct-conversation']).toBe(false);
     expect(state.openThreadRootUlid).toBeNull();
   });

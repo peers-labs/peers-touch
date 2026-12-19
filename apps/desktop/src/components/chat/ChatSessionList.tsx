@@ -1,8 +1,8 @@
 import { useMemo, useState, useCallback, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { WindowDragRegion } from '../shell/WindowDragRegion';
-import { Button, ContextMenu, Empty, Icon, IconButton, Menu, Segmented, TextField, geometry } from '@peers-touch/ui';
-import type { MenuAction } from '@peers-touch/ui';
+import { Badge, Button, ContextMenu, Empty, Icon, IconButton, Menu, Segmented, TextField, geometry } from '@peers-touch/ui';
+import type { MenuAction, MenuEntry } from '@peers-touch/ui';
 import { GroupSquareAvatar } from '../common/GroupSquareAvatar';
 import { UserSquareAvatar } from '../common/UserSquareAvatar';
 import { mapChatError } from '../../services/errorMappings/chatErrorMapping';
@@ -16,9 +16,11 @@ import {
   resolveActorIdentity,
 } from '../../store/socialProfileProjection';
 import {
+  pendingIncomingCount,
   projectChatFriendContacts,
   type ChatActorIdentityProjection,
 } from '../../store/friendshipProjection';
+import { currentAuthenticatedActorPtid } from '../../store/session';
 import {
   directConversationDisplayName,
   type DesktopIMConversationProjection,
@@ -149,6 +151,38 @@ function conversationWithActorIdentity(
 
 export type ChatRailTab = 'chats' | 'contacts';
 
+/**
+ * Contacts segment label with the D20 pending incoming friend-request count.
+ * The count pill is the single attention surface for the Contacts entry and is
+ * driven by the same projected queue as ChatContactsPanel. It renders only
+ * when pendingCount > 0; the caller passes a plain string label at zero so
+ * the Segmented cramp path keeps its string accessible name.
+ */
+export function ChatContactsTabLabel({
+  label,
+  pendingCount,
+  badgeLabel,
+}: {
+  readonly label: string;
+  readonly pendingCount: number;
+  readonly badgeLabel: string;
+}) {
+  if (pendingCount <= 0) return <>{label}</>;
+  return (
+    <span className="sc-rail-tab-label">
+      {label}
+      <Badge
+        className="sc-rail-tab-count"
+        count={pendingCount}
+        limit={99}
+        label={badgeLabel}
+        data-testid="chat-contacts-pending-badge"
+        data-pending-requests={pendingCount}
+      />
+    </span>
+  );
+}
+
 interface ChatSessionListProps {
   compact?: boolean;
   toolsCompact?: boolean;
@@ -230,6 +264,25 @@ export function ChatSessionList({
     actorStationEntries: state.actorStationEntries,
     federations: state.federations,
   }));
+
+  // D20: the Contacts-tab attention count is the same pending-incoming peer
+  // projection the Contacts queue renders. Resolve the viewer with the same
+  // fallback as ChatContactsPanel so a restored session counts correctly.
+  const viewerPtid = currentUserPtid || currentAuthenticatedActorPtid() || '';
+  const pendingIncomingTotal = useMemo(
+    () => pendingIncomingCount(friendRequests, viewerPtid),
+    [friendRequests, viewerPtid],
+  );
+  const contactsTabLabel = t('chat.social.subNav.contacts');
+  const contactsPendingBadgeLabel = t('chat.social.contacts.pendingBadgeLabel', {
+    count: pendingIncomingTotal,
+  });
+  const contactsTabAriaLabel = pendingIncomingTotal > 0
+    ? t('chat.social.contacts.contactsTabPendingAria', {
+      tab: contactsTabLabel,
+      count: pendingIncomingTotal,
+    })
+    : contactsTabLabel;
 
   const [searchText, setSearchText] = useState('');
   // Inline rail search stays collapsed until the magnifier is tapped
@@ -444,7 +497,7 @@ export function ChatSessionList({
       onActivate: () => setShowCreateGroup(true),
     },
   ];
-  const compactMenuItems: MenuAction[] = [
+  const compactMenuItems: MenuEntry[] = [
     {
       id: 'chat.rail-tab.chats',
       iconId: 'message-circle',
@@ -454,7 +507,13 @@ export function ChatSessionList({
     {
       id: 'chat.rail-tab.contacts',
       iconId: 'users',
-      label: t('chat.social.subNav.contacts'),
+      label: (
+        <ChatContactsTabLabel
+          label={contactsTabLabel}
+          pendingCount={pendingIncomingTotal}
+          badgeLabel={contactsPendingBadgeLabel}
+        />
+      ),
       onActivate: () => switchTab('contacts'),
     },
     {
@@ -630,7 +689,20 @@ export function ChatSessionList({
                 onValueChange={value => switchTab((value ?? 'chats') as ChatRailTab)}
                 options={[
                   { value: 'chats', label: t('chat.social.subNav.chats'), leading: <Icon iconId="message-circle" size={13} /> },
-                  { value: 'contacts', label: t('chat.social.subNav.contacts'), leading: <Icon iconId="users" size={13} /> },
+                  {
+                    value: 'contacts',
+                    leading: <Icon iconId="users" size={13} />,
+                    label: pendingIncomingTotal > 0
+                      ? (
+                        <ChatContactsTabLabel
+                          label={contactsTabLabel}
+                          pendingCount={pendingIncomingTotal}
+                          badgeLabel={contactsPendingBadgeLabel}
+                        />
+                      )
+                      : contactsTabLabel,
+                    attributes: { 'aria-label': contactsTabAriaLabel },
+                  },
                 ]}
               />
               </div>

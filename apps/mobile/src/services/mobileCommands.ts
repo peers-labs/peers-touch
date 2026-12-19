@@ -532,6 +532,10 @@ export interface MessagingMessageProjection {
   pinnedByPtid?: string;
   pinnedAtUnixMs?: number;
   readByPtids: string[];
+  /** MP-D34 local transport verdict detail (T6). `state` is the lifecycle. */
+  attemptCount?: number;
+  nextAttemptAtUnixMs?: number;
+  lastErrorCode?: string;
 }
 
 export interface MessagingPendingCommandResult {

@@ -25,6 +25,36 @@ pub trait KeyBundleTransport: Send + Sync {
     ) -> Result<DirectKeyBundle, String>;
 }
 
+/// Durable error code for a Direct wire-format mismatch that retry cannot
+/// resolve: the peer's stored bundle (or the local decoder) only accepts a
+/// different wire version. The UI maps this code to an actionable message.
+pub const UNSUPPORTED_WIRE_VERSION_CODE: &str = "unsupported_wire_version";
+
+/// Classify a flattened key-bundle/bootstrap failure.
+///
+/// The transport boundary currently carries errors as strings, but the
+/// wire-version rejection has stable, owned markers on both sides: the local
+/// decoder gate and the Station `decode_supported_versions` admission. Matching
+/// those markers lets the outbox terminalize a permanent incompatibility
+/// instead of burning exponential backoff forever.
+pub fn is_unsupported_wire_version_error(error: &str) -> bool {
+    let lowered = error.to_ascii_lowercase();
+    // Local client gate in decode_bundle.
+    if lowered.contains("current ratchet wire version") {
+        return true;
+    }
+    // Station version decoder: every failure there is a permanent version-data
+    // or version-set mismatch (wrong/unsupported/corrupt), not a transport fault.
+    if lowered.contains("decode_supported_versions") {
+        return true;
+    }
+    // Station domain normalization when the operation prefix is stripped.
+    lowered.contains("supported_wire_versions")
+        && (lowered.contains("requires current stored versions")
+            || lowered.contains("unsupported version")
+            || lowered.contains("invalid stored versions"))
+}
+
 pub struct DirectSessionBootstrapper<R> {
     store: Arc<R>,
     local: CryptoEndpoint,
@@ -167,8 +197,10 @@ mod tests {
     use crate::crypto::identity::X25519KeyPair;
 
     #[test]
-    fn bootstrap_rejects_absent_old_and_mixed_ratchet_versions() {
-        for versions in [vec![], vec![0], vec![1], vec![1, 2], vec![3]] {
+    fn bootstrap_rejects_absent_non_current_and_mixed_ratchet_versions() {
+        // Launch baseline is 1: the phantom version 2 and any mixed set are
+        // rejected, while exactly [WIRE_VERSION] passes the version gate.
+        for versions in [vec![], vec![0], vec![2], vec![3], vec![1, 2], vec![2, 1]] {
             let bundle = DirectKeyBundle {
                 signed_pre_key_id: 1,
                 supported_wire_versions: versions,
@@ -177,6 +209,48 @@ mod tests {
             assert_eq!(
                 decode_bundle(&bundle).err().unwrap(),
                 "messaging key bundle does not support the current ratchet wire version"
+            );
+        }
+
+        let current = DirectKeyBundle {
+            signed_pre_key_id: 1,
+            supported_wire_versions: vec![crate::crypto::double_ratchet::WIRE_VERSION],
+            ..Default::default()
+        };
+        let error = decode_bundle(&current).err().unwrap();
+        assert!(
+            !error.contains("current ratchet wire version"),
+            "current version must pass the version gate, got: {error}"
+        );
+    }
+
+    #[test]
+    fn classifies_wire_version_rejections_as_permanent() {
+        // Local decoder gate.
+        assert!(is_unsupported_wire_version_error(
+            "messaging key bundle does not support the current ratchet wire version"
+        ));
+        // Station decode admission, as flattened by the HTTP transport.
+        assert!(is_unsupported_wire_version_error(
+            "fetch Direct key bundles failed: key_exchange.store.decode_supported_versions: \
+             supported_wire_versions: requires current stored versions [code=StaleMaterial]"
+        ));
+        assert!(is_unsupported_wire_version_error(
+            "key_exchange.domain.normalize: supported_wire_versions: contains an unsupported version"
+        ));
+        assert!(is_unsupported_wire_version_error(
+            "key_exchange.store.decode_supported_versions: supported_wire_versions: invalid stored versions"
+        ));
+        // Unrelated failures stay retryable.
+        for transient in [
+            "network request timed out",
+            "messaging endpoint key bundle is unavailable",
+            "key_exchange.store.fetch: connection reset",
+            "500 internal server error",
+        ] {
+            assert!(
+                !is_unsupported_wire_version_error(transient),
+                "transient error must not be terminalized: {transient}"
             );
         }
     }

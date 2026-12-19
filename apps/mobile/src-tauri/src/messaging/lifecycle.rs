@@ -1940,7 +1940,9 @@ fn draft_retry_deadline(
         MessageDraftResumeProgress::RetryScheduled {
             next_attempt_at_unix_ms,
         } => Some(unix_retry_deadline(*next_attempt_at_unix_ms, now_unix_ms)),
-        MessageDraftResumeProgress::Idle | MessageDraftResumeProgress::Prepared => None,
+        MessageDraftResumeProgress::Idle
+        | MessageDraftResumeProgress::Prepared
+        | MessageDraftResumeProgress::Terminalized => None,
     }
 }
 
@@ -2235,11 +2237,12 @@ mod tests {
                X'0707070707070707070707070707070707070707070707070707070707070707', 1);
              INSERT INTO messaging_authority_events VALUES ('selected', 'selected-event', 1,
                X'0707070707070707070707070707070707070707070707070707070707070707', 1);
-             INSERT INTO messaging_message_projections(
+             INSERT INTO messaging_messages(
                conversation_id, event_id, event_sequence, message_id, sender_ptid,
-               sender_device_id, plaintext, delivery_state, committed_at_unix_ms
+               sender_device_id, plaintext, delivery_state, committed_at_unix_ms,
+               created_at_unix_ms
              ) VALUES ('selected', 'selected-event', 1, 'selected-message',
-               'ptid:alice', 'original-device', 'before', 'restored', 1)",
+               'ptid:alice', 'original-device', 'before', 'restored', 1, 1)",
             )
             .unwrap();
         let baseline = runtime
@@ -2257,7 +2260,7 @@ mod tests {
         engine
             .store()
             .execute_storage_test_sql(
-                "UPDATE messaging_message_projections SET plaintext = 'after'",
+                "UPDATE messaging_messages SET plaintext = 'after'",
             )
             .unwrap();
         let next = runtime
@@ -2388,11 +2391,12 @@ mod tests {
                X'0707070707070707070707070707070707070707070707070707070707070707', 1);
              INSERT INTO messaging_authority_events VALUES ('selected', 'selected-event', 1,
                X'0707070707070707070707070707070707070707070707070707070707070707', 1);
-             INSERT INTO messaging_message_projections(
+             INSERT INTO messaging_messages(
                conversation_id, event_id, event_sequence, message_id, sender_ptid,
-               sender_device_id, plaintext, delivery_state, committed_at_unix_ms
+               sender_device_id, plaintext, delivery_state, committed_at_unix_ms,
+               created_at_unix_ms
              ) VALUES ('selected', 'selected-event', 1, 'selected-message',
-               'ptid:alice', 'original-device', 'before', 'restored', 1)",
+               'ptid:alice', 'original-device', 'before', 'restored', 1, 1)",
             )
             .unwrap();
         assert!(store
@@ -2405,7 +2409,7 @@ mod tests {
         let committed = observation.readback.clone().unwrap().unwrap();
         store
             .execute_storage_test_sql(
-                "UPDATE messaging_message_projections SET plaintext = 'after'",
+                "UPDATE messaging_messages SET plaintext = 'after'",
             )
             .unwrap();
         assert_ne!(
@@ -2480,11 +2484,12 @@ mod tests {
                X'0707070707070707070707070707070707070707070707070707070707070707', 1);
              INSERT INTO messaging_authority_events VALUES ('selected', 'selected-event', 1,
                X'0707070707070707070707070707070707070707070707070707070707070707', 1);
-             INSERT INTO messaging_message_projections(
+             INSERT INTO messaging_messages(
                conversation_id, event_id, event_sequence, message_id, sender_ptid,
-               sender_device_id, plaintext, delivery_state, committed_at_unix_ms
+               sender_device_id, plaintext, delivery_state, committed_at_unix_ms,
+               created_at_unix_ms
              ) VALUES ('selected', 'selected-event', 1, 'selected-message',
-               'ptid:alice', 'original-device', 'before', 'restored', 1)",
+               'ptid:alice', 'original-device', 'before', 'restored', 1, 1)",
             )
             .unwrap();
         let captured = {
@@ -2502,7 +2507,7 @@ mod tests {
         engine
             .store()
             .execute_storage_test_sql(
-                "UPDATE messaging_message_projections SET plaintext = 'later'",
+                "UPDATE messaging_messages SET plaintext = 'later'",
             )
             .unwrap();
         let result = tauri::async_runtime::block_on(read.wait(Duration::from_secs(1)))

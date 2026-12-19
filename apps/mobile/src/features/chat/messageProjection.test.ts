@@ -95,6 +95,28 @@ describe('canonical message projection', () => {
     });
   });
 
+  it('projects T7 transport verdict detail (attempt/next/error) to the view model', () => {
+    const projected = projectMessagingMessage('conversation-1', {
+      messageId: 'message-verdict',
+      senderPtid: 'ptid:alice',
+      senderDeviceId: 'device-a',
+      plaintext: 'hello',
+      attachments: [],
+      state: 'retry_wait',
+      timestampUnixMs: 1_700_000_000_123,
+      retracted: false,
+      moderated: false,
+      reactions: [],
+      readByPtids: [],
+      attemptCount: 2,
+      nextAttemptAtUnixMs: 1_765_966_920_000,
+      lastErrorCode: 'network_timeout',
+    });
+    expect(projected.attemptCount).toBe(2);
+    expect(projected.nextAttemptAtUnixMs).toBe(1_765_966_920_000);
+    expect(projected.lastErrorCode).toBe('network_timeout');
+  });
+
   it.each([
     { durationMs: 2400, codec: 'audio/mp4;codecs=mp4a.40.2', waveform: [8, 15, 8] },
     undefined,

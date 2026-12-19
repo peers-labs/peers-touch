@@ -42,13 +42,35 @@ const SOURCE_PRIORITY: Record<StationCandidateSource, number> = {
   xconfig: 2,
 };
 
+/**
+ * Endpoint identity for deduplication. Equivalent spellings of one origin
+ * compare equal: trailing slash, host case and the scheme-default port
+ * (`:80` for http, `:443` for https). The scheme is preserved because
+ * http vs https are different transports/TLS identities. Values that do not
+ * parse as a URL fall back to trim + trailing-slash removal.
+ */
 function normalizeOrigin(origin: string): string {
-  return origin.trim().replace(/\/+$/, '');
+  const trimmed = origin.trim();
+  try {
+    const url = new URL(trimmed);
+    const host = url.hostname.toLowerCase();
+    const defaultPort = url.protocol === 'https:' ? '443' : url.protocol === 'http:' ? '80' : '';
+    const port = url.port && url.port !== defaultPort ? `:${url.port}` : '';
+    return `${url.protocol}//${host}${port}`;
+  } catch {
+    return trimmed.replace(/\/+$/, '');
+  }
+}
+
+function entryOrigins(entry: StationEntry): string[] {
+  return entry.routes
+    .map((route) => normalizeOrigin(route.endpoint_origin))
+    .filter(Boolean);
 }
 
 function activeOrigin(entry: StationEntry): string | null {
   const route = entry.routes.find((candidate) => candidate.route_id === entry.active_route_id);
-  return route ? normalizeOrigin(route.endpoint_origin) : null;
+  return route ? normalizeOrigin(route.endpoint_origin) : entryOrigins(entry)[0] ?? null;
 }
 
 interface BuildInput {
@@ -69,6 +91,9 @@ export function buildStationCandidateCatalog({
 
   for (const entry of verifiedEntries) {
     const origin = activeOrigin(entry);
+    // Any route of a verified entry suppresses a matching suggestion, not
+    // only the active route (a standby route may carry the same endpoint).
+    for (const routeOrigin of entryOrigins(entry)) verifiedOrigins.add(routeOrigin);
     if (origin) verifiedOrigins.add(origin);
     verified.push({
       id: `verified:${entry.station_peer_id}`,

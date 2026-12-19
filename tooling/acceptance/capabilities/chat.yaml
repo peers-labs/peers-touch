@@ -346,7 +346,6 @@
         "apps/desktop/src/services/im-service.ts",
         "apps/desktop/src/store/socialChat.ts",
         "apps/mobile/src-tauri/src/messaging/adapter.rs",
-        "packages/prototypes/desktop/features/social-chat/src/components/ChatArea.tsx",
         "tooling/acceptance/gates/chat/lifecycle_rich_voice.py",
         "tooling/acceptance/gates/chat/lifecycle_file_native.py"
       ],

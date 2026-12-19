@@ -5,7 +5,7 @@
 > **Created**: 2026-12-12
 > **Owner**: Architecture Team × Product
 > **Module**: `docs/architecture/platform/applet-runtime/`、`domains/agent/`、`model/domain/`、Desktop Rust / Station / 原型商店
-> **Related**: [applet-git-source.md](./applet-git-source.md) §13–15（D-11~D-22 既有 taxonomy）、[decisions.md](./decisions.md) D-22/D-23、[agent-plugin-package-capabilities.md](./agent-plugin-package-capabilities.md)（Agent 包能力模型）、[../../domains/agent/agent-workspace-oss-architecture.md](../../domains/agent/agent-workspace-oss-architecture.md)、[../../domains/agent/workspace-execution/README.md](../../domains/agent/workspace-execution/README.md)
+> **Related**: [plugin-open-protocol.md](./plugin-open-protocol.md)（开放协议细节与历史插件统筹/废弃）、[applet-git-source.md](./applet-git-source.md) §13–15（D-11~D-22 既有 taxonomy）、[decisions.md](./decisions.md) D-22/D-23、[agent-plugin-package-capabilities.md](./agent-plugin-package-capabilities.md)（Agent 包能力模型）、[../../domains/agent/agent-workspace-oss-architecture.md](../../domains/agent/agent-workspace-oss-architecture.md)、[../../domains/agent/workspace-execution/README.md](../../domains/agent/workspace-execution/README.md)
 > **Reference**: 本地参考仓库 `gdpa-agent-box`、`opencode`（路径相对各自仓库根）
 
 ---

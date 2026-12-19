@@ -565,7 +565,6 @@
   "agent.sidebar.topic": "Topic",
   "agent.sidebar.topicsCount": "Topics {{count}}",
   "agent.topic.title": "Topics",
-  "agent.topic.filterReserved": "Filter coming soon",
   "agent.sidebar.topicSyncing": "Syncing",
   "agent.sidebar.newTopic": "New Topic",
   "agent.sidebar.noTopics": "No topics yet.",

@@ -625,6 +625,101 @@ pub(crate) fn hydrate_projections_from_station(
     Ok(count)
 }
 
+/// Project a single conversation that was just created at runtime.
+///
+/// `hydrate_projections_from_station` skips the whole sweep once the existing
+/// projections all have members, and the inbox drain only projects
+/// conversations that carry an event. A brand-new empty direct (common for a
+/// newly added federated contact) therefore never reaches the local
+/// `messaging_conversations` table, which blocks both the session list and the
+/// first send ("conversation projection is unavailable"). The create command
+/// calls this immediately after durable creation to close that gap.
+pub(crate) fn hydrate_created_conversation(
+    engine: &MessagingEngine,
+    token: &str,
+    conversation_id: &str,
+) -> Result<bool, String> {
+    if conversation_id.trim().is_empty() {
+        return Ok(false);
+    }
+    let station_client = engine.station_client();
+    let response = station_client
+        .request_proto_for_device::<ListConversationsRequest, ListConversationsResponse>(
+            Method::GET,
+            "/conversation/list",
+            token,
+            None,
+            Some(&ListConversationsRequest {}),
+            &engine.endpoint().device_id,
+        )
+        .map_err(|error| format!("fetch conversation list after create: {error}"))?;
+    let conversation = response
+        .conversations
+        .into_iter()
+        .find(|conversation| conversation.conversation_id == conversation_id)
+        .ok_or_else(|| {
+            format!("created conversation {conversation_id} absent from Station list")
+        })?;
+
+    let authority_station_id = if conversation.authority_station_peer_id.is_empty() {
+        "local".to_string()
+    } else {
+        conversation.authority_station_peer_id.clone()
+    };
+    let member_query = [("conversation_id", conversation_id.to_string())];
+    let member_response = station_client.request_proto_for_device::<
+        GetConversationMembersRequest,
+        GetConversationMembersResponse,
+    >(
+        Method::GET,
+        "/conversation/members",
+        token,
+        Some(&member_query),
+        None,
+        &engine.endpoint().device_id,
+    )
+    .map_err(|error| format!("fetch created conversation {conversation_id} members: {error}"))?;
+    let members = member_response
+        .members
+        .into_iter()
+        .filter(|member| member.member_status == MemberStatus::Active as i32)
+        .map(|member| ConversationMemberProjection {
+            ptid: member.ptid,
+            role: member.role,
+            home_station_peer_id: member.actor_home_station_peer_id,
+            muted: member.muted,
+            muted_until_unix_ms: member.muted_until.as_ref().map(|value| {
+                value
+                    .seconds
+                    .saturating_mul(1_000)
+                    .saturating_add(i64::from(value.nanos) / 1_000_000)
+            }),
+        })
+        .collect::<Vec<_>>();
+    let projection = ConversationProjection {
+        conversation_id: conversation_id.to_string(),
+        authority_station_id,
+        federation_id: conversation.federation_id,
+        kind: conversation.kind,
+        name: conversation.name,
+        description: conversation.description,
+        avatar_object_id: conversation.avatar_cid,
+        owner_ptid: conversation.owner_ptid,
+        members,
+        membership_epoch: conversation.membership_epoch,
+        mls_epoch: conversation.mls_epoch,
+        active: true,
+        updated_at_unix_ms: super::engine::now_unix_ms(),
+    };
+    let bootstrapped = engine.hydrate_conversation_projections(&[projection])?;
+    tracing::info!(
+        conversation_id,
+        bootstrapped,
+        "messaging created conversation projection hydrated"
+    );
+    Ok(bootstrapped > 0)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

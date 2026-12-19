@@ -46,12 +46,17 @@ describe('Desktop Moments interaction contract', () => {
     expect(legacy).toEqual([]);
     // The shell owns the session-scoped feedback channel: it creates it via
     // useAppFeedback, provides it through AppFeedbackContext (consumed by
-    // useScopedFeedback), and renders its FeedbackHost. UIProvider itself moved
-    // up to main.tsx on master, so the binding lives on the context/host here.
+    // useScopedFeedback), and renders its FeedbackHost through the shell-owned
+    // AppFeedbackHost wrapper. UIProvider itself moved up to main.tsx on
+    // master, so the binding lives on the context/host here.
     const appSourceScoped = source('../../App.tsx');
     expect(appSourceScoped).toContain('useAppFeedback()');
     expect(appSourceScoped).toContain('AppFeedbackContext.Provider value={feedback}');
-    expect(appSourceScoped).toContain('<FeedbackHost channel={feedback} />');
+    expect(appSourceScoped).toContain('<AppFeedbackHost channel={feedback} />');
+    // The concrete @peers-touch/ui FeedbackHost must still be rendered by the
+    // shell-owned wrapper, not re-implemented by a feature surface.
+    const shellFeedbackHostSource = source('../shell/AppFeedbackHost.tsx');
+    expect(shellFeedbackHostSource).toContain('<FeedbackHost channel={channel} />');
     for (const consumer of ['./MomentComposer.tsx', './MomentCard.tsx', './CommentList.tsx',
       './MomentAuthorTrigger.tsx', './MomentRelationshipAction.tsx', '../../pages/moments/CircleManagePage.tsx']) {
       expect(source(consumer)).toContain('useScopedFeedback');

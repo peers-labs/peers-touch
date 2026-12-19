@@ -18,7 +18,7 @@ import {
   useState,
   type CSSProperties,
 } from 'react';
-import { Button, Icon, type IconId } from '@peers-touch/ui';
+import { Button, Icon, TextArea, type IconId } from '@peers-touch/ui';
 
 import {
   notifyError,
@@ -900,8 +900,9 @@ export function MomentComposer({
             </div>
           )}
 
-          <textarea
+          <TextArea
             className="moment-composer-textarea"
+            framing="embedded"
             value={text}
             data-acceptance-id="social-composer-text"
             aria-label={t('mobile.moments.placeholder')}

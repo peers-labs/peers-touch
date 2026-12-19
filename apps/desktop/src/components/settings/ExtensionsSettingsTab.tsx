@@ -5,7 +5,7 @@ import { SettingsContainer, SettingsSection } from './SettingsLayout';
 import { EXTENSION_POINTS, type ContributionDescriptor } from '../../extensibility/registry';
 import { useExtensionContributions } from '../../extensibility/useExtensionContributions';
 import { ExtensionsInstalledPanel } from './ExtensionsInstalledPanel';
-import { InstallPluginForm } from './InstallPluginForm';
+import { PluginSourcesSection } from './PluginSourcesSection';
 
 /**
  * First UEA EP-driven settings surface (C2/C3).
@@ -27,7 +27,7 @@ export function ExtensionsSettingsTab() {
 
   return (
     <SettingsContainer tier="narrow">
-      <InstallPluginForm onInstalled={() => setInstallTick((tick) => tick + 1)} />
+      <PluginSourcesSection onInstalled={() => setInstallTick((tick) => tick + 1)} />
       <ExtensionsInstalledPanel key={installTick} />
       <SettingsSection
         icon={<Puzzle size={18} />}

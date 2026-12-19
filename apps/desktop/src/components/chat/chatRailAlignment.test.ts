@@ -174,3 +174,54 @@ describe('chat rail prototype alignment', () => {
     }
   });
 });
+
+describe('D20 pending friend-request badge on the Contacts segment', () => {
+  const projectionSource = readFileSync(
+    new URL('../../store/friendshipProjection.ts', import.meta.url),
+    'utf8',
+  );
+
+  it('derives the count from the shared pure selector over the same request projection', () => {
+    expect(projectionSource).toContain('export function pendingIncomingCount(');
+    // Reuse the peer consolidation so attempts count once and the badge can
+    // never drift from the Contacts incoming queue.
+    expect(projectionSource).toMatch(
+      /pendingIncomingCount[\s\S]*?projectChatFriendRequestPeers\(friendRequests, currentPtid\)/,
+    );
+    expect(listSource).toMatch(
+      /pendingIncomingCount\(friendRequests, viewerPtid\)/,
+    );
+  });
+
+  it('mounts the badge on the contacts option only above zero and labels it via i18n', () => {
+    expect(listSource).toContain('pendingIncomingTotal > 0');
+    expect(listSource).toMatch(
+      /value: 'contacts'[\s\S]*?pendingCount=\{pendingIncomingTotal\}/,
+    );
+    expect(listSource).toContain('data-testid="chat-contacts-pending-badge"');
+    expect(listSource).toContain('data-pending-requests={pendingCount}');
+    expect(listSource).toContain('chat.social.contacts.pendingBadgeLabel');
+    expect(listSource).toContain('chat.social.contacts.contactsTabPendingAria');
+    // The same count entry exists in the squeezed tools-compact menu.
+    expect(listSource).toMatch(
+      /id: 'chat\.rail-tab\.contacts'[\s\S]*?pendingCount=\{pendingIncomingTotal\}/,
+    );
+  });
+
+  it('skins the inline pill to the prototype quiet-red count geometry', () => {
+    expect(chatCss).toMatch(/\.sc-rail-tab-count \.pt-badge-count\s*\{[^}]*background:\s*var\(--pt-danger\)/);
+    expect(chatCss).toMatch(/\.sc-rail-tab-count \.pt-badge-count\s*\{[^}]*min-width:\s*15px/);
+    expect(prototypeChatCss).toContain('.sk-tab-request-count');
+  });
+
+  it('ships the badge copy in both locale bundles', () => {
+    for (const locale of ['en', 'zh-CN']) {
+      const bundle = readFileSync(
+        new URL(`../../../../../packages/locales/${locale}/chat.json`, import.meta.url),
+        'utf8',
+      );
+      expect(bundle).toContain('"chat.social.contacts.pendingBadgeLabel"');
+      expect(bundle).toContain('"chat.social.contacts.contactsTabPendingAria"');
+    }
+  });
+});

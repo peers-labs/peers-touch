@@ -7,7 +7,7 @@
 
 use tauri::{
     menu::{Menu, MenuItem, PredefinedMenuItem},
-    tray::{TrayIconBuilder, TrayIconEvent},
+    tray::{MouseButton, TrayIconBuilder, TrayIconEvent},
     AppHandle, Manager, Runtime,
 };
 
@@ -52,7 +52,14 @@ pub fn install<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
             _ => {}
         })
         .on_tray_icon_event(|tray, event| {
-            if let TrayIconEvent::Click { .. } = event {
+            // Only a left click restores the window. A right click must leave
+            // the icon menu tracking uninterrupted; restoring/activating here
+            // steals frontmost focus and dismisses the menu within a few ms.
+            if let TrayIconEvent::Click {
+                button: MouseButton::Left,
+                ..
+            } = event
+            {
                 restore_main_window(tray.app_handle());
             }
         });

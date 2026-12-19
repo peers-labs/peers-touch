@@ -4,7 +4,10 @@ pub mod interaction;
 pub mod receipt;
 pub mod send;
 
-pub use bootstrap::{DirectSessionBootstrapper, KeyBundleTransport};
+pub use bootstrap::{
+    is_unsupported_wire_version_error, DirectSessionBootstrapper, KeyBundleTransport,
+    UNSUPPORTED_WIRE_VERSION_CODE,
+};
 pub use dispatch::{
     CommandDispatchProgress, CommandOutboxEntry, CommandOutboxWorker, CommandRetryPolicy,
     CommandSubmitFailure, CommandTransport, OutboxStore,

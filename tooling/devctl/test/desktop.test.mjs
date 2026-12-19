@@ -25,6 +25,7 @@ import {
   linuxDesktopLauncher,
   reconcileDesktopRuntime,
   replaceDesktopApplication,
+  resolveDesktopWorktree,
   signDesktopApplication,
   waitForDesktopFrontend,
   waitForDesktopVite,
@@ -166,6 +167,80 @@ test('desktop install rejects invalid application identifiers', () => {
       assert.equal(error.details.appId, 'invalid_app_id');
       return true;
     },
+  );
+});
+
+test('desktop install appends the worktree label to the macOS name and path', () => {
+  const settings = desktopInstallSettings(
+    {},
+    '/Users/example',
+    { label: 'peers-android' },
+  );
+  assert.equal(settings.productName, 'Peers Dev (peers-android)');
+  assert.equal(
+    settings.installPath,
+    '/Users/example/Applications/Peers Dev (peers-android).app',
+  );
+  // The registered bundle identity stays stable; only the display name differs.
+  assert.equal(settings.appId, 'com.peers.touch.desktop.dev');
+});
+
+test('desktop install carries the worktree name into the Tauri config', () => {
+  const settings = desktopInstallSettings(
+    {},
+    '/Users/example',
+    { label: 'peers-relay' },
+  );
+  const config = desktopInstallTauriConfig(
+    settings,
+    'node tooling/scripts/x.mjs --profile release && pnpm build',
+  );
+  assert.equal(config.productName, 'Peers Dev (peers-relay)');
+  assert.equal(config.identifier, 'com.peers.touch.desktop.dev');
+});
+
+test('desktop install labels the Linux entry name and WM class with the worktree', () => {
+  const settings = desktopInstallSettingsForPlatform(
+    'linux',
+    {},
+    '/home/example',
+    { label: 'peers-social' },
+  );
+  assert.equal(settings.productName, 'Peers Dev (peers-social)');
+  const entry = linuxDesktopEntry(settings, '0123456789abcdef');
+  assert.match(entry, /^Name=Peers Dev \(peers-social\)$/mu);
+  assert.match(entry, /^StartupWMClass=Peers Dev \(peers-social\)$/mu);
+});
+
+test('resolveDesktopWorktree labels only linked worktrees by default', (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'devctl-worktree-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+
+  // A plain directory (like the primary checkout's real `.git` directory) is
+  // not a linked worktree and keeps the stable name.
+  fs.mkdirSync(path.join(root, '.git'), { recursive: true });
+  assert.equal(resolveDesktopWorktree(root, {}), null);
+
+  // A linked worktree has a `.git` file pointer and uses its directory name.
+  const linked = path.join(os.tmpdir(), `peers-linked-${process.pid}`);
+  fs.mkdirSync(linked, { recursive: true });
+  t.after(() => fs.rmSync(linked, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(linked, '.git'), 'gitdir: /main/.git/worktrees/x\n');
+  assert.deepEqual(resolveDesktopWorktree(linked, {}), {
+    label: path.basename(linked),
+  });
+});
+
+test('resolveDesktopWorktree honors and sanitizes the explicit suffix override', () => {
+  assert.deepEqual(
+    resolveDesktopWorktree('/any/root', {
+      PT_DESKTOP_WORKTREE_SUFFIX: '  my  wt/name:42  ',
+    }),
+    { label: 'my wt name 42' },
+  );
+  assert.equal(
+    resolveDesktopWorktree('/any/root', { PT_DESKTOP_WORKTREE_SUFFIX: '   ' }),
+    null,
   );
 });
 

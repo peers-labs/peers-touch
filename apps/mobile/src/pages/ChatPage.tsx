@@ -2329,6 +2329,7 @@ function ChatPageInner({
             commandOutcome,
             canRetry,
             recalled,
+            footerInBubble,
           }) => (
             <MessageMetaRow
               time={formatRelativeTime(messageTimestampMillis(message), t)}
@@ -2337,6 +2338,7 @@ function ChatPageInner({
               deliveryState={deliveryState}
               commandOutcome={commandOutcome}
               canRetry={canRetry}
+              footerInBubble={footerInBubble}
               canOpenActions={!recalled}
               onRetry={() => {
                 void runChatOperation(
@@ -2350,6 +2352,12 @@ function ChatPageInner({
               }}
             />
           )}
+          onRetryMessage={(message) => {
+            void runChatOperation(
+              () => retryFailedMessage(message),
+              'mobile.chat.operationRetryFailed',
+            );
+          }}
           onScrollToMessage={(messageUlid) => { void scrollToMessage(messageUlid); }}
           onToggleReaction={(message, reaction) => {
             void runChatOperation(
@@ -2515,6 +2523,7 @@ function MessageMetaRow({
   deliveryState,
   commandOutcome,
   canRetry,
+  footerInBubble = false,
   canOpenActions,
   onRetry,
   onOpenActions,
@@ -2525,6 +2534,7 @@ function MessageMetaRow({
   deliveryState: MessageDeliveryDisplayState | null;
   commandOutcome?: ChatMessageCommandOutcome;
   canRetry: boolean;
+  footerInBubble?: boolean;
   canOpenActions: boolean;
   onRetry: () => void;
   onOpenActions: () => void;
@@ -2539,8 +2549,11 @@ function MessageMetaRow({
           <span>{t('mobile.chat.flaggedOnDevice')}</span>
         </span>
       ) : null}
-      <span>{time}</span>
-      {deliveryState ? (
+      {/* T7 moves time + delivery verdict into the in-bubble footer for
+          chromed own bubbles; the external row keeps edit/flag/command and
+          the overflow action. */}
+      {!footerInBubble ? <span>{time}</span> : null}
+      {deliveryState && !footerInBubble ? (
         <MessageDeliveryStatus
           state={deliveryState}
           canRetry={canRetry}

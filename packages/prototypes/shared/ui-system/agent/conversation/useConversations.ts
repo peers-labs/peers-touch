@@ -4,9 +4,9 @@ import { resolveModel, type AiCatalog } from '../../ai-catalog';
 import { carryDraftResources, draftId, emptyDraft, returnDirectionToDraft, submitResourceDirection, type ComposerDraft, type ConversationSession } from './composer-state';
 import { activeDraft, admitQueued, beginQueueEdit, changeActiveDraft, finishQueueEdit, reorderQueue } from './queue-state';
 import { extensionsForAgent } from '../profile/profile-data';
-import { resultRetry } from './result-state';
+import { resultAnswerText, resultRetry } from './result-state';
 import { OUTPUT_EXAMPLES, OUTPUT_EXAMPLE_TITLE } from './output-examples';
-import type { AttachmentView } from './types';
+import type { AttachmentView, ConversationMessage } from './types';
 import { WORKSPACE_CHOICES } from './composer-data';
 import {
   CONVERSATION_STORAGE_KEY, createTopic, discardTopics, forkTopic, relatedTopics,
@@ -271,6 +271,41 @@ export function useConversations(agentId: string, extensionIds: string[], catalo
     feedback: (messageId: string, value: 'up' | 'down' | undefined) => update(current => ({
       ...current, messages: current.messages.map(message => message.id === messageId ? { ...message, feedback: value } : message),
     })),
+    // Real forward: copy the answer into another topic of the same agent and
+    // select it, so the forwarded card is immediately visible. '__new__' creates
+    // a destination topic first. The copy never triggers a run.
+    forwardMessage: (messageId: string, targetTopicId: string) => {
+      if (!topicId || targetTopicId === topicId) return;
+      const source = session?.messages.find(message => message.id === messageId);
+      const text = (source ? resultAnswerText(source) : '') || source?.content || '';
+      if (!source || !text.trim()) return;
+      const sourceTitle = workspace.topics.find(topic => topic.id === topicId)?.title ?? '';
+      const timestamp = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      setWorkspace(previous => {
+        let state = previous;
+        let targetId = targetTopicId;
+        if (targetTopicId === '__new__') {
+          state = createTopic(previous, agentId, t('agent.result.forwardNewTopicTitle'), emptyDraft(extensionIds));
+          targetId = state.topics[0]?.id ?? '';
+        }
+        const target = state.topics.find(topic => topic.id === targetId && topic.agentId === agentId);
+        const targetSession = state.sessions[sessionKey(agentId, targetId)];
+        if (!target || !targetSession) return previous;
+        const forwardId = draftId();
+        const forwarded: ConversationMessage = {
+          id: forwardId, turnId: forwardId, role: 'assistant', status: 'completed',
+          content: text, timestamp, forwardedFrom: sourceTitle,
+        };
+        const messages = [...targetSession.messages, forwarded];
+        const nextState = {
+          ...state,
+          topics: state.topics.map(topic => topic.id === targetId
+            ? { ...topic, messageCount: messages.length, updatedAt: new Date().toISOString() } : topic),
+          sessions: { ...state.sessions, [sessionKey(agentId, targetId)]: { ...targetSession, messages } },
+        };
+        return selectTopic(nextState, agentId, targetId);
+      });
+    },
     stageSourceFeedback: (attachment: AttachmentView, comment: string) => {
       update(current => {
         const draft = activeDraft(current);

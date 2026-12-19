@@ -128,6 +128,7 @@ AI 不得只读 `execution-plans/2026-06-06-applet-runtime-formalization.md` 后
 | [service-architecture.md](./service-architecture.md) | Host Gateway、Station applet store、权限、审计、分发、治理服务架构 |
 | [applet-git-source.md](./applet-git-source.md) | **统一插件分发平面 + Git Tap 商店**：两分支/SHA 钉版/溯源、全类型 taxonomy（applet/skill/agent/mcp/provider）、peers-plugins 布局、storefront 收编（D-11~D-19） |
 | [plugin-product-landscape.md](./plugin-product-landscape.md) | **插件产品全景与插件化边界（Draft）**：能力轴 × 工作区轴、全类型盘点与支持分级、哪些插件化/哪些留内核、Workspace（本地/Git/沙盒/云）与 AGENTS.md 分层信任、分期 |
+| [plugin-open-protocol.md](./plugin-open-protocol.md) | **插件开放协议 OPP（Draft）**：统一包清单/签名/安装生命周期/授权，NDJSON JSON-RPC 进程协议与 Runtime gRPC 执行协议细节，Bot/Lark/Channel 统筹与历史插件废弃映射 |
 | [agent-plugin-package-capabilities.md](./agent-plugin-package-capabilities.md) | **Agent 插件包能力模型与全包可见性（Draft）**：对齐参考实现的 manifest+Skill/MCP/Hook/Command/知识载荷、包详情分 Tab 与文件树，映射既有 agent/runtime_plugin proto；P0/P1/P2 分期（全景文档的 Agent 包深潜） |
 | [data-model.md](./data-model.md) | Manifest、Bundle、Bridge、Capability、生命周期协议 |
 | [module-layout.md](./module-layout.md) | Host、SDK、Applet 工程、Mobile 宿主的目录与职责 |

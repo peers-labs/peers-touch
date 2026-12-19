@@ -30,11 +30,15 @@ fn to_value<T: serde::Serialize>(value: T) -> Result<Value, String> {
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RegisterSourceInput {
-    pub id: String,
+    /// Optional explicit id. When omitted/empty the kernel mints a short id
+    /// from the locator digest plus a random salt.
+    #[serde(default)]
+    pub id: Option<String>,
+    #[serde(default)]
     pub name: String,
-    /// "git" or "local".
-    #[serde(default = "default_git")]
-    pub kind: String,
+    /// Optional `"git"` or `"local"`; inferred from the locator when omitted.
+    #[serde(default)]
+    pub kind: Option<String>,
     pub locator: String,
     #[serde(default)]
     pub reference: Option<String>,
@@ -58,13 +62,64 @@ pub fn extensibility_list_sources() -> Result<Value, String> {
 
 #[tauri::command]
 pub fn extensibility_register_source(input: RegisterSourceInput) -> Result<Value, String> {
-    let source = kernel()?
+    let kernel = kernel()?;
+    let explicit_id = input
+        .id
+        .map(|id| id.trim().to_string())
+        .filter(|id| !id.is_empty());
+    // P2-3 defence in depth: the reserved official id may only ever point at
+    // the pinned tap (any transport spelling, see is_official_locator). The
+    // trusted settings UI mints ids; this blocks a compromised/trusted caller
+    // from binding the reserved id to an arbitrary locator.
+    if let Some(id) = explicit_id.as_deref() {
+        if id == crate::application::extensibility::install::OFFICIAL_SOURCE_ID
+            && !crate::application::extensibility::store_gateway::is_official_locator(
+                &input.locator,
+            )
+        {
+            return Err(format!(
+                "source id {id:?} is reserved for the pinned official tap and requires its canonical locator"
+            ));
+        }
+    }
+    let kind = input
+        .kind
+        .as_deref()
+        .filter(|value| !value.trim().is_empty())
+        .map(parse_kind)
+        .or_else(|| Some(crate::application::extensibility::install::infer_source_kind(&input.locator)));
+    let source = if let Some(id) = explicit_id {
+        kernel
+            .register_source(
+                id,
+                input.name,
+                kind.unwrap_or(SourceKind::Git),
+                input.locator,
+                input.reference,
+            )
+            .map_err(|e| e.to_string())?
+    } else {
+        kernel
+            .add_source_auto(input.name, input.locator, kind, input.reference)
+            .map_err(|e| e.to_string())?
+    };
+    to_value(source)
+}
+
+/// Re-register the pinned official tap after the owner removed it. The
+/// canonical id/name/locator are owned by the kernel (never duplicated in the
+/// renderer); explicit user deletion is respected and does not auto-resurrect,
+/// but this deliberate restore action is always available.
+#[tauri::command]
+pub fn extensibility_restore_official_source() -> Result<Value, String> {
+    let kernel = kernel()?;
+    let source = kernel
         .register_source(
-            input.id,
-            input.name,
-            parse_kind(&input.kind),
-            input.locator,
-            input.reference,
+            crate::application::extensibility::install::OFFICIAL_SOURCE_ID,
+            crate::application::extensibility::install::OFFICIAL_SOURCE_NAME,
+            SourceKind::Git,
+            crate::application::extensibility::install::OFFICIAL_SOURCE_LOCATOR,
+            None,
         )
         .map_err(|e| e.to_string())?;
     to_value(source)

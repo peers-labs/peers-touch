@@ -1,5 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { UIProvider } from '@peers-touch/ui';
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string) => key }),
@@ -23,9 +24,11 @@ const pageContextValue = {
 
 function renderTab(): string {
   return renderToStaticMarkup(
-    <PageContextProvider value={pageContextValue}>
-      <ExtensionsSettingsTab />
-    </PageContextProvider>,
+    <UIProvider>
+      <PageContextProvider value={pageContextValue}>
+        <ExtensionsSettingsTab />
+      </PageContextProvider>
+    </UIProvider>,
   );
 }
 

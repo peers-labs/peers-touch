@@ -9,6 +9,7 @@ vi.mock('react-i18next', () => ({
 import {
   backendRuntime,
   InstalledList,
+  registrationFailureText,
 } from './ExtensionsInstalledPanel';
 import type { InstalledRecord } from '../../extensibility/api';
 
@@ -190,7 +191,9 @@ describe('ExtensionsInstalledPanel InstalledList', () => {
       />,
     );
     expect(html).toContain('settings.extensions.registerStationWorking');
-    expect(html).toMatch(/disabled=""/);
+    // Canonical Button exposes the blocked state via aria-disabled (it keeps
+    // the control focusable so the disabled reason is reachable to AT).
+    expect(html).toMatch(/aria-disabled="true"/);
   });
 
   it('wires the Register click to onRegister(pluginId)', () => {
@@ -282,5 +285,106 @@ describe('ExtensionsInstalledPanel InstalledList', () => {
     expect(button).not.toBeNull();
     (button?.props as { onClick: () => void }).onClick();
     expect(onOpenApplet).toHaveBeenCalledWith('peers.vocab');
+  });
+
+  it('offers Enable for an installed record and Disable for an enabled one', () => {
+    const onSetState = vi.fn();
+    const enabled = renderToStaticMarkup(
+      <InstalledList
+        records={[record({ state: 'enabled' })]}
+        running={new Set()}
+        busyId={null}
+        registeringId={null}
+        registeredId={null}
+        onRegister={vi.fn()}
+        onStart={vi.fn()}
+        onStop={vi.fn()}
+        onSetState={onSetState}
+      />,
+    );
+    expect(enabled).toContain('data-pt-state-toggle="peers.vocab"');
+    expect(enabled).toContain('settings.extensions.lifecycleDisable');
+
+    const element = InstalledList({
+      records: [record({ state: 'disabled' })],
+      running: new Set(),
+      busyId: null,
+      registeringId: null,
+      registeredId: null,
+      onRegister: vi.fn(),
+      onStart: vi.fn(),
+      onStop: vi.fn(),
+      onSetState,
+    });
+    const button = findByProp(element, 'data-pt-state-toggle');
+    (button?.props as { onClick: () => void }).onClick();
+    expect(onSetState).toHaveBeenCalledWith('peers.vocab', 'enabled');
+  });
+
+  it('shows Rollback only when retained history exists', () => {
+    const withoutHistory = renderToStaticMarkup(
+      <InstalledList
+        records={[record()]}
+        running={new Set()} busyId={null} registeringId={null} registeredId={null}
+        onRegister={vi.fn()} onStart={vi.fn()} onStop={vi.fn()} onRollback={vi.fn()}
+      />,
+    );
+    expect(withoutHistory).not.toContain('data-pt-rollback');
+
+    const withHistory = renderToStaticMarkup(
+      <InstalledList
+        records={[record({ history: [{ revision: 'old', dir: 'd', integrity: 'h', installed_at: 1 }] })]}
+        running={new Set()} busyId={null} registeringId={null} registeredId={null}
+        onRegister={vi.fn()} onStart={vi.fn()} onStop={vi.fn()} onRollback={vi.fn()}
+      />,
+    );
+    expect(withHistory).toContain('data-pt-rollback="peers.vocab"');
+  });
+
+  it('runs uninstall through an explicit two-step confirm', () => {
+    const onRequest = vi.fn();
+    const onConfirm = vi.fn();
+    const baseProps = {
+      records: [record()] as InstalledRecord[],
+      running: new Set<string>(),
+      busyId: null as string | null,
+      registeringId: null as string | null,
+      registeredId: null as string | null,
+      onRegister: vi.fn(),
+      onStart: vi.fn(),
+      onStop: vi.fn(),
+      onRequestUninstall: onRequest,
+      onConfirmUninstall: onConfirm,
+      onCancelUninstall: vi.fn(),
+    };
+
+    const idle = InstalledList(baseProps);
+    const uninstall = findByProp(idle, 'data-pt-uninstall');
+    expect(uninstall).not.toBeNull();
+    (uninstall?.props as { onClick: () => void }).onClick();
+    expect(onRequest).toHaveBeenCalledWith('peers.vocab');
+
+    const confirming = InstalledList({ ...baseProps, confirmUninstallId: 'peers.vocab' });
+    const ok = findByProp(confirming, 'data-pt-uninstall-ok');
+    expect(ok).not.toBeNull();
+    (ok?.props as { onClick: () => void }).onClick();
+    expect(onConfirm).toHaveBeenCalledWith('peers.vocab');
+  });
+});
+
+describe('registrationFailureText', () => {
+  const t = (key: string) => key;
+
+  it('maps the no-actor-device session condition to an actionable message', () => {
+    const raw = 'DESIGN_AMENDMENT_REQUIRED: active session has no actor-device engine (engines=[])';
+    expect(registrationFailureText(t, raw)).toBe(
+      'settings.extensions.registerStationUnavailable',
+    );
+  });
+
+  it('falls back to the generic failure without leaking the raw diagnostic', () => {
+    const text = registrationFailureText(t, new Error('some internal stack detail'));
+    expect(text).toBe('settings.extensions.registerStationFailed');
+    expect(text).not.toContain('internal stack detail');
   });
 });

@@ -133,26 +133,62 @@ fn is_sensitive_header(name: &reqwest::header::HeaderName) -> bool {
     )
 }
 
+/// Cardinality of the `*` segment wildcard in [`segments_match`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WildcardMode {
+    /// `*` consumes one or more remaining candidate segments. This is the
+    /// HTTP path-allowlist semantics (`/sync/*` matches `/sync/a/b`).
+    Tail,
+    /// `*` matches exactly one segment and the segment counts must be equal.
+    /// This is the D22 dotted event-resource semantics (`event.moment.*`
+    /// matches `moment.created`, never `moment.created.extra`).
+    ExactSegment,
+}
+
+/// Segment-wise template match over already-split segments. This is the single
+/// matching core shared by the HTTP proxy allowlist and the D22 event policy;
+/// callers own separator splitting and normalization.
+pub fn segments_match(template: &[&str], candidate: &[&str], mode: WildcardMode) -> bool {
+    // Reject traversal segments explicitly rather than treating them as names.
+    if template.contains(&"..") || candidate.contains(&"..") {
+        return false;
+    }
+    if template.is_empty() {
+        return candidate.is_empty();
+    }
+    match mode {
+        WildcardMode::Tail => match_tail_segments(template, candidate),
+        WildcardMode::ExactSegment => {
+            if template.len() != candidate.len() {
+                return false;
+            }
+            template
+                .iter()
+                .zip(candidate.iter())
+                .all(|(pattern, actual)| *pattern == "*" || pattern == actual)
+        }
+    }
+}
+
+/// Preserves the historical `path_matches` loop: a `*` segment returns as soon
+/// as at least one candidate segment remains, swallowing the remainder.
+fn match_tail_segments(template: &[&str], candidate: &[&str]) -> bool {
+    for (i, seg) in template.iter().enumerate() {
+        if *seg == "*" {
+            return candidate.len() > i;
+        }
+        if i >= candidate.len() || *seg != candidate[i] {
+            return false;
+        }
+    }
+    template.len() == candidate.len()
+}
+
 /// Segment-wise template matching. Kept free of I/O for unit testing.
 pub fn path_matches(template: &str, path: &str) -> bool {
     let t: Vec<&str> = normalize(template);
     let p: Vec<&str> = normalize(path);
-    // Reject traversal segments explicitly rather than treating them as names.
-    if t.contains(&"..") || p.contains(&"..") {
-        return false;
-    }
-    if t.is_empty() {
-        return p.is_empty();
-    }
-    for (i, seg) in t.iter().enumerate() {
-        if *seg == "*" {
-            return p.len() > i;
-        }
-        if i >= p.len() || *seg != p[i] {
-            return false;
-        }
-    }
-    t.len() == p.len()
+    segments_match(&t, &p, WildcardMode::Tail)
 }
 
 fn normalize(raw: &str) -> Vec<&str> {

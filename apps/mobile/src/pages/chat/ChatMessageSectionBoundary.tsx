@@ -20,6 +20,10 @@ import {
   messageProjectionMetadata,
   type MessageDeliveryDisplayState,
 } from '../../features/chat/messageProjection';
+import {
+  formatVerdictClockTime,
+  messageVerdict,
+} from '../../features/chat/messageVerdict';
 import type {
   SocialMessage,
   SocialMessageAttachment,
@@ -27,7 +31,11 @@ import type {
 } from '../../features/social/socialTypes';
 import { actorDisplayName } from '../../features/social/socialProjection';
 import { buildThreadTimelineUnits } from '../../features/chat/threadTimeline';
-import { MessageAvatar } from './ChatMessagePresentation';
+import {
+  MessageAvatar,
+  MessageBubbleFooter,
+  MessageVerdictStrip,
+} from './ChatMessagePresentation';
 
 export interface MessageMetaRenderInput {
   readonly message: SocialMessage;
@@ -35,6 +43,11 @@ export interface MessageMetaRenderInput {
   readonly commandOutcome: ChatMessageCommandOutcome | undefined;
   readonly canRetry: boolean;
   readonly recalled: boolean;
+  /**
+   * True when the time + delivery verdict are rendered inside the bubble
+   * footer (T7). The external meta row must not duplicate them.
+   */
+  readonly footerInBubble: boolean;
 }
 
 interface ChatMessageSectionBoundaryProps {
@@ -61,6 +74,8 @@ interface ChatMessageSectionBoundaryProps {
   readonly renderMetaRow: (input: MessageMetaRenderInput) => ReactNode;
   readonly onScrollToMessage: (messageUlid: string) => void;
   readonly onToggleReaction: (message: SocialMessage, reaction: string) => void;
+  /** Manual resend for failed/terminal verdicts; owned by ChatPage. */
+  readonly onRetryMessage?: (message: SocialMessage) => void;
   readonly onOpenActions?: (message: SocialMessage) => void;
   readonly selectionActive?: boolean;
   readonly selectedIds?: ReadonlySet<string>;
@@ -93,6 +108,7 @@ export function ChatMessageSectionBoundary({
   renderMetaRow,
   onScrollToMessage,
   onToggleReaction,
+  onRetryMessage,
   onOpenActions,
   selectionActive = false,
   selectedIds,
@@ -100,7 +116,7 @@ export function ChatMessageSectionBoundary({
   onOpenThread,
   threadRootUlid,
 }: ChatMessageSectionBoundaryProps) {
-  const { t } = useMobileI18n();
+  const { t, language } = useMobileI18n();
   const isThreadView = Boolean(threadRootUlid);
   const threadReplyCount = isThreadView
     ? messages.filter((message) => message.ulid !== threadRootUlid).length
@@ -179,6 +195,19 @@ export function ChatMessageSectionBoundary({
     const deliveryState = mine && !recalled && !moderated
       ? messageDeliveryDisplayState(message)
       : null;
+    // T7 full ten-state verdict (glyph/copy/strip). The richer model drives
+    // the in-bubble footer + attached anomaly strip; the collapsed
+    // deliveryState remains for the external meta row / legacy fixtures.
+    const verdict = mine && !recalled && !moderated
+      ? messageVerdict(message)
+      : null;
+    // Bare image bubbles have no chrome/background, so their time + status
+    // stay on the external meta row; every chromed own bubble gets the
+    // in-bubble footer.
+    const footerInBubble = Boolean(verdict) && !bareImageBubble;
+    const footerTimeLabel = footerInBubble
+      ? formatVerdictClockTime(messageTimestampMillis(message), language)
+      : '';
     const replyMessage = message.replyToUlid
       ? historyById.get(message.replyToUlid)
       : undefined;
@@ -293,7 +322,17 @@ export function ChatMessageSectionBoundary({
                 onOpenThread={onOpenThread}
               />
             ) : null}
+            {footerInBubble && verdict ? (
+              <MessageBubbleFooter timeLabel={footerTimeLabel} verdict={verdict} />
+            ) : null}
           </div>
+          {verdict?.strip ? (
+            <MessageVerdictStrip
+              verdict={verdict}
+              resendable={canRetry}
+              onRetry={() => onRetryMessage?.(message)}
+            />
+          ) : null}
           {!moderated && reactions.length > 0 ? (
             <div className="message-reaction-row">
               {reactions.map((reaction) => (
@@ -319,6 +358,7 @@ export function ChatMessageSectionBoundary({
             commandOutcome,
             canRetry,
             recalled: moderated,
+            footerInBubble,
           })}
         </div>
         {mine ? (

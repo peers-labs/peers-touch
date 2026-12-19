@@ -29,6 +29,10 @@ import { draftId } from './conversation/composer-state';
 import { deriveLayout, useContainerWidth } from './hooks';
 import { AgentRoster } from './AgentRoster';
 import { TopicRail } from './TopicRail';
+import { WorkTreeRail } from './work-tree/WorkTreeRail';
+import { NavRailHeader } from './work-tree/NavRailHeader';
+import { NewTaskDialog } from './work-tree/NewTaskDialog';
+import { useWorkTreePreference } from './work-tree/useWorkTreePreference';
 import { Workbench } from './workbench/Workbench';
 import { useWorkbench } from './workbench/useWorkbench';
 import { AgentProfile } from './profile/AgentProfile';
@@ -67,6 +71,12 @@ export function AgentFeature({ navigation, onCommandCatalog, catalog, peerLocked
   const workbenchState = useWorkbench();
   // AI-employee task ledger (proposed `tasks` dock + shared stream question).
   const taskLedger = useTaskLedger();
+  // Stage-A work-tree vs timeline preference, scoped per agent and persisted.
+  const workTreePref = useWorkTreePreference(selectedAgentId, []);
+  // Shared rail search query filters both the tree and the timeline list.
+  const [navQuery, setNavQuery] = useState('');
+  // Task creation requires a goal + working directory.
+  const [newTaskOpen, setNewTaskOpen] = useState(false);
 
   // The workbench is an overlay: its open panel only reserves budget for the
   // rail geometry, matching the deriveLayout contract.
@@ -89,6 +99,13 @@ export function AgentFeature({ navigation, onCommandCatalog, catalog, peerLocked
   const scopedTopics = useMemo(
     () => topics.filter(topic => topic.agentId === selectedAgentId),
     [topics, selectedAgentId],
+  );
+  const navQueryLower = navQuery.trim().toLocaleLowerCase();
+  const searchedTopics = useMemo(
+    () => navQueryLower
+      ? scopedTopics.filter(topic => topic.title.toLocaleLowerCase().includes(navQueryLower))
+      : scopedTopics,
+    [scopedTopics, navQueryLower],
   );
   const selectedTopic = scopedTopics.find(item => item.id === selectedTopicId) ?? null;
 
@@ -190,13 +207,33 @@ export function AgentFeature({ navigation, onCommandCatalog, catalog, peerLocked
     else setDrawer('topics');
   };
 
-  const renderTopicRail = (forceExpanded = false) => (
+  const handleSelectTopic = (id: string) => {
+    conversation.select(id);
+    setDrawer(null); setSurface('chat');
+  };
+
+  const handleNewTopic = () => {
+    conversation.create();
+    setDrawer(null);
+    setSurface('chat');
+  };
+
+  const handleCreateTask = (title: string, workspaceId: string) => {
+    taskLedger.createGoal(title, { agentId: selectedAgentId, workspaceId });
+    setNewTaskOpen(false);
+    // Show the new task in the tree; it is directory-scoped work, not a chat.
+    workTreePref.setView('tree');
+    setDrawer(null);
+  };
+
+  const renderTimelineRail = (forceExpanded = false) => (
     <TopicRail
       key={selectedAgent.id}
-      topics={scopedTopics}
+      topics={searchedTopics}
       selectedTopicId={selectedTopicId}
       collapsed={forceExpanded ? false : layout.topicRail === 'collapsed'}
       fullWidth={forceExpanded}
+      hideCreateAndSearch
       onToggle={() => {
         // The overlay Drawer renders the same rail force-expanded; its bottom
         // collapse control dismisses the Drawer rather than toggling the
@@ -204,16 +241,55 @@ export function AgentFeature({ navigation, onCommandCatalog, catalog, peerLocked
         if (forceExpanded) setDrawer(null);
         else toggleTopicRail();
       }}
-      onSelect={(id) => {
-        conversation.select(id);
-        setDrawer(null); setSurface('chat');
-      }}
-      onNewTopic={() => { conversation.create(); setDrawer(null); setSurface('chat'); }}
+      onSelect={handleSelectTopic}
+      onNewTopic={handleNewTopic}
       onRename={conversation.rename}
       onPin={conversation.pin}
       onDelete={deleteTopics}
     />
   );
+
+  const renderTopicRail = (forceExpanded = false) => {
+    // The collapsed strip keeps the original rail (no room for the header).
+    if (!forceExpanded && layout.topicRail === 'collapsed') return renderTimelineRail(false);
+
+    return (
+      <div
+        className={`pa-nav-rail${forceExpanded ? ' pa-nav-rail--full' : ''}`}
+        data-pt-nav-rail={selectedAgentId}
+        data-pt-nav-view={workTreePref.view}
+      >
+        <NavRailHeader
+          view={workTreePref.view}
+          onViewChange={workTreePref.setView}
+          query={navQuery}
+          onQueryChange={setNavQuery}
+          onNewConversation={handleNewTopic}
+          onNewTask={() => setNewTaskOpen(true)}
+        />
+        <div className="pa-nav-rail__body">
+          {workTreePref.view === 'tree' ? (
+            <WorkTreeRail
+              key={selectedAgentId}
+              agentId={selectedAgentId}
+              topics={scopedTopics}
+              tasks={taskLedger.tasks}
+              selectedTopicId={selectedTopicId}
+              onSelectTopic={handleSelectTopic}
+              onToggleTask={taskLedger.toggleDone}
+              expanded={workTreePref.expanded}
+              onExpandedChange={workTreePref.setExpanded}
+              onExpandIds={workTreePref.expandIds}
+              query={navQuery}
+              onToggleCollapse={() => { if (forceExpanded) setDrawer(null); else toggleTopicRail(); }}
+            />
+          ) : (
+            renderTimelineRail(forceExpanded)
+          )}
+        </div>
+      </div>
+    );
+  };
 
   const renderSurface = () => {
     if (isProfile) {
@@ -276,6 +352,7 @@ export function AgentFeature({ navigation, onCommandCatalog, catalog, peerLocked
             workbench={workbenchState}
             topicId={selectedTopic?.id ?? null}
             topicTitle={selectedTopic?.title ?? selectedAgent.name}
+            agentId={selectedAgentId}
             controller={conversation}
             catalog={catalog}
             extensions={extensions}
@@ -330,6 +407,11 @@ export function AgentFeature({ navigation, onCommandCatalog, catalog, peerLocked
       >
         {renderTopicRail(true)}
       </Drawer>
+      <NewTaskDialog
+        open={newTaskOpen}
+        onDismiss={() => setNewTaskOpen(false)}
+        onSubmit={handleCreateTask}
+      />
     </Flex>
     </OutputOpenContext.Provider>
   );

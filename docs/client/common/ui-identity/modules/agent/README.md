@@ -198,8 +198,12 @@ Desktop Shell
   and edge spacing; the card must not sit flush against the frame or cover text.
   The rail starts at the reading surface's top inset without a header,
   and Search is its first item. It keeps that anchor across widths and after folding the workbench.
-  Opening one reveals the bounded right work area directly; it does not
-  collapse navigation or shrink the conversation.
+  The rail is the collapsed launcher for the right work area and is mutually
+  exclusive with the Workbench panel: opening a tool mounts the bounded right
+  work area and unmounts the rail (mirroring production `toolRailVisible =
+  !workbenchPanelOpen`); folding the panel restores the rail at the same anchor.
+  The panel replaces the rail rather than rendering a second adjacent strip, so
+  opening it must not leave the rail mounted or reserve its dead lane width.
 - Every actionable element is verified as a causal chain: trigger → emitted menu/dialog/state → decision or mutation → return/focus/draft consequence. Rendering an affordance alone is not completion evidence.
 - Production pending-input editing uses Station's original queue entry, not
   cancellation and resubmission. While running, `Add to queue` explicitly sends

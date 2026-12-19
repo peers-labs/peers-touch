@@ -340,6 +340,33 @@ integration (PRs #66–#73).
   is `Everything up-to-date` (no ref update); do not rely on them for an
   already-pushed branch.
 
+### REST API alternative (HTTP Basic, verified PR #94)
+
+When browser automation is unavailable (subagent viewport unavailable, no live
+Chrome session), the REST API works with the `shuxian` account credentials
+documented by the separate `local-gitea` skill. Never hardcode the password in
+the repo, PR body, or shell history. Use a temporary netrc and delete it in the
+same command chain:
+
+```bash
+umask 077
+printf 'machine 10.37.246.80\nlogin shuxian\npassword <from-local-gitea-skill>\n' \
+  > /tmp/.gitea-netrc.$$ && chmod 600 /tmp/.gitea-netrc.$$
+# List existing PRs for the head branch before creating (state=all).
+curl -s --netrc-file /tmp/.gitea-netrc.$$ \
+  "http://10.37.246.80:3000/api/v1/repos/shuxian/peers-touch/pulls?state=all&head=shuxian:<branch>"
+# Create / update: POST or PATCH /api/v1/repos/shuxian/peers-touch/pulls[/<n>]
+curl -s --netrc-file /tmp/.gitea-netrc.$$ -X POST \
+  "http://10.37.246.80:3000/api/v1/repos/shuxian/peers-touch/pulls" \
+  -H "Content-Type: application/json" --data @/tmp/pr.json
+rm -f /tmp/.gitea-netrc.$$ /tmp/pr.json
+```
+
+A push to the same head branch updates the open PR automatically; PATCH the body
+when verification scope changes. Merging still follows the guarded merge rules
+(no force/admin bypass) and should prefer the authenticated browser when a
+merge decision needs checks/approvals.
+
 ### Workflow
 
 1. **Sync and branch from current master** (parallel agents merge frequently):

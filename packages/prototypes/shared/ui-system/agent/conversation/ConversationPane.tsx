@@ -10,17 +10,32 @@ import { MessageBubble } from './MessageBubble';
 import type { AttachmentView } from './types';
 import type { ConversationController } from './useConversations';
 import { requestForResult } from './result-state';
-import { PianoRequestIndex } from './PianoRequestIndex';
+import { RequestIndex } from './RequestIndex';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { ThreadPreview } from './ThreadPreview';
 import { WorkbenchRail } from '../workbench/WorkbenchRail';
 import { WORKBENCH_TOOLS } from '../workbench/workbench-data';
 import type { WorkbenchState } from '../workbench/useWorkbench';
 
+/**
+ * Reading anchor as a fraction of the scroll viewport height. Mirrors the
+ * production chat spy: the active request is the newest prompt whose top has
+ * reached the mid-reading line. Assistant replies are far taller than prompt
+ * rows, so a top anchor would stay one turn behind.
+ */
+const READING_ANCHOR_RATIO = 0.5;
+/** Tight end snap so a short final prompt stays active at the true tail. */
+const BOTTOM_SPY_SNAP_PX = 24;
+/** Clearance above a navigated prompt when aligning it to the reading start. */
+const REQUEST_NAV_TOP_GAP_PX = 16;
+/** Pointer distance from the scrollbar edge treated as a scrollbar drag. */
+const SCROLLBAR_GUTTER_PX = 16;
+
 /** Conversation projection: session lifetime and serial execution belong to AgentFeature. */
-export function ConversationPane({ topicId, topicTitle, controller, extensions, onExtensionsChange, onManageExtensions, onOpenLocation, onOpenUrl, catalog, workbench, taskStreamSlot }: {
+export function ConversationPane({ topicId, topicTitle, agentId, controller, extensions, onExtensionsChange, onManageExtensions, onOpenLocation, onOpenUrl, catalog, workbench, taskStreamSlot }: {
   topicId: string | null;
   topicTitle: string;
+  agentId: string;
   controller: ConversationController;
   extensions: readonly ExtensionRecord[];
   onExtensionsChange: (items: ExtensionRecord[]) => void;
@@ -42,24 +57,44 @@ export function ConversationPane({ topicId, topicTitle, controller, extensions, 
   // transcript scroll position so the rail magnet follows reading position.
   const messageScrollRef = useRef<HTMLDivElement | null>(null);
   const [scrollActiveId, setScrollActiveId] = useState<string | null>(null);
+  // An explicit rail click is a stronger intent than the geometry spy: pin the
+  // chosen request until the reader takes over with a real scroll gesture.
+  // Otherwise the smooth glide keeps re-resolving to the adjacent tall turn
+  // and the green current drifts off the dash the user actually selected.
+  const [pinnedRequestId, setPinnedRequestId] = useState<string | null>(null);
   const scrollRafRef = useRef<number | null>(null);
   const userIdsRef = useRef<readonly string[]>([]);
+  // Scope anchor lookup to THIS scroller. The portal can mount more than one
+  // conversation surface at once (embedded + fullscreen/gallery); a global
+  // getElementById would resolve the first, often hidden zero-size duplicate and
+  // corrupt both the scroll spy and click navigation.
+  const findRequestAnchor = useCallback((container: HTMLElement, id: string): HTMLElement | null =>
+    container.querySelector<HTMLElement>(`[id="request-${id}"]`), []);
   const computeActiveFromScroll = useCallback((container: HTMLElement) => {
     const ids = userIdsRef.current;
     if (ids.length === 0) return;
-    const focusLine = container.getBoundingClientRect().top + container.clientHeight * 0.5;
+    const focusLine = container.getBoundingClientRect().top + container.clientHeight * READING_ANCHOR_RATIO;
+    const distanceFromEnd = container.scrollHeight - container.scrollTop - container.clientHeight;
     let current = ids[0];
-    for (const id of ids) {
-      const element = document.getElementById(`request-${id}`);
-      if (element && element.getBoundingClientRect().top <= focusLine) current = id;
-      else break;
+    if (distanceFromEnd <= BOTTOM_SPY_SNAP_PX) {
+      current = ids[ids.length - 1];
+    } else {
+      for (const id of ids) {
+        const element = findRequestAnchor(container, id);
+        if (element && element.getBoundingClientRect().top <= focusLine) current = id;
+        else break;
+      }
     }
     setScrollActiveId(previous => (previous === current ? previous : current));
-  }, []);
+  }, [findRequestAnchor]);
   useLayoutEffect(() => {
+    setPinnedRequestId(null);
     const container = messageScrollRef.current;
     if (!container) return;
     container.scrollTop = 0;
+    // Compute synchronously against the reset scroll position so the rail does
+    // not paint the last-request fallback before the rAF correction lands.
+    computeActiveFromScroll(container);
     const raf = requestAnimationFrame(() => computeActiveFromScroll(container));
     return () => cancelAnimationFrame(raf);
   }, [topicId, computeActiveFromScroll]);
@@ -75,6 +110,11 @@ export function ConversationPane({ topicId, topicTitle, controller, extensions, 
   ).map(message => ({ id: message.id, label: message.content || message.attachments?.map(item => item.name).join(', ') || '' })) : [];
   const shareReservedLabel = 'Share (coming soon)';
   const panelOpen = workbench?.panelOpen ?? false;
+  // The floating rail is the collapsed launcher for the right work area. Once
+  // the Workbench panel is open it replaces the rail; rendering both would
+  // duplicate navigation and leave two adjacent right chrome strips. This
+  // mirrors the production contract `toolRailVisible = !workbenchPanelOpen`.
+  const railVisible = !panelOpen;
   const panelToggleLabel = panelOpen ? 'Collapse panel' : 'Expand panel';
   const topActions = (
     <>
@@ -106,14 +146,16 @@ export function ConversationPane({ topicId, topicTitle, controller, extensions, 
     results={results} activeId={search.activeId ?? results[0]?.id ?? null}
     onLocate={id => {
       setSearch({ ...search, activeId: id });
-      document.getElementById(`request-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      const scroller = messageScrollRef.current;
+      const anchor = scroller ? findRequestAnchor(scroller, id) : null;
+      anchor?.scrollIntoView({ behavior: 'smooth', block: 'center' });
     }}
     searchLabel={t('agent.conversation.search')} placeholder={t('agent.conversation.searchPlaceholder')}
     resultsLabel={t('agent.conversation.searchResults')} emptyLabel={t('agent.conversation.searchEmpty')}
     closeLabel={t('agent.common.cancel')} />;
   if (!topicId || !session) return (
     <Flex className="pa-conversation-pane" direction="column">
-      {rail}
+      {railVisible ? rail : null}
       {controller.storageUnavailable && <Alert tone="warning" title={t('agent.wb.branches.storageUnavailable')} />}
       <Flex direction="row" align="center" gap={8}>
         <Button actionId="agent.outputs.examples" emphasis="quiet" density="compact"
@@ -157,6 +199,44 @@ export function ConversationPane({ topicId, topicTitle, controller, extensions, 
     };
   });
   const activeRequestId = requestMessages.at(-1)?.id ?? null;
+  const railActiveId = pinnedRequestId ?? scrollActiveId ?? activeRequestId;
+  // Forward targets stay within the same agent; the dialog also offers "new topic".
+  const forwardTargets = controller.topics
+    .filter(topic => topic.agentId === agentId && topic.id !== topicId)
+    .map(topic => ({ id: topic.id, title: topic.title }));
+  const releaseRequestPin = () => setPinnedRequestId(null);
+  // Align the selected prompt to the reading start of the REAL scroll element.
+  // Scrolling the ref'd viewport (instead of viewport-wide scrollIntoView) keeps
+  // the embedded portal/outer page from moving and lands on the chosen turn.
+  const scrollRequestToStart = (id: string) => {
+    const scroller = messageScrollRef.current;
+    const anchor = scroller ? findRequestAnchor(scroller, id) : null;
+    if (!scroller || !anchor) return;
+    const scrollerTop = scroller.getBoundingClientRect().top;
+    const anchorTop = anchor.getBoundingClientRect().top;
+    const desired = scroller.scrollTop + (anchorTop - scrollerTop) - REQUEST_NAV_TOP_GAP_PX;
+    const maxScrollTop = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
+    scroller.scrollTo({ top: Math.min(maxScrollTop, Math.max(0, desired)), behavior: 'smooth' });
+  };
+  const handleNavigateRequest = (id: string) => {
+    setPinnedRequestId(id);
+    scrollRequestToStart(id);
+  };
+  const handleRailWheelScroll = (deltaY: number) => {
+    // Scrubbing from the rail is a reader gesture: release the pin so the spy
+    // takes over as the transcript moves.
+    setPinnedRequestId(null);
+    messageScrollRef.current?.scrollBy({ top: deltaY });
+  };
+  // Scrollbar drags arrive as pointer-down in the gutter without a wheel event;
+  // treat that as reader ownership too.
+  const handleScrollerPointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
+    const node = event.currentTarget;
+    const rect = node.getBoundingClientRect();
+    const inScrollbarGutter = node.scrollHeight > node.clientHeight
+      && event.clientX >= rect.right - SCROLLBAR_GUTTER_PX;
+    if (inScrollbarGutter) setPinnedRequestId(null);
+  };
   return (
     <Flex className="pa-conversation-pane" direction="column">
       {controller.storageUnavailable && <Alert tone="warning" title={t('agent.wb.branches.storageUnavailable')} />}
@@ -165,23 +245,29 @@ export function ConversationPane({ topicId, topicTitle, controller, extensions, 
           label="查看执行与产出示例" onActivate={controller.openOutputExamples} />
         {topicId.startsWith('topic-output-examples-') && <span>原型模拟</span>}
       </Flex>
-      <Flex direction="row" align="stretch" className="pa-conversation-reading">
-      <ScrollArea className="pa-conversation-tool-lane" scrollbarVisibility="activity"
-        aria-label={t('agent.workbench.title')}>
-        {rail}
-      </ScrollArea>
-      <PianoRequestIndex
+      <Flex direction="row" align="stretch"
+        className={`pa-conversation-reading${railVisible ? '' : ' is-rail-hidden'}`}>
+      {railVisible && (
+        <ScrollArea className="pa-conversation-tool-lane" scrollbarVisibility="activity"
+          aria-label={t('agent.workbench.title')}>
+          {rail}
+        </ScrollArea>
+      )}
+      <RequestIndex
+        key={topicId}
+        variant="piano"
         items={requestItems}
-        activeId={scrollActiveId ?? activeRequestId}
+        activeId={railActiveId}
         label="请求导航"
+        listLabel="请求列表"
         placement="right"
-        onNavigate={id => {
-          document.getElementById(`request-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        }}
-        onWheelScroll={deltaY => messageScrollRef.current?.scrollBy({ top: deltaY })}
+        onNavigate={handleNavigateRequest}
+        onWheelScroll={handleRailWheelScroll}
       />
       <ScrollArea ref={messageScrollRef} className="pa-message-list" scrollbarVisibility="activity"
-        aria-label={topicTitle} onScroll={handleMessageScroll}>
+        aria-label={topicTitle} onScroll={handleMessageScroll}
+        onWheel={releaseRequestPin} onTouchMove={releaseRequestPin} onKeyDown={releaseRequestPin}
+        onPointerDown={handleScrollerPointerDown}>
         <div className="pa-message-list__inner" aria-label={topicTitle}>
           {session.messages.map(message => (
             <div key={message.id} id={`request-${message.id}`} data-located={search.activeId === message.id || undefined}>
@@ -195,7 +281,10 @@ export function ConversationPane({ topicId, topicTitle, controller, extensions, 
               onOpenUrl={onOpenUrl}
               onSourceFeedback={controller.stageSourceFeedback}
               onClarificationAnswered={(toolId, answer) =>
-                controller.answerClarification(message.id, toolId, answer)} /></div>
+                controller.answerClarification(message.id, toolId, answer)}
+              onOpenThread={() => setShowThread(true)}
+              forwardTargets={forwardTargets}
+              onForwardMessage={(messageId, targetTopicId) => controller.forwardMessage(messageId, targetTopicId)} /></div>
           ))}
           {taskStreamSlot}
         </div>

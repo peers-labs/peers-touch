@@ -33,14 +33,14 @@ const (
 // delegated bearer token. The role/min-role are derived server-side from the
 // signed token claim / RoleResolver and the verified grant — the request body
 // is never trusted for identity or role.
-func (h *Handler) authorizeAdmin(c *app.RequestContext, capability string) (gateway.Decision, string) {
+func (h *Handler) authorizeAdmin(ctx context.Context, c *app.RequestContext, capability string) (gateway.Decision, string) {
 	token := bearerToken(string(c.GetHeader("Authorization")))
 	if token == "" {
 		d := gateway.Decision{Allow: false, Code: gateway.CodeTokenInvalid, Reason: "missing bearer token"}
 		writeDecision(c, http.StatusUnauthorized, d)
 		return d, ""
 	}
-	decision := h.Service.Adjudicate(token, gateway.CallRequest{
+	decision := h.Service.Adjudicate(ctx, token, gateway.CallRequest{
 		Capability: capability,
 		Scope:      capability,
 		RequestID:  requestIDFrom(c),
@@ -61,8 +61,8 @@ func (h *Handler) authorizeAdmin(c *app.RequestContext, capability string) (gate
 }
 
 // Overview handles GET /api/v1/extensibility/overview.
-func (h *Handler) Overview(_ context.Context, c *app.RequestContext) {
-	decision, _ := h.authorizeAdmin(c, capOverviewRead)
+func (h *Handler) Overview(ctx context.Context, c *app.RequestContext) {
+	decision, _ := h.authorizeAdmin(ctx, c, capOverviewRead)
 	if !decision.Allow {
 		return
 	}
@@ -100,8 +100,8 @@ func (h *Handler) Overview(_ context.Context, c *app.RequestContext) {
 }
 
 // Plugins handles GET /api/v1/extensibility/plugins.
-func (h *Handler) Plugins(_ context.Context, c *app.RequestContext) {
-	decision, _ := h.authorizeAdmin(c, capPluginsRead)
+func (h *Handler) Plugins(ctx context.Context, c *app.RequestContext) {
+	decision, _ := h.authorizeAdmin(ctx, c, capPluginsRead)
 	if !decision.Allow {
 		return
 	}
@@ -124,8 +124,8 @@ type revokeRequest struct {
 
 // Revocations handles POST /api/v1/extensibility/revocations. It applies one of
 // the three D15 revocation granularities after admin authorization.
-func (h *Handler) Revocations(_ context.Context, c *app.RequestContext) {
-	decision, _ := h.authorizeAdmin(c, capGatewayRevoke)
+func (h *Handler) Revocations(ctx context.Context, c *app.RequestContext) {
+	decision, _ := h.authorizeAdmin(ctx, c, capGatewayRevoke)
 	if !decision.Allow {
 		return
 	}

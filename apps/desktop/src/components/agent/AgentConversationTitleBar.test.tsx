@@ -33,7 +33,7 @@ vi.mock('../../store/agentTopics', async () => {
     useAgentTopicStore: create(() => ({
       topicsByAgentId: {
         'agent-1': [{
-          key: 'topic-1', id: 'topic-1', title: '分析小派与Magi的实现差距-launch', pinned: false,
+          key: 'topic-1', id: 'topic-1', title: '分析小派与Assistant的实现差距-launch', pinned: false,
         }],
       },
       renameTopic: mocks.renameTopic,
@@ -104,7 +104,7 @@ describe('AgentConversationTitleBar', () => {
     expect(title).not.toBeNull();
     expect(Array.from(title.textContent ?? '')).toHaveLength(20);
     expect(title.getAttribute('data-overflow')).toBe('true');
-    expect(title.getAttribute('title')).toBe('分析小派与Magi的实现差距-launch');
+    expect(title.getAttribute('title')).toBe('分析小派与Assistant的实现差距-launch');
     expect(host.querySelector('[data-pt-agent-topic-menu]')).not.toBeNull();
   });
 
@@ -115,7 +115,7 @@ describe('AgentConversationTitleBar', () => {
     });
     const input = host.querySelector<HTMLInputElement>('[data-pt-agent-title-rename-input]')!;
     expect(input).not.toBeNull();
-    expect(input.value).toBe('分析小派与Magi的实现差距-launch');
+    expect(input.value).toBe('分析小派与Assistant的实现差距-launch');
 
     await act(async () => {
       const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')!.set!;
@@ -139,7 +139,7 @@ describe('AgentConversationTitleBar', () => {
       useAgentTopicStore.setState({
         topicsByAgentId: {
           'agent-1': [{
-            key: 'topic-1', id: 'topic-1', title: '分析小派与Magi的实现差距-launch', pinned: true,
+            key: 'topic-1', id: 'topic-1', title: '分析小派与Assistant的实现差距-launch', pinned: true,
             titleState: 'manual', agent_name: 'agent-1', message_count: 0,
             created_at: '2026-12-01T00:00:00.000Z', updated_at: '2026-12-01T00:00:00.000Z',
           }],

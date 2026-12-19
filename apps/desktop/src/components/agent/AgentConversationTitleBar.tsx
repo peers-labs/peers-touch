@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ActionIcon, Dropdown, toast } from '@lobehub/ui';
 import type { MenuProps } from '@lobehub/ui';
 import { Tooltip } from 'antd';
+import { TextField } from '@peers-touch/ui';
 import { MoreHorizontal, Pencil, Pin, PinOff } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
@@ -126,14 +127,17 @@ export function AgentConversationTitleBar({ leftInset, rightInset }: AgentConver
         <div className="pt-agent-titlebar__identity">
           {pinned && <Pin size={12} className="pt-agent-titlebar__pin" aria-hidden="true" />}
           {renaming ? (
-            <input
+            <TextField
               ref={inputRef}
+              framing="inline-edit"
+              density="compact"
+              frameClassName="pt-agent-titlebar__rename-frame"
               className="pt-agent-titlebar__input"
               data-pt-agent-title-rename-input
               value={renameValue}
               maxLength={120}
               aria-label={t('agent.sidebar.menu.rename')}
-              onChange={(event) => setRenameValue(event.target.value)}
+              onValueChange={setRenameValue}
               onBlur={commitRename}
               onKeyDown={(event) => {
                 if (event.nativeEvent.isComposing) return;
@@ -157,25 +161,25 @@ export function AgentConversationTitleBar({ leftInset, rightInset }: AgentConver
               </span>
             </Tooltip>
           )}
+          <WindowDragRegion mode="none">
+            <div className="pt-agent-titlebar__actions">
+              <Dropdown
+                menu={{ items: menuItems }}
+                trigger={['click']}
+                placement="bottomLeft"
+              >
+                <ActionIcon
+                  className="pt-agent-titlebar__menu-trigger"
+                  data-pt-agent-topic-menu
+                  icon={MoreHorizontal}
+                  size={{ blockSize: 28, size: 16 }}
+                  aria-label={t('agent.sidebar.topicActions')}
+                  title={t('agent.sidebar.topicActions')}
+                />
+              </Dropdown>
+            </div>
+          </WindowDragRegion>
         </div>
-        <WindowDragRegion mode="none">
-          <div className="pt-agent-titlebar__actions">
-            <Dropdown
-              menu={{ items: menuItems }}
-              trigger={['click']}
-              placement="bottomRight"
-            >
-              <ActionIcon
-                className="pt-agent-titlebar__menu-trigger"
-                data-pt-agent-topic-menu
-                icon={MoreHorizontal}
-                size={{ blockSize: 28, size: 16 }}
-                aria-label={t('agent.sidebar.topicActions')}
-                title={t('agent.sidebar.topicActions')}
-              />
-            </Dropdown>
-          </div>
-        </WindowDragRegion>
       </header>
     </WindowDragRegion>
   );

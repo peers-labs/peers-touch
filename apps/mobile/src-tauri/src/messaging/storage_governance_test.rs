@@ -24,12 +24,12 @@ fn mobile_storage_logical_usage_reads_conversation_owned_plaintext_bytes() {
                 updated_at_unix_ms
              ) VALUES('conversation-1', 'station-1', 'federation-1', 1,
                 'Alice', 'ptid:alice', 1, 0, 1, 100);
-             INSERT INTO messaging_message_projections(
+             INSERT INTO messaging_messages(
                 conversation_id, event_id, event_sequence, message_id,
                 sender_ptid, sender_device_id, plaintext, delivery_state,
-                committed_at_unix_ms
+                committed_at_unix_ms, created_at_unix_ms
              ) VALUES('conversation-1', 'event-1', 1, 'message-1',
-                'ptid:alice', 'device-1', 'hello', 'committed', 200);",
+                'ptid:alice', 'device-1', 'hello', 'committed', 200, 200);",
         )
         .unwrap();
 
@@ -166,15 +166,18 @@ fn mobile_conversation_clear_commits_floor_and_removes_plaintext_projection() {
              INSERT INTO messaging_authority_heads(
                 conversation_id, event_sequence, event_hash, updated_at_unix_ms
              ) VALUES('conversation-1', 2, X'{hash_two}', 200);
-             INSERT INTO messaging_message_projections(
+             INSERT INTO messaging_messages(
                 conversation_id, event_id, event_sequence, message_id,
                 sender_ptid, sender_device_id, plaintext, delivery_state,
-                committed_at_unix_ms
+                committed_at_unix_ms, created_at_unix_ms,
+                attempt_count, next_attempt_at_unix_ms, last_error_code
              ) VALUES
                 ('conversation-1', 'event-1', 1, 'message-1',
-                 'ptid:bob', 'bob-device', 'first plaintext', 'consumed', 100),
+                 'ptid:bob', 'bob-device', 'first plaintext', 'consumed', 100, 100,
+                 1, 0, ''),
                 ('conversation-1', 'event-2', 2, 'message-2',
-                 'ptid:bob', 'bob-device', 'second plaintext', 'consumed', 200);
+                 'ptid:bob', 'bob-device', 'second plaintext', 'consumed', 200, 200,
+                 1, 0, '');
              INSERT INTO messaging_consumption_markers(
                 item_id, event_id, conversation_id, payload_sha256,
                 consumed_at_unix_ms
@@ -186,18 +189,6 @@ fn mobile_conversation_clear_commits_floor_and_removes_plaintext_projection() {
              ) VALUES
                 ('conversation-1', 'message-1', 'first plaintext', ''),
                 ('conversation-1', 'message-2', 'second plaintext', '');
-             INSERT INTO messaging_pending_messages(
-                conversation_id, conversation_kind, message_id,
-                sender_ptid, sender_device_id, plaintext, state,
-                attempt_count, next_attempt_at_unix_ms, last_error_code,
-                created_at_unix_ms
-             ) VALUES
-                ('conversation-1', 1, 'message-1',
-                 'ptid:alice', 'alice-device', 'first plaintext',
-                 'accepted', 1, 0, '', 100),
-                ('conversation-1', 1, 'message-2',
-                 'ptid:alice', 'alice-device', 'second plaintext',
-                 'accepted', 1, 0, '', 200);
              INSERT INTO messaging_local_commands(
                 command_id, conversation_id, command_bytes, state,
                 created_at_unix_ms

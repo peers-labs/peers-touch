@@ -1315,6 +1315,13 @@
   z-index: 20;
 }
 
+/* The Workbench panel replaces the floating rail while open, so drop the
+   reserved strip instead of leaving a dead right gutter. The message inner's
+   own 16px padding keeps the text aligned with the composer. */
+.pa-conversation-reading.is-rail-hidden {
+  padding-right: 0;
+}
+
 .pa-message-list {
   flex: 1;
   min-height: 0;
@@ -1878,4 +1885,204 @@
 .pa-provider-group__title {
   font-size: 11px;
   padding: var(--pt-space-xxs) var(--pt-space-sm);
+}
+
+/* ── Stage-A unified work tree rail ─────────────────────────────────────── */
+.pa-nav-rail {
+  flex: 0 0 auto;
+  width: 238px;
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.pa-nav-rail--full {
+  width: 100%;
+  flex: 1 1 auto;
+}
+/* Mirrors the established ChatRail 消息/联系人 header: compact segmented
+   tabs flex to fill, search/add are quiet ghost tiles on the same row. */
+.pa-nav-header {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 8px 4px 6px;
+  box-sizing: border-box;
+}
+.pa-nav-tabs {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.pa-nav-subnav.pt-segmented {
+  width: 100%;
+  white-space: nowrap;
+}
+.pa-nav-tile {
+  flex: 0 0 auto;
+  color: var(--pt-muted);
+}
+.pt-button.pa-nav-tile,
+.pt-button.pa-nav-tile:hover,
+.pt-button.pa-nav-tile:active {
+  border-color: transparent;
+  background: transparent;
+}
+.pt-button.pa-nav-tile:hover {
+  color: var(--pt-text);
+  background: var(--pt-subtle);
+}
+.pa-nav-search {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+}
+.pa-nav-search-field {
+  flex: 1;
+  min-width: 0;
+}
+.pa-nav-rail__body {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.pa-nav-rail__body > .ptc-agent-topic-rail {
+  flex: 1 1 auto;
+  width: 100%;
+}
+
+.pa-work-tree {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+.pa-work-tree__scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 0 var(--pt-space-xs) calc(var(--pt-control-compact) + var(--pt-space-md));
+}
+.pa-work-tree .pt-tree {
+  gap: 1px;
+}
+.pa-work-tree .pt-tree__row {
+  min-height: 30px;
+}
+.pa-work-tree .pt-tree__row[data-node-id='group:tasks'] .pt-tree__label,
+.pa-work-tree .pt-tree__row[data-node-id='group:topics'] .pt-tree__label {
+  font-size: var(--pt-type-small-size);
+  font-weight: var(--pt-type-strong);
+  color: var(--pt-muted);
+  letter-spacing: 0.02em;
+}
+
+.pa-wt-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  width: 100%;
+}
+.pa-wt-stack {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.pa-wt-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pa-wt-dir {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+  font-size: 10.5px;
+  line-height: 1.3;
+  color: var(--pt-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pa-wt-dir .pt-icon { flex: 0 0 auto; color: var(--pt-accent, #2f6a50); }
+.pa-wt-label.is-done .pa-wt-text {
+  color: var(--pt-muted);
+  text-decoration: line-through;
+}
+.pa-wt-check {
+  flex: 0 0 auto;
+  width: 15px;
+  height: 15px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1.5px solid var(--pt-border-strong, var(--pt-muted));
+  border-radius: 5px;
+  background: transparent;
+  color: #fff;
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+.pa-wt-check:hover {
+  border-color: var(--pt-accent, #2f6a50);
+}
+.pa-wt-check.is-done {
+  background: var(--pt-accent, #2f6a50);
+  border-color: var(--pt-accent, #2f6a50);
+}
+.pa-wt-glyph {
+  flex: 0 0 auto;
+  color: var(--pt-muted);
+}
+.pa-wt-metric {
+  flex: 0 0 auto;
+  font-size: 11px;
+  line-height: 1;
+  color: var(--pt-muted);
+  font-variant-numeric: tabular-nums;
+}
+.pa-wt-metric[data-tone='active'] { color: var(--pt-accent, #2f6a50); font-weight: 600; }
+.pa-wt-metric[data-tone='done'] { color: var(--pt-success, #2f6a50); }
+
+.pa-wt-dot {
+  flex: 0 0 auto;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--pt-muted);
+}
+.pa-wt-dot--active { background: var(--pt-accent, #2f6a50); }
+.pa-wt-dot--done { background: var(--pt-success, #2f6a50); }
+.pa-wt-dot--blocked { background: var(--pt-danger, #c0564b); }
+.pa-wt-dot--waiting { background: var(--pt-warning, #c98a2b); }
+
+.pa-wt-empty {
+  margin: var(--pt-space-md) var(--pt-space-sm);
+  font-size: var(--pt-type-small-size);
+  line-height: 1.5;
+  color: var(--pt-muted);
+}
+
+/* New-task dialog: required working-directory choice */
+.pa-newtask-label {
+  font-size: var(--pt-type-small-size);
+  font-weight: var(--pt-type-strong);
+  color: var(--pt-text);
+}
+.pa-newtask-field { display: flex; flex-direction: column; gap: 6px; }
+.pa-newtask-dir-hint {
+  font-size: var(--pt-type-small-size);
+  color: var(--pt-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }

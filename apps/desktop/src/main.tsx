@@ -21,6 +21,7 @@ import {
 import { configureFrontendTelemetryUploader } from './kernel/frontendTelemetry';
 import { installRuntimeDiagnostics, teardownRuntimeDiagnostics } from './kernel/runtimeDiagnostics';
 import { uploadFrontendTelemetryEvents } from './services/desktop_api';
+import { installHostEventBridge } from './services/hostEventBridge';
 import './kernel/events/global-error';
 import './index.css';
 import App from './App';
@@ -49,6 +50,7 @@ if (!computerUseWindow) {
   installFrontendRuntimeProfiler();
   installRuntimeDiagnostics();
   configureFrontendTelemetryUploader(uploadFrontendTelemetryEvents);
+  installHostEventBridge();
 }
 // Global scrollbars for plain (non-ScrollArea) regions fade with real scroll
 // activity; the shared primitive keeps its own higher-fidelity contract.

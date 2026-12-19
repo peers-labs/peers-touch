@@ -117,6 +117,10 @@ export function SocialChatPage() {
   const [subPage, setSubPage] = useState<ChatSubPage>('chats');
   const [ownedContactSelection, setOwnedContactSelection] = useState<OwnedContactSelection | null>(null);
   const [directOpenIntent, setDirectOpenIntent] = useState<DirectConversationOpenIntent | null>(null);
+  // Peer bridge for a direct Station created but not yet projected locally.
+  const [directPeerOverride, setDirectPeerOverride] = useState<{
+    conversationId: string; peerPtid: string;
+  } | null>(null);
   const directOpenGenerationRef = useRef(0);
   const contactOwnerPtid = currentUserPtid
     || currentAuthenticatedActorPtid()
@@ -128,6 +132,7 @@ export function SocialChatPage() {
   const cancelDirectOpenIntent = useCallback(() => {
     directOpenGenerationRef.current += 1;
     setDirectOpenIntent(null);
+    setDirectPeerOverride(null);
   }, []);
 
   // Presentation owns geometry/navigation only. Runtime selection stays alive
@@ -166,6 +171,7 @@ export function SocialChatPage() {
     const existing = findContactConversation(contact, getIMConversations());
     if (existing) {
       setDirectOpenIntent(null);
+      setDirectPeerOverride(null);
       selectSession(existing.id);
       restoreConversation('friend', existing.id);
       setSubPage('chats');
@@ -176,6 +182,7 @@ export function SocialChatPage() {
 
     const intent = beginDirectConversationOpen(contact);
     setDirectOpenIntent(intent);
+    setDirectPeerOverride(null);
     selectSession('');
     setSubPage('chats');
 
@@ -186,6 +193,12 @@ export function SocialChatPage() {
       selectSession(conversation.conversationId);
       restoreConversation('friend', conversation.conversationId);
       setDirectOpenIntent(null);
+      // Bridge until the local projection surfaces the new conversation; the
+      // first send drives session bootstrap and the projection then wins.
+      setDirectPeerOverride({
+        conversationId: conversation.conversationId,
+        peerPtid: contact.peerPtid,
+      });
       loadSessions().catch((error) => {
         log.warn('socialChatPage', 'background loadSessions after createDirect failed', {
           conversationId: conversation.conversationId,
@@ -232,6 +245,24 @@ export function SocialChatPage() {
     reveal,
     selectGroup,
   ]);
+
+  const retryDirectOpen = useCallback(() => {
+    const intent = directOpenIntent;
+    if (!intent) return;
+    openDirectConversation({
+      kind: 'friend',
+      peerPtid: intent.peerPtid,
+      federationId: intent.federationId,
+      federationName: intent.federationName,
+      displayName: intent.displayName,
+      avatar: intent.avatar,
+      username: intent.username,
+      federatedHandle: intent.federatedHandle,
+      homeStationDomain: intent.homeStationDomain,
+      homeStationPeerId: intent.homeStationPeerId,
+      ...(intent.homeStationName ? { homeStationName: intent.homeStationName } : {}),
+    });
+  }, [directOpenIntent, openDirectConversation]);
 
   // Lazy-mount contacts panel: only create on first visit, then keep
   // alive. Pre-warm during the first idle window so the contacts tab
@@ -393,9 +424,11 @@ export function SocialChatPage() {
       ) : (
         <ChatMessageArea
           directOpenIntent={directOpenIntent}
+          directPeerOverride={directPeerOverride}
           compressed={pose.compressed}
           compactTools={pose.workToolsCompact}
           onBack={backToCatalog}
+          onRetryDirect={retryDirectOpen}
         />
       )}
       </div>

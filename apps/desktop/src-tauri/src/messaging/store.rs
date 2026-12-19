@@ -271,8 +271,78 @@ pub struct ConversationSummaryProjection {
 pub struct ConversationMessagePage {
     pub messages: Vec<ConversationMessageProjection>,
     pub has_more: bool,
-    pub next_before_sequence: Option<i64>,
+    pub next_before_cursor: Option<String>,
 }
+
+/// Opaque keyset boundary for the unified single timeline table.
+///
+/// The canonical order is `timeline_at = COALESCE(committed_at_unix_ms,
+/// created_at_unix_ms)`, then `event_sequence IS NULL` (local rows sort after
+/// authority rows at the same instant), `event_sequence`, `message_id`. A
+/// numeric `event_sequence` cursor cannot address local in-flight rows because
+/// their sequence is NULL, so the boundary carries the full tuple. The token is
+/// versioned and base64url(JSON) so the IPC/TS contract stays an opaque string.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+struct MessagePageCursor {
+    #[serde(rename = "t")]
+    timeline_at_unix_ms: i64,
+    #[serde(rename = "s")]
+    event_sequence: Option<i64>,
+    #[serde(rename = "m")]
+    message_id: String,
+}
+
+const MESSAGE_CURSOR_PREFIX: &str = "mp1.";
+
+fn encode_message_cursor(cursor: &MessagePageCursor) -> Result<String, String> {
+    let json = serde_json::to_vec(cursor).map_err(|error| error.to_string())?;
+    use base64::Engine as _;
+    Ok(format!(
+        "{MESSAGE_CURSOR_PREFIX}{}",
+        base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(json)
+    ))
+}
+
+fn decode_message_cursor(token: &str) -> Result<MessagePageCursor, String> {
+    let encoded = token
+        .strip_prefix(MESSAGE_CURSOR_PREFIX)
+        .ok_or_else(|| "invalid message page cursor".to_string())?;
+    use base64::Engine as _;
+    let bytes = base64::engine::general_purpose::URL_SAFE_NO_PAD
+        .decode(encoded)
+        .map_err(|_| "invalid message page cursor".to_string())?;
+    serde_json::from_slice::<MessagePageCursor>(&bytes)
+        .map_err(|_| "invalid message page cursor".to_string())
+}
+
+impl MessagePageCursor {
+    fn from_projection(message: &ConversationMessageProjection) -> Self {
+        Self {
+            timeline_at_unix_ms: message.timestamp_unix_ms,
+            event_sequence: message.event_sequence,
+            message_id: message.message_id.clone(),
+        }
+    }
+
+    /// `event_sequence IS NULL` tiebreak flag: authority rows (0) precede
+    /// local rows (1) at the same timeline instant.
+    fn null_flag(&self) -> i64 {
+        i64::from(self.event_sequence.is_none())
+    }
+
+    /// COALESCE(event_sequence, 0) for the row-value comparison; only used
+    /// within one null-flag group.
+    fn sequence_key(&self) -> i64 {
+        self.event_sequence.unwrap_or(0)
+    }
+}
+
+/// SQL expressions for the normalized keyset tuple
+/// `(timeline_at, event_sequence IS NULL, COALESCE(event_sequence,0), message_id)`.
+const TIMELINE_AT_EXPR: &str = "COALESCE(message.committed_at_unix_ms, message.created_at_unix_ms)";
+const TIMELINE_NULL_FLAG_EXPR: &str =
+    "CASE WHEN message.event_sequence IS NULL THEN 1 ELSE 0 END";
+const TIMELINE_SEQ_KEY_EXPR: &str = "COALESCE(message.event_sequence, 0)";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum MessageRetryDisposition {
@@ -748,153 +818,20 @@ enum ReceiveFailPoint {
     BeforeCommit,
 }
 
-trait OrderedMessageProjection {
-    fn event_sequence(&self) -> Option<i64>;
-    fn timestamp_unix_ms(&self) -> i64;
-    fn message_id(&self) -> &str;
-}
-
-impl OrderedMessageProjection for ConversationMessageProjection {
-    fn event_sequence(&self) -> Option<i64> {
-        self.event_sequence
-    }
-
-    fn timestamp_unix_ms(&self) -> i64 {
-        self.timestamp_unix_ms
-    }
-
-    fn message_id(&self) -> &str {
-        &self.message_id
-    }
-}
-
-struct ThreadReplyProjection {
-    message_id: String,
-    event_sequence: Option<i64>,
-    timestamp_unix_ms: i64,
-}
-
-impl OrderedMessageProjection for ThreadReplyProjection {
-    fn event_sequence(&self) -> Option<i64> {
-        self.event_sequence
-    }
-
-    fn timestamp_unix_ms(&self) -> i64 {
-        self.timestamp_unix_ms
-    }
-
-    fn message_id(&self) -> &str {
-        &self.message_id
-    }
-}
-
 fn map_conversation_message_projection(
     row: &rusqlite::Row<'_>,
 ) -> rusqlite::Result<ConversationMessageProjection> {
-    Ok(ConversationMessageProjection {
-        event_id: row.get(0)?,
-        event_sequence: row.get(1)?,
-        message_id: row.get(2)?,
-        sender_ptid: row.get(3)?,
-        sender_device_id: row.get(4)?,
-        plaintext: row.get(5)?,
-        attachments: Vec::new(),
-        state: row.get(6)?,
-        timestamp_unix_ms: row.get(7)?,
-        reply_to_message_id: row.get(8)?,
-        thread_root_message_id: row.get(9)?,
-        edited_text: row.get(10)?,
-        edited_at_unix_ms: row.get(11)?,
-        retracted: row.get::<_, i64>(12).unwrap_or(0) != 0,
-        moderated: false,
-        moderation_reason_code: None,
-        reactions: Vec::new(),
-        pinned_by_ptid: None,
-        pinned_at_unix_ms: None,
-        read_by_ptids: Vec::new(),
-        attempt_count: row.get::<_, Option<i64>>(13)?.unwrap_or(0),
-        next_attempt_at_unix_ms: row.get(14)?,
-        last_error_code: row
-            .get::<_, Option<String>>(15)?
-            .filter(|code| !code.is_empty()),
-        required_device_count: row.get::<_, Option<i64>>(16)?.unwrap_or(0),
-        delivered_device_count: row.get::<_, Option<i64>>(17)?.unwrap_or(0),
-        mentions_json: row.get::<_, String>(18).unwrap_or_default(),
-    })
-}
-
-fn merge_message_projection_rows<T: OrderedMessageProjection>(rows: Vec<(T, i64)>) -> Vec<T> {
-    let (mut committed, mut pending): (Vec<_>, Vec<_>) = rows
-        .into_iter()
-        .partition(|(_, pending_rank)| *pending_rank == 0);
-
-    committed.sort_by(|(left, _), (right, _)| {
-        left.event_sequence()
-            .cmp(&right.event_sequence())
-            .then_with(|| left.message_id().cmp(right.message_id()))
-    });
-    pending.sort_by(|(left, _), (right, _)| {
-        left.timestamp_unix_ms()
-            .cmp(&right.timestamp_unix_ms())
-            .then_with(|| left.message_id().cmp(right.message_id()))
-    });
-
-    let mut pending = pending
-        .into_iter()
-        .map(|(projection, _)| projection)
-        .peekable();
-    let mut merged = Vec::with_capacity(committed.len() + pending.len());
-    for (projection, _) in committed {
-        while pending
-            .peek()
-            .is_some_and(|draft| draft.timestamp_unix_ms() <= projection.timestamp_unix_ms())
-        {
-            merged.push(pending.next().expect("peeked pending projection"));
-        }
-        merged.push(projection);
-    }
-    merged.extend(pending);
-    merged
+    // Shared name-based verdict-page mapping. The unified paging SELECT aliases
+    // every verdict column to the canonical names.
+    messaging_core::store::map_verdict_page_row(row)
 }
 
 fn conversation_message_projection_from_row(
     row: &rusqlite::Row<'_>,
 ) -> rusqlite::Result<ConversationMessageProjection> {
-    let retracted = row.get::<_, i64>(12)? != 0;
-    let moderated = row.get::<_, i64>(14)? != 0;
-    let unavailable = retracted || moderated;
-    Ok(ConversationMessageProjection {
-        event_id: row.get(0)?,
-        event_sequence: row.get(1)?,
-        message_id: row.get(2)?,
-        sender_ptid: row.get(3)?,
-        sender_device_id: row.get(4)?,
-        plaintext: if unavailable {
-            String::new()
-        } else {
-            row.get(5)?
-        },
-        attachments: Vec::new(),
-        state: row.get(6)?,
-        timestamp_unix_ms: row.get(7)?,
-        reply_to_message_id: row.get(8)?,
-        thread_root_message_id: row.get(9)?,
-        edited_text: if unavailable { None } else { row.get(10)? },
-        edited_at_unix_ms: if unavailable { None } else { row.get(11)? },
-        retracted,
-        moderated,
-        moderation_reason_code: row.get(15)?,
-        reactions: Vec::new(),
-        pinned_by_ptid: None,
-        pinned_at_unix_ms: None,
-        read_by_ptids: Vec::new(),
-        attempt_count: 0,
-        next_attempt_at_unix_ms: None,
-        last_error_code: None,
-        required_device_count: 0,
-        delivered_device_count: 0,
-        mentions_json: row.get::<_, String>(16).unwrap_or_default(),
-    })
+    // Shared name-based UNION timeline mapping with the historical redaction
+    // semantics (clear plaintext/edited_text for retracted/moderated rows).
+    messaging_core::store::map_union_timeline_row(row)
 }
 
 pub struct MessagingStore {
@@ -915,7 +852,7 @@ fn search_store_revision(connection: &Connection, changed: u64) -> Result<String
 fn search_dependency_table(table: &str) -> bool {
     matches!(
         table,
-        "messaging_message_projections"
+        "messaging_messages"
             | "messaging_conversations"
             | "messaging_conversation_members"
             | "messaging_service_messages"
@@ -1103,7 +1040,7 @@ impl MessagingStore {
              JOIN messaging_conversations conversation
                ON conversation.conversation_id = requested.container
               AND 'station:' || conversation.authority_station_id = requested.authority
-             LEFT JOIN messaging_message_projections message
+             LEFT JOIN messaging_messages message
                ON requested.kind = 'message'
               AND message.conversation_id = requested.container AND message.message_id = requested.id
              WHERE conversation.active = 1
@@ -1204,7 +1141,7 @@ impl MessagingStore {
         connection: Connection,
         database_path: Option<PathBuf>,
     ) -> Result<Self, String> {
-        migrate(&connection)?;
+        migrate_with_path(&connection, database_path.as_deref())?;
         let search_changes = Arc::new(AtomicU64::new(0));
         let changes = search_changes.clone();
         let search_authority_changes = Arc::new(AtomicU64::new(0));
@@ -1264,13 +1201,13 @@ impl MessagingStore {
                             + length(CAST(COALESCE(message.reply_to_message_id, '') AS BLOB))
                             + length(CAST(COALESCE(message.thread_root_message_id, '') AS BLOB))
                         )
-                        FROM messaging_message_projections AS message
+                        FROM messaging_messages AS message
                         WHERE message.conversation_id = conversation.conversation_id
                     ), 0),
                     COALESCE((
                         SELECT SUM(attachment.plaintext_size)
                         FROM messaging_attachment_projections AS attachment
-                        JOIN messaging_message_projections AS message
+                        JOIN messaging_messages AS message
                           ON message.message_id = attachment.message_id
                         WHERE message.conversation_id = conversation.conversation_id
                     ), 0),
@@ -1278,7 +1215,7 @@ impl MessagingStore {
                         conversation.updated_at_unix_ms,
                         COALESCE((
                             SELECT MAX(message.committed_at_unix_ms)
-                            FROM messaging_message_projections AS message
+                            FROM messaging_messages AS message
                             WHERE message.conversation_id = conversation.conversation_id
                         ), 0)
                     )
@@ -1410,7 +1347,7 @@ impl MessagingStore {
                 .query_row(
                     "SELECT length(CAST(plaintext AS BLOB))
                           + length(CAST(COALESCE(edited_text, '') AS BLOB))
-                     FROM messaging_message_projections
+                     FROM messaging_messages
                      WHERE conversation_id = ?1 AND message_id = ?2",
                     params![plan.conversation_id, plan.message_id],
                     |row| row.get::<_, i64>(0),
@@ -2395,7 +2332,7 @@ impl MessagingStore {
             .map_err(|error| error.to_string())?;
         let pending_changed = transaction
             .execute(
-                "UPDATE messaging_pending_messages AS p SET state = 'submitted'
+                "UPDATE messaging_messages AS p SET delivery_state = 'submitted'
                  WHERE EXISTS (
                     SELECT 1 FROM messaging_command_attempts a
                     WHERE a.command_id = ?1
@@ -2482,7 +2419,7 @@ impl MessagingStore {
             .map_err(|error| error.to_string())?;
         let pending_changed = transaction
             .execute(
-                "UPDATE messaging_pending_messages AS p SET state = 'retry_wait'
+                "UPDATE messaging_messages AS p SET delivery_state = 'retry_wait'
                  WHERE EXISTS (
                     SELECT 1 FROM messaging_command_attempts a
                     WHERE a.command_id = ?1
@@ -2562,7 +2499,7 @@ impl MessagingStore {
             .map_err(|error| error.to_string())?;
         let pending_changed = transaction
             .execute(
-                "UPDATE messaging_pending_messages AS p SET state = 'failed'
+                "UPDATE messaging_messages AS p SET delivery_state = 'failed'
                  WHERE EXISTS (
                     SELECT 1 FROM messaging_command_attempts a
                     WHERE a.command_id = ?1
@@ -2655,8 +2592,8 @@ impl MessagingStore {
             .map_err(|error| error.to_string())?;
         let pending_changed = transaction
             .execute(
-                "UPDATE messaging_pending_messages AS p
-                 SET state = 'draft', last_error_code = 'stale_delivery_plan'
+                "UPDATE messaging_messages AS p
+                 SET delivery_state = 'draft', last_error_code = 'stale_delivery_plan'
                  WHERE EXISTS (
                     SELECT 1 FROM messaging_command_attempts a
                     WHERE a.command_id = ?1
@@ -3063,7 +3000,7 @@ impl MessagingStore {
                         reply_to_message_id, thread_root_message_id,
                         edited_text, edited_at_unix_ms, retracted,
                         COALESCE(mentions_json, '')
-                 FROM messaging_message_projections
+                 FROM messaging_messages
                  WHERE conversation_id = ?1 AND message_id = ?2",
                 params![conversation_id, message_id],
                 |row| {
@@ -3160,11 +3097,11 @@ impl MessagingStore {
     ) -> Result<(), String> {
         self.connection()?
             .execute(
-                "INSERT INTO messaging_message_projections(
+                "INSERT INTO messaging_messages(
                     conversation_id, event_id, event_sequence, message_id,
                     sender_ptid, sender_device_id, plaintext,
-                    delivery_state, committed_at_unix_ms
-                 ) VALUES (?1, ?2, 1, ?3, 'ptid:alice', 'alice-device', 'hello', ?4, 100)",
+                    delivery_state, committed_at_unix_ms, created_at_unix_ms
+                 ) VALUES (?1, ?2, 1, ?3, 'ptid:alice', 'alice-device', 'hello', ?4, 100, 100)",
                 params![
                     conversation_id,
                     format!("event:{message_id}"),
@@ -3264,7 +3201,7 @@ impl MessagingStore {
 
         let changed = transaction
             .execute(
-                "UPDATE messaging_message_projections
+                "UPDATE messaging_messages
                  SET delivery_state = ?1
                  WHERE conversation_id = ?2
                    AND message_id = ?3
@@ -3285,7 +3222,7 @@ impl MessagingStore {
             let exists = transaction
                 .query_row(
                     "SELECT 1
-                     FROM messaging_message_projections
+                     FROM messaging_messages
                      WHERE conversation_id = ?1 AND message_id = ?2",
                     params![input.conversation_id, input.message_id],
                     |_| Ok(()),
@@ -3626,7 +3563,7 @@ impl MessagingStore {
             .map_err(|error| error.to_string())?;
         transaction
             .execute(
-                "UPDATE messaging_message_projections
+                "UPDATE messaging_messages
                  SET delivery_state = 'read'
                  WHERE conversation_id = ?1
                    AND event_sequence <= ?2
@@ -3694,57 +3631,32 @@ impl MessagingStore {
         let connection = self.connection()?;
         let mut statement = connection
             .prepare(
-                "WITH conversation_messages AS (
-                    SELECT event_id, event_sequence, message_id,
-                           sender_ptid, sender_device_id, plaintext,
-                           delivery_state, committed_at_unix_ms,
-                           reply_to_message_id, thread_root_message_id,
-                           edited_text, edited_at_unix_ms, retracted,
-                           hidden_for_actor, moderated, moderation_reason_code,
-                           COALESCE(mentions_json, '') AS mentions_json,
-                           0 AS pending_rank
-                    FROM messaging_message_projections
-                    WHERE conversation_id = ?1 AND hidden_for_actor = 0
-                    UNION ALL
-                    SELECT NULL, NULL, pending.message_id,
-                           pending.sender_ptid, pending.sender_device_id,
-                           pending.plaintext, pending.state, pending.created_at_unix_ms,
-                           NULLIF(pending.reply_to_message_id, ''),
-                           NULLIF(pending.thread_root_message_id, ''),
-                           NULL, NULL, 0, 0, 0, NULL,
-                           COALESCE(pending.mentions_json, '') AS mentions_json,
-                           1
-                    FROM messaging_pending_messages pending
-                    WHERE pending.conversation_id = ?1
-                      AND NOT EXISTS (
-                          SELECT 1 FROM messaging_message_projections committed
-                          WHERE committed.conversation_id = pending.conversation_id
-                            AND committed.message_id = pending.message_id
-                      )
-                 )
-                 SELECT event_id, event_sequence, message_id,
-                        sender_ptid, sender_device_id, plaintext,
-                        delivery_state, committed_at_unix_ms,
-                        reply_to_message_id, thread_root_message_id,
-                        edited_text, edited_at_unix_ms, retracted,
-                        hidden_for_actor, moderated, moderation_reason_code,
-                        mentions_json,
-                        pending_rank
-                 FROM conversation_messages
-                 ORDER BY pending_rank ASC, event_sequence ASC, message_id ASC",
+                "SELECT NULLIF(message.event_id, '') AS event_id,
+                        message.event_sequence, message.message_id,
+                        message.sender_ptid, message.sender_device_id,
+                        message.plaintext, message.delivery_state,
+                        COALESCE(message.committed_at_unix_ms, message.created_at_unix_ms)
+                            AS committed_at_unix_ms,
+                        NULLIF(message.reply_to_message_id, '') AS reply_to_message_id,
+                        NULLIF(message.thread_root_message_id, '') AS thread_root_message_id,
+                        message.edited_text, message.edited_at_unix_ms, message.retracted,
+                        message.hidden_for_actor, message.moderated,
+                        message.moderation_reason_code,
+                        COALESCE(message.mentions_json, '') AS mentions_json
+                 FROM messaging_messages message
+                 WHERE message.conversation_id = ?1
+                   AND message.hidden_for_actor = 0
+                 ORDER BY COALESCE(message.committed_at_unix_ms, message.created_at_unix_ms) ASC,
+                          CASE WHEN message.event_sequence IS NULL THEN 1 ELSE 0 END ASC,
+                          message.event_sequence ASC,
+                          message.message_id ASC",
             )
             .map_err(|error| error.to_string())?;
-        let projection_rows = statement
-            .query_map(params![conversation_id], |row| {
-                Ok((
-                    conversation_message_projection_from_row(row)?,
-                    row.get::<_, i64>(17)?,
-                ))
-            })
+        let mut rows = statement
+            .query_map(params![conversation_id], conversation_message_projection_from_row)
             .map_err(|error| error.to_string())?
             .collect::<Result<Vec<_>, _>>()
             .map_err(|error| error.to_string())?;
-        let mut rows = merge_message_projection_rows(projection_rows);
         let pins = load_pins_for_conversation(&connection, conversation_id)?;
         for row in &mut rows {
             row.attachments = load_visible_message_attachments(&connection, &row.message_id)?;
@@ -3776,14 +3688,17 @@ impl MessagingStore {
         let connection = self.connection()?;
         let mut message = connection
             .query_row(
-                "SELECT message.event_id, message.event_sequence, message.message_id,
+                "SELECT NULLIF(message.event_id, '') AS event_id, message.event_sequence, message.message_id,
                     message.sender_ptid, message.sender_device_id, message.plaintext,
-                    message.delivery_state, message.committed_at_unix_ms,
-                    message.reply_to_message_id, message.thread_root_message_id,
+                    message.delivery_state,
+                    COALESCE(message.committed_at_unix_ms, message.created_at_unix_ms)
+                        AS committed_at_unix_ms,
+                    NULLIF(message.reply_to_message_id, '') AS reply_to_message_id,
+                    NULLIF(message.thread_root_message_id, '') AS thread_root_message_id,
                     message.edited_text, message.edited_at_unix_ms, message.retracted,
                     message.hidden_for_actor, message.moderated, message.moderation_reason_code,
-                    COALESCE(message.mentions_json, '')
-             FROM messaging_message_projections message
+                    COALESCE(message.mentions_json, '') AS mentions_json
+             FROM messaging_messages message
              JOIN messaging_conversations conversation
                ON conversation.conversation_id = message.conversation_id
              WHERE message.conversation_id = ?1 AND message.message_id = ?2
@@ -3828,13 +3743,35 @@ impl MessagingStore {
     pub fn conversation_message_page(
         &self,
         conversation_id: &str,
-        before_sequence: Option<i64>,
+        before_cursor: Option<&str>,
         limit: usize,
     ) -> Result<ConversationMessagePage, String> {
-        if conversation_id.trim().is_empty()
-            || before_sequence.is_some_and(|sequence| sequence <= 0)
-            || !(1..=200).contains(&limit)
-        {
+        let bound = before_cursor
+            .map(decode_message_cursor)
+            .transpose()?
+            .map(|cursor| (cursor, false));
+        self.conversation_message_page_with_bound(conversation_id, bound, limit)
+    }
+
+    /// Anchor page: the bound is inclusive so the anchor row itself is returned
+    /// together with up to `limit` older rows.
+    pub(crate) fn conversation_message_page_for_anchor(
+        &self,
+        conversation_id: &str,
+        anchor: &ConversationMessageProjection,
+        limit: usize,
+    ) -> Result<ConversationMessagePage, String> {
+        let bound = (Some((MessagePageCursor::from_projection(anchor), true)));
+        self.conversation_message_page_with_bound(conversation_id, bound, limit)
+    }
+
+    fn conversation_message_page_with_bound(
+        &self,
+        conversation_id: &str,
+        bound: Option<(MessagePageCursor, bool)>,
+        limit: usize,
+    ) -> Result<ConversationMessagePage, String> {
+        if conversation_id.trim().is_empty() || !(1..=200).contains(&limit) {
             return Err("messaging message page request is invalid".to_string());
         }
         let connection = self.connection()?;
@@ -3846,121 +3783,129 @@ impl MessagingStore {
                 |row| row.get(0),
             )
             .map_err(|error| error.to_string())?;
-        if before_sequence.is_some_and(|sequence| sequence <= floor_sequence + 1) {
-            return Ok(ConversationMessagePage {
-                messages: Vec::new(),
-                has_more: false,
-                next_before_sequence: None,
-            });
-        }
-        let upper_sequence = before_sequence.unwrap_or(i64::MAX);
         let query_limit = i64::try_from(limit + 1)
             .map_err(|_| "messaging message page limit exceeds i64".to_string())?;
-        let mut statement = connection
-            .prepare(
-                "SELECT event_id, event_sequence, message_id,
-                        sender_ptid, sender_device_id, plaintext,
-                        delivery_state, committed_at_unix_ms,
-                        reply_to_message_id, thread_root_message_id,
-                        edited_text, edited_at_unix_ms, retracted,
-                        0, NULL, NULL, 0, 0,
-                        COALESCE(mentions_json, '')
-                 FROM messaging_message_projections
-                 WHERE conversation_id = ?1
-                   AND event_sequence < ?2
-                   AND event_sequence > ?3
-                   AND hidden_for_actor = 0
-                   AND COALESCE(thread_root_message_id, '') = ''
-                 ORDER BY event_sequence DESC, message_id DESC
-                 LIMIT ?4",
-            )
-            .map_err(|error| error.to_string())?;
-        let mut committed = statement
-            .query_map(
-                params![conversation_id, upper_sequence, floor_sequence, query_limit],
-                map_conversation_message_projection,
-            )
+
+        // Keyset tuple predicate. `message` is the single unified table; the
+        // normalized tuple is exactly the §11.3 timeline order. The bound is
+        // exclusive for normal older-page requests and inclusive for anchors.
+        let comparison = if bound.as_ref().is_some_and(|(_, inclusive)| *inclusive) {
+            "<="
+        } else {
+            "<"
+        };
+        let sql = format!(
+            "SELECT NULLIF(message.event_id, '') AS event_id,
+                    message.event_sequence, message.message_id,
+                    message.sender_ptid, message.sender_device_id, message.plaintext,
+                    message.delivery_state,
+                    COALESCE(message.committed_at_unix_ms, message.created_at_unix_ms)
+                        AS committed_at_unix_ms,
+                    NULLIF(message.reply_to_message_id, '') AS reply_to_message_id,
+                    NULLIF(message.thread_root_message_id, '') AS thread_root_message_id,
+                    message.edited_text, message.edited_at_unix_ms, message.retracted,
+                    CASE WHEN message.event_sequence IS NULL
+                         THEN COALESCE((
+                            SELECT outbox.attempt_count
+                            FROM messaging_command_attempts attempt
+                            JOIN messaging_command_outbox outbox
+                              ON outbox.command_id = attempt.command_id
+                            WHERE attempt.conversation_id = message.conversation_id
+                              AND attempt.message_id = message.message_id
+                              AND attempt.state <> 'superseded'
+                            ORDER BY attempt.created_at_unix_ms DESC,
+                                     attempt.command_id DESC
+                            LIMIT 1
+                         ), message.attempt_count)
+                         ELSE 0 END AS attempt_count,
+                    CASE WHEN message.event_sequence IS NULL
+                         THEN COALESCE((
+                            SELECT NULLIF(outbox.next_attempt_at_unix_ms, 0)
+                            FROM messaging_command_attempts attempt
+                            JOIN messaging_command_outbox outbox
+                              ON outbox.command_id = attempt.command_id
+                            WHERE attempt.conversation_id = message.conversation_id
+                              AND attempt.message_id = message.message_id
+                              AND attempt.state <> 'superseded'
+                            ORDER BY attempt.created_at_unix_ms DESC,
+                                     attempt.command_id DESC
+                            LIMIT 1
+                         ), NULLIF(message.next_attempt_at_unix_ms, 0))
+                         ELSE NULL END AS next_attempt_at_unix_ms,
+                    CASE WHEN message.event_sequence IS NULL
+                         THEN COALESCE((
+                            SELECT NULLIF(outbox.last_error_code, '')
+                            FROM messaging_command_attempts attempt
+                            JOIN messaging_command_outbox outbox
+                              ON outbox.command_id = attempt.command_id
+                            WHERE attempt.conversation_id = message.conversation_id
+                              AND attempt.message_id = message.message_id
+                              AND attempt.state <> 'superseded'
+                            ORDER BY attempt.created_at_unix_ms DESC,
+                                     attempt.command_id DESC
+                            LIMIT 1
+                         ), NULLIF(message.last_error_code, ''))
+                         ELSE NULL END AS last_error_code,
+                    0 AS required_device_count,
+                    0 AS delivered_device_count,
+                    COALESCE(message.mentions_json, '') AS mentions_json
+             FROM messaging_messages message
+             WHERE message.conversation_id = ?
+               AND message.hidden_for_actor = 0
+               AND COALESCE(message.thread_root_message_id, '') = ''
+               {keyset_predicate}
+               AND (message.event_sequence IS NULL OR message.event_sequence > ?)
+             ORDER BY {timeline_at} DESC, {null_flag} DESC, {seq_key} DESC,
+                      message.message_id DESC
+             LIMIT ?",
+            keyset_predicate = if bound.is_some() {
+                format!(
+                    "AND ({tl}, {flag}, {seq}, message.message_id) {comparison} (?, ?, ?, ?)",
+                    tl = TIMELINE_AT_EXPR,
+                    flag = TIMELINE_NULL_FLAG_EXPR,
+                    seq = TIMELINE_SEQ_KEY_EXPR,
+                )
+            } else {
+                String::new()
+            },
+            timeline_at = TIMELINE_AT_EXPR,
+            null_flag = TIMELINE_NULL_FLAG_EXPR,
+            seq_key = TIMELINE_SEQ_KEY_EXPR,
+        );
+
+        let mut values: Vec<rusqlite::types::Value> =
+            vec![rusqlite::types::Value::Text(conversation_id.to_string())];
+        if let Some((cursor, _)) = &bound {
+            values.push(rusqlite::types::Value::Integer(cursor.timeline_at_unix_ms));
+            values.push(rusqlite::types::Value::Integer(cursor.null_flag()));
+            values.push(rusqlite::types::Value::Integer(cursor.sequence_key()));
+            values.push(rusqlite::types::Value::Text(cursor.message_id.clone()));
+        }
+        values.push(rusqlite::types::Value::Integer(floor_sequence));
+        values.push(rusqlite::types::Value::Integer(query_limit));
+
+        let mut statement = connection.prepare(&sql).map_err(|error| error.to_string())?;
+        let mut messages = statement
+            .query_map(rusqlite::params_from_iter(values.iter()), map_conversation_message_projection)
             .map_err(|error| error.to_string())?
             .collect::<Result<Vec<_>, _>>()
             .map_err(|error| error.to_string())?;
-        let has_more = committed.len() > limit;
+        let has_more = messages.len() > limit;
         if has_more {
-            committed.truncate(limit);
+            messages.truncate(limit);
         }
-        committed.reverse();
-        let next_before_sequence = has_more
-            .then(|| committed.first().and_then(|message| message.event_sequence))
-            .flatten();
-
-        let mut messages = committed;
-        if before_sequence.is_none() {
-            let mut pending_statement = connection
-                .prepare(
-                    "SELECT NULL, NULL, pending.message_id,
-                            pending.sender_ptid, pending.sender_device_id,
-                            pending.plaintext, pending.state, pending.created_at_unix_ms,
-                            NULLIF(pending.reply_to_message_id, ''),
-                            NULLIF(pending.thread_root_message_id, ''),
-                            NULL, NULL, 0,
-                            COALESCE((
-                                SELECT outbox.attempt_count
-                                FROM messaging_command_attempts attempt
-                                JOIN messaging_command_outbox outbox
-                                  ON outbox.command_id = attempt.command_id
-                                WHERE attempt.conversation_id = pending.conversation_id
-                                  AND attempt.message_id = pending.message_id
-                                  AND attempt.state <> 'superseded'
-                                ORDER BY attempt.created_at_unix_ms DESC,
-                                         attempt.command_id DESC
-                                LIMIT 1
-                            ), pending.attempt_count),
-                            COALESCE((
-                                SELECT NULLIF(outbox.next_attempt_at_unix_ms, 0)
-                                FROM messaging_command_attempts attempt
-                                JOIN messaging_command_outbox outbox
-                                  ON outbox.command_id = attempt.command_id
-                                WHERE attempt.conversation_id = pending.conversation_id
-                                  AND attempt.message_id = pending.message_id
-                                  AND attempt.state <> 'superseded'
-                                ORDER BY attempt.created_at_unix_ms DESC,
-                                         attempt.command_id DESC
-                                LIMIT 1
-                            ), NULLIF(pending.next_attempt_at_unix_ms, 0)),
-                            COALESCE((
-                                SELECT NULLIF(outbox.last_error_code, '')
-                                FROM messaging_command_attempts attempt
-                                JOIN messaging_command_outbox outbox
-                                  ON outbox.command_id = attempt.command_id
-                                WHERE attempt.conversation_id = pending.conversation_id
-                                  AND attempt.message_id = pending.message_id
-                                  AND attempt.state <> 'superseded'
-                                ORDER BY attempt.created_at_unix_ms DESC,
-                                         attempt.command_id DESC
-                                LIMIT 1
-                            ), NULLIF(pending.last_error_code, '')),
-                            0, 0,
-                            COALESCE(pending.mentions_json, '')
-                     FROM messaging_pending_messages pending
-                     WHERE pending.conversation_id = ?1
-                       AND pending.thread_root_message_id = ''
-                       AND NOT EXISTS (
-                           SELECT 1 FROM messaging_message_projections committed
-                           WHERE committed.conversation_id = pending.conversation_id
-                             AND committed.message_id = pending.message_id
-                       )
-                     ORDER BY pending.created_at_unix_ms ASC, pending.message_id ASC",
-                )
-                .map_err(|error| error.to_string())?;
-            let pending = pending_statement
-                .query_map(
-                    params![conversation_id],
-                    map_conversation_message_projection,
-                )
-                .map_err(|error| error.to_string())?
-                .collect::<Result<Vec<_>, _>>()
-                .map_err(|error| error.to_string())?;
-            messages.extend(pending);
-        }
+        // DESC fetch -> reverse to canonical ascending display order.
+        messages.reverse();
+        // The boundary is the oldest row of the returned batch (first after
+        // reversing); the next page reads strictly older than this key.
+        let next_before_cursor = if has_more {
+            messages
+                .first()
+                .map(|message| encode_message_cursor(&MessagePageCursor::from_projection(message)))
+                .transpose()?
+        } else {
+            None
+        };
 
         let pins = load_pins_for_conversation(&connection, conversation_id)?;
         for message in &mut messages {
@@ -4000,7 +3945,7 @@ impl MessagingStore {
         Ok(ConversationMessagePage {
             messages,
             has_more,
-            next_before_sequence,
+            next_before_cursor,
         })
     }
 
@@ -4016,7 +3961,7 @@ impl MessagingStore {
             .connection()?
             .query_row(
                 "SELECT COUNT(*)
-                 FROM messaging_message_projections message
+                 FROM messaging_messages message
                  WHERE message.conversation_id = ?1
                    AND message.sender_ptid <> ?2
                    AND message.hidden_for_actor = 0
@@ -4052,83 +3997,37 @@ impl MessagingStore {
         let connection = self.connection()?;
         let mut statement = connection
             .prepare(
-                "WITH thread_messages AS (
-                    SELECT event_id, event_sequence, message_id,
-                           sender_ptid, sender_device_id, plaintext,
-                           delivery_state, committed_at_unix_ms,
-                           reply_to_message_id, thread_root_message_id,
-                           edited_text, edited_at_unix_ms, retracted,
-                           hidden_for_actor, moderated, moderation_reason_code,
-                           COALESCE(mentions_json, '') AS mentions_json,
-                           CASE WHEN message_id = ?2 THEN 0 ELSE 1 END AS root_rank,
-                           0 AS pending_rank
-                    FROM messaging_message_projections
-                    WHERE conversation_id = ?1
-                      AND hidden_for_actor = 0
-                      AND (message_id = ?2 OR thread_root_message_id = ?2)
-                    UNION ALL
-                    SELECT NULL, NULL, pending.message_id,
-                           pending.sender_ptid, pending.sender_device_id,
-                           pending.plaintext, pending.state, pending.created_at_unix_ms,
-                           NULLIF(pending.reply_to_message_id, ''),
-                           NULLIF(pending.thread_root_message_id, ''),
-                           NULL, NULL, 0, 0, 0, NULL,
-                           COALESCE(pending.mentions_json, '') AS mentions_json,
-                           CASE WHEN pending.message_id = ?2 THEN 0 ELSE 1 END,
-                           1
-                    FROM messaging_pending_messages pending
-                    WHERE pending.conversation_id = ?1
-                      AND (
-                        pending.message_id = ?2
-                        OR pending.thread_root_message_id = ?2
-                      )
-                      AND NOT EXISTS (
-                          SELECT 1 FROM messaging_message_projections committed
-                          WHERE committed.conversation_id = pending.conversation_id
-                            AND committed.message_id = pending.message_id
-                      )
-                 )
-                 SELECT event_id, event_sequence, message_id,
-                        sender_ptid, sender_device_id, plaintext,
-                        delivery_state, committed_at_unix_ms,
-                        reply_to_message_id, thread_root_message_id,
-                        edited_text, edited_at_unix_ms, retracted,
-                        hidden_for_actor, moderated, moderation_reason_code,
-                        mentions_json,
-                        root_rank, pending_rank
-                 FROM thread_messages
-                 ORDER BY root_rank ASC,
-                          pending_rank ASC,
-                          event_sequence ASC,
-                          message_id ASC",
+                "SELECT NULLIF(message.event_id, '') AS event_id,
+                        message.event_sequence, message.message_id,
+                        message.sender_ptid, message.sender_device_id,
+                        message.plaintext, message.delivery_state,
+                        COALESCE(message.committed_at_unix_ms, message.created_at_unix_ms)
+                            AS committed_at_unix_ms,
+                        NULLIF(message.reply_to_message_id, '') AS reply_to_message_id,
+                        NULLIF(message.thread_root_message_id, '') AS thread_root_message_id,
+                        message.edited_text, message.edited_at_unix_ms, message.retracted,
+                        message.hidden_for_actor, message.moderated,
+                        message.moderation_reason_code,
+                        COALESCE(message.mentions_json, '') AS mentions_json
+                 FROM messaging_messages message
+                 WHERE message.conversation_id = ?1
+                   AND message.hidden_for_actor = 0
+                   AND (message.message_id = ?2 OR message.thread_root_message_id = ?2)
+                 ORDER BY CASE WHEN message.message_id = ?2 THEN 0 ELSE 1 END ASC,
+                          COALESCE(message.committed_at_unix_ms, message.created_at_unix_ms) ASC,
+                          CASE WHEN message.event_sequence IS NULL THEN 1 ELSE 0 END ASC,
+                          message.event_sequence ASC,
+                          message.message_id ASC",
             )
             .map_err(|error| error.to_string())?;
-        let projection_rows = statement
-            .query_map(params![conversation_id, thread_root_message_id], |row| {
-                Ok((
-                    conversation_message_projection_from_row(row)?,
-                    row.get::<_, i64>(17)?,
-                    row.get::<_, i64>(18)?,
-                ))
-            })
+        let mut rows = statement
+            .query_map(
+                params![conversation_id, thread_root_message_id],
+                conversation_message_projection_from_row,
+            )
             .map_err(|error| error.to_string())?
             .collect::<Result<Vec<_>, _>>()
             .map_err(|error| error.to_string())?;
-        let (root_rows, reply_rows): (Vec<_>, Vec<_>) = projection_rows
-            .into_iter()
-            .partition(|(_, root_rank, _)| *root_rank == 0);
-        let mut rows = merge_message_projection_rows(
-            root_rows
-                .into_iter()
-                .map(|(projection, _, pending_rank)| (projection, pending_rank))
-                .collect(),
-        );
-        rows.extend(merge_message_projection_rows(
-            reply_rows
-                .into_iter()
-                .map(|(projection, _, pending_rank)| (projection, pending_rank))
-                .collect(),
-        ));
         let pins = load_pins_for_conversation(&connection, conversation_id)?;
         for row in &mut rows {
             row.attachments = load_visible_message_attachments(&connection, &row.message_id)?;
@@ -4188,29 +4087,15 @@ impl MessagingStore {
             .unwrap_or(0);
         let mut statement = connection
             .prepare(
-                "WITH thread_replies AS (
-                    SELECT message_id, sender_ptid, event_sequence,
-                           committed_at_unix_ms, 0 AS pending_rank
-                    FROM messaging_message_projections
-                    WHERE conversation_id = ?1
-                      AND thread_root_message_id = ?2
-                      AND hidden_for_actor = 0
-                    UNION ALL
-                    SELECT pending.message_id, pending.sender_ptid, NULL,
-                           pending.created_at_unix_ms, 1
-                    FROM messaging_pending_messages pending
-                    WHERE pending.conversation_id = ?1
-                      AND pending.thread_root_message_id = ?2
-                      AND NOT EXISTS (
-                          SELECT 1 FROM messaging_message_projections committed
-                          WHERE committed.conversation_id = pending.conversation_id
-                            AND committed.message_id = pending.message_id
-                      )
-                 )
-                 SELECT message_id, sender_ptid, event_sequence,
-                        committed_at_unix_ms, pending_rank
-                 FROM thread_replies
-                 ORDER BY pending_rank ASC,
+                "SELECT message_id, sender_ptid, event_sequence,
+                        COALESCE(committed_at_unix_ms, created_at_unix_ms)
+                            AS timeline_at_unix_ms
+                 FROM messaging_messages
+                 WHERE conversation_id = ?1
+                   AND thread_root_message_id = ?2
+                   AND hidden_for_actor = 0
+                 ORDER BY COALESCE(committed_at_unix_ms, created_at_unix_ms) ASC,
+                          CASE WHEN event_sequence IS NULL THEN 1 ELSE 0 END ASC,
                           event_sequence ASC,
                           message_id ASC",
             )
@@ -4229,7 +4114,6 @@ impl MessagingStore {
                         row.get::<_, String>(1)?,
                         row.get::<_, Option<i64>>(2)?,
                         row.get::<_, i64>(3)?,
-                        row.get::<_, i64>(4)?,
                     ))
                 })
                 .map_err(|error| error.to_string())?
@@ -4237,7 +4121,7 @@ impl MessagingStore {
                 .map_err(|error| error.to_string())?;
             let unread_count = replies
                 .iter()
-                .filter(|(_, sender_ptid, event_sequence, _, _)| {
+                .filter(|(_, sender_ptid, event_sequence, _)| {
                     sender_ptid != actor_ptid
                         && event_sequence
                             .map(|sequence| sequence > read_cursor)
@@ -4245,22 +4129,11 @@ impl MessagingStore {
                 })
                 .count() as i64;
             let reply_count = replies.len() as i64;
-            let reply_rows = replies
-                .into_iter()
-                .map(|(message_id, _, event_sequence, timestamp, pending_rank)| {
-                    (
-                        ThreadReplyProjection {
-                            message_id,
-                            event_sequence,
-                            timestamp_unix_ms: timestamp,
-                        },
-                        pending_rank,
-                    )
-                })
-                .collect();
-            let latest_reply = merge_message_projection_rows(reply_rows).pop();
-            let (latest_reply_id, latest_reply_at_unix_ms) = latest_reply
-                .map(|reply| (reply.message_id, reply.timestamp_unix_ms))
+            // Rows are returned in canonical ascending order, so the final row
+            // is the latest reply.
+            let (latest_reply_id, latest_reply_at_unix_ms) = replies
+                .last()
+                .map(|(message_id, _, _, timestamp)| (message_id.clone(), *timestamp))
                 .unwrap_or_default();
             counts.push(ThreadCountProjection {
                 root_message_id: root_message_id.to_string(),
@@ -4297,14 +4170,15 @@ impl MessagingStore {
             .prepare(
                 "SELECT message.event_id, message.event_sequence, message.message_id,
                         message.sender_ptid, message.sender_device_id, message.plaintext,
-                        message.delivery_state, message.committed_at_unix_ms,
+                        message.delivery_state,
+                        COALESCE(message.committed_at_unix_ms, message.created_at_unix_ms) AS committed_at_unix_ms,
                         message.reply_to_message_id, message.thread_root_message_id,
                         message.edited_text, message.edited_at_unix_ms, message.retracted,
                         message.hidden_for_actor, message.moderated,
                         message.moderation_reason_code,
-                        COALESCE(message.mentions_json, '')
+                        COALESCE(message.mentions_json, '') AS mentions_json
                  FROM messaging_message_search_fts
-                 JOIN messaging_message_projections message
+                 JOIN messaging_messages message
                    ON message.conversation_id = messaging_message_search_fts.conversation_id
                   AND message.message_id = messaging_message_search_fts.message_id
                  WHERE messaging_message_search_fts MATCH ?1
@@ -4313,13 +4187,13 @@ impl MessagingStore {
                    AND message.hidden_for_actor = 0
                    AND message.moderated = 0
                    AND (
-                     message.committed_at_unix_ms < ?3
+                     COALESCE(message.committed_at_unix_ms, message.created_at_unix_ms) < ?3
                      OR (
-                       message.committed_at_unix_ms = ?3
+                       COALESCE(message.committed_at_unix_ms, message.created_at_unix_ms) = ?3
                        AND message.message_id < ?4
                      )
                    )
-                 ORDER BY message.committed_at_unix_ms DESC, message.message_id DESC
+                 ORDER BY COALESCE(message.committed_at_unix_ms, message.created_at_unix_ms) DESC, message.message_id DESC
                  LIMIT ?5",
             )
             .map_err(|error| error.to_string())?;
@@ -4420,10 +4294,11 @@ impl MessagingStore {
                                 FROM messaging_attachment_projections attachment
                                 WHERE attachment.message_id = message.message_id), ''),
                           message.sender_ptid,
-                          message.committed_at_unix_ms, conversation.authority_station_id,
+                          COALESCE(message.committed_at_unix_ms, message.created_at_unix_ms),
+                          conversation.authority_station_id,
                           conversation.name
                    FROM messaging_message_search_fts
-                   JOIN messaging_message_projections message
+                   JOIN messaging_messages message
                      ON message.conversation_id = messaging_message_search_fts.conversation_id
                     AND message.message_id = messaging_message_search_fts.message_id
                    JOIN messaging_conversations conversation
@@ -4442,9 +4317,11 @@ impl MessagingStore {
                            AND service.message_id = message.message_id
                      )
                      AND (?2 = '' OR messaging_message_search_fts.conversation_id = ?2)
-                     AND (message.committed_at_unix_ms, message.message_id,
+                     AND (COALESCE(message.committed_at_unix_ms, message.created_at_unix_ms),
+                          message.message_id,
                           message.conversation_id) < (?3, ?4, ?5)
-                   ORDER BY message.committed_at_unix_ms DESC, message.message_id DESC,
+                   ORDER BY COALESCE(message.committed_at_unix_ms, message.created_at_unix_ms) DESC,
+                            message.message_id DESC,
                             message.conversation_id DESC
                    LIMIT ?6";
         let scope = conversation_id.unwrap_or("");
@@ -4793,10 +4670,10 @@ impl MessagingStore {
             .map_err(|error| error.to_string())?;
         let changed = transaction
             .execute(
-                "INSERT INTO messaging_pending_messages(
+                "INSERT INTO messaging_messages(
                     conversation_id, conversation_kind, message_id,
                     sender_ptid, sender_device_id, send_intent_id, plaintext,
-                    reply_to_message_id, thread_root_message_id, state,
+                    reply_to_message_id, thread_root_message_id, delivery_state,
                     attempt_count, next_attempt_at_unix_ms, last_error_code,
                     created_at_unix_ms, mentions_json
                  ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, 'draft', 0, ?10, '', ?10, ?11)
@@ -4888,10 +4765,10 @@ impl MessagingStore {
             .map_err(|error| error.to_string())?;
         let changed = transaction
             .execute(
-                "INSERT INTO messaging_pending_messages(
+                "INSERT INTO messaging_messages(
                     conversation_id, conversation_kind, message_id,
                     sender_ptid, sender_device_id, send_intent_id, plaintext,
-                    reply_to_message_id, thread_root_message_id, state,
+                    reply_to_message_id, thread_root_message_id, delivery_state,
                     attempt_count, next_attempt_at_unix_ms, last_error_code,
                     created_at_unix_ms, mentions_json
                  ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, 'draft', 0, ?10, '', ?10, ?11)
@@ -5225,7 +5102,7 @@ impl MessagingStore {
                         attachment.descriptor_bytes,
                         attachment.local_cache_path
                  FROM messaging_attachment_projections attachment
-                 JOIN messaging_message_projections message
+                 JOIN messaging_messages message
                    ON message.message_id = attachment.message_id
                  JOIN messaging_conversations conversation
                    ON conversation.conversation_id = message.conversation_id
@@ -5433,17 +5310,16 @@ impl MessagingStore {
                  JOIN messaging_attachment_projections attachment
                    ON attachment.attachment_id = transfer.attachment_id
                   AND attachment.message_id = transfer.message_id
-                 JOIN messaging_message_projections message
+                 JOIN messaging_messages message
                    ON message.message_id = transfer.message_id
                   AND message.conversation_id = transfer.conversation_id
+                  AND message.event_sequence IS NOT NULL
+                  AND message.delivery_state NOT IN (
+                      'pending', 'draft', 'submitted', 'retry_wait', 'failed'
+                  )
                  WHERE transfer.direction = 1
                    AND transfer.state = ?1
                    AND transfer.source_local_ref <> ''
-                   AND NOT EXISTS (
-                       SELECT 1 FROM messaging_pending_messages pending
-                       WHERE pending.conversation_id = transfer.conversation_id
-                         AND pending.message_id = transfer.message_id
-                   )
                  ORDER BY transfer.attachment_id",
             )
             .map_err(|error| error.to_string())?;
@@ -5539,10 +5415,14 @@ impl MessagingStore {
                    AND direction = 1
                    AND state = ?2
                    AND source_local_ref = ?3
-                   AND NOT EXISTS (
-                       SELECT 1 FROM messaging_pending_messages pending
-                       WHERE pending.conversation_id = messaging_attachment_transfers.conversation_id
-                         AND pending.message_id = messaging_attachment_transfers.message_id
+                   AND EXISTS (
+                       SELECT 1 FROM messaging_messages committed
+                       WHERE committed.conversation_id = messaging_attachment_transfers.conversation_id
+                         AND committed.message_id = messaging_attachment_transfers.message_id
+                         AND committed.event_sequence IS NOT NULL
+                         AND committed.delivery_state NOT IN (
+                             'pending', 'draft', 'submitted', 'retry_wait', 'failed'
+                         )
                    )
                    AND EXISTS (
                        SELECT 1 FROM messaging_attachment_projections attachment
@@ -5930,8 +5810,8 @@ impl MessagingStore {
                         reply_to_message_id, thread_root_message_id,
                         attempt_count, created_at_unix_ms,
                         COALESCE(mentions_json, '') AS mentions_json
-                 FROM messaging_pending_messages pending
-                 WHERE state = 'draft'
+                 FROM messaging_messages pending
+                 WHERE delivery_state = 'draft'
                    AND next_attempt_at_unix_ms <= ?1
                    AND NOT EXISTS (
                      SELECT 1 FROM messaging_attachment_drafts attachment
@@ -5992,8 +5872,8 @@ impl MessagingStore {
         // Live draft path: current pending row drives state/attachments.
         let live_row = connection
             .query_row(
-                "SELECT conversation_id, conversation_kind, message_id, state
-                 FROM messaging_pending_messages
+                "SELECT conversation_id, conversation_kind, message_id, delivery_state
+                 FROM messaging_messages
                  WHERE sender_device_id = ?1 AND send_intent_id = ?2
                  LIMIT 1",
                 params![sender_device_id, send_intent_id],
@@ -6071,7 +5951,15 @@ impl MessagingStore {
                 .map_err(|error| error.to_string())?;
         }
         let state = match stored_state.as_str() {
-            "submitted" | "retry_wait" | "committed" if command_id.is_some() => "pending",
+            // Transport in-flight states and every authoritative/verdict state
+            // (the unified row survives commit) report as an admitted pending
+            // send to the intent-status contract.
+            "submitted" | "retry_wait" | "committed" | "accepted" | "delivered" | "read"
+            | "partial" | "fully_delivered"
+                if command_id.is_some() =>
+            {
+                "pending"
+            }
             "failed" => "failed",
             _ => "draft",
         };
@@ -6097,9 +5985,9 @@ impl MessagingStore {
                         reply_to_message_id, thread_root_message_id,
                         attempt_count, created_at_unix_ms,
                         COALESCE(mentions_json, '') AS mentions_json
-                 FROM messaging_pending_messages pending
+                 FROM messaging_messages pending
                  WHERE message_id = ?1
-                   AND state = 'draft'
+                   AND delivery_state = 'draft'
                    AND NOT EXISTS (
                      SELECT 1 FROM messaging_attachment_drafts attachment
                      WHERE attachment.message_id = pending.message_id
@@ -6153,20 +6041,25 @@ impl MessagingStore {
         let transaction = connection
             .transaction()
             .map_err(|error| error.to_string())?;
-        let pending_state = transaction
+        let pending_row = transaction
             .query_row(
-                "SELECT state
-                 FROM messaging_pending_messages
+                "SELECT delivery_state, event_sequence
+                 FROM messaging_messages
                  WHERE conversation_id = ?1 AND message_id = ?2",
                 params![conversation_id, message_id],
-                |row| row.get::<_, String>(0),
+                |row| Ok((row.get::<_, String>(0)?, row.get::<_, Option<i64>>(1)?)),
             )
             .optional()
             .map_err(|error| error.to_string())?;
-        // Authority commit removes the draft, but an accepted message can
-        // still lack delivery receipts (MP-D34). Its retained command ledger,
-        // rather than the deleted pending row, owns manual redrive.
-        if pending_state.is_none() {
+        // In the single-table model an authority commit promotes the SAME row
+        // (event_sequence becomes non-NULL) instead of deleting it. An accepted
+        // message can still lack delivery receipts (MP-D34); its retained
+        // command ledger owns manual redrive. A missing row keeps the legacy
+        // ledger-only path for hard-deleted/legacy databases.
+        let is_authoritative = pending_row
+            .as_ref()
+            .is_some_and(|(_, event_sequence)| event_sequence.is_some());
+        if pending_row.is_none() || is_authoritative {
             let command_id = transaction
                 .query_row(
                     "SELECT attempt.command_id
@@ -6175,7 +6068,7 @@ impl MessagingStore {
                        ON outbox.command_id = attempt.command_id
                      JOIN messaging_local_commands local
                        ON local.command_id = attempt.command_id
-                     JOIN messaging_message_projections message
+                     JOIN messaging_messages message
                        ON message.conversation_id = attempt.conversation_id
                       AND message.message_id = attempt.message_id
                      WHERE attempt.conversation_id = ?1
@@ -6195,12 +6088,12 @@ impl MessagingStore {
             transaction.commit().map_err(|error| error.to_string())?;
             return Ok(MessageRetryDisposition::SubmittedRedrive { command_id });
         }
-        let pending_state = pending_state.unwrap();
+        let pending_state = pending_row.expect("pending row present").0;
         if pending_state == "draft" {
             return Ok(MessageRetryDisposition::DraftReady);
         }
 
-        let command = transaction
+        let command = match transaction
             .query_row(
                 "SELECT attempt.command_id, outbox.state
                  FROM messaging_command_attempts attempt
@@ -6215,7 +6108,33 @@ impl MessagingStore {
             )
             .optional()
             .map_err(|error| error.to_string())?
-            .ok_or_else(|| "messaging retry command is unavailable".to_string())?;
+        {
+            Some(command) => command,
+            // A draft can be terminalized during preparation before any command
+            // exists (e.g. an incompatible wire version). Manual retry reopens
+            // it as a fresh draft instead of requiring a command ledger row.
+            None if pending_state == "failed" => {
+                let changed = transaction
+                    .execute(
+                        "UPDATE messaging_messages
+                         SET delivery_state = 'draft',
+                             attempt_count = 0,
+                             next_attempt_at_unix_ms = ?3,
+                             last_error_code = ''
+                         WHERE conversation_id = ?1
+                           AND message_id = ?2
+                           AND delivery_state = 'failed'",
+                        params![conversation_id, message_id, now_unix_ms],
+                    )
+                    .map_err(|error| error.to_string())?;
+                if changed != 1 {
+                    return Err("messaging logical retry was not fenced".to_string());
+                }
+                transaction.commit().map_err(|error| error.to_string())?;
+                return Ok(MessageRetryDisposition::DraftReady);
+            }
+            None => return Err("messaging retry command is unavailable".to_string()),
+        };
 
         match command.1.as_str() {
             "pending" | "retry_wait" => {
@@ -6240,14 +6159,14 @@ impl MessagingStore {
             "failed" | "superseded" => {
                 let changed = transaction
                     .execute(
-                        "UPDATE messaging_pending_messages
-                         SET state = 'draft',
+                        "UPDATE messaging_messages
+                         SET delivery_state = 'draft',
                              attempt_count = 0,
                              next_attempt_at_unix_ms = ?3,
                              last_error_code = ''
                          WHERE conversation_id = ?1
                            AND message_id = ?2
-                           AND state IN ('failed', 'draft')",
+                           AND delivery_state IN ('failed', 'draft')",
                         params![conversation_id, message_id, now_unix_ms],
                     )
                     .map_err(|error| error.to_string())?;
@@ -6285,11 +6204,11 @@ impl MessagingStore {
         let changed = self
             .connection()?
             .execute(
-                "UPDATE messaging_pending_messages
+                "UPDATE messaging_messages
                  SET attempt_count = attempt_count + 1,
                      next_attempt_at_unix_ms = ?3,
                      last_error_code = ?4
-                 WHERE conversation_id = ?1 AND message_id = ?2 AND state = 'draft'",
+                 WHERE conversation_id = ?1 AND message_id = ?2 AND delivery_state = 'draft'",
                 params![
                     conversation_id,
                     message_id,
@@ -6304,6 +6223,40 @@ impl MessagingStore {
         Ok(())
     }
 
+    /// Permanently fail a draft that cannot be prepared until an external
+    /// condition changes (e.g. the peer's wire version is incompatible).
+    /// Unlike [`Self::schedule_message_draft_retry`], this moves the row out
+    /// of `draft` so the due-draft drain never retries it; manual retry still
+    /// reopens it via `prepare_message_retry`.
+    pub fn terminalize_message_draft(
+        &self,
+        conversation_id: &str,
+        message_id: &str,
+        error_code: &str,
+    ) -> Result<(), String> {
+        if conversation_id.trim().is_empty()
+            || message_id.trim().is_empty()
+            || error_code.trim().is_empty()
+        {
+            return Err("messaging draft terminal failure is incomplete".to_string());
+        }
+        let changed = self
+            .connection()?
+            .execute(
+                "UPDATE messaging_messages
+                 SET delivery_state = 'failed',
+                     next_attempt_at_unix_ms = 0,
+                     last_error_code = ?3
+                 WHERE conversation_id = ?1 AND message_id = ?2 AND delivery_state = 'draft'",
+                params![conversation_id, message_id, error_code],
+            )
+            .map_err(|error| error.to_string())?;
+        if changed != 1 {
+            return Err("messaging draft terminal transition was not applied".to_string());
+        }
+        Ok(())
+    }
+
     pub fn pending_sender_projection(
         &self,
         command_id: &str,
@@ -6313,9 +6266,9 @@ impl MessagingStore {
         }
         self.connection()?
             .query_row(
-                "SELECT p.plaintext, p.state
+                "SELECT p.plaintext, p.delivery_state
                  FROM messaging_command_attempts a
-                 JOIN messaging_pending_messages p
+                 JOIN messaging_messages p
                    ON p.conversation_id = a.conversation_id
                   AND p.message_id = a.message_id
                  WHERE a.command_id = ?1",
@@ -6371,7 +6324,7 @@ impl MessagingStore {
                  DELETE FROM messaging_command_outbox;
                  DELETE FROM messaging_interaction_intents;
                  DELETE FROM messaging_command_attempts;
-                 DELETE FROM messaging_pending_messages;
+                 DELETE FROM messaging_messages;
                  DELETE FROM messaging_send_intents;
                  DELETE FROM messaging_local_commands;
                  DELETE FROM messaging_one_time_prekeys;
@@ -6395,8 +6348,7 @@ impl MessagingStore {
                  DELETE FROM messaging_trust;
                  DELETE FROM messaging_conversation_members;
                  DELETE FROM messaging_conversations;
-                 DELETE FROM messaging_message_delivery_devices;
-                 DELETE FROM messaging_message_projections;",
+                 DELETE FROM messaging_message_delivery_devices;",
             )
             .map_err(|error| error.to_string())?;
         recovery_sqlite::stage_history(&transaction, archive)?;
@@ -7257,7 +7209,7 @@ impl MessagingStore {
             // Apply the edit to the existing message projection within the same transaction.
             let changed = transaction
                 .execute(
-                    "UPDATE messaging_message_projections
+                    "UPDATE messaging_messages
                      SET edited_text = ?1, edited_at_unix_ms = ?2
                      WHERE message_id = ?3 AND conversation_id = ?4",
                     params![
@@ -7289,7 +7241,7 @@ impl MessagingStore {
                             p.sender_device_id, p.plaintext,
                             COALESCE(p.mentions_json, '')
                      FROM messaging_command_attempts a
-                     JOIN messaging_pending_messages p
+                     JOIN messaging_messages p
                        ON p.conversation_id = a.conversation_id
                       AND p.message_id = a.message_id
                      WHERE a.command_id = ?1",
@@ -7336,36 +7288,38 @@ impl MessagingStore {
                 &attachment_metadata,
                 &private_content,
             )?;
-            transaction
+            // ADR-3: the authority event promotes the SAME admitted row. Fill
+            // event identity / commit time / authoritative content, but keep
+            // the transport columns (attempt_count, next_attempt_at,
+            // last_error_code, send_intent_id) and never downgrade a stronger
+            // verdict already recorded by receipts.
+            let promoted = transaction
                 .execute(
-                    "INSERT INTO messaging_message_projections(
-                        conversation_id, event_id, event_sequence, message_id,
-                        sender_ptid, sender_device_id, plaintext,
-                        delivery_state, committed_at_unix_ms,
-                        reply_to_message_id, thread_root_message_id,
-                        edited_text, edited_at_unix_ms, retracted, mentions_json
-                     ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 'accepted', ?8,
-                               ?9, ?10, NULL, NULL, 0, ?11)",
+                    "UPDATE messaging_messages
+                     SET event_id = ?1,
+                         event_sequence = ?2,
+                         committed_at_unix_ms = ?3,
+                         plaintext = ?4,
+                         mentions_json = ?5,
+                         reply_to_message_id = ?6,
+                         thread_root_message_id = ?7,
+                         delivery_state = CASE
+                             WHEN delivery_state IN ('accepted', 'delivered', 'read')
+                                 THEN delivery_state
+                             ELSE 'accepted'
+                         END
+                     WHERE conversation_id = ?8 AND message_id = ?9",
                     params![
-                        input.conversation_id,
                         input.event_id,
                         input.event_sequence,
-                        input.message_id,
-                        input.sender_ptid,
-                        input.sender_device_id,
-                        pending.4,
                         input.committed_at_unix_ms,
-                        input.reply_to_message_id,
-                        input.thread_root_message_id,
+                        pending.4,
                         pending.5,
+                        input.reply_to_message_id.as_deref().unwrap_or(""),
+                        input.thread_root_message_id.as_deref().unwrap_or(""),
+                        input.conversation_id,
+                        input.message_id,
                     ],
-                )
-                .map_err(|error| error.to_string())?;
-            let deleted = transaction
-                .execute(
-                    "DELETE FROM messaging_pending_messages
-                     WHERE conversation_id = ?1 AND message_id = ?2",
-                    params![input.conversation_id, input.message_id],
                 )
                 .map_err(|error| error.to_string())?;
             let attempt_updated = transaction
@@ -7398,7 +7352,7 @@ impl MessagingStore {
                     params![input.command_id],
                 )
                 .map_err(|error| error.to_string())?;
-            if deleted != 1 || attempt_updated != 1 || command_updated != 1 || outbox_updated != 1 {
+            if promoted != 1 || attempt_updated != 1 || command_updated != 1 || outbox_updated != 1 {
                 return Err("messaging public-event command transition mismatch".to_string());
             }
             Ok(())
@@ -7756,7 +7710,7 @@ impl MessagingStore {
             let message_exists = transaction
                 .query_row(
                     "SELECT EXISTS(
-                        SELECT 1 FROM messaging_message_projections
+                        SELECT 1 FROM messaging_messages
                         WHERE conversation_id = ?1 AND message_id = ?2
                     )",
                     params![input.conversation_id, input.message_id],
@@ -7797,7 +7751,7 @@ impl MessagingStore {
                     })?;
                     transaction
                         .execute(
-                            "UPDATE messaging_message_projections
+                            "UPDATE messaging_messages
                              SET edited_text = ?1, edited_at_unix_ms = ?2
                              WHERE conversation_id = ?3 AND message_id = ?4",
                             params![
@@ -7838,7 +7792,7 @@ impl MessagingStore {
                     }
                     let changed = transaction
                         .execute(
-                            "UPDATE messaging_message_projections
+                            "UPDATE messaging_messages
                              SET moderated = 1, moderation_reason_code = ?1
                              WHERE conversation_id = ?2 AND message_id = ?3",
                             params![reason_code, input.conversation_id, input.message_id],
@@ -9587,15 +9541,25 @@ impl MessagingStore {
         if let Some(projection) = input.projection {
             let changed = transaction
                 .execute(
-                    "INSERT INTO messaging_message_projections(
+                    "INSERT INTO messaging_messages(
                         conversation_id, event_id, event_sequence, message_id,
                         sender_ptid, sender_device_id, plaintext,
-                        delivery_state, committed_at_unix_ms,
+                        delivery_state, committed_at_unix_ms, created_at_unix_ms,
                         reply_to_message_id, thread_root_message_id,
                         edited_text, edited_at_unix_ms, retracted, mentions_json
-                     ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 'consumed', ?8,
+                     ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 'consumed', ?8, ?8,
                                ?9, ?10, NULL, NULL, 0, ?11)
-                     ON CONFLICT(conversation_id, event_id) DO NOTHING",
+                     ON CONFLICT(conversation_id, message_id) DO UPDATE SET
+                        event_id = excluded.event_id,
+                        event_sequence = excluded.event_sequence,
+                        committed_at_unix_ms = excluded.committed_at_unix_ms,
+                        sender_ptid = excluded.sender_ptid,
+                        sender_device_id = excluded.sender_device_id,
+                        plaintext = excluded.plaintext,
+                        reply_to_message_id = excluded.reply_to_message_id,
+                        thread_root_message_id = excluded.thread_root_message_id,
+                        mentions_json = excluded.mentions_json
+                     WHERE messaging_messages.event_sequence IS NULL",
                     params![
                         projection.conversation_id,
                         projection.event_id,
@@ -9605,8 +9569,8 @@ impl MessagingStore {
                         projection.sender_device_id,
                         projection.plaintext,
                         projection.committed_at_unix_ms,
-                        projection.reply_to_message_id,
-                        projection.thread_root_message_id,
+                        projection.reply_to_message_id.clone().unwrap_or_default(),
+                        projection.thread_root_message_id.clone().unwrap_or_default(),
                         super::private_content::encode_mentions_json(&projection.mentions),
                     ],
                 )
@@ -9898,12 +9862,12 @@ impl MessagingStore {
             .map_err(|error| error.to_string())?;
         transaction
             .execute(
-                "INSERT INTO messaging_message_projections(
+                "INSERT INTO messaging_messages(
                     conversation_id, event_id, event_sequence, message_id,
                     sender_ptid, sender_device_id, plaintext, delivery_state,
-                    committed_at_unix_ms
+                    committed_at_unix_ms, created_at_unix_ms
                  ) VALUES(?1, ?2, 1, ?3, ?4, 'acceptance-peer-device',
-                          ?5, 'consumed', ?6)",
+                          ?5, 'consumed', ?6, ?6)",
                 params![
                     conversation_id,
                     event_id,
@@ -9972,11 +9936,11 @@ impl MessagingStore {
             .query_row(
                 "SELECT local.command_bytes, local.conversation_id, local.state,
                         outbox.command_bytes, outbox.conversation_id, outbox.state,
-                        attempt.message_id, attempt.state, pending.state
+                        attempt.message_id, attempt.state, pending.delivery_state
                  FROM messaging_local_commands local
                  JOIN messaging_command_outbox outbox USING(command_id)
                  JOIN messaging_command_attempts attempt USING(command_id)
-                 JOIN messaging_pending_messages pending
+                 JOIN messaging_messages pending
                    ON pending.conversation_id = attempt.conversation_id
                   AND pending.message_id = attempt.message_id
                  WHERE local.command_id = ?1
@@ -10012,8 +9976,9 @@ impl MessagingStore {
         }
         let projection_count = transaction
             .query_row(
-                "SELECT COUNT(*) FROM messaging_message_projections
-                 WHERE conversation_id = ?1 AND message_id = ?2",
+                "SELECT COUNT(*) FROM messaging_messages
+                 WHERE conversation_id = ?1 AND message_id = ?2
+                   AND event_sequence IS NOT NULL",
                 params![conversation_id, message_id],
                 |row| row.get::<_, i64>(0),
             )
@@ -10062,11 +10027,11 @@ impl MessagingStore {
             .map_err(|error| error.to_string())?;
         let pending_changed = transaction
             .execute(
-                "UPDATE messaging_pending_messages
-                 SET state = 'failed', next_attempt_at_unix_ms = 0,
+                "UPDATE messaging_messages
+                 SET delivery_state = 'failed', next_attempt_at_unix_ms = 0,
                      last_error_code = 'stale_delivery_plan'
                  WHERE conversation_id = ?1 AND message_id = ?2
-                   AND state = 'pending'",
+                   AND delivery_state = 'pending'",
                 params![conversation_id, message_id],
             )
             .map_err(|error| error.to_string())?;
@@ -10125,11 +10090,11 @@ impl MessagingStore {
                 "SELECT local.command_bytes, local.conversation_id, local.state,
                         outbox.command_bytes, outbox.conversation_id, outbox.state,
                         outbox.last_error_code, attempt.message_id, attempt.state,
-                        pending.state
+                        pending.delivery_state
                  FROM messaging_local_commands local
                  JOIN messaging_command_outbox outbox USING(command_id)
                  JOIN messaging_command_attempts attempt USING(command_id)
-                 JOIN messaging_pending_messages pending
+                 JOIN messaging_messages pending
                    ON pending.conversation_id = attempt.conversation_id
                   AND pending.message_id = attempt.message_id
                  WHERE local.command_id = ?1
@@ -10173,8 +10138,9 @@ impl MessagingStore {
         }
         let projection_count = transaction
             .query_row(
-                "SELECT COUNT(*) FROM messaging_message_projections
-                 WHERE conversation_id = ?1 AND message_id = ?2",
+                "SELECT COUNT(*) FROM messaging_messages
+                 WHERE conversation_id = ?1 AND message_id = ?2
+                   AND event_sequence IS NOT NULL",
                 params![conversation_id, message_id],
                 |row| row.get::<_, i64>(0),
             )
@@ -10223,11 +10189,11 @@ impl MessagingStore {
             .map_err(|error| error.to_string())?;
         let pending_changed = transaction
             .execute(
-                "UPDATE messaging_pending_messages
-                 SET state = 'submitted', next_attempt_at_unix_ms = 0,
+                "UPDATE messaging_messages
+                 SET delivery_state = 'submitted', next_attempt_at_unix_ms = 0,
                      last_error_code = ''
                  WHERE conversation_id = ?1 AND message_id = ?2
-                   AND state IN ('submitted', 'draft', 'failed', 'pending')",
+                   AND delivery_state IN ('submitted', 'draft', 'failed', 'pending')",
                 params![conversation_id, message_id],
             )
             .map_err(|error| error.to_string())?;
@@ -10271,8 +10237,9 @@ impl MessagingStore {
                         reply_to_message_id, thread_root_message_id,
                         edited_text, edited_at_unix_ms, retracted,
                         plaintext = '', hidden_for_actor
-                 FROM messaging_message_projections
-                 WHERE conversation_id = ?1 AND message_id = ?2",
+                 FROM messaging_messages
+                 WHERE conversation_id = ?1 AND message_id = ?2
+                   AND event_sequence IS NOT NULL",
                 params![conversation_id, message_id],
                 |row| {
                     Ok(serde_json::json!({
@@ -10405,13 +10372,13 @@ impl MessagingStore {
                 .prepare(
                     "SELECT attempt.command_id, attempt.message_id, attempt.state,
                             local.state, outbox.state, outbox.attempt_count,
-                            outbox.last_error_code, pending.state,
+                            outbox.last_error_code, pending.delivery_state,
                             pending.attempt_count, pending.last_error_code,
                             pending.next_attempt_at_unix_ms
                      FROM messaging_command_attempts attempt
                      JOIN messaging_local_commands local USING(command_id)
                      JOIN messaging_command_outbox outbox USING(command_id)
-                     LEFT JOIN messaging_pending_messages pending
+                     LEFT JOIN messaging_messages pending
                        ON pending.conversation_id = attempt.conversation_id
                       AND pending.message_id = attempt.message_id
                      WHERE attempt.conversation_id = ?1
@@ -12848,14 +12815,22 @@ fn apply_accepted_command_result(
         .map_err(|error| error.to_string())?;
     transaction
         .execute(
-            "UPDATE messaging_pending_messages AS pending
-             SET state = 'accepted', last_error_code = ''
+            "UPDATE messaging_messages AS pending
+             SET delivery_state = 'accepted', last_error_code = ''
              WHERE EXISTS (
                  SELECT 1 FROM messaging_command_attempts attempt
                  WHERE attempt.command_id = ?1
                    AND attempt.conversation_id = pending.conversation_id
                    AND attempt.message_id = pending.message_id
-             )",
+             )
+               -- Never downgrade a stronger authority verdict
+               -- (accepted < delivered < read) on a late reconciliation.
+               AND CASE pending.delivery_state
+                     WHEN 'read' THEN 3
+                     WHEN 'delivered' THEN 2
+                     WHEN 'accepted' THEN 1
+                     ELSE 0
+                   END < 1",
             params![command_id],
         )
         .map_err(|error| error.to_string())?;
@@ -12900,11 +12875,11 @@ fn apply_not_found_command_result(
         .map_err(|error| error.to_string())?;
     let pending_changed = transaction
         .execute(
-            "UPDATE messaging_pending_messages AS pending
-             SET state = 'retry_wait',
+            "UPDATE messaging_messages AS pending
+             SET delivery_state = 'retry_wait',
                  next_attempt_at_unix_ms = ?2,
                  last_error_code = 'canonical_not_found'
-             WHERE state = 'submitted'
+             WHERE delivery_state = 'submitted'
                AND EXISTS (
                    SELECT 1 FROM messaging_command_attempts attempt
                    WHERE attempt.command_id = ?1
@@ -12984,9 +12959,9 @@ fn apply_terminal_command_result(
     let pending_message_state = if superseded { "draft" } else { "failed" };
     let pending_changed = transaction
         .execute(
-            "UPDATE messaging_pending_messages AS pending
-             SET state = ?2, last_error_code = ?3
-             WHERE state IN (
+            "UPDATE messaging_messages AS pending
+             SET delivery_state = ?2, last_error_code = ?3
+             WHERE delivery_state IN (
                  'pending', 'retry_wait', 'submitted', 'draft', 'failed'
              )
                AND EXISTS (
@@ -13381,21 +13356,31 @@ fn persist_prepared_command(
     }
     let pending_changed = transaction
         .execute(
-            "INSERT INTO messaging_pending_messages(
+            "INSERT INTO messaging_messages(
                 conversation_id, conversation_kind, message_id, sender_ptid,
                 sender_device_id, plaintext, reply_to_message_id,
-                thread_root_message_id, state, attempt_count,
+                thread_root_message_id, delivery_state, attempt_count,
                 next_attempt_at_unix_ms, last_error_code, created_at_unix_ms
              ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 'pending', 0, ?9, '', ?9)
              ON CONFLICT(conversation_id, message_id) DO UPDATE SET
-                state='pending',
+                -- A re-submit promotes a local draft to pending, but must never
+                -- demote a row the authority has already promoted.
+                delivery_state = CASE
+                    WHEN messaging_messages.event_sequence IS NOT NULL
+                        THEN messaging_messages.delivery_state
+                    ELSE 'pending'
+                END,
                 conversation_kind=excluded.conversation_kind,
-                last_error_code=''
-             WHERE messaging_pending_messages.sender_ptid = excluded.sender_ptid
-               AND messaging_pending_messages.sender_device_id = excluded.sender_device_id
-               AND messaging_pending_messages.plaintext = excluded.plaintext
-               AND messaging_pending_messages.reply_to_message_id = excluded.reply_to_message_id
-               AND messaging_pending_messages.thread_root_message_id = excluded.thread_root_message_id",
+                last_error_code = CASE
+                    WHEN messaging_messages.event_sequence IS NOT NULL
+                        THEN messaging_messages.last_error_code
+                    ELSE ''
+                END
+             WHERE messaging_messages.sender_ptid = excluded.sender_ptid
+               AND messaging_messages.sender_device_id = excluded.sender_device_id
+               AND messaging_messages.plaintext = excluded.plaintext
+               AND messaging_messages.reply_to_message_id = excluded.reply_to_message_id
+               AND messaging_messages.thread_root_message_id = excluded.thread_root_message_id",
             params![
                 projection.conversation_id,
                 projection.conversation_kind,
@@ -14229,7 +14214,7 @@ fn refresh_message_search_index(
         .map_err(|error| error.to_string())?;
     let text = transaction
         .query_row(
-            "SELECT COALESCE(edited_text, plaintext) FROM messaging_message_projections
+            "SELECT COALESCE(edited_text, plaintext) FROM messaging_messages
          WHERE conversation_id = ?1 AND message_id = ?2
            AND retracted = 0 AND hidden_for_actor = 0 AND moderated = 0",
             params![conversation_id, message_id],
@@ -14371,7 +14356,7 @@ fn apply_message_redaction(
     };
     transaction
         .execute(
-            "UPDATE messaging_message_projections
+            "UPDATE messaging_messages
              SET plaintext = '', edited_text = NULL, edited_at_unix_ms = NULL,
                  retracted = MAX(retracted, ?3),
                  hidden_for_actor = MAX(hidden_for_actor, ?4)
@@ -14880,10 +14865,9 @@ impl ConversationClearRepository for MessagingStore {
                               AND marker.event_id = message.event_id
                         ) AS durable_consumed,
                         EXISTS(
-                            SELECT 1 FROM messaging_pending_messages pending
-                            WHERE pending.conversation_id = message.conversation_id
-                              AND pending.message_id = message.message_id
-                              AND pending.state <> 'accepted'
+                            SELECT 1 WHERE message.delivery_state IN (
+                                'pending', 'draft', 'submitted', 'retry_wait', 'failed'
+                            )
                             UNION ALL
                             SELECT 1 FROM messaging_command_attempts attempt
                             WHERE attempt.conversation_id = message.conversation_id
@@ -14906,7 +14890,7 @@ impl ConversationClearRepository for MessagingStore {
                               AND transfer.message_id = message.message_id
                               AND transfer.state NOT IN (?4, ?5, ?6)
                         ) AS active_transfer
-                 FROM messaging_message_projections message
+                 FROM messaging_messages message
                  JOIN messaging_authority_events authority
                    ON authority.conversation_id = message.conversation_id
                   AND authority.event_id = message.event_id
@@ -15024,10 +15008,9 @@ impl ConversationClearRepository for MessagingStore {
                               AND marker.event_id = message.event_id
                         ),
                         EXISTS(
-                            SELECT 1 FROM messaging_pending_messages pending
-                            WHERE pending.conversation_id = message.conversation_id
-                              AND pending.message_id = message.message_id
-                              AND pending.state <> 'accepted'
+                            SELECT 1 WHERE message.delivery_state IN (
+                                'pending', 'draft', 'submitted', 'retry_wait', 'failed'
+                            )
                             UNION ALL
                             SELECT 1 FROM messaging_command_attempts attempt
                             WHERE attempt.conversation_id = message.conversation_id
@@ -15050,7 +15033,7 @@ impl ConversationClearRepository for MessagingStore {
                               AND transfer.message_id = message.message_id
                               AND transfer.state NOT IN (?4, ?5, ?6)
                         )
-                 FROM messaging_message_projections message
+                 FROM messaging_messages message
                  JOIN messaging_authority_events authority
                    ON authority.conversation_id = message.conversation_id
                   AND authority.event_id = message.event_id
@@ -15183,12 +15166,9 @@ impl ConversationClearRepository for MessagingStore {
                         AttachmentTransferState::Terminal as i32,
                     ],
                 ),
-                (
-                    "DELETE FROM messaging_pending_messages
-                     WHERE conversation_id = ?1 AND message_id = ?2
-                       AND state = 'accepted'",
-                    params![plan.conversation_id, message_id],
-                ),
+                // ADR-3: the former pending row is the same unified row the
+                // event_id DELETE below removes exactly; no separate pending
+                // cleanup remains.
             ] {
                 transaction
                     .execute(sql, parameters)
@@ -15196,7 +15176,7 @@ impl ConversationClearRepository for MessagingStore {
             }
             let deleted = transaction
                 .execute(
-                    "DELETE FROM messaging_message_projections
+                    "DELETE FROM messaging_messages
                      WHERE conversation_id = ?1 AND message_id = ?2 AND event_id = ?3",
                     params![plan.conversation_id, message_id, event_id],
                 )
@@ -15438,10 +15418,9 @@ impl RetentionRepository for MessagingStore {
                               AND marker.event_id = message.event_id
                         ) AS durable_consumed,
                         EXISTS(
-                            SELECT 1 FROM messaging_pending_messages pending
-                            WHERE pending.conversation_id = message.conversation_id
-                              AND pending.message_id = message.message_id
-                              AND pending.state <> 'accepted'
+                            SELECT 1 WHERE message.delivery_state IN (
+                                'pending', 'draft', 'submitted', 'retry_wait', 'failed'
+                            )
                             UNION ALL
                             SELECT 1 FROM messaging_command_attempts attempt
                             WHERE attempt.conversation_id = message.conversation_id
@@ -15460,7 +15439,7 @@ impl RetentionRepository for MessagingStore {
                               AND transfer.message_id = message.message_id
                               AND transfer.state NOT IN (?2, ?3, ?4)
                         ) AS active_transfer
-                 FROM messaging_message_projections message
+                 FROM messaging_messages message
                  LEFT JOIN messaging_authority_events authority
                    ON authority.conversation_id = message.conversation_id
                   AND authority.event_id = message.event_id
@@ -15475,7 +15454,7 @@ impl RetentionRepository for MessagingStore {
                        ), 0)
                    AND message.event_sequence <= COALESCE((
                            SELECT MAX(expired.event_sequence)
-                           FROM messaging_message_projections expired
+                           FROM messaging_messages expired
                            WHERE expired.conversation_id = message.conversation_id
                              AND expired.committed_at_unix_ms < ?1
                        ), 0)
@@ -15599,7 +15578,7 @@ impl RetentionRepository for MessagingStore {
                 let eligible: i64 = transaction
                     .query_row(
                         "SELECT COUNT(*)
-                         FROM messaging_message_projections message
+                         FROM messaging_messages message
                          JOIN messaging_authority_events authority
                            ON authority.conversation_id = message.conversation_id
                           AND authority.event_id = message.event_id
@@ -15614,11 +15593,8 @@ impl RetentionRepository for MessagingStore {
                                WHERE marker.conversation_id = message.conversation_id
                                  AND marker.event_id = message.event_id
                            )
-                           AND NOT EXISTS(
-                               SELECT 1 FROM messaging_pending_messages pending
-                               WHERE pending.conversation_id = message.conversation_id
-                                 AND pending.message_id = message.message_id
-                                 AND pending.state <> 'accepted'
+                           AND message.delivery_state NOT IN (
+                               'pending', 'draft', 'submitted', 'retry_wait', 'failed'
                            )
                            AND NOT EXISTS(
                                SELECT 1 FROM messaging_command_attempts attempt
@@ -15713,17 +15689,11 @@ impl RetentionRepository for MessagingStore {
                         ],
                     )
                     .map_err(|error| error.to_string())?;
-                transaction
-                    .execute(
-                        "DELETE FROM messaging_pending_messages
-                         WHERE conversation_id = ?1 AND message_id = ?2
-                           AND state = 'accepted'",
-                        params![boundary.conversation_id, message_id],
-                    )
-                    .map_err(|error| error.to_string())?;
+                // ADR-3: the former pending row is the same unified row removed
+                // by the exact event_id DELETE below.
                 let deleted = transaction
                     .execute(
-                        "DELETE FROM messaging_message_projections
+                        "DELETE FROM messaging_messages
                          WHERE conversation_id = ?1 AND message_id = ?2 AND event_id = ?3",
                         params![boundary.conversation_id, message_id, event_id],
                     )
@@ -16074,7 +16044,104 @@ impl MessagingSchemaBackend for RusqliteMessagingSchema<'_> {
 }
 
 fn migrate(connection: &Connection) -> Result<(), String> {
+    migrate_with_path(connection, None)
+}
+
+fn migrate_with_path(
+    connection: &Connection,
+    database_path: Option<&Path>,
+) -> Result<(), String> {
+    snapshot_legacy_before_single_timeline(connection, database_path)?;
     ensure_messaging_schema(&RusqliteMessagingSchema(connection))
+}
+
+/// One-time safety snapshot of a frozen `20261029` two-table database before
+/// the destructive single-table rebuild runs. The snapshot is written next to
+/// the live database via `VACUUM INTO` (a consistent image without stopping
+/// writes). Any failure is fail-closed: the migration must not proceed without a
+/// verified snapshot. The snapshot path is never logged.
+fn snapshot_legacy_before_single_timeline(
+    connection: &Connection,
+    database_path: Option<&Path>,
+) -> Result<(), String> {
+    let has_baseline: bool = connection
+        .query_row(
+            "SELECT EXISTS(
+                 SELECT 1 FROM sqlite_master
+                 WHERE type = 'table' AND name = 'messaging_schema_baseline'
+             )",
+            [],
+            |row| row.get(0),
+        )
+        .map_err(|error| error.to_string())?;
+    if !has_baseline {
+        return Ok(());
+    }
+    let identity: Option<i64> = connection
+        .query_row(
+            "SELECT identity FROM messaging_schema_baseline WHERE id = 1",
+            [],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(|error| error.to_string())?;
+    if identity != Some(messaging_core::store::LEGACY_SCHEMA_IDENTITY) {
+        return Ok(());
+    }
+
+    let resolved = database_path
+        .map(Path::to_path_buf)
+        .filter(|path| !path.as_os_str().is_empty())
+        .or_else(|| main_database_file(connection));
+    let Some(db_path) = resolved else {
+        // In-memory legacy databases have no durable file to protect.
+        return Ok(());
+    };
+    if db_path.as_os_str().is_empty() {
+        return Ok(());
+    }
+
+    let backup_path = PathBuf::from(format!(
+        "{}.pre-single-timeline-20261217.bak",
+        db_path.to_string_lossy()
+    ));
+    if backup_path.exists() {
+        // The one-time snapshot already exists (e.g. a prior failed migration
+        // attempt); never overwrite it.
+        return Ok(());
+    }
+
+    // Escape the path as a SQL string literal (double single quotes).
+    let escaped_backup = backup_path.to_string_lossy().replace('\'', "''");
+    connection
+        .execute_batch(&format!("VACUUM INTO '{escaped_backup}'"))
+        .map_err(|error| format!("pre-single-timeline snapshot failed: {error}"))?;
+    if !backup_path.exists() {
+        return Err("pre-single-timeline snapshot was not created".to_string());
+    }
+    Ok(())
+}
+
+fn main_database_file(connection: &Connection) -> Option<PathBuf> {
+    let mut statement = connection
+        .prepare("PRAGMA database_list")
+        .ok()?;
+    let rows = statement
+        .query_map([], |row| {
+            Ok((
+                row.get::<_, i64>(0)?,
+                row.get::<_, String>(1)?,
+                row.get::<_, String>(2)?,
+            ))
+        })
+        .ok()?;
+    for row in rows.flatten() {
+        let (sequence, name, file) = row;
+        if sequence == 0 && name == "main" && !file.is_empty() {
+            return Some(PathBuf::from(file));
+        }
+    }
+    None
 }
 
 #[cfg(test)]
@@ -16210,12 +16277,12 @@ mod tests {
             .unwrap();
         connection
             .execute(
-                "INSERT INTO messaging_message_projections(
+                "INSERT INTO messaging_messages(
                     conversation_id, event_id, event_sequence, message_id,
                     sender_ptid, sender_device_id, plaintext, delivery_state,
-                    committed_at_unix_ms
+                    committed_at_unix_ms, created_at_unix_ms
                  ) VALUES('conversation-1', 'event-1', 1, 'message-1',
-                    'ptid:alice', 'device-1', 'hello', 'committed', 200)",
+                    'ptid:alice', 'device-1', 'hello', 'committed', 200, 200)",
                 [],
             )
             .unwrap();
@@ -16281,15 +16348,15 @@ mod tests {
                         X'0202020202020202020202020202020202020202020202020202020202020202',
                         200
                      );
-                     INSERT INTO messaging_message_projections(
+                     INSERT INTO messaging_messages(
                         conversation_id, event_id, event_sequence, message_id,
                         sender_ptid, sender_device_id, plaintext, delivery_state,
-                        committed_at_unix_ms
+                        committed_at_unix_ms, created_at_unix_ms
                      ) VALUES
                         ('conversation-1', 'event-1', 1, 'message-1',
-                         'ptid:bob', 'bob-device', 'first plaintext', 'consumed', 100),
+                         'ptid:bob', 'bob-device', 'first plaintext', 'consumed', 100, 100),
                         ('conversation-1', 'event-2', 2, 'message-2',
-                         'ptid:bob', 'bob-device', 'second plaintext', 'consumed', 200);
+                         'ptid:bob', 'bob-device', 'second plaintext', 'consumed', 200, 200);
                      INSERT INTO messaging_consumption_markers(
                         item_id, event_id, conversation_id, payload_sha256,
                         consumed_at_unix_ms
@@ -16301,18 +16368,6 @@ mod tests {
                      ) VALUES
                         ('conversation-1', 'message-1', 'first plaintext', ''),
                         ('conversation-1', 'message-2', 'second plaintext', '');
-                     INSERT INTO messaging_pending_messages(
-                        conversation_id, conversation_kind, message_id,
-                        sender_ptid, sender_device_id, plaintext, state,
-                        attempt_count, next_attempt_at_unix_ms, last_error_code,
-                        created_at_unix_ms
-                     ) VALUES
-                        ('conversation-1', 1, 'message-1',
-                         'ptid:alice', 'alice-device', 'first plaintext',
-                         'accepted', 1, 0, '', 100),
-                        ('conversation-1', 1, 'message-2',
-                         'ptid:alice', 'alice-device', 'second plaintext',
-                         'accepted', 1, 0, '', 200);
                      INSERT INTO messaging_local_commands(
                         command_id, conversation_id, command_bytes, state,
                         created_at_unix_ms
@@ -16491,13 +16546,13 @@ mod tests {
                 .unwrap();
             connection
                 .execute(
-                    "INSERT INTO messaging_message_projections(
+                    "INSERT INTO messaging_messages(
                         conversation_id, event_id, event_sequence, message_id,
                         sender_ptid, sender_device_id, plaintext, delivery_state,
-                        committed_at_unix_ms
+                        committed_at_unix_ms, created_at_unix_ms
                      ) VALUES(
                         'conversation-1', 'event-1', 1, 'message-1',
-                        'ptid:bob', 'bob-device', ?1, 'consumed', 100
+                        'ptid:bob', 'bob-device', ?1, 'consumed', 100, 100
                      )",
                     params![&plaintext],
                 )
@@ -17968,7 +18023,7 @@ mod tests {
             "direct_sessions",
             "messaging_local_commands",
             "messaging_command_outbox",
-            "messaging_pending_messages",
+            "messaging_messages",
             "messaging_command_attempts",
         ] {
             let count: i64 = connection
@@ -17989,11 +18044,11 @@ mod tests {
         {
             connection
                 .execute(
-                    "INSERT INTO messaging_message_projections(
+                    "INSERT INTO messaging_messages(
                         conversation_id, event_id, event_sequence, message_id,
                         sender_ptid, sender_device_id, plaintext, delivery_state,
-                        committed_at_unix_ms, retracted, hidden_for_actor
-                     ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 'committed', ?8, 0, ?9)",
+                        committed_at_unix_ms, created_at_unix_ms, retracted, hidden_for_actor
+                     ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 'committed', ?8, ?8, 0, ?9)",
                     params![
                         "conversation-1",
                         format!("event-{sequence}"),
@@ -18018,9 +18073,9 @@ mod tests {
             .unwrap();
         connection
             .execute(
-                "INSERT INTO messaging_pending_messages(
+                "INSERT INTO messaging_messages(
                     conversation_id, conversation_kind, message_id, sender_ptid,
-                    sender_device_id, plaintext, state, attempt_count,
+                    sender_device_id, plaintext, delivery_state, attempt_count,
                     next_attempt_at_unix_ms, last_error_code, created_at_unix_ms
                  ) VALUES (?1, 1, ?2, ?3, ?4, ?5, 'failed', 1, 0, 'rejected', 400)",
                 params![
@@ -18034,6 +18089,9 @@ mod tests {
             .unwrap();
         drop(connection);
 
+        // Limit 2 over the unified stream returns the two newest rows in
+        // ascending display order: message-3 (t=300) then the local row
+        // message-pending (t=400).
         let newest = store
             .conversation_message_page("conversation-1", None, 2)
             .unwrap();
@@ -18043,18 +18101,20 @@ mod tests {
                 .iter()
                 .map(|message| message.message_id.as_str())
                 .collect::<Vec<_>>(),
-            vec!["message-1", "message-3", "message-pending"]
+            vec!["message-3", "message-pending"]
         );
-        assert!(!newest.has_more);
-        assert_eq!(newest.next_before_sequence, None);
+        assert!(newest.has_more);
+        let cursor = newest.next_before_cursor.clone().expect("keyset cursor");
 
+        // The cursor boundary is message-3; the next page is strictly older
+        // and contains the remaining visible authority row message-1.
         let older = store
-            .conversation_message_page("conversation-1", Some(2), 2)
+            .conversation_message_page("conversation-1", Some(cursor.as_str()), 2)
             .unwrap();
         assert_eq!(older.messages.len(), 1);
         assert_eq!(older.messages[0].message_id, "message-1");
         assert!(!older.has_more);
-        assert_eq!(older.next_before_sequence, None);
+        assert_eq!(older.next_before_cursor, None);
 
         let summary = store
             .conversation_summary_projection("conversation-1", "ptid:alice")
@@ -18083,12 +18143,12 @@ mod tests {
         for (id, sequence, root) in [("root", 1, None), ("reply", 2, Some("root"))] {
             connection
                 .execute(
-                    "INSERT INTO messaging_message_projections(
+                    "INSERT INTO messaging_messages(
                     conversation_id, event_id, event_sequence, message_id, sender_ptid,
                     sender_device_id, plaintext, delivery_state, committed_at_unix_ms,
-                    reply_to_message_id, thread_root_message_id, mentions_json
+                    created_at_unix_ms, reply_to_message_id, thread_root_message_id, mentions_json
                  ) VALUES ('conversation-1', ?1, ?2, ?1, 'ptid:bob', 'bob-device', ?1,
-                           'delivered', 12345, ?3, ?3, '{\"all\":true,\"m\":[]}')",
+                           'delivered', 12345, 12345, COALESCE(?3, ''), COALESCE(?3, ''), '{\"all\":true,\"m\":[]}')",
                     params![id, sequence, root],
                 )
                 .unwrap();
@@ -18156,12 +18216,12 @@ mod tests {
             let connection = store.connection().unwrap();
             connection
                 .execute_batch(
-                    "UPDATE messaging_message_projections
+                    "UPDATE messaging_messages
                  SET hidden_for_actor = 0, moderated = 0, retracted = 0;",
                 )
                 .unwrap();
             connection.execute(
-                &format!("UPDATE messaging_message_projections SET {flag} = 1 WHERE message_id = 'reply'"),
+                &format!("UPDATE messaging_messages SET {flag} = 1 WHERE message_id = 'reply'"),
                 [],
             ).unwrap();
             drop(connection);
@@ -18179,13 +18239,13 @@ mod tests {
         // Committed own message; authority accepted, no receipt yet.
         connection
             .execute(
-                "INSERT INTO messaging_message_projections(
+                "INSERT INTO messaging_messages(
                     conversation_id, event_id, event_sequence, message_id,
                     sender_ptid, sender_device_id, plaintext, delivery_state,
-                    committed_at_unix_ms, retracted
+                    committed_at_unix_ms, created_at_unix_ms, retracted
                  ) VALUES ('conversation-1', 'event-1', 1, 'message-1',
                            'ptid:alice', 'alice-device', 'body', 'accepted',
-                           500, 0)",
+                           500, 500, 0)",
                 [],
             )
             .unwrap();
@@ -18212,13 +18272,13 @@ mod tests {
         // denominator instead of fabricating zero recipients.
         connection
             .execute(
-                "INSERT INTO messaging_message_projections(
+                "INSERT INTO messaging_messages(
                     conversation_id, event_id, event_sequence, message_id,
                     sender_ptid, sender_device_id, plaintext, delivery_state,
-                    committed_at_unix_ms, retracted
+                    committed_at_unix_ms, created_at_unix_ms, retracted
                  ) VALUES ('conversation-1', 'event-2', 2, 'message-legacy',
                            'ptid:alice', 'alice-device', 'body two', 'delivered',
-                           400, 0)",
+                           400, 400, 0)",
                 [],
             )
             .unwrap();
@@ -18306,9 +18366,9 @@ mod tests {
         let connection = store.connection().unwrap();
         connection
             .execute(
-                "INSERT INTO messaging_pending_messages(
+                "INSERT INTO messaging_messages(
                     conversation_id, conversation_kind, message_id, sender_ptid,
-                    sender_device_id, plaintext, state, attempt_count,
+                    sender_device_id, plaintext, delivery_state, attempt_count,
                     next_attempt_at_unix_ms, last_error_code, created_at_unix_ms
                  ) VALUES ('conversation-1', 1, 'message-pending', 'ptid:alice',
                            'alice-device', 'body', 'retry_wait', 0, 0, '', 100)",
@@ -18355,9 +18415,9 @@ mod tests {
         // retry metadata remains the source of truth.
         connection
             .execute(
-                "INSERT INTO messaging_pending_messages(
+                "INSERT INTO messaging_messages(
                     conversation_id, conversation_kind, message_id, sender_ptid,
-                    sender_device_id, plaintext, state, attempt_count,
+                    sender_device_id, plaintext, delivery_state, attempt_count,
                     next_attempt_at_unix_ms, last_error_code, created_at_unix_ms
                  ) VALUES ('conversation-1', 1, 'message-draft', 'ptid:alice',
                            'alice-device', 'draft body', 'draft', 2, 700,
@@ -18707,7 +18767,7 @@ mod tests {
             .connection()
             .unwrap()
             .execute(
-                "UPDATE messaging_pending_messages SET state = 'failed'
+                "UPDATE messaging_messages SET delivery_state = 'failed'
                  WHERE conversation_id = ?1 AND message_id = ?2",
                 params!["conversation-1", command_id],
             )
@@ -18814,7 +18874,7 @@ mod tests {
     }
 
     #[test]
-    fn conversation_projection_orders_committed_messages_by_authority_sequence() {
+    fn conversation_projection_orders_committed_messages_by_unified_timeline_key() {
         let store = MessagingStore::in_memory().unwrap();
         let connection = store.connection().unwrap();
         for (event_id, event_sequence, message_id, committed_at_unix_ms) in [
@@ -18824,14 +18884,14 @@ mod tests {
         ] {
             connection
                 .execute(
-                    "INSERT INTO messaging_message_projections(
+                    "INSERT INTO messaging_messages(
                         conversation_id, event_id, event_sequence, message_id,
                         sender_ptid, sender_device_id, plaintext,
-                        delivery_state, committed_at_unix_ms
+                        delivery_state, committed_at_unix_ms, created_at_unix_ms
                      ) VALUES (
                         'conversation-1', ?1, ?2, ?3,
                         'ptid:alice', 'alice-device', ?3,
-                        'consumed', ?4
+                        'consumed', ?4, ?4
                      )",
                     params![event_id, event_sequence, message_id, committed_at_unix_ms],
                 )
@@ -18840,14 +18900,13 @@ mod tests {
         for (message_id, created_at_unix_ms) in [
             ("pending-z", 950),
             ("pending-a", 950),
-            ("message-second", 25),
         ] {
             connection
                 .execute(
-                    "INSERT INTO messaging_pending_messages(
+                    "INSERT INTO messaging_messages(
                         conversation_id, conversation_kind, message_id,
                         sender_ptid, sender_device_id, plaintext,
-                        reply_to_message_id, thread_root_message_id, state,
+                        reply_to_message_id, thread_root_message_id, delivery_state,
                         attempt_count, next_attempt_at_unix_ms, last_error_code,
                         created_at_unix_ms
                      ) VALUES (
@@ -18866,15 +18925,19 @@ mod tests {
             .conversation_message_projections("conversation-1")
             .unwrap();
 
+        // ADR-3 unified timeline: timeline_at = committed_at wins over authority
+        // sequence, so the deliberately non-monotonic timestamps order
+        // third(100) → second(500) → first(900); pending rows share t=950 and
+        // fall through to the message_id tiebreak.
         assert_eq!(
             transcript
                 .iter()
                 .map(|message| message.message_id.as_str())
                 .collect::<Vec<_>>(),
             vec![
-                "message-first",
-                "message-second",
                 "message-third",
+                "message-second",
+                "message-first",
                 "pending-a",
                 "pending-z"
             ]
@@ -18884,7 +18947,7 @@ mod tests {
                 .iter()
                 .map(|message| message.event_sequence)
                 .collect::<Vec<_>>(),
-            vec![Some(1), Some(2), Some(3), None, None]
+            vec![Some(3), Some(2), Some(1), None, None]
         );
     }
 
@@ -18899,15 +18962,15 @@ mod tests {
         ] {
             connection
                 .execute(
-                    "INSERT INTO messaging_message_projections(
+                    "INSERT INTO messaging_messages(
                         conversation_id, event_id, event_sequence, message_id,
                         sender_ptid, sender_device_id, plaintext,
-                        delivery_state, committed_at_unix_ms,
+                        delivery_state, committed_at_unix_ms, created_at_unix_ms,
                         hidden_for_actor, moderated, moderation_reason_code
                      ) VALUES (
                         'conversation-1', ?1, ?2, ?3,
                         'ptid:alice', 'alice-device', ?3,
-                        'consumed', ?2, ?4, ?5, ?6
+                        'consumed', ?2, ?2, ?4, ?5, ?6
                      )",
                     params![
                         format!("event-{message_id}"),
@@ -18959,15 +19022,15 @@ mod tests {
                 let connection = store.connection().unwrap();
                 connection
                     .execute(
-                        "INSERT INTO messaging_message_projections(
+                        "INSERT INTO messaging_messages(
                             conversation_id, event_id, event_sequence, message_id,
                             sender_ptid, sender_device_id, plaintext,
-                            delivery_state, committed_at_unix_ms,
+                            delivery_state, committed_at_unix_ms, created_at_unix_ms,
                             edited_text, edited_at_unix_ms
                          ) VALUES (
                             'conversation-1', 'message-event', 1, 'message-1',
                             'ptid:alice', 'alice-device', 'secret',
-                            'consumed', 10, 'edited secret', 11
+                            'consumed', 10, 10, 'edited secret', 11
                          )",
                         [],
                     )
@@ -19027,7 +19090,7 @@ mod tests {
             let projection = connection
                 .query_row(
                     "SELECT plaintext, edited_text, retracted, hidden_for_actor
-                     FROM messaging_message_projections
+                     FROM messaging_messages
                      WHERE conversation_id = 'conversation-1'
                        AND message_id = 'message-1'",
                     [],
@@ -19230,13 +19293,13 @@ mod tests {
             let connection = store.connection().unwrap();
             connection
                 .execute(
-                    "INSERT INTO messaging_message_projections(
+                    "INSERT INTO messaging_messages(
                         conversation_id, event_id, event_sequence, message_id,
                         sender_ptid, sender_device_id, plaintext,
-                        delivery_state, committed_at_unix_ms
+                        delivery_state, committed_at_unix_ms, created_at_unix_ms
                      ) VALUES (
                         'conversation-1', 'message-event', 1, 'message-1',
-                        'ptid:alice', 'alice-device', 'secret', 'consumed', 10
+                        'ptid:alice', 'alice-device', 'secret', 'consumed', 10, 10
                      )",
                     [],
                 )
@@ -19391,14 +19454,14 @@ mod tests {
         ] {
             connection
                 .execute(
-                    "INSERT INTO messaging_message_projections(
+                    "INSERT INTO messaging_messages(
                         conversation_id, event_id, event_sequence, message_id,
                         sender_ptid, sender_device_id, plaintext,
-                        delivery_state, committed_at_unix_ms
+                        delivery_state, committed_at_unix_ms, created_at_unix_ms
                      ) VALUES (
                         'conversation-1', ?1, ?2, ?3,
                         'ptid:alice', 'alice-device', ?3,
-                        'consumed', ?4
+                        'consumed', ?4, ?4
                      )",
                     params![event_id, event_sequence, message_id, committed_at_unix_ms],
                 )
@@ -19406,10 +19469,10 @@ mod tests {
         }
         connection
             .execute(
-                "INSERT INTO messaging_pending_messages(
+                "INSERT INTO messaging_messages(
                     conversation_id, conversation_kind, message_id,
                     sender_ptid, sender_device_id, plaintext,
-                    reply_to_message_id, thread_root_message_id, state,
+                    reply_to_message_id, thread_root_message_id, delivery_state,
                     attempt_count, next_attempt_at_unix_ms, last_error_code,
                     created_at_unix_ms
                  ) VALUES (
@@ -19450,15 +19513,15 @@ mod tests {
         ] {
             connection
                 .execute(
-                    "INSERT INTO messaging_message_projections(
+                    "INSERT INTO messaging_messages(
                         conversation_id, event_id, event_sequence, message_id,
                         sender_ptid, sender_device_id, plaintext,
-                        delivery_state, committed_at_unix_ms,
+                        delivery_state, committed_at_unix_ms, created_at_unix_ms,
                         reply_to_message_id, thread_root_message_id
                      ) VALUES (
                         'conversation-1', ?1, ?2, ?3,
                         'ptid:alice', 'alice-device', ?3,
-                        'consumed', ?4, NULL, ?5
+                        'consumed', ?4, ?4, '', COALESCE(?5, '')
                      )",
                     params![
                         event_id,
@@ -19473,15 +19536,19 @@ mod tests {
         for (message_id, created_at_unix_ms, thread_root_message_id) in [
             ("pending-z", 400, "root"),
             ("pending-a", 400, "root"),
-            ("reply-early", 25, "root"),
+            // NOTE: the legacy fixture also inserted a pending row with id
+            // "reply-early" to prove projection-vs-pending dedup. The single
+            // table has one row per (conversation_id, message_id), so the
+            // committed "reply-early" above is that same entity; the
+            // projection-wins semantics is now inherent to the promotion UPDATE.
             ("pending-other-thread", 1, "other-root"),
         ] {
             connection
                 .execute(
-                    "INSERT INTO messaging_pending_messages(
+                    "INSERT INTO messaging_messages(
                         conversation_id, conversation_kind, message_id,
                         sender_ptid, sender_device_id, plaintext,
-                        reply_to_message_id, thread_root_message_id, state,
+                        reply_to_message_id, thread_root_message_id, delivery_state,
                         attempt_count, next_attempt_at_unix_ms, last_error_code,
                         created_at_unix_ms
                      ) VALUES (
@@ -19528,7 +19595,7 @@ mod tests {
             .connection()
             .unwrap()
             .execute(
-                "UPDATE messaging_message_projections
+                "UPDATE messaging_messages
                  SET hidden_for_actor = 1
                  WHERE conversation_id = 'conversation-1'
                    AND message_id = 'reply-late'",
@@ -20227,10 +20294,10 @@ mod tests {
         let connection = store.connection().unwrap();
         connection
             .execute(
-                "INSERT INTO messaging_pending_messages(
+                "INSERT INTO messaging_messages(
                     conversation_id, conversation_kind, message_id,
                     sender_ptid, sender_device_id, plaintext,
-                    reply_to_message_id, thread_root_message_id, state,
+                    reply_to_message_id, thread_root_message_id, delivery_state,
                     attempt_count, next_attempt_at_unix_ms, last_error_code,
                     created_at_unix_ms
                  ) VALUES (
@@ -20282,7 +20349,7 @@ mod tests {
             .connection()
             .unwrap()
             .execute(
-                "DELETE FROM messaging_pending_messages
+                "DELETE FROM messaging_messages
                  WHERE conversation_id = ?1 AND message_id = ?2",
                 params![transfer.conversation_id, transfer.message_id],
             )
@@ -20370,7 +20437,7 @@ mod tests {
             "direct_sessions",
             "messaging_local_commands",
             "messaging_command_outbox",
-            "messaging_pending_messages",
+            "messaging_messages",
             "messaging_command_attempts",
         ] {
             let count: i64 = connection
@@ -20420,7 +20487,7 @@ mod tests {
             for table in [
                 "messaging_local_commands",
                 "messaging_command_outbox",
-                "messaging_pending_messages",
+                "messaging_messages",
                 "messaging_command_attempts",
             ] {
                 let count: i64 = connection
@@ -20438,7 +20505,7 @@ mod tests {
             // The prepared command promotes the logical message to pending.
             let pending_state: String = connection
                 .query_row(
-                    "SELECT state FROM messaging_pending_messages WHERE message_id = ?1",
+                    "SELECT delivery_state FROM messaging_messages WHERE message_id = ?1",
                     params!["message-self"],
                     |row| row.get(0),
                 )
@@ -20614,6 +20681,58 @@ mod tests {
     }
 
     #[test]
+    fn wire_version_failure_terminalizes_commandless_draft_and_retry_reopens_it() {
+        let store = MessagingStore::in_memory().unwrap();
+        let draft = PendingMessageDraft {
+            conversation_id: "group-1".to_string(),
+            conversation_kind: 2,
+            message_id: "message-wire".to_string(),
+            sender_ptid: "ptid:alice".to_string(),
+            sender_device_id: "alice-device".to_string(),
+            send_intent_id: String::new(),
+            plaintext: "blocked by peer version".to_string(),
+            reply_to_message_id: String::new(),
+            thread_root_message_id: String::new(),
+            attachments: Vec::new(),
+            attempt_count: 0,
+            created_at_unix_ms: 100,
+            mentions: Default::default(),
+        };
+        store.create_message_draft(&draft).unwrap();
+
+        let code = messaging_core::outbox::UNSUPPORTED_WIRE_VERSION_CODE;
+        store
+            .terminalize_message_draft("group-1", "message-wire", code)
+            .unwrap();
+
+        // The auto drain must not pick a terminal draft, even far in the future.
+        assert_eq!(store.next_due_message_draft(10_000_000).unwrap(), None);
+        // The UI-facing page projection carries the durable reason code.
+        let page = store
+            .conversation_message_page("group-1", None, 50)
+            .unwrap();
+        let row = page
+            .messages
+            .iter()
+            .find(|message| message.message_id == "message-wire")
+            .expect("terminal draft is projected");
+        assert_eq!(row.state, "failed");
+        assert_eq!(row.last_error_code.as_deref(), Some(code));
+
+        // Manual retry reopens the commandless failed draft as a fresh draft.
+        let disposition = store
+            .prepare_message_retry("group-1", "message-wire", 200)
+            .unwrap();
+        assert!(matches!(
+            disposition,
+            MessageRetryDisposition::DraftReady
+        ));
+        let reopened = store.next_due_message_draft(200).unwrap().unwrap();
+        assert_eq!(reopened.message_id, "message-wire");
+        assert_eq!(reopened.attempt_count, 0);
+    }
+
+    #[test]
     fn draft_mentions_round_trip_through_pending_row_and_union_projection() {
         use crate::messaging::private_content::MessageMentions;
         use crate::model::chat::MessageMention;
@@ -20718,7 +20837,7 @@ mod tests {
             .connection()
             .unwrap()
             .execute(
-                "DELETE FROM messaging_pending_messages
+                "DELETE FROM messaging_messages
                  WHERE sender_device_id = ?1 AND send_intent_id = ?2",
                 params!["alice-device", &draft.send_intent_id],
             )
@@ -20731,24 +20850,18 @@ mod tests {
     }
 
     #[test]
-    fn additive_schema_migration_real_sqlite_adds_send_intent_before_indexes() {
-        // Regression for the startup failure "no such column:
-        // send_intent_id" on a frozen-baseline database: the canonical
-        // batch creates the partial unique index, so the additive column
-        // migration must run first inside the same schema ensure.
+    fn canonical_single_timeline_has_send_intent_column_and_index() {
+        // ADR-3: the single `messaging_messages` table is the canonical
+        // baseline (20261217), so `send_intent_id` is part of the CREATE TABLE
+        // and the partial unique index is created against it. The legacy
+        // "add column before index" ordering regression for frozen 20261029
+        // databases is covered by messaging-core's schema/migration tests
+        // (ADDITIVE_COLUMN_MIGRATIONS runs before the canonical batch).
         let store = MessagingStore::in_memory().unwrap();
         let connection = store.connection().unwrap();
-        connection
-            .execute_batch(
-                "DROP INDEX uidx_messaging_pending_messages_send_intent;
-                 ALTER TABLE messaging_pending_messages DROP COLUMN send_intent_id;",
-            )
-            .unwrap();
-
-        migrate(&connection).unwrap();
 
         let has_column: bool = connection
-            .prepare("PRAGMA table_info(messaging_pending_messages)")
+            .prepare("PRAGMA table_info(messaging_messages)")
             .unwrap()
             .query_map([], |row| row.get::<_, String>(1))
             .unwrap()
@@ -20759,15 +20872,27 @@ mod tests {
             .query_row(
                 "SELECT COUNT(*) FROM sqlite_master
                  WHERE type = 'index'
-                   AND name = 'uidx_messaging_pending_messages_send_intent'",
+                   AND name = 'uidx_messaging_messages_send_intent'",
                 [],
                 |row| row.get(0),
             )
             .unwrap();
         assert_eq!(index_count, 1);
 
-        // Idempotent on a second ensure.
+        // Re-running ensure is idempotent on the canonical baseline.
         migrate(&connection).unwrap();
+        migrate(&connection).unwrap();
+
+        let index_count_after: i64 = connection
+            .query_row(
+                "SELECT COUNT(*) FROM sqlite_master
+                 WHERE type = 'index'
+                   AND name = 'uidx_messaging_messages_send_intent'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(index_count_after, 1);
     }
 
     #[test]
@@ -20804,14 +20929,14 @@ mod tests {
                 .unwrap();
             connection
                 .execute(
-                    "INSERT INTO messaging_message_projections(
+                    "INSERT INTO messaging_messages(
                         conversation_id, event_id, event_sequence, message_id,
                         sender_ptid, sender_device_id, plaintext,
-                        delivery_state, committed_at_unix_ms,
+                        delivery_state, committed_at_unix_ms, created_at_unix_ms,
                         reply_to_message_id, edited_text, edited_at_unix_ms, retracted
                      ) VALUES (?1, ?2, 1, ?3, 'ptid:alice', 'alice-device',
-                               'plaintext', 'consumed', 100,
-                               NULL, NULL, NULL, 0)",
+                               'plaintext', 'consumed', 100, 100,
+                               '', NULL, NULL, 0)",
                     params![conversation_id, format!("event-{message_id}"), message_id],
                 )
                 .unwrap();
@@ -21007,7 +21132,7 @@ mod tests {
         let connection = store.connection().unwrap();
         for table in [
             "direct_sessions",
-            "messaging_message_projections",
+            "messaging_messages",
             "messaging_attachment_projections",
             "messaging_message_search_fts",
             "messaging_consumption_markers",
@@ -21095,7 +21220,7 @@ mod tests {
             let connection = store.connection().unwrap();
             connection
                 .query_row(
-                    "SELECT mentions_json FROM messaging_message_projections
+                    "SELECT mentions_json FROM messaging_messages
                      WHERE message_id = 'message-1'",
                     [],
                     |row| row.get(0),
@@ -21183,7 +21308,7 @@ mod tests {
             let connection = store.connection().unwrap();
             for table in [
                 "direct_sessions",
-                "messaging_message_projections",
+                "messaging_messages",
                 "messaging_attachment_projections",
                 "messaging_message_search_fts",
                 "messaging_consumption_markers",
@@ -21271,7 +21396,7 @@ mod tests {
             ReceiveCommitResult::Committed
         );
         let connection = store.connection().unwrap();
-        for table in ["direct_sessions", "messaging_message_projections"] {
+        for table in ["direct_sessions", "messaging_messages"] {
             let count: i64 = connection
                 .query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |row| {
                     row.get(0)
@@ -21397,7 +21522,7 @@ mod tests {
         let connection = store.connection().unwrap();
         for table in [
             "messaging_mls_groups",
-            "messaging_message_projections",
+            "messaging_messages",
             "messaging_consumption_markers",
             "messaging_lane_cursor",
             "messaging_authority_heads",
@@ -21502,7 +21627,6 @@ mod tests {
             "messaging_mls_applied_transitions",
             "messaging_local_commands",
             "messaging_command_outbox",
-            "messaging_pending_messages",
             "messaging_command_attempts",
             "messaging_inbox_items",
             "messaging_consumption_markers",
@@ -21516,6 +21640,18 @@ mod tests {
                 .unwrap();
             assert_eq!(count, 0, "live table {table}");
         }
+        // ADR-3: restored history lives in the same messaging_messages table,
+        // so the legacy "messaging_pending_messages is empty" assertion maps to
+        // "no uncommitted/outbox rows remain"; authority history rows stay.
+        let pending_count: i64 = connection
+            .query_row(
+                "SELECT COUNT(*) FROM messaging_messages
+                 WHERE event_sequence IS NULL",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(pending_count, 0, "live pending messaging_messages rows");
     }
 
     #[test]
@@ -21820,20 +21956,29 @@ mod tests {
         assert!(store
             .owns_attachment_source(&upload.source_local_ref)
             .unwrap());
+        // ADR-3 single table: the legacy fixture inserted a separate pending
+        // row alongside the recovery projection for the same message. The two
+        // are now one row, so simulate the still-active outbox phase by moving
+        // the existing authority row into an active delivery state; the release
+        // step restores its settled state.
+        let original_delivery_state: String = store
+            .connection()
+            .unwrap()
+            .query_row(
+                "SELECT delivery_state FROM messaging_messages
+                 WHERE conversation_id = ?1 AND message_id = ?2",
+                params![upload.conversation_id, upload.message_id],
+                |row| row.get(0),
+            )
+            .unwrap();
         store
             .connection()
             .unwrap()
             .execute(
-                "INSERT INTO messaging_pending_messages(
-                    conversation_id, conversation_kind, message_id,
-                    sender_ptid, sender_device_id, plaintext,
-                    reply_to_message_id, thread_root_message_id, state,
-                    attempt_count, next_attempt_at_unix_ms, last_error_code,
-                    created_at_unix_ms
-                 ) VALUES (
-                    ?1, 2, ?2, 'ptid:alice', 'alice-device', '',
-                    '', '', 'pending', 0, 0, '', 100
-                 )",
+                "UPDATE messaging_messages
+                 SET delivery_state = 'pending', attempt_count = 0,
+                     next_attempt_at_unix_ms = 0, last_error_code = ''
+                 WHERE conversation_id = ?1 AND message_id = ?2",
                 params![upload.conversation_id, upload.message_id],
             )
             .unwrap();
@@ -21866,13 +22011,20 @@ mod tests {
         assert!(store
             .clear_completed_attachment_source(&source, "/tmp/sender-cache")
             .is_err());
+        // Legacy test deleted the separate pending row here; the single row is
+        // retained and returned to its settled projection state.
         store
             .connection()
             .unwrap()
             .execute(
-                "DELETE FROM messaging_pending_messages
+                "UPDATE messaging_messages
+                 SET delivery_state = ?3
                  WHERE conversation_id = ?1 AND message_id = ?2",
-                params![upload.conversation_id, upload.message_id],
+                params![
+                    upload.conversation_id,
+                    upload.message_id,
+                    original_delivery_state
+                ],
             )
             .unwrap();
         assert_eq!(
@@ -21940,7 +22092,8 @@ mod tests {
         let connection = store.connection().unwrap();
         let restored_count: i64 = connection
             .query_row(
-                "SELECT COUNT(*) FROM messaging_message_projections",
+                "SELECT COUNT(*) FROM messaging_messages
+                 WHERE event_sequence IS NOT NULL",
                 [],
                 |row| row.get(0),
             )
@@ -21991,12 +22144,12 @@ mod tests {
             let event_hash = [sequence as u8; 32];
             connection
                 .execute(
-                    "INSERT INTO messaging_message_projections(
+                    "INSERT INTO messaging_messages(
                         conversation_id, event_id, event_sequence, message_id,
                         sender_ptid, sender_device_id, plaintext,
-                        delivery_state, committed_at_unix_ms
+                        delivery_state, committed_at_unix_ms, created_at_unix_ms
                      ) VALUES('conversation-1', ?1, ?2, ?3,
-                              'ptid:bob', 'bob-device', ?3, 'consumed', ?4)",
+                              'ptid:bob', 'bob-device', ?3, 'consumed', ?4, ?4)",
                     params![event_id, sequence, message_id, committed_at],
                 )
                 .unwrap();
@@ -22042,21 +22195,6 @@ mod tests {
                     [5_u8; 12].as_slice(),
                     now,
                 ],
-            )
-            .unwrap();
-        connection
-            .execute(
-                "INSERT INTO messaging_pending_messages(
-                    conversation_id, conversation_kind, message_id,
-                    sender_ptid, sender_device_id, plaintext, state,
-                    attempt_count, next_attempt_at_unix_ms, last_error_code,
-                    created_at_unix_ms
-                 ) VALUES(
-                    'conversation-1', 1, 'message-1',
-                    'ptid:alice', 'alice-device', 'message-1',
-                    'accepted', 1, 0, '', 1
-                 )",
-                [],
             )
             .unwrap();
         connection
@@ -22160,13 +22298,15 @@ mod tests {
         assert_eq!(floor.len(), 1);
         assert_eq!(floor[0].pruned_through_sequence, 1);
         assert_eq!(floor[0].authority_event_hash, [1; 32]);
+        let page = store
+            .conversation_message_page("conversation-1", None, 50)
+            .unwrap();
         assert_eq!(
-            store
-                .conversation_message_page("conversation-1", Some(2), 50)
-                .unwrap()
-                .messages
-                .len(),
-            0
+            page.messages
+                .iter()
+                .map(|message| message.message_id.as_str())
+                .collect::<Vec<_>>(),
+            vec!["message-3", "message-2"]
         );
     }
 
@@ -22243,11 +22383,11 @@ mod tests {
             .unwrap();
         connection
             .execute(
-                "INSERT INTO messaging_message_projections(
+                "INSERT INTO messaging_messages(
                     conversation_id, event_id, event_sequence, message_id,
                     sender_ptid, sender_device_id, plaintext, delivery_state,
-                    committed_at_unix_ms
-                 ) VALUES (?1, ?2, ?3, ?4, 'ptid:alice', 'alice-device', ?5, 'consumed', ?6)",
+                    committed_at_unix_ms, created_at_unix_ms
+                 ) VALUES (?1, ?2, ?3, ?4, 'ptid:alice', 'alice-device', ?5, 'consumed', ?6, ?6)",
                 params![
                     conversation_id,
                     event_id,
@@ -22330,7 +22470,7 @@ mod tests {
             .connection()
             .unwrap()
             .execute(
-                "UPDATE messaging_message_projections SET hidden_for_actor = 1
+                "UPDATE messaging_messages SET hidden_for_actor = 1
                  WHERE message_id = 'message-vlog'",
                 [],
             )

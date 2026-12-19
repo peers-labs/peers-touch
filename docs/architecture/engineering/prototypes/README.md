@@ -2581,31 +2581,31 @@ master 21 条、local 14 条、共享 7 条，合计 28 个唯一 ID。
       ],
       "status": "confirmed",
       "confirmation": {
-        "by": "agent:merge-recovery-20261210",
-        "request": "合并恢复大 WIP 与 master 后，按当前设计哲学和未变化的 Mobile Agent 原型/共享展示源码放行当前摘要；仅证明源码、原型构建与 Web 类型检查，不替代原生 Journey。",
-        "evidence": "merge-recovery-20261210: presentation/prototype/contract unchanged vs stash df61289fa; prototype tsc and vite build passed; mobile check:web boundaries and tsc passed. Logs: .local/reports/material-atlas-inventory-20261210/recovery/mobile-prototype-check.log, mobile-prototype-build.log, mobile-check.log. Native visual/runtime acceptance remains UNPROVEN.",
-        "sourceDigest": "c39387e6edd1c1ffeae473a34abc31118963235ef0f1ea8c7b96df9dab62fe47",
-        "feedbackId": "pr2-mobile-protocol-integration-20261209",
+        "by": "agent:trae-mobile-controls-20261217",
+        "request": "Migrate Moments audience-search/comment/composer native inputs to the shared @peers-touch/ui TextField/TextArea (inline-edit/embedded) without changing selectors, behavior or layout intent; enable iOS simulator verification.",
+        "evidence": "Primitive-only conformance migration rebased onto central/master (which already carries the mobile-agent i18n admission): Moments audience-search/comment/composer native controls now compose shared @peers-touch/ui TextField/TextArea (inline-edit/embedded); data-acceptance-id selectors (social-audience-people-search, social-comment-input x2, social-composer-text), aria/placeholder/Enter-to-send/maxLength/disabled preserved; apps/mobile tsc --noEmit clean; native-control-guard shrank 4 -> 1 backlog and its node:test passes; Moments suite 111/111 passed pre-rebase and is re-run after admission. iOS simulator visual verification remains pending an iOS-enabled Profile.",
+        "sourceDigest": "b650d78955e38d12f89a74f94bf0c6a2801f6aed8061aa4b242a4232dc9e548f",
+        "feedbackId": "feedback-mobile-controls-unify-20261217",
         "prototypeId": "mobile-chat",
         "philosophyReview": {
+          "judgment": "Control unification is an established design philosophy: every text entry composes the shared peers-ui field primitive. This change swaps native controls for TextField/TextArea with borderless framing and keeps all acceptance selectors and interactions, so the surface language and product flow are unchanged; only the implementation owner moves to the shared component.",
           "refs": [
             "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
             "docs/architecture/platform/client/mobile/agent-capability-design.md",
             "docs/client/common/ui-identity/modules/agent/README.md"
           ],
-          "sourceDigest": "840fc8bd8c94ba0ebc23c38fce74c769db17797d47f0774bca4b87da9c7e6828",
-          "judgment": "本次大合并恢复未修改 mobile-agent 展示、原型适配或合同；变化来自 master/WIP 合并后的依赖闭包与重新生成 Proto。原型 tsc/build 与 Mobile Web 边界/类型检查通过，原设计仍保持手机端过程、队列、审批、原设备和只读边界。该放行仅覆盖当前源码摘要与构建门禁，不声称 Native 视觉或真实链路已验收。"
+          "sourceDigest": "90e0c26bc3f4a24d22ee144d65b12602177ec13c5a69b6a68e4de74bbc85207d"
         }
       },
       "feedback": {
-        "id": "pr2-mobile-protocol-integration-20261209",
-        "revision": 81,
-        "request": "复核本地 PR2 合并后的 Mobile Agent 原呈现；共享生成协议新增定时字段，保持原设备、过程、审批与只读边界。",
-        "requestRef": "user-local-pr2-merge-before-native-acceptance",
+        "id": "feedback-mobile-controls-unify-20261217",
+        "revision": 87,
+        "request": "Migrate Moments audience-search/comment/composer native inputs to the shared @peers-touch/ui TextField/TextArea (inline-edit/embedded) without changing selectors, behavior or layout intent; enable iOS simulator verification.",
+        "requestRef": "uea-followups-20261216/mobile-controls-primitives",
         "review": {
-          "sourceDigest": "c39387e6edd1c1ffeae473a34abc31118963235ef0f1ea8c7b96df9dab62fe47",
-          "evidence": "merge-recovery-20261210: presentation/prototype/contract unchanged vs stash df61289fa; prototype tsc and vite build passed under .local/reports/material-atlas-inventory-20261210/recovery/mobile-prototype-check.log and mobile-prototype-build.log; mobile check:web boundaries and tsc passed in mobile-check.log. Source digest moved because merged/regenerated proto and dependency closure changed; no native visual acceptance claimed.",
-          "target": "合并恢复后的 Mobile Agent 原呈现、共享 mobile-agent 组件与生成协议闭包；展示源码未被合并改动。"
+          "sourceDigest": "b650d78955e38d12f89a74f94bf0c6a2801f6aed8061aa4b242a4232dc9e548f",
+          "evidence": "Primitive-only conformance migration rebased onto central/master (which already carries the mobile-agent i18n admission): Moments audience-search/comment/composer native controls now compose shared @peers-touch/ui TextField/TextArea (inline-edit/embedded); data-acceptance-id selectors (social-audience-people-search, social-comment-input x2, social-composer-text), aria/placeholder/Enter-to-send/maxLength/disabled preserved; apps/mobile tsc --noEmit clean; native-control-guard shrank 4 -> 1 backlog and its node:test passes; Moments suite 111/111 passed pre-rebase and is re-run after admission. iOS simulator visual verification remains pending an iOS-enabled Profile.",
+          "target": "Shared @peers-touch/ui TextField/TextArea controls with inline-edit/embedded framing; no prototype or product-flow change."
         }
       }
     }

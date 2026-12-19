@@ -39,8 +39,14 @@ export function useChatScreenshotCapture({
       const reason = error instanceof RustCommandException
         ? String(error.details?.reason ?? '')
         : '';
-      log.warn('chat', 'screenshot capture failed', error);
-      onFailed(reason || undefined);
+      // Dismissing the native selection (Esc) is a normal cancel: return to
+      // the draft without an error toast, matching the capture_cancelled state.
+      if (reason === 'capture_cancelled') {
+        log.debug('chat', 'screenshot capture cancelled by user');
+      } else {
+        log.warn('chat', 'screenshot capture failed', error);
+        onFailed(reason || undefined);
+      }
     } finally {
       capturingRef.current = false;
       setCapturing(false);

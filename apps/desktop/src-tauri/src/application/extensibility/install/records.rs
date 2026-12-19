@@ -255,6 +255,14 @@ pub struct RecordsFile {
     pub sources: Vec<SourceRecord>,
     #[serde(default)]
     pub installed: Vec<InstalledRecord>,
+    /// Builtin source ids whose one-time bootstrap has already run.
+    ///
+    /// This marker makes first-launch seeding idempotent without resurrecting
+    /// a builtin source the operator explicitly removed: an id is recorded
+    /// once its bootstrap pass has processed it, whether or not a record was
+    /// inserted (e.g. the operator had already added the same id).
+    #[serde(default)]
+    pub builtin_seeded: Vec<String>,
 }
 
 impl Default for RecordsFile {
@@ -263,6 +271,7 @@ impl Default for RecordsFile {
             schema_version: default_schema_version(),
             sources: Vec::new(),
             installed: Vec::new(),
+            builtin_seeded: Vec::new(),
         }
     }
 }
@@ -417,6 +426,33 @@ impl PluginSourceStore {
         }
         self.mutate(|records| records.sources.retain(|s| s.id != id))?;
         Ok(true)
+    }
+
+    /// One-time bootstrap for builtin sources.
+    ///
+    /// Each `spec.id` is processed at most once: on its first pass the spec is
+    /// inserted only when no source with that id exists (an operator-owned
+    /// record with the same id is never overwritten), and the id is appended to
+    /// `builtin_seeded`. Later passes — including after the operator removed
+    /// the source — are no-ops, so a deliberate removal is never resurrected.
+    /// Returns the full source list after the pass.
+    pub fn seed_builtin_sources_once(
+        &self,
+        specs: &[SourceRecord],
+    ) -> Result<Vec<SourceRecord>, PluginSourceError> {
+        self.mutate(|records| {
+            for spec in specs {
+                if records.builtin_seeded.iter().any(|id| id == &spec.id) {
+                    continue;
+                }
+                let exists = records.sources.iter().any(|s| s.id == spec.id);
+                if !exists {
+                    records.sources.push(spec.clone());
+                }
+                records.builtin_seeded.push(spec.id.clone());
+            }
+        })?;
+        self.list_sources()
     }
 
     pub fn list_installed(&self) -> Result<Vec<InstalledRecord>, PluginSourceError> {
@@ -578,6 +614,15 @@ mod tests {
         assert_eq!(records.schema_version, 1);
         assert!(records.sources.is_empty());
         assert!(records.installed.is_empty());
+    }
+
+    #[test]
+    fn legacy_records_file_without_builtin_seeded_loads() {
+        // Records written before the builtin bootstrap marker existed must
+        // deserialize with an empty marker so the first launch seeds once.
+        let legacy = r#"{"schema_version":1,"sources":[],"installed":[]}"#;
+        let records: RecordsFile = serde_json::from_str(legacy).unwrap();
+        assert!(records.builtin_seeded.is_empty());
     }
 
     #[test]
