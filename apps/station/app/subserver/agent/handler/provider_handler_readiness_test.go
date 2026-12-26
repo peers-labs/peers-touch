@@ -26,7 +26,8 @@ func newControlPlaneHandlers(t *testing.T) (*ProviderHandlers, *service.Provider
 	runtimeModels := service.NewRuntimeModelCatalog()
 	handlers := NewProviderHandlers(providers, models, service.NewCredentialConfigService(),
 		service.NewRuntimeAdmissionResolver(providers, models), runtimeModels,
-		service.NewProviderModelDiscoveryService(runtimeModels), service.NewRuntimeDefaultService(), managed.NewManager(t.TempDir()))
+		service.NewProviderModelDiscoveryService(runtimeModels), service.NewRuntimeDefaultService(),
+		service.NewRailOrderService(), managed.NewManager(t.TempDir()))
 	ctx := coreauth.WithSubject(context.Background(), &coreauth.Subject{ID: "ptid:person:consumer"})
 	return handlers, handlers.management, ctx
 }

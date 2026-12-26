@@ -14,7 +14,7 @@ const page = Array.from(document.querySelectorAll(
   '[data-acceptance-id="social-moments-page"]')).find(visible);
 const scroll = page?.querySelector('.mobile-moments-scroll')
   || page?.querySelector('.page-container') || page;
-const header = page?.querySelector('.mobile-moments-header');
+const header = page?.querySelector('[data-module-header]');
 const tabbar = document.querySelector('.mobile-tabbar-host');
 const rect = node => {
   if (!node) return null;

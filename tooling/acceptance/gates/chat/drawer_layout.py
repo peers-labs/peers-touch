@@ -24,7 +24,7 @@ const root = document.querySelector('[data-social-chat-layout]');
 if (!root) return null;
 const box = e => e.getBoundingClientRect().toJSON();
 const cat = root.querySelector('[data-drawer-catalog]');
-const handle = root.querySelector('[data-chat-rail-resize]');
+const handle = root.querySelector('.sc-chat-rail-resizer');
 const controls = [...root.querySelectorAll('.sc-rail-header button,.sc-chat-head button,.sc-composer button')]
   .filter(e => !e.closest('[inert],[aria-hidden="true"]') && getComputedStyle(e).visibility !== 'hidden'
     && e.getBoundingClientRect().width > 0 && e.getBoundingClientRect().height > 0)
@@ -434,7 +434,7 @@ def prove_drawer_layout(gate: Any) -> None:
         )
 
     try:
-        handle = client.find_element("[data-chat-rail-resize]")
+        handle = client.find_element(".sc-chat-rail-resizer")
         # End then a double-click returns to the default through real UI input.
         ActionChains(driver).double_click(handle).perform()
         settled()
@@ -445,7 +445,7 @@ def prove_drawer_layout(gate: Any) -> None:
                                   v["catalog"]["width"] >= 200 and v["compact"] == "false",
                                   f"{width}px window: {v}")
             gate.save_screenshot(client, f"drawer-{width}")
-        handle = client.find_element("[data-chat-rail-resize]")
+        handle = client.find_element(".sc-chat-rail-resizer")
         preferred = snapshot()["preference"]
         client.semantic_key_sequence(handle, Keys.HOME)
         collapsed = settled()
@@ -488,7 +488,7 @@ def prove_drawer_layout(gate: Any) -> None:
             evidence["frames"].append(resize(width, height))
         for width in (676, 554):
             v = resize(width, 672)
-            handle = client.find_element("[data-chat-rail-resize]")
+            handle = client.find_element(".sc-chat-rail-resizer")
             client.execute_script("""
                 const handle = arguments[0], counts = {pointerDown:0, mouseDown:0};
                 const pointer = () => counts.pointerDown++;

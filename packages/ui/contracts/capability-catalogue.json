@@ -5190,9 +5190,7 @@
       "owner": "Client Platform / UI System",
       "specRef": "docs/architecture/platform/client/ui-system/specs/domain.md#ui.spec.applettile",
       "exports": [],
-      "implementationRefs": [
-        "apps/desktop/src/pages/AppletsPage.tsx"
-      ],
+      "implementationRefs": [],
       "specimenRef": "packages/prototypes/shared/ui-system/DomainSpecimens.tsx#applettile",
       "platformSupport": [
         {

@@ -9,9 +9,8 @@ Output:
   packages/prototypes/shared/ui-system/extensibility/generated-contract.ts
 
 The emitted file is deterministic and committed. Run with --check in CI to
-fail when the projection is stale. This mirrors the atelier projection
-generator convention; it is stdlib-only so it runs in the same environment as
-the Conformance Kit.
+fail when the projection is stale. The generator is stdlib-only so it runs
+in the same environment as the Conformance Kit.
 """
 
 from __future__ import annotations

@@ -31,6 +31,7 @@
         "DASHBOARD_PASSWORD"
       ],
       "optionalEnv": [
+        "DASHBOARD_TOKEN",
         "STATION_BASE_URL",
         "PLUGIN_ZIP",
         "CHROME_BIN",
@@ -38,6 +39,12 @@
         "JOURNEY_EVIDENCE_DIR",
         "LLMBOX_ACTOR_PTID"
       ],
+      "authMigration": {
+        "target": "DASHBOARD_TOKEN",
+        "tokenFormat": "three-part Station actor JWT (Authorization: Bearer) whose PTID is an owner via PEERS_PLUGIN_GATEWAY_ADMIN_PTIDS or the durable gateway owner catalog; mint with apps/station/app/tests/access_client or the owner bootstrap flow",
+        "precedence": "DASHBOARD_TOKEN is preferred when present; DASHBOARD_USERNAME/DASHBOARD_PASSWORD remain only for the transitional dashboard-local login fallback and are removed together with the legacy password plane",
+        "ownerRepositoryAction": "llmbox acceptance runner must accept DASHBOARD_TOKEN before the main repository deletes /dashboard/api/auth/login"
+      },
       "sourceOfTruth": "Plugin repository runner + source-bound evidence; the main-repo gate is only the injection entry and must not be treated as product proof.",
       "proof": {
         "baselineDate": "2026-12-09",

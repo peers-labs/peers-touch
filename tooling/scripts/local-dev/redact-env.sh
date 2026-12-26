@@ -10,7 +10,9 @@ print_redacted_env_file() {
         normalized ~ /(^|_)SECRET($|_)/ ||
         normalized ~ /(^|_)PASSWORD($|_)/ ||
         normalized ~ /(^|_)CREDENTIAL(S)?($|_)/ ||
-        normalized ~ /(^|_)AUTH($|_)/
+        normalized ~ /(^|_)AUTH($|_)/ ||
+        normalized ~ /(^|_)PHRASE($|_)/ ||
+        normalized ~ /(^|_)MNEMONIC($|_)/
     }
 
     /^[[:space:]]*#/ || /^[[:space:]]*$/ {

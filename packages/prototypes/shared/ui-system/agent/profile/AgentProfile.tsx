@@ -13,7 +13,7 @@
 import { useRef, useState } from 'react';
 import {
   AgentAvatar, Button, EmojiArtwork, Flex, IconButton, ScrollArea,
-  Tabs, TextArea, TextField,
+  TextArea, TextField,
 } from '@peers-touch/ui';
 import { makeTranslate, usePrefs } from '../../prefs';
 import type { AgentRecord, AvatarMode } from '../types';
@@ -21,8 +21,9 @@ import type { AvatarChoice, ExtensionRecord, ProfileDocuments } from './types';
 import { AvatarPickerDialog } from './AvatarPickerDialog';
 import { IdentitySection } from './IdentitySection';
 import { ExtensionsSection } from './ExtensionsSection';
+import { AgentProfileNavigationSurface } from './AgentProfileNavigationSurface';
+import type { AgentProfileSection } from '@peers-touch/ui-composite/agent';
 
-type ProfileSection = 'identity' | 'extensions';
 const TITLE_LIMIT = 30;
 const DESCRIPTION_LIMIT = 120;
 
@@ -40,14 +41,16 @@ interface AgentProfileProps {
   documents: ProfileDocuments;
   onDocumentsChange: (documents: ProfileDocuments) => void;
   onCreate?: () => void;
+  /** Deep-link target tab; defaults to identity. */
+  initialSection?: AgentProfileSection;
 }
 
 export function AgentProfile({
-  agent, extensions, documents, onDocumentsChange, onExtensionsChange, onBack, onIdentityChange, onCreate,
+  agent, extensions, documents, onDocumentsChange, onExtensionsChange, onBack, onIdentityChange, onCreate, initialSection = 'identity',
 }: AgentProfileProps) {
   const prefs = usePrefs();
   const t = makeTranslate(prefs.locale);
-  const [section, setSection] = useState<ProfileSection>('identity');
+  const [section, setSection] = useState<AgentProfileSection>(initialSection);
   const [title, setTitle] = useState(agent.name);
   const [description, setDescription] = useState(agent.description);
   const [avatarPickerOpen, setAvatarPickerOpen] = useState(false);
@@ -81,26 +84,6 @@ export function AgentProfile({
   const changeAvatar = (choice: AvatarChoice) => {
     onIdentityChange({ avatarMode: choice.mode, avatarValue: choice.value });
   };
-
-  const items = [
-    {
-      id: 'identity',
-      label: t('agent.profile.section.identity'),
-      content: (
-        <IdentitySection documents={documents} onSave={onDocumentsChange} />
-      ),
-    },
-    {
-      id: 'extensions',
-      label: t('agent.profile.tab.extensions'),
-      content: (
-        <ExtensionsSection
-          extensions={extensions}
-          onChanges={onExtensionsChange}
-        />
-      ),
-    },
-  ];
 
   return (
     <ScrollArea className="pa-profile" data-pt-agent-profile={agent.id} data-pt-agent-profile-create={!!onCreate || undefined}>
@@ -160,13 +143,20 @@ export function AgentProfile({
           />
         </div>
 
-        <Tabs
-          className="pa-profile__tabs"
-          panelClassName="pa-profile__tab-panel"
-          items={items}
+        <AgentProfileNavigationSurface
           value={section}
-          onValueChange={value => setSection(value as ProfileSection)}
-          aria-label={t('agent.profile.sections')}
+          onValueChange={setSection}
+          label={t('agent.profile.sections')}
+          sections={{
+            identity: {
+              label: t('agent.profile.section.identity'),
+              content: <IdentitySection documents={documents} onSave={onDocumentsChange} />,
+            },
+            extensions: {
+              label: t('agent.profile.tab.extensions'),
+              content: <ExtensionsSection extensions={extensions} onChanges={onExtensionsChange} />,
+            },
+          }}
         />
       </Flex>
 

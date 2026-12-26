@@ -301,6 +301,16 @@ function resolveGatewayOperation(
         limit: requiredNumber(query.limit, 'limit'),
         offset: requiredNumber(query.offset, 'offset'),
       };
+    case 'POST /api/v1/social/relationships/follow':
+      return {
+        operationId: 'social_follow',
+        target_actor_ptid: requiredString(body.target_actor_ptid, 'target_actor_ptid'),
+      };
+    case 'POST /api/v1/social/relationships/unfollow':
+      return {
+        operationId: 'social_unfollow',
+        target_actor_ptid: requiredString(body.target_actor_ptid, 'target_actor_ptid'),
+      };
     case 'GET /api/v1/social/relationships/blocked':
       return {
         operationId: 'social_blocked_list',

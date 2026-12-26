@@ -61,10 +61,6 @@ describe('Moment feed item', () => {
       new URL('./MomentContent.tsx', import.meta.url),
       'utf8',
     );
-    const actionsSource = readFileSync(
-      new URL('./MomentActionsSheet.tsx', import.meta.url),
-      'utf8',
-    );
 
     expect(source).toContain('onOpenComments(post.id)');
     expect(source).toContain('onOpenAuthor?.(');
@@ -73,12 +69,17 @@ describe('Moment feed item', () => {
     );
     expect(contentSource).toContain('onOpenMedia?.(');
     expect(source).toContain('onDelete(post.id)');
-    expect(source).toContain('<MomentActionsSheet');
-    expect(actionsSource).toContain('<Trash2');
-    expect(actionsSource).toContain('moments-actions-sheet');
-    expect(actionsSource).toContain('onPointerDown={onClose}');
-    expect(actionsSource).not.toContain('moments-actions-cancel');
-    expect(source).toContain("setActions('menu')");
+
+    // The legacy MomentActionsSheet was replaced by the shared Menu plus a
+    // page-owned confirmation Dialog; the feed only delegates the outcome.
+    expect(source).toContain('<Menu');
+    expect(source).toContain("id: 'moment.delete'");
+    expect(source).toContain("onActivate: () => setAction('delete')");
+    expect(source).toContain("action === 'delete' && onDelete");
+    expect(source).toContain('actionId="moment.delete-ok"');
+    expect(source).toContain('actionId="moment.delete-cancel"');
+    expect(source).not.toContain('MomentActionsSheet');
+    expect(source).not.toContain("setActions('menu')");
     expect(source).toContain('<Share2');
     expect(source).toContain(
       'className="moments-action moments-action--share"',

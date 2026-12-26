@@ -1,0 +1,89 @@
+/* Reasoning projection promoted from the ui-system prototype ThinkingView.
+   Quiet and borderless: live state is a spinning label + latest line; the
+   completed state is a single collapsed disclosure. Uses semantic pt tokens. */
+.pt-thinking {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.pt-thinking__label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.pt-thinking__label-text {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--pt-secondary);
+}
+
+.pt-thinking__spin {
+  color: var(--pt-muted);
+  animation: pt-thinking-spin 1s linear infinite;
+  flex: 0 0 auto;
+}
+
+.pt-thinking__latest {
+  padding-left: 19px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--pt-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+.pt-thinking__toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  color: var(--pt-secondary);
+  width: fit-content;
+  border-radius: var(--pt-radius-sm, 6px);
+}
+
+.pt-thinking__toggle:hover {
+  color: var(--pt-text);
+}
+
+.pt-thinking__toggle:focus-visible {
+  outline: 2px solid var(--pt-focus);
+  outline-offset: 2px;
+}
+
+.pt-thinking__chevron {
+  transition: transform 160ms ease;
+  color: var(--pt-muted);
+}
+
+.pt-thinking__chevron[data-open] {
+  transform: rotate(90deg);
+}
+
+.pt-thinking__full {
+  margin-top: 2px;
+  padding-left: 19px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--pt-secondary);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+@keyframes pt-thinking-spin {
+  to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pt-thinking__spin { animation: none; }
+  .pt-thinking__chevron { transition: none; }
+}

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Button, FollowButton } from '@peers-touch/ui';
+import { Button } from '@peers-touch/ui';
+import { FollowButton } from '@peers-touch/ui-composite';
 import { useScopedFeedback } from '../../hooks/useAppFeedback';
 import { useActiveRelationshipsSlice } from './useActiveMomentsStore';
 import { SocialRelationshipAllowedAction } from '../../gen/proto/domain/social/relationship_pb';

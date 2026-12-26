@@ -8,7 +8,7 @@ import { WORKSPACE_CHOICES } from '../conversation/composer-data';
  * Path-backed spaces use the final directory segment; virtual spaces fall
  * back to the label's suffix after the middle-dot separator.
  */
-const resolveWorkspace = (workspaceId?: string): { label: string; detail?: string } | undefined => {
+export function resolveWorkspace(workspaceId?: string): { label: string; detail?: string } | undefined {
   const choice = WORKSPACE_CHOICES.find(item => item.id === workspaceId);
   if (!choice) return undefined;
   let label: string;
@@ -99,6 +99,24 @@ export function taskTone(status: TaskStatus): WorkTreeTone {
       return 'active';
     default:
       return 'default';
+  }
+}
+
+/**
+ * Stable ordering key shared by every task projection (unified tree, flat
+ * Tasks tab, Agents tree): blocked/needs-attention first, then active,
+ * planned, and finally done/cancelled. Lower rank sorts first.
+ */
+export function taskStatusRank(status: TaskStatus): number {
+  switch (taskTone(status)) {
+    case 'blocked':
+      return 1;
+    case 'active':
+      return 2;
+    case 'done':
+      return 4;
+    default:
+      return 3;
   }
 }
 

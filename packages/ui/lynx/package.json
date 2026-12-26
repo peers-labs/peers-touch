@@ -1,0 +1,32 @@
+{
+  "name": "@peers-touch/ui-lynx",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./theme": "./src/theme.ts",
+    "./tokens": "./src/tokens.ts"
+  },
+  "scripts": {
+    "check": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@lynx-js/react": "^0.121.0",
+    "@peers-touch/ui-contracts": "workspace:*",
+    "@peers-touch/ui-semantics": "workspace:*",
+    "@peers-touch/ui-tokens": "workspace:*"
+  },
+  "peerDependencies": {
+    "@lynx-js/react": "^0.121.0"
+  },
+  "devDependencies": {
+    "@lynx-js/types": "^3.9.0",
+    "@types/node": "^22.10.0",
+    "@types/react": "^18.3.31",
+    "react": "^18.3.1",
+    "typescript": "~5.9.3",
+    "vitest": "^4.1.10"
+  }
+}

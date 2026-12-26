@@ -32,11 +32,13 @@
       "Language selection changes the visible navigation and survives a complete native process replacement",
       "The screenshot shortcut recorder consumes its keys, its original native plugin registration succeeds, and global Search and Command Menu retain their exact combinations",
       "Local language and shortcut preferences return to device defaults after logout and login through the original identity owner",
-      "The log page filters actual native records by text and severity, stops polling while paused, refreshes manually, resumes polling and exports the filtered records with separate line boundaries"
+      "The log page filters actual native records by text and severity, stops polling while paused, refreshes manually, resumes polling and exports the filtered records with separate line boundaries",
+      "Rev50 Extensions taxonomy: Applets are the App subgroup of the single installed-extensions browser; the storefront (Peers Plugin Store) and Dashboard are ordinary rows in that App group, the store carries only a subtle Store marker, there is no separate Storefront group and no duplicate standalone Applets card block; the default-store chooser lives in the Plugin entry section and appears only with multiple installed stores"
     ]
   },
   "negative": [
     "SSR, source-string tests, prototype-only probes or navigation clicks do not prove native visual quality",
+    "A separate Storefront category or a second Applets card list must not be presented as the Extensions IA",
     "Geometry observations must not automatically produce UX_PASS",
     "A missing or unvisited section must not be hidden by the observed count",
     "Provider and Federation administration must not return to ordinary Desktop Settings",

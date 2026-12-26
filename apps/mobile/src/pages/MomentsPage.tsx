@@ -22,7 +22,7 @@
  * binds runtime projections and intents to the Home/Explore surface.
  */
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Button, Empty, Icon, IconButton } from '@peers-touch/ui';
 
 import { useMobileI18n } from '../app/mobileI18n';
@@ -37,6 +37,7 @@ import { BoundedList } from '../components/BoundedList';
 import { useErrorToast } from '../app/feedback/useErrorToast';
 import { MobileNavigationHost } from '../components/MobileNavigationHost';
 import { useAuthStore } from '../features/auth/authStore';
+import { mobileAuthScopeKey } from '../features/auth/mobileAuthIdentity';
 import { useSocialExperience } from '../features/social/useSocialExperience';
 import { resolveMomentPolicyState } from '../features/social/momentsFeedStore';
 import { isPublicSocialAudience } from '../features/social/socialAudience';
@@ -67,7 +68,7 @@ import {
   MomentsUnavailable,
   resolveMomentErrorText,
 } from './moments/MomentsFeedStates';
-import { MomentsHeader } from './moments/MomentsHeader';
+import { MomentsModuleLayout } from './moments/MomentsModuleLayout';
 import { SocialCirclesContent } from './moments/SocialCirclesContent';
 import {
   PullToRefreshIndicator,
@@ -579,8 +580,8 @@ function MomentsPageInner({
 
   // -- Render --
 
-  const renderHeader = (openCreate: () => void) => (
-    <MomentsHeader
+  const renderModuleLayout = (openCreate: () => void, content: ReactNode) => (
+    <MomentsModuleLayout
       pane={pane}
       searchOpen={searchOpen}
       query={query}
@@ -592,6 +593,7 @@ function MomentsPageInner({
       onOpenGlobalSearch={onOpenGlobalSearch}
       onOpenExplore={() => onPaneChange('feed', feedScope === 'explore' ? 'home' : 'explore')}
       onOpenNotifications={onOpenNotifications}
+      children={content}
     />
   );
 
@@ -673,11 +675,10 @@ function MomentsPageInner({
       data-feed-scope={feedScope}
       data-product-surface="moments.feed"
     >
-      {renderHeader(() => {
+      {renderModuleLayout(() => {
           setReactionPickerPostId(null);
           setShowNewPost(true);
-      })}
-      <div className="page-container mobile-moments-scroll" ref={setScrollElement}>
+      }, <div className="page-container mobile-moments-scroll" ref={setScrollElement}>
       <PullToRefreshIndicator
         distance={pullDistance}
         dragging={pullDragging}
@@ -716,6 +717,7 @@ function MomentsPageInner({
           fresh genesis: the composer owns its own submission errors. */}
       {showNewPost && authSession && facade && (
         <MomentComposer
+          key={`${mobileAuthScopeKey(authSession)}|${authSession.sessionId}`}
           session={authSession}
           intents={facade.intents}
           onPublished={handlePublished}
@@ -905,7 +907,7 @@ function MomentsPageInner({
           </BoundedList>
         </div>
       )}
-      </div>
+      </div>)}
       {mediaSelection && facade && (
         <MomentMediaOverlay
           selection={mediaSelection}
@@ -925,7 +927,13 @@ function MomentsPageInner({
   return <MobileNavigationHost primary={{
     key: pane === 'circles' ? 'tab:moments:circles' : `tab:moments:feed:${feedScope}`,
     content: pane === 'circles' ? <SocialCirclesContent
-      query={query} header={renderHeader} onOpenCircle={onOpenCircle}
+      query={query} onOpenCircle={onOpenCircle}
+      renderLayout={(openCreate, content) => (
+        <div className="mobile-moments-page moments-page" data-acceptance-id="social-circles-page"
+          data-product-surface="moments.circles" data-moments-pane="circles">
+          {renderModuleLayout(openCreate, <div className="page-container mobile-moments-scroll">{content}</div>)}
+        </div>
+      )}
     /> : feedContent,
   }} />;
 }

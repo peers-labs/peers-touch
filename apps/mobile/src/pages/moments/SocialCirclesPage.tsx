@@ -9,5 +9,11 @@ interface SocialCirclesPageProps {
 /** An incoming Circle-list route consumes the same runtime-owned primary pane. */
 export function SocialCirclesPage({ onBack, onOpenCircle }: SocialCirclesPageProps) {
   return <SocialCirclesContent query="" onOpenCircle={onOpenCircle}
-    header={onCreate => <CirclesDetailHeader onBack={onBack} onCreate={onCreate} />} />;
+    renderLayout={(onCreate, content) => (
+      <div className="page-container moments-page" data-acceptance-id="social-circles-page"
+        data-product-surface="moments.circles" data-moments-pane="circles">
+        <CirclesDetailHeader onBack={onBack} onCreate={onCreate} />
+        {content}
+      </div>
+    )} />;
 }

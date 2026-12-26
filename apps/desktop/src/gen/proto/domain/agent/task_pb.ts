@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file domain/agent/task.proto.
  */
 export const file_domain_agent_task: GenFile = /*@__PURE__*/
-  fileDesc("Chdkb21haW4vYWdlbnQvdGFzay5wcm90bxIMZG9tYWluLmFnZW50Ik8KDEFnZW50U3VidGFzaxIKCgJpZBgBIAEoCRINCgV0aXRsZRgCIAEoCRIOCgZzdGF0dXMYAyABKAkSFAoMY29tcGxldGVkX2F0GAQgASgDIp8CCglBZ2VudFRhc2sSCgoCaWQYASABKAkSDQoFdGl0bGUYAiABKAkSEwoLZGVzY3JpcHRpb24YAyABKAkSEAoIYWdlbnRfaWQYBCABKAkSDgoGc3RhdHVzGAUgASgJEhAKCHByaW9yaXR5GAYgASgJEhAKCHByb2dyZXNzGAcgASgFEiwKCHN1YnRhc2tzGAggAygLMhouZG9tYWluLmFnZW50LkFnZW50U3VidGFzaxIRCgl0b3BpY19rZXkYCSABKAkSEgoKY3JlYXRlZF9hdBgKIAEoAxISCgp1cGRhdGVkX2F0GAsgASgDEhQKDGNvbXBsZXRlZF9hdBgMIAEoAxIOCgZyZXN1bHQYDSABKAkSDQoFZXJyb3IYDiABKAkicwoWQ3JlYXRlQWdlbnRUYXNrUmVxdWVzdBINCgV0aXRsZRgBIAEoCRITCgtkZXNjcmlwdGlvbhgCIAEoCRIQCghhZ2VudF9pZBgDIAEoCRIQCghwcmlvcml0eRgEIAEoCRIRCgl0b3BpY19rZXkYBSABKAkiQAoXQ3JlYXRlQWdlbnRUYXNrUmVzcG9uc2USJQoEdGFzaxgBIAEoCzIXLmRvbWFpbi5hZ2VudC5BZ2VudFRhc2siKQoVTGlzdEFnZW50VGFza3NSZXF1ZXN0EhAKCGFnZW50X2lkGAEgASgJIkAKFkxpc3RBZ2VudFRhc2tzUmVzcG9uc2USJgoFdGFza3MYASADKAsyFy5kb21haW4uYWdlbnQuQWdlbnRUYXNrIlkKHFVwZGF0ZUFnZW50VGFza1N0YXR1c1JlcXVlc3QSCgoCaWQYASABKAkSDgoGc3RhdHVzGAIgASgJEg4KBnJlc3VsdBgDIAEoCRINCgVlcnJvchgEIAEoCSJGCh1VcGRhdGVBZ2VudFRhc2tTdGF0dXNSZXNwb25zZRIlCgR0YXNrGAEgASgLMhcuZG9tYWluLmFnZW50LkFnZW50VGFzayIkChZEZWxldGVBZ2VudFRhc2tSZXF1ZXN0EgoKAmlkGAEgASgJIiUKF0RlbGV0ZUFnZW50VGFza1Jlc3BvbnNlEgoKAm9rGAEgASgIIjgKFkFkZEFnZW50U3VidGFza1JlcXVlc3QSDwoHdGFza19pZBgBIAEoCRINCgV0aXRsZRgCIAEoCSJAChdBZGRBZ2VudFN1YnRhc2tSZXNwb25zZRIlCgR0YXNrGAEgASgLMhcuZG9tYWluLmFnZW50LkFnZW50VGFzayJCChtDb21wbGV0ZUFnZW50U3VidGFza1JlcXVlc3QSDwoHdGFza19pZBgBIAEoCRISCgpzdWJ0YXNrX2lkGAIgASgJIkUKHENvbXBsZXRlQWdlbnRTdWJ0YXNrUmVzcG9uc2USJQoEdGFzaxgBIAEoCzIXLmRvbWFpbi5hZ2VudC5BZ2VudFRhc2tCRVpDZ2l0aHViLmNvbS9wZWVycy1sYWJzL3BlZXJzLXRvdWNoL3N0YXRpb24vYXBwL3N1YnNlcnZlci9hZ2VudC9tb2RlbGIGcHJvdG8z");
+  fileDesc("Chdkb21haW4vYWdlbnQvdGFzay5wcm90bxIMZG9tYWluLmFnZW50Ik8KDEFnZW50U3VidGFzaxIKCgJpZBgBIAEoCRINCgV0aXRsZRgCIAEoCRIOCgZzdGF0dXMYAyABKAkSFAoMY29tcGxldGVkX2F0GAQgASgDIrQCCglBZ2VudFRhc2sSCgoCaWQYASABKAkSDQoFdGl0bGUYAiABKAkSEwoLZGVzY3JpcHRpb24YAyABKAkSEAoIYWdlbnRfaWQYBCABKAkSDgoGc3RhdHVzGAUgASgJEhAKCHByaW9yaXR5GAYgASgJEhAKCHByb2dyZXNzGAcgASgFEiwKCHN1YnRhc2tzGAggAygLMhouZG9tYWluLmFnZW50LkFnZW50U3VidGFzaxIRCgl0b3BpY19rZXkYCSABKAkSEgoKY3JlYXRlZF9hdBgKIAEoAxISCgp1cGRhdGVkX2F0GAsgASgDEhQKDGNvbXBsZXRlZF9hdBgMIAEoAxIOCgZyZXN1bHQYDSABKAkSDQoFZXJyb3IYDiABKAkSEwoLYXJjaGl2ZWRfYXQYDyABKAMicwoWQ3JlYXRlQWdlbnRUYXNrUmVxdWVzdBINCgV0aXRsZRgBIAEoCRITCgtkZXNjcmlwdGlvbhgCIAEoCRIQCghhZ2VudF9pZBgDIAEoCRIQCghwcmlvcml0eRgEIAEoCRIRCgl0b3BpY19rZXkYBSABKAkiQAoXQ3JlYXRlQWdlbnRUYXNrUmVzcG9uc2USJQoEdGFzaxgBIAEoCzIXLmRvbWFpbi5hZ2VudC5BZ2VudFRhc2siQwoVTGlzdEFnZW50VGFza3NSZXF1ZXN0EhAKCGFnZW50X2lkGAEgASgJEhgKEGluY2x1ZGVfYXJjaGl2ZWQYAiABKAgiQAoWTGlzdEFnZW50VGFza3NSZXNwb25zZRImCgV0YXNrcxgBIAMoCzIXLmRvbWFpbi5hZ2VudC5BZ2VudFRhc2siJQoXQXJjaGl2ZUFnZW50VGFza1JlcXVlc3QSCgoCaWQYASABKAkiQQoYQXJjaGl2ZUFnZW50VGFza1Jlc3BvbnNlEiUKBHRhc2sYASABKAsyFy5kb21haW4uYWdlbnQuQWdlbnRUYXNrIiUKF1Jlc3RvcmVBZ2VudFRhc2tSZXF1ZXN0EgoKAmlkGAEgASgJIkEKGFJlc3RvcmVBZ2VudFRhc2tSZXNwb25zZRIlCgR0YXNrGAEgASgLMhcuZG9tYWluLmFnZW50LkFnZW50VGFzayJZChxVcGRhdGVBZ2VudFRhc2tTdGF0dXNSZXF1ZXN0EgoKAmlkGAEgASgJEg4KBnN0YXR1cxgCIAEoCRIOCgZyZXN1bHQYAyABKAkSDQoFZXJyb3IYBCABKAkiRgodVXBkYXRlQWdlbnRUYXNrU3RhdHVzUmVzcG9uc2USJQoEdGFzaxgBIAEoCzIXLmRvbWFpbi5hZ2VudC5BZ2VudFRhc2siJAoWRGVsZXRlQWdlbnRUYXNrUmVxdWVzdBIKCgJpZBgBIAEoCSIlChdEZWxldGVBZ2VudFRhc2tSZXNwb25zZRIKCgJvaxgBIAEoCCI4ChZBZGRBZ2VudFN1YnRhc2tSZXF1ZXN0Eg8KB3Rhc2tfaWQYASABKAkSDQoFdGl0bGUYAiABKAkiQAoXQWRkQWdlbnRTdWJ0YXNrUmVzcG9uc2USJQoEdGFzaxgBIAEoCzIXLmRvbWFpbi5hZ2VudC5BZ2VudFRhc2siQgobQ29tcGxldGVBZ2VudFN1YnRhc2tSZXF1ZXN0Eg8KB3Rhc2tfaWQYASABKAkSEgoKc3VidGFza19pZBgCIAEoCSJFChxDb21wbGV0ZUFnZW50U3VidGFza1Jlc3BvbnNlEiUKBHRhc2sYASABKAsyFy5kb21haW4uYWdlbnQuQWdlbnRUYXNrQkVaQ2dpdGh1Yi5jb20vcGVlcnMtbGFicy9wZWVycy10b3VjaC9zdGF0aW9uL2FwcC9zdWJzZXJ2ZXIvYWdlbnQvbW9kZWxiBnByb3RvMw");
 
 /**
  * @generated from message domain.agent.AgentSubtask
@@ -125,6 +125,15 @@ export type AgentTask = Message<"domain.agent.AgentTask"> & {
    * @generated from field: string error = 14;
    */
   error: string;
+
+  /**
+   * Non-zero epoch milliseconds when the task is archived (soft-hidden from
+   * the active rail). Archive is independent of execution status: archiving
+   * never changes `status`. Zero means active. Restore clears this field.
+   *
+   * @generated from field: int64 archived_at = 15;
+   */
+  archivedAt: bigint;
 };
 
 /**
@@ -198,6 +207,14 @@ export type ListAgentTasksRequest = Message<"domain.agent.ListAgentTasksRequest"
    * @generated from field: string agent_id = 1;
    */
   agentId: string;
+
+  /**
+   * When false (default), archived tasks are excluded from the active rail.
+   * The archive manager sets this true to list restorable tasks.
+   *
+   * @generated from field: bool include_archived = 2;
+   */
+  includeArchived: boolean;
 };
 
 /**
@@ -223,6 +240,74 @@ export type ListAgentTasksResponse = Message<"domain.agent.ListAgentTasksRespons
  */
 export const ListAgentTasksResponseSchema: GenMessage<ListAgentTasksResponse> = /*@__PURE__*/
   messageDesc(file_domain_agent_task, 5);
+
+/**
+ * @generated from message domain.agent.ArchiveAgentTaskRequest
+ */
+export type ArchiveAgentTaskRequest = Message<"domain.agent.ArchiveAgentTaskRequest"> & {
+  /**
+   * @generated from field: string id = 1;
+   */
+  id: string;
+};
+
+/**
+ * Describes the message domain.agent.ArchiveAgentTaskRequest.
+ * Use `create(ArchiveAgentTaskRequestSchema)` to create a new message.
+ */
+export const ArchiveAgentTaskRequestSchema: GenMessage<ArchiveAgentTaskRequest> = /*@__PURE__*/
+  messageDesc(file_domain_agent_task, 6);
+
+/**
+ * @generated from message domain.agent.ArchiveAgentTaskResponse
+ */
+export type ArchiveAgentTaskResponse = Message<"domain.agent.ArchiveAgentTaskResponse"> & {
+  /**
+   * @generated from field: domain.agent.AgentTask task = 1;
+   */
+  task?: AgentTask | undefined;
+};
+
+/**
+ * Describes the message domain.agent.ArchiveAgentTaskResponse.
+ * Use `create(ArchiveAgentTaskResponseSchema)` to create a new message.
+ */
+export const ArchiveAgentTaskResponseSchema: GenMessage<ArchiveAgentTaskResponse> = /*@__PURE__*/
+  messageDesc(file_domain_agent_task, 7);
+
+/**
+ * @generated from message domain.agent.RestoreAgentTaskRequest
+ */
+export type RestoreAgentTaskRequest = Message<"domain.agent.RestoreAgentTaskRequest"> & {
+  /**
+   * @generated from field: string id = 1;
+   */
+  id: string;
+};
+
+/**
+ * Describes the message domain.agent.RestoreAgentTaskRequest.
+ * Use `create(RestoreAgentTaskRequestSchema)` to create a new message.
+ */
+export const RestoreAgentTaskRequestSchema: GenMessage<RestoreAgentTaskRequest> = /*@__PURE__*/
+  messageDesc(file_domain_agent_task, 8);
+
+/**
+ * @generated from message domain.agent.RestoreAgentTaskResponse
+ */
+export type RestoreAgentTaskResponse = Message<"domain.agent.RestoreAgentTaskResponse"> & {
+  /**
+   * @generated from field: domain.agent.AgentTask task = 1;
+   */
+  task?: AgentTask | undefined;
+};
+
+/**
+ * Describes the message domain.agent.RestoreAgentTaskResponse.
+ * Use `create(RestoreAgentTaskResponseSchema)` to create a new message.
+ */
+export const RestoreAgentTaskResponseSchema: GenMessage<RestoreAgentTaskResponse> = /*@__PURE__*/
+  messageDesc(file_domain_agent_task, 9);
 
 /**
  * @generated from message domain.agent.UpdateAgentTaskStatusRequest
@@ -258,7 +343,7 @@ export type UpdateAgentTaskStatusRequest = Message<"domain.agent.UpdateAgentTask
  * Use `create(UpdateAgentTaskStatusRequestSchema)` to create a new message.
  */
 export const UpdateAgentTaskStatusRequestSchema: GenMessage<UpdateAgentTaskStatusRequest> = /*@__PURE__*/
-  messageDesc(file_domain_agent_task, 6);
+  messageDesc(file_domain_agent_task, 10);
 
 /**
  * @generated from message domain.agent.UpdateAgentTaskStatusResponse
@@ -275,7 +360,7 @@ export type UpdateAgentTaskStatusResponse = Message<"domain.agent.UpdateAgentTas
  * Use `create(UpdateAgentTaskStatusResponseSchema)` to create a new message.
  */
 export const UpdateAgentTaskStatusResponseSchema: GenMessage<UpdateAgentTaskStatusResponse> = /*@__PURE__*/
-  messageDesc(file_domain_agent_task, 7);
+  messageDesc(file_domain_agent_task, 11);
 
 /**
  * @generated from message domain.agent.DeleteAgentTaskRequest
@@ -292,7 +377,7 @@ export type DeleteAgentTaskRequest = Message<"domain.agent.DeleteAgentTaskReques
  * Use `create(DeleteAgentTaskRequestSchema)` to create a new message.
  */
 export const DeleteAgentTaskRequestSchema: GenMessage<DeleteAgentTaskRequest> = /*@__PURE__*/
-  messageDesc(file_domain_agent_task, 8);
+  messageDesc(file_domain_agent_task, 12);
 
 /**
  * @generated from message domain.agent.DeleteAgentTaskResponse
@@ -309,7 +394,7 @@ export type DeleteAgentTaskResponse = Message<"domain.agent.DeleteAgentTaskRespo
  * Use `create(DeleteAgentTaskResponseSchema)` to create a new message.
  */
 export const DeleteAgentTaskResponseSchema: GenMessage<DeleteAgentTaskResponse> = /*@__PURE__*/
-  messageDesc(file_domain_agent_task, 9);
+  messageDesc(file_domain_agent_task, 13);
 
 /**
  * @generated from message domain.agent.AddAgentSubtaskRequest
@@ -331,7 +416,7 @@ export type AddAgentSubtaskRequest = Message<"domain.agent.AddAgentSubtaskReques
  * Use `create(AddAgentSubtaskRequestSchema)` to create a new message.
  */
 export const AddAgentSubtaskRequestSchema: GenMessage<AddAgentSubtaskRequest> = /*@__PURE__*/
-  messageDesc(file_domain_agent_task, 10);
+  messageDesc(file_domain_agent_task, 14);
 
 /**
  * @generated from message domain.agent.AddAgentSubtaskResponse
@@ -348,7 +433,7 @@ export type AddAgentSubtaskResponse = Message<"domain.agent.AddAgentSubtaskRespo
  * Use `create(AddAgentSubtaskResponseSchema)` to create a new message.
  */
 export const AddAgentSubtaskResponseSchema: GenMessage<AddAgentSubtaskResponse> = /*@__PURE__*/
-  messageDesc(file_domain_agent_task, 11);
+  messageDesc(file_domain_agent_task, 15);
 
 /**
  * @generated from message domain.agent.CompleteAgentSubtaskRequest
@@ -370,7 +455,7 @@ export type CompleteAgentSubtaskRequest = Message<"domain.agent.CompleteAgentSub
  * Use `create(CompleteAgentSubtaskRequestSchema)` to create a new message.
  */
 export const CompleteAgentSubtaskRequestSchema: GenMessage<CompleteAgentSubtaskRequest> = /*@__PURE__*/
-  messageDesc(file_domain_agent_task, 12);
+  messageDesc(file_domain_agent_task, 16);
 
 /**
  * @generated from message domain.agent.CompleteAgentSubtaskResponse
@@ -387,4 +472,5 @@ export type CompleteAgentSubtaskResponse = Message<"domain.agent.CompleteAgentSu
  * Use `create(CompleteAgentSubtaskResponseSchema)` to create a new message.
  */
 export const CompleteAgentSubtaskResponseSchema: GenMessage<CompleteAgentSubtaskResponse> = /*@__PURE__*/
-  messageDesc(file_domain_agent_task, 13);
+  messageDesc(file_domain_agent_task, 17);
+

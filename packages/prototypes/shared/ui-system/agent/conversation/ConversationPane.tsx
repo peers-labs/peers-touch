@@ -1,4 +1,4 @@
-import { Alert, Button, Empty, Flex, IconButton, ScrollArea } from '@peers-touch/ui';
+import { Alert, Button, Empty, Flex, IconButton, ScrollArea, Text } from '@peers-touch/ui';
 import enChat from '../../../../../locales/en/chat.json';
 import zhChat from '../../../../../locales/zh-CN/chat.json';
 import { makeTranslate, usePrefs } from '../../prefs';
@@ -157,8 +157,9 @@ export function ConversationPane({ topicId, topicTitle, agentId, controller, ext
     <Flex className="pa-conversation-pane" direction="column">
       {railVisible ? rail : null}
       {controller.storageUnavailable && <Alert tone="warning" title={t('agent.wb.branches.storageUnavailable')} />}
-      <Flex direction="row" align="center" gap={8}>
-        <Button actionId="agent.outputs.examples" emphasis="quiet" density="compact"
+      <Flex direction="row" align="center" gap={8} className="pa-conversation__header">
+        <Text strong truncate className="pa-conversation__title" data-pt-conversation-title>{topicTitle}</Text>
+        <Button className="pa-conversation__examples" actionId="agent.outputs.examples" emphasis="quiet" density="compact"
           label="查看执行与产出示例" onActivate={controller.openOutputExamples} />
       </Flex>
       <Empty className="pa-conversation__empty" description={t('agent.conversation.empty')} />
@@ -240,8 +241,9 @@ export function ConversationPane({ topicId, topicTitle, agentId, controller, ext
   return (
     <Flex className="pa-conversation-pane" direction="column">
       {controller.storageUnavailable && <Alert tone="warning" title={t('agent.wb.branches.storageUnavailable')} />}
-      <Flex direction="row" align="center" gap={8}>
-        <Button actionId="agent.outputs.examples" emphasis="quiet" density="compact"
+      <Flex direction="row" align="center" gap={8} className="pa-conversation__header">
+        <Text strong truncate className="pa-conversation__title" data-pt-conversation-title>{topicTitle}</Text>
+        <Button className="pa-conversation__examples" actionId="agent.outputs.examples" emphasis="quiet" density="compact"
           label="查看执行与产出示例" onActivate={controller.openOutputExamples} />
         {topicId.startsWith('topic-output-examples-') && <span>原型模拟</span>}
       </Flex>

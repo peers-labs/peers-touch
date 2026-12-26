@@ -78,7 +78,19 @@ describe('social event ingress', () => {
     await ingress.drain();
   });
 
-  it('keeps writes closed across suspend until every projection is repaired', async () => {
+  it('does not rewind the realtime stream when a domain repairs an older checkpoint', async () => {
+    const ingress = createSocialEventIngress({ onEvent: () => undefined });
+    ingress.ingestDataEvent(socialEvent('later'));
+    await ingress.drain();
+
+    ingress.markStale('profile', 'missed', 'earlier', false);
+    ingress.repairCursor('profile', 'earlier');
+
+    expect(ingress.state().cursors.profile.lastCursor).toBe('earlier');
+    expect(ingress.state().streamCursor).toBe('later');
+  });
+
+  it('keeps shared writes closed across suspend but releases the reconciled fence independently of projections', () => {
     const reconcile = vi.fn();
     const admission = vi.fn();
     const ingress = createSocialEventIngress({
@@ -97,13 +109,14 @@ describe('social event ingress', () => {
       reason: 'runtime_resume',
       checkpointCursor: '',
     });
-    for (const domain of ['social', 'moments', 'notification', 'profile'] as const) {
-      ingress.repairCursor(domain, '');
-    }
-    ingress.reopenAdmission();
+    const fence = ingress.state().writeAdmission;
+    if (fence.open) throw new Error('expected a suspended admission fence');
+    ingress.repairCursor('profile', '');
+    ingress.reopenAdmission(fence);
 
     expect(ingress.state().lifecycle).toBe('active');
     expect(ingress.state().writeAdmission).toEqual({ open: true });
+    expect(ingress.state().staleness.moments.stale).toBe(true);
     expect(admission).toHaveBeenLastCalledWith({ open: true });
   });
 
@@ -112,13 +125,11 @@ describe('social event ingress', () => {
     const firstDelivery = new Promise<void>((resolve) => {
       release = resolve;
     });
-    const revalidate = vi.fn();
     const reconcile = vi.fn();
     const ingress = createSocialEventIngress(
       {
         onEvent: () => firstDelivery,
         onReconcileRequired: reconcile,
-        onSessionRevalidationRequired: revalidate,
       },
       {
         controlCapacity: 1,
@@ -135,7 +146,9 @@ describe('social event ingress', () => {
     expect(ingress.ingestControlEvent(control('cursor-1'))).toBe(true);
     expect(ingress.ingestControlEvent(control('cursor-2'))).toBe(false);
 
-    expect(revalidate).toHaveBeenCalledWith('control_event_lost');
+    expect(ingress.state().staleness.control).toMatchObject({
+      stale: true, reason: 'control_event_lost',
+    });
     expect(ingress.state().writeAdmission).toMatchObject({
       open: false,
       reason: 'control_event_lost',
@@ -148,6 +161,27 @@ describe('social event ingress', () => {
 
     release?.();
     await ingress.drain();
+  });
+
+  it('does not release a newer control fence with an earlier repair', () => {
+    const ingress = createSocialEventIngress({ onEvent: () => undefined });
+    ingress.suspend();
+    ingress.resume();
+    const fence = ingress.state().writeAdmission;
+    if (fence.open) throw new Error('expected a suspended admission fence');
+    ingress.ingestControlEvent({
+      domain: 'control',
+      kind: 'resync-required',
+      payload: {},
+      cursor: 'cursor-2',
+      timestampMs: 2,
+    });
+
+    ingress.reopenAdmission(fence);
+
+    expect(ingress.state().writeAdmission).toMatchObject({
+      open: false, reason: 'resync-required',
+    });
   });
 
   it('retains the underlying handler error when a control event closes admission', async () => {

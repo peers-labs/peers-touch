@@ -251,6 +251,14 @@ Pattern生产和跨制作事件绑定已实现。本节与新增目标字段为 
 独立 Button 与分段选择的 option 是不同槽位身份；相似的激活行为不能
 让它们自动拥有相同的命令语义或独立外观。复用既有交互算法和底层 engine。
 
+**同一交互只允许一个底层实现。** 凡涉及「拖拽改变尺寸」，指针捕获、键盘
+步进、双击复位、Escape 回滚与 separator ARIA 一律由低层 `ResizeHandle`
+提供；自包含区域用 `ResizablePanel`（内部组合 `ResizeHandle` +
+`useResizable`），带运动/压缩停靠的复杂窗框用 `useDrawerAssembly` 驱动同一
+`ResizeHandle`。禁止在业务模块新增第二个 `*Resizer` 或复制这套手势。
+「什么场景选哪个」的唯一决策表见 [布局规范 · 缩放/分栏组件选用规则](./specs/layout.md#缩放--分栏组件选用规则唯一口径)
+与[组件清单 DraggablePanel](./component-catalog.md#ui.family.draggablepanel)。
+
 **Composition 定义一次使用的关系。** 每个实例有稳定 ID、Definition 引用、
 主对象绑定、所属槽位、外部投影与显式变体。组合边来自实际组件结构；
 普通 Text/Icon 等内部 anatomy 由 Definition 展开，不要求页面重复登记。

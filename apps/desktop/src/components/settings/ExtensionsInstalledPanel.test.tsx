@@ -76,7 +76,7 @@ describe('ExtensionsInstalledPanel InstalledList', () => {
     expect(html).toContain('data-pt-installed-plugin="peers.vocab"');
     expect(html).toContain('data-pt-plugin-state="installed"');
     expect(html).toContain('Vocab');
-    expect(html).toContain('peers.vocab · v0.1.0 · applet · 3 runtimes');
+    expect(html).toContain('peers.vocab · v0.1.0 · 3 runtimes');
   });
 
   it('selects the process runtime as the supervisable backend', () => {
@@ -214,10 +214,10 @@ describe('ExtensionsInstalledPanel InstalledList', () => {
     expect(onRegister).toHaveBeenCalledWith('peers.vocab');
   });
 
-  it('renders an Open action for an applet install when a launcher is provided', () => {
+  it('renders an Open action for an enabled applet install when a launcher is provided', () => {
     const html = renderToStaticMarkup(
       <InstalledList
-        records={[record()]}
+        records={[record({ state: 'enabled' })]}
         running={new Set()}
         busyId={null}
         registeringId={null}
@@ -230,6 +230,27 @@ describe('ExtensionsInstalledPanel InstalledList', () => {
     );
     expect(html).toContain('data-pt-open-applet="peers.vocab"');
     expect(html).toContain('settings.extensions.openApplet');
+  });
+
+  it('hides Open for a freshly installed but not yet enabled applet', () => {
+    const installed = record({ state: 'installed' });
+    const html = renderToStaticMarkup(
+      <InstalledList
+        records={[installed]}
+        running={new Set()}
+        busyId={null}
+        registeringId={null}
+        registeredId={null}
+        onRegister={vi.fn()}
+        onStart={vi.fn()}
+        onStop={vi.fn()}
+        onOpenApplet={vi.fn()}
+        onSetState={vi.fn()}
+      />,
+    );
+    expect(html).not.toContain('data-pt-open-applet');
+    // The explicit Enable action remains available so the user can gate launch.
+    expect(html).toContain('data-pt-state-toggle="peers.vocab"');
   });
 
   it('hides Open for a non-applet skill package', () => {
@@ -271,7 +292,7 @@ describe('ExtensionsInstalledPanel InstalledList', () => {
   it('wires the Open click to onOpenApplet(pluginId)', () => {
     const onOpenApplet = vi.fn();
     const element = InstalledList({
-      records: [record()],
+      records: [record({ state: 'enabled' })],
       running: new Set(),
       busyId: null,
       registeringId: null,
@@ -321,24 +342,50 @@ describe('ExtensionsInstalledPanel InstalledList', () => {
     expect(onSetState).toHaveBeenCalledWith('peers.vocab', 'enabled');
   });
 
-  it('shows Rollback only when retained history exists', () => {
-    const withoutHistory = renderToStaticMarkup(
+  it('renders domain rows (skill/mcp/agent) with domain actions and no UEA lifecycle buttons', () => {
+    const skill = {
+      ...record({
+        id: 'skill:skill-1', plugin_type: 'skill', name: 'Meeting Notes', state: 'enabled',
+      }),
+      domain: 'skill' as const,
+      domainId: 'skill-1',
+    };
+    const html = renderToStaticMarkup(
       <InstalledList
-        records={[record()]}
+        records={[skill]}
         running={new Set()} busyId={null} registeringId={null} registeredId={null}
-        onRegister={vi.fn()} onStart={vi.fn()} onStop={vi.fn()} onRollback={vi.fn()}
+        onRegister={vi.fn()} onStart={vi.fn()} onStop={vi.fn()}
+        onToggleDomain={vi.fn()} onConfigureDomain={vi.fn()}
       />,
     );
-    expect(withoutHistory).not.toContain('data-pt-rollback');
+    expect(html).toContain('data-pt-domain-toggle="skill:skill-1"');
+    expect(html).toContain('data-pt-domain-configure="skill:skill-1"');
+    expect(html).toContain('data-pt-row-type="skill"');
+    expect(html).toContain('data-pt-row-type-icon="skill"');
+    expect(html).not.toContain('data-pt-register-station');
+    expect(html).not.toContain('data-pt-uninstall=');
+  });
 
-    const withHistory = renderToStaticMarkup(
+  it('renders the matching type glyph for applet/agent/skill/mcp/storefront rows', () => {
+    const rows = [
+      record({ id: 'a', plugin_type: 'applet' }),
+      record({ id: 'g', plugin_type: 'agent' }),
+      record({ id: 's', plugin_type: 'skill' }),
+      record({ id: 'm', plugin_type: 'mcp' }),
+      record({ id: 'st', plugin_type: 'storefront' }),
+    ];
+    const html = renderToStaticMarkup(
       <InstalledList
-        records={[record({ history: [{ revision: 'old', dir: 'd', integrity: 'h', installed_at: 1 }] })]}
+        records={rows}
         running={new Set()} busyId={null} registeringId={null} registeredId={null}
-        onRegister={vi.fn()} onStart={vi.fn()} onStop={vi.fn()} onRollback={vi.fn()}
+        onRegister={vi.fn()} onStart={vi.fn()} onStop={vi.fn()}
       />,
     );
-    expect(withHistory).toContain('data-pt-rollback="peers.vocab"');
+    for (const key of ['applet', 'agent', 'skill', 'mcp']) {
+      expect(html).toContain(`data-pt-row-type-icon="${key}"`);
+    }
+    // A storefront keeps the Store glyph instead of the generic AppWindow.
+    expect(html).toContain('data-pt-row-type-icon="storefront"');
   });
 
   it('runs uninstall through an explicit two-step confirm', () => {
@@ -369,6 +416,37 @@ describe('ExtensionsInstalledPanel InstalledList', () => {
     expect(ok).not.toBeNull();
     (ok?.props as { onClick: () => void }).onClick();
     expect(onConfirm).toHaveBeenCalledWith('peers.vocab');
+  });
+
+  it('marks a storefront as a market app without a Storefront category', () => {
+    const html = renderToStaticMarkup(
+      <InstalledList
+        records={[record({ id: 'peers.storefront', plugin_type: 'storefront', state: 'enabled' })]}
+        running={new Set()} busyId={null} registeringId={null} registeredId={null}
+        onRegister={vi.fn()} onStart={vi.fn()} onStop={vi.fn()}
+        onOpenApplet={vi.fn()}
+      />,
+    );
+    expect(html).toContain('data-pt-market-badge="peers.storefront"');
+    expect(html).toContain('settings.extensions.marketBadge');
+    expect(html).toContain('data-pt-open-applet="peers.storefront"');
+  });
+
+  it('renders a built-in applet with Open only and no lifecycle actions', () => {
+    const html = renderToStaticMarkup(
+      <InstalledList
+        records={[{ ...record({ id: 'peers.note', state: 'enabled' }), builtin: true }]}
+        running={new Set()} busyId={null} registeringId={null} registeredId={null}
+        onRegister={vi.fn()} onStart={vi.fn()} onStop={vi.fn()}
+        onOpenApplet={vi.fn()}
+        onRequestUninstall={vi.fn()} onConfirmUninstall={vi.fn()}
+      />,
+    );
+    expect(html).toContain('data-pt-open-applet="peers.note"');
+    expect(html).toContain('data-pt-builtin-badge="peers.note"');
+    expect(html).not.toContain('data-pt-register-station="peers.note"');
+    expect(html).not.toContain('data-pt-uninstall="peers.note"');
+    expect(html).not.toContain('data-pt-state-toggle="peers.note"');
   });
 });
 

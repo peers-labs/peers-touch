@@ -22,7 +22,7 @@
 | 一级 rail 图标（chat/agent/moments/market/Peer/通知/设置，硬编码数组） | 导航贡献 | `ep.ui.rail.item` | B0 | 宿主项内建为内置贡献；插件可新增；Pin 区成为用户态排序而非协议 |
 | 设置页分区 | 设置贡献 | `ep.ui.settings.section` | B0/B1 | 分区注册表化；插件设置由 configSchema 渲染 |
 | 插件市场/启动器（prototype + 设计） | 分发/管理 UI | 消费 Plugin Registry | — | 商店仍 applet/agent 两类；plane 决定可见性 |
-| Applet（Note/Atelier、Lynx、Bridge/Gateway） | 沙箱 UI 应用 | `ep.ui.surface` / `ep.applet` | B1 | 直接作为 B1 参考实现，纳入统一清单/签名 |
+| Applet（Note、Lynx、Bridge/Gateway） | 沙箱 UI 应用 | `ep.ui.surface` / `ep.applet` | B1 | 直接作为 B1 参考实现，纳入统一清单/签名 |
 | Skill 市场 + `SKILL.md` + skills_market 验签 | 技能贡献 | `ep.agent.skill` | B0（+受控脚本） | 收编为 signed-catalog 源；正文/资源经 SkillPackage 下发 |
 | MCP 客户端/设置 | 外部工具协议 | `ep.agent.tool` | B2（MCP） | 不另造工具协议；MCP server 即工具贡献 |
 | Knowledge / RAG | 知识贡献 | `ep.agent.knowledge` | B0+索引 | 清单化资源/来源/版本 |

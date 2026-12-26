@@ -3,7 +3,7 @@
   "status": "PROPOSED",
   "claimScope": "TYPED_CONSTRAINT_AND_MAPPING_REVIEW_ONLY",
   "sourceBasisRef": "source-basis.json",
-  "sourceBasisDigest": "sha256:1fe1964116ce805efa57a018d2bf75ea253f0bb9ac054f44da42ba4b80217267",
+  "sourceBasisDigest": "sha256:3dcf29de4b11bbf1a02c3c763982ae23807b17db010a6fedac012d93eb1f6ed6",
   "catalogBindings": [
     {
       "catalogId": "ui.family.a",

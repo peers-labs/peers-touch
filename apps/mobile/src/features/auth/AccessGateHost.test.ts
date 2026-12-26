@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { UIProvider } from '@peers-touch/ui';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { AccessGateHost, authStationLabel } from './AccessGateHost';
@@ -76,6 +77,25 @@ describe('AccessGateHost schema gate surface', () => {
 });
 
 describe('AccessGateHost advertised credential gating', () => {
+  it('uses a single picker and local removal action regardless of history size', () => {
+    const login = action('auth.password', 'ACCESS_GATE_TYPE_AUTH_LOGIN', 'submit_login');
+    const rememberedAccounts = Array.from({ length: 12 }, (_, index) => ({
+      email: `member${index}@example.test`,
+      displayName: `Member ${index}`,
+      lastUsedAt: 12 - index,
+      ptid: `member-${index}`,
+      stationPeerId: 'station-peer',
+      stationUrl: 'https://station.example',
+    }));
+
+    const markup = renderGate([login], { rememberedAccounts, onForgetAccount: vi.fn() });
+    expect(markup.match(/role="combobox"/g)).toHaveLength(1);
+    expect(markup).toContain('auth.account.forget');
+    expect(markup).toContain('value="member0@example.test"');
+    expect(markup).not.toContain('member11@example.test');
+    expect(renderGate([login], { onForgetAccount: vi.fn() })).not.toContain('auth.account.forget');
+  });
+
   it('renders email-only and OAuth-only Station advertisements independently', () => {
     const emailMarkup = renderGate([
       action('auth.password', 'ACCESS_GATE_TYPE_AUTH_LOGIN', 'submit_login'),
@@ -281,7 +301,7 @@ function renderGate(
   alternativeActions: AccessGateAction[],
   overrides: Partial<Parameters<typeof AccessGateHost>[0]> = {},
 ): string {
-  return renderToStaticMarkup(createElement(AccessGateHost, {
+  return renderToStaticMarkup(createElement(UIProvider, null, createElement(AccessGateHost, {
     decision: loginDecision(alternativeActions),
     stationLabel: 'Station',
     stationUrl: 'https://station.example',
@@ -294,7 +314,7 @@ function renderGate(
     onInviteCode: vi.fn().mockResolvedValue(undefined),
     onSchemaSubmit: vi.fn().mockResolvedValue(undefined),
     ...overrides,
-  }));
+  })));
 }
 
 function loginDecision(alternativeActions: AccessGateAction[]): AccessDecision {

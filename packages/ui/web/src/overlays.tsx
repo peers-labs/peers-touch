@@ -1,12 +1,13 @@
 import {
-  Children, Fragment, cloneElement, forwardRef, isValidElement, useCallback, useEffect, useId, useLayoutEffect, useRef, useState,
+  Children, Fragment, cloneElement, forwardRef, isValidElement, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState,
   type CSSProperties, type HTMLAttributes, type ReactElement, type ReactNode, type Ref,
 } from 'react';
 import { createPortal } from 'react-dom';
-import type { DismissReason, MenuAction, OverlayPlacement } from '@peers-touch/ui-contracts';
+import type { ActionTone, DismissReason, MenuAction, OverlayPlacement } from '@peers-touch/ui-contracts';
 import { nextEnabledIndex, asActionTone } from '@peers-touch/ui-semantics';
 import { useOverlayHost } from './provider';
 import { useInputFocusPolicy } from './focus';
+import { RetainedOverlayVisibility } from './retained-overlay-frame';
 
 /** Re-exported so consumers can type menu action arrays from the package entry
  *  without taking a direct dependency on @peers-touch/ui-contracts. */
@@ -97,6 +98,15 @@ interface OverlayLayerProps extends Omit<HTMLAttributes<HTMLDivElement>, 'childr
   /** For side placements, center the popup on the anchor's cross-axis center
    *  (so a tall card shares the horizontal centerline of a dot column). */
   centerAlong?: boolean;
+  /** Side-placement cross-axis alignment. `start` top-aligns, `end`
+   *  bottom-aligns; `auto` starts aligned and switches to end when the popup
+   *  would overflow the clip frame's bottom edge (e.g. rail hover cards for
+   *  rows near the window bottom). */
+  crossAlign?: 'start' | 'end' | 'auto';
+  /** Ignore the nearest overflow/clip ancestor and clamp against the viewport.
+   *  Needed for pointer-only rail flyouts whose anchor sits inside a scroll
+   *  container that would otherwise force the popup to overlap its anchor. */
+  escapeClip?: boolean;
   onDismiss: (reason: DismissReason, preserveFocus?: boolean) => void;
   label?: string;
   labelledBy?: string;
@@ -116,12 +126,14 @@ interface OverlayLayerProps extends Omit<HTMLAttributes<HTMLDivElement>, 'childr
   returnFocus?: () => HTMLElement | null;
 }
 function OverlayLayer({
-  children, open, kind, anchor, positionAnchor, gap = 4, anchorPoint, placement = 'bottom', inputMode = 'keyboard', overlapAnchor = false, centerAlong = false, onDismiss,
+  children, open, kind, anchor, positionAnchor, gap = 4, anchorPoint, placement = 'bottom', inputMode = 'keyboard', overlapAnchor = false, centerAlong = false, crossAlign = 'start', escapeClip = false, onDismiss,
   label, labelledBy, describedBy, className = '', style, dismissOutside = true, arrow = false, arrowOffset,
   returnFocus, id: providedId, ...rootAttributes
 }: OverlayLayerProps) {
   const host = useOverlayHost();
   const inputFocus = useInputFocusPolicy();
+  const ownerVisible = useContext(RetainedOverlayVisibility);
+  const portalFrame = useRef<HTMLDivElement>(null);
   const generatedId = useId();
   const id = providedId ?? generatedId;
   const root = useRef<HTMLDivElement>(null);
@@ -135,6 +147,8 @@ function OverlayLayer({
   const [arrowAlong, setArrowAlong] = useState<number | undefined>(undefined);
   useLayoutEffect(() => {
     if (!open || !host.element) return;
+    const frame = portalFrame.current;
+    if (frame?.hidden || ownerVisible?.() === false) return;
     const hostEl = host.element;
     const doc = hostEl.ownerDocument;
     const win = doc.defaultView!;
@@ -150,6 +164,31 @@ function OverlayLayer({
       const cb = fixedContainingBlock(hostEl, win);
       const va = anchorPoint ? {left:anchorPoint.x,right:anchorPoint.x,top:anchorPoint.y,bottom:anchorPoint.y} : geometryAnchor.getBoundingClientRect();
       const a = { left: va.left - cb.x, right: va.right - cb.x, top: va.top - cb.y, bottom: va.bottom - cb.y };
+      // A hidden (display:none / Activity-suspended) anchor reports a zero
+      // rect. Clamping its popup would strand it at the viewport origin, so
+      // close it instead of painting at the top-left. Detect actual hiding via
+      // computed style/hidden ancestry rather than the zero rect itself:
+      // jsdom never lays out, so every rect is zero there. anchorPoint callers
+      // legitimately supply a zero-size point; their geometry anchor is the
+      // real element, so this guard only applies to element rects.
+      if (!anchorPoint) {
+        const anchorStyle = win.getComputedStyle(geometryAnchor);
+        let anchorHidden = anchorStyle.visibility === 'hidden';
+        // An ancestor hidden via display:none leaves the child's own computed
+        // display as block, so walk the element chain.
+        let node: HTMLElement | null = geometryAnchor;
+        while (!anchorHidden && node) {
+          if (node.hasAttribute('hidden') || win.getComputedStyle(node).display === 'none') {
+            anchorHidden = true;
+            break;
+          }
+          node = node.parentElement;
+        }
+        if (anchorHidden) {
+          dismiss.current('outside');
+          return;
+        }
+      }
       // Entrance transforms change painted bounds, not the layout footprint.
       const r = { width: root.current.offsetWidth, height: root.current.offsetHeight };
       let left = a.left, top = a.bottom + gap;
@@ -170,8 +209,9 @@ function OverlayLayer({
       }
       // Clamp inside the anchor's clip frame when one exists (also rebased to
       // the containing-block space); otherwise the containing block itself is
-      // the bound.
-      const vf = nearestClipFrame(geometryAnchor, win);
+      // the bound. Pointer-only rail flyouts opt out via escapeClip so a scroll
+      // container cannot pull the card back over its anchor.
+      const vf = escapeClip ? null : nearestClipFrame(geometryAnchor, win);
       const clip = vf
         ? { left: Math.max(0, vf.left - cb.x), right: Math.min(cb.w, vf.right - cb.x),
             top: Math.max(0, vf.top - cb.y), bottom: Math.min(cb.h, vf.bottom - cb.y) }
@@ -182,6 +222,16 @@ function OverlayLayer({
       // Flip above the trigger when opening below would leave the visible box.
       const minTop = Math.max(gap, clip.top + gap);
       const maxViewTop = Math.min(cb.h, clip.bottom) - r.height - gap;
+      const sidePlacement = placement === 'left' || placement === 'left-bottom'
+        || placement === 'right' || placement === 'right-bottom';
+      if (!centerAlong && sidePlacement && crossAlign !== 'start') {
+        // `end` always bottom-aligns; `auto` bottom-aligns only when the
+        // start-aligned card would cross the clip frame's bottom edge.
+        const startTop = edgeBottom ? a.bottom - r.height : a.top;
+        const wantEnd = crossAlign === 'end'
+          || (crossAlign === 'auto' && startTop + r.height + gap > clip.bottom);
+        if (wantEnd) top = a.bottom - r.height;
+      }
       if (top > maxViewTop) {
         const above = a.top - r.height - gap;
         if (!edgeBottom && above >= minTop) top = above;
@@ -321,6 +371,13 @@ function OverlayLayer({
       doc.removeEventListener('scroll', positionPopup, true);
       doc.removeEventListener('keydown', keydown, true);
       doc.removeEventListener('pointerdown', pointerdown, true);
+      if (frame && ownerVisible?.() === false) {
+        // Activity hides the page DOM, not the contents of the shared portal.
+        // Remove the hit targets before painting, even if a controlled close is deferred.
+        frame.hidden = true;
+        dismiss.current('outside', true);
+        return;
+      }
       if (kind !== 'tooltip' && (modal || inputMode === 'keyboard')) {
         if (focusDestination.current) host.restoreFocus(() => {
           const destination = focusDestination.current?.();
@@ -340,7 +397,7 @@ function OverlayLayer({
         });
       }
     };
-  }, [open, host, id, modal, anchor, positionAnchor, gap, anchorPoint, placement, kind, inputMode, inputFocus, dismissOutside, arrow, arrowOffset]);
+  }, [open, host, id, modal, anchor, positionAnchor, gap, anchorPoint, placement, kind, inputMode, inputFocus, dismissOutside, arrow, arrowOffset, ownerVisible]);
   if (!open || !host.element) return null;
   const sidePlacement = placement === 'left' || placement === 'left-bottom'
     || placement === 'right' || placement === 'right-bottom';
@@ -355,31 +412,30 @@ function OverlayLayer({
   const surfacePosition: CSSProperties = arrow
     ? Object.fromEntries(Object.entries(position).filter(([key]) => key !== 'left' && key !== 'top'))
     : position;
+  // Modals are centered by the `.pt-modal-layer` flex rules and never run the
+  // anchor-position math above; they must not inherit the pre-position
+  // `visibility:hidden` gate that applies to anchored popovers/menus.
+  const positioned = modal || position.left !== undefined;
   const surface = (
     <div {...rootAttributes} ref={root} id={id} className={`pt-overlay pt-${kind} ${arrow ? 'pt-overlay--with-arrow' : ''} ${className}`}
       data-placement={placement}
       role={modal ? 'dialog' : kind === 'menu' ? 'menu' : kind === 'tooltip' ? 'tooltip' : undefined}
       aria-modal={modal || undefined} aria-label={label} aria-labelledby={labelledBy} aria-describedby={describedBy}
-      tabIndex={kind === 'tooltip' ? undefined : -1} style={{ ...surfacePosition, ...style }}>{children}</div>
+      tabIndex={kind === 'tooltip' ? undefined : -1} style={{ ...surfacePosition, ...style, visibility: positioned ? undefined : 'hidden' }}>{children}</div>
   );
   // With an arrow, wrap the surface in an unclipped positioned layer so the
   // caret can protrude outside the scroll-clipped panel without being cut.
-  if (arrow) {
-    const { left, top, maxWidth } = position as CSSProperties;
-    const wrap = (
-      <div className="pt-overlay-anchor" style={{ left, top, maxWidth }}>
-        {arrowEl}{surface}
-      </div>
-    );
-    return createPortal(modal ? <div className={`pt-modal-layer pt-${kind}-layer`}
-      onPointerDown={event => {
-        if (event.target === event.currentTarget && dismissOutside && host.isTop(id)) dismiss.current('outside');
-      }}>{wrap}</div> : wrap, host.element);
-  }
-  return createPortal(modal ? <div className={`pt-modal-layer pt-${kind}-layer`}
+  const { left, top, maxWidth } = position;
+  const positionedSurface = arrow
+    ? <div className="pt-overlay-anchor" style={{ left, top, maxWidth, visibility: positioned ? undefined : 'hidden' }}>{arrowEl}{surface}</div>
+    : surface;
+  const layer = modal ? <div className={`pt-modal-layer pt-${kind}-layer`}
     onPointerDown={event => {
       if (event.target === event.currentTarget && dismissOutside && host.isTop(id)) dismiss.current('outside');
-    }}>{surface}</div> : surface, host.element);
+    }}>{positionedSurface}</div> : positionedSurface;
+  return createPortal(ownerVisible
+    ? <div ref={portalFrame} className="pt-retained-overlay">{layer}</div>
+    : layer, host.element);
 }
 interface TriggerEvents extends HTMLAttributes<HTMLElement> {
   ref?: Ref<HTMLElement>;
@@ -435,6 +491,10 @@ export interface PopoverProps {
   overlapAnchor?: boolean;
   /** Center the popup on the anchor cross-axis for side placements. */
   centerAlong?: boolean;
+  /** Ignore overflow/clip ancestors and clamp against the viewport. Use for
+   *  header dropdowns anchored inside an overflow-hidden gantry band so the
+   *  popup drops below the band instead of being clamped over the trigger. */
+  escapeClip?: boolean;
   gap?: number;
   /** Show a caret pointing at the owner. */
   arrow?: boolean;
@@ -446,13 +506,14 @@ export interface PopoverProps {
   returnFocus?: () => HTMLElement | null;
 }
 export function Popover({ children, content, open: controlled, onOpenChange, placement, positionAnchor, gap,
-  label, className, density, appearance = 'raised', inputMode: controlledInputMode, returnFocus, overlapAnchor, centerAlong, arrow, arrowOffset }: PopoverProps) {
+  label, className, density, appearance = 'raised', inputMode: controlledInputMode, returnFocus, overlapAnchor, centerAlong, escapeClip, arrow, arrowOffset }: PopoverProps) {
   const [local, setLocal] = useState(false), open = controlled ?? local;
   const toggle = (value: boolean) => { setLocal(value); onOpenChange?.(value); };
   const { trigger, anchor, focusTrigger, inputMode } = useTrigger(children, open, toggle, 'popover');
   const host = useOverlayHost();
   return <>{trigger}<OverlayLayer open={open} kind="popover" anchor={anchor} positionAnchor={positionAnchor} placement={placement}
-    gap={gap} overlapAnchor={overlapAnchor} centerAlong={centerAlong} arrow={arrow} arrowOffset={arrowOffset}
+    gap={gap} overlapAnchor={overlapAnchor} centerAlong={centerAlong} escapeClip={escapeClip}
+    arrow={arrow} arrowOffset={arrowOffset}
     inputMode={controlledInputMode ?? inputMode}
     returnFocus={returnFocus}
     label={label} className={className} data-density={density} data-appearance={appearance}
@@ -462,6 +523,73 @@ export function Popover({ children, content, open: controlled, onOpenChange, pla
         host.restoreFocus(returnFocus ? () => returnFocus() ?? focusTrigger() : focusTrigger);
       }
     }}>{content}</OverlayLayer></>;
+}
+export interface PopconfirmProps {
+  children: ReactNode;
+  /** Single-line confirmation question. */
+  title: ReactNode;
+  /** Optional supporting detail rendered below the title. */
+  description?: ReactNode;
+  confirmLabel: string;
+  cancelLabel: string;
+  /** Stable action-id prefix for the confirm/cancel buttons and probe selectors. */
+  actionId: string;
+  /** Semantic tone of the commitment button; delete confirmations default danger. */
+  tone?: ActionTone;
+  onConfirm: () => unknown | Promise<unknown>;
+  onCancel?: () => void;
+  placement?: OverlayPlacement;
+  arrow?: boolean;
+}
+/** Inline confirmation popover for a scoped, reversible-row action such as
+ *  delete. The panel reuses the shared Popover overlay, focus restoration and
+ *  Button grammar; pages never hand-roll confirmation chrome. */
+export function Popconfirm({ children, title, description, confirmLabel, cancelLabel, actionId,
+  tone = 'danger', onConfirm, onCancel, placement = 'top', arrow = true }: PopconfirmProps) {
+  const [open, setOpen] = useState(false);
+  const [pending, setPending] = useState(false);
+  const [failure, setFailure] = useState('');
+  const close = (canceled: boolean) => {
+    if (pending) return;
+    setOpen(false);
+    setFailure('');
+    if (canceled) onCancel?.();
+  };
+  return <Popover
+    open={open}
+    onOpenChange={next => { if (!next) close(true); else setOpen(true); }}
+    placement={placement}
+    arrow={arrow}
+    label={typeof title === 'string' ? title : undefined}
+    className="pt-popconfirm"
+    content={
+      <div className="pt-popconfirm-body" role="group" aria-label={typeof title === 'string' ? title : undefined}>
+        <div className="pt-popconfirm-title">{title}</div>
+        {description ? <div className="pt-popconfirm-description">{description}</div> : null}
+        {failure ? <div role="alert" className="pt-popconfirm-error">{failure}</div> : null}
+        <div className="pt-popconfirm-actions">
+          <Button actionId={`${actionId}.cancel`} label={cancelLabel} emphasis="secondary"
+            availability={pending ? { kind: 'disabled', reason: 'Confirmation is running' } : undefined}
+            onActivate={() => close(true)} />
+          <Button actionId={actionId} label={confirmLabel} emphasis="primary" tone={tone}
+            execution={pending ? 'pending' : 'idle'}
+            onActivate={async () => {
+              setPending(true);
+              setFailure('');
+              try {
+                await onConfirm();
+                setOpen(false);
+              } catch (error) {
+                setFailure(error instanceof Error ? error.message : String(error));
+              } finally {
+                setPending(false);
+              }
+            }} />
+        </div>
+      </div>
+    }>
+    {children}
+  </Popover>;
 }
 export interface MenuEntry extends Omit<MenuAction,'label'|'onActivate'> {
   label: ReactNode; leading?: ReactNode; kind?: 'action'|'separator';
@@ -495,6 +623,7 @@ export function Menu({ actions, ...props }: MenuProps) {
   return <>{trigger}<OverlayLayer open={open} kind="menu" anchor={anchor} inputMode={inputMode}
     data-menu-sizing={props.contentFrame ? 'custom' : 'content'}
     placement={props.placement} anchorPoint={props.anchorPoint} label={props.label} className={props.className}
+    escapeClip={props.escapeClip}
     arrow={props.arrow} arrowOffset={props.arrowOffset}
     onDismiss={(reason, preserveFocus) => close(reason !== 'outside' && !preserveFocus)}>
     {(() => {const content=<div ref={menu} onKeyDown={event => {
@@ -536,6 +665,10 @@ export interface TooltipProps extends HTMLAttributes<HTMLSpanElement> {
   arrow?: boolean;
   /** Explicit along-edge caret offset; defaults to the anchor center. */
   arrowOffset?: number;
+  /** Side-placement cross-axis alignment (see OverlayLayer). */
+  crossAlign?: 'start' | 'end' | 'auto';
+  /** Allow the tooltip to escape an overflow/clip ancestor (see OverlayLayer). */
+  escapeClip?: boolean;
 }
 // Popover/Menu inject an anchor ref and activation props onto their single
 // trigger child. Tooltip must forward that contract to its anchor span —
@@ -544,7 +677,7 @@ export interface TooltipProps extends HTMLAttributes<HTMLSpanElement> {
 // injected onClick and the panel has no anchor). Mirrors Badge's spread.
 export const Tooltip = forwardRef<HTMLSpanElement, TooltipProps>(function Tooltip(
   { children, label, placement, className, onFocus, onBlur, onClick, onKeyDown,
-    onPointerEnter, onPointerLeave, open: controlled, anchorPoint, contentClassName, gap, arrow, arrowOffset, ...props },
+    onPointerEnter, onPointerLeave, open: controlled, anchorPoint, contentClassName, gap, arrow, arrowOffset, crossAlign, escapeClip, ...props },
   forwardedRef,
 ) {
   const [localOpen, setOpen] = useState(false), [anchor, setAnchor] = useState<HTMLElement | null>(null);
@@ -571,6 +704,7 @@ export const Tooltip = forwardRef<HTMLSpanElement, TooltipProps>(function Toolti
     onKeyDown={onKeyDown}>
     {trigger}<OverlayLayer id={tooltipId} open={open} kind="tooltip" anchor={anchor} anchorPoint={anchorPoint}
       placement={placement} gap={gap} className={contentClassName} arrow={arrow} arrowOffset={arrowOffset}
+      crossAlign={crossAlign} escapeClip={escapeClip}
       onDismiss={() => setOpen(false)}>
       {label}
     </OverlayLayer>
@@ -604,15 +738,28 @@ export function Dialog({ title, description, footer, children, width = 520, clos
     {companion && <aside className="pt-dialog-companion">{companion}</aside>}
   </OverlayLayer>;
 }
-export interface DrawerProps extends DialogProps { side?: 'left' | 'right' | 'bottom'; extra?: ReactNode }
+export interface DrawerProps extends Omit<DialogProps, 'title'> {
+  side?: 'left' | 'right' | 'bottom';
+  extra?: ReactNode;
+  title?: ReactNode;
+  /** Render the built-in close button. Set false when the drawer content owns
+   *  its own header and close control (e.g. a product-specific header). */
+  closable?: boolean;
+}
 export function Drawer({ title, description, footer, children, width = 420, side = 'right', extra,
-  closeLabel = 'Close', contentStyle, ...props }: DrawerProps) {
+  closable = true, closeLabel = 'Close', contentStyle, ...props }: DrawerProps) {
   const titleId = useId();
+  const hasHeader = closable || title !== undefined || description !== undefined || extra !== undefined;
   return <OverlayLayer {...props} kind="drawer" labelledBy={titleId}
     className={`pt-drawer-${side} ${props.className ?? ''}`} style={{ width: side === 'bottom' ? '100%' : width, ...props.style }}>
-    <header className="pt-dialog-header"><h2 id={titleId}>{title}</h2>{extra}
-      <IconButton actionId="drawer.close" iconId="close" label={closeLabel} emphasis="quiet"
-        onActivate={() => props.onDismiss('close')} /></header>
+    {hasHeader && (
+      <header className="pt-dialog-header"><h2 id={titleId}>{title}</h2>{extra}
+        {closable && (
+          <IconButton actionId="drawer.close" iconId="close" label={closeLabel} emphasis="quiet"
+            onActivate={() => props.onDismiss('close')} />
+        )}
+      </header>
+    )}
     {description}<div className="pt-dialog-body" style={contentStyle}>{children}</div>
     {footer && <footer className="pt-dialog-footer">{footer}</footer>}
   </OverlayLayer>;

@@ -12,16 +12,16 @@ next-review: 2027-03-07
 
 Components should implement Peers Touch identity, not expose raw defaults from a UI library.
 
-Desktop uses LobeUI first. antd may be used when necessary, but it must be visually normalized into this contract.
+`@peers-touch/ui` and `@peers-touch/ui-composite` are the only component implementations for product surfaces and prototypes. antd, `@ant-design/*`, `@lobehub/ui` and `antd-style` are removed; do not reintroduce them. Visual theming goes through `--pt-*` tokens, never library defaults or app-layer overrides.
 
 ## 2. Component Priority
 
 Implementation order:
 
-1. Use existing project component that already follows UI Identity.
-2. Use LobeUI primitive and map it to UI Identity tokens.
-3. Use antd only when LobeUI lacks the required behavior.
-4. Create a module component if the pattern recurs within one module.
+1. Use existing `@peers-touch/ui` or `@peers-touch/ui-composite` component that already follows UI Identity.
+2. Use an existing project/module component that follows UI Identity.
+3. When the canonical package lacks required behavior, extend it once in `packages/ui` (variant/prop plus contract and tests); pages compose the new primitive and never fork an "almost the same" copy.
+4. Create a module component only when the pattern is module-specific.
 5. Before a second module or client form implements the same entity/pattern,
    extract its canonical shared semantics.
 6. Share the React component only when anatomy and interaction are independent

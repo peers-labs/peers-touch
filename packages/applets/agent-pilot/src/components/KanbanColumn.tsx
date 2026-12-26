@@ -2,11 +2,10 @@
  * Agent Pilot — Kanban column (droppable)
  */
 import { useDroppable } from '@dnd-kit/core';
-import { theme, Button } from 'antd';
+import { Button, Tag } from '@peers-touch/ui';
 import { Plus } from 'lucide-react';
-import type { ProjectStatus } from '../types';
+import type { ProjectStatus, Issue } from '../types';
 import { IssueCard } from './IssueCard';
-import type { Issue } from '../types';
 
 interface Props {
   status: ProjectStatus;
@@ -16,7 +15,6 @@ interface Props {
 }
 
 export function KanbanColumn({ status, issues, onAddIssue, onIssueClick }: Props) {
-  const { token } = theme.useToken();
   const { setNodeRef, isOver } = useDroppable({
     id: status.id,
   });
@@ -27,10 +25,10 @@ export function KanbanColumn({ status, issues, onAddIssue, onIssueClick }: Props
       style={{
         flex: '0 0 280px',
         minWidth: 280,
-        background: isOver ? token.colorFillQuaternary : token.colorFillTertiary,
-        borderRadius: token.borderRadiusLG,
+        background: isOver ? 'var(--pt-primarySubtle)' : 'var(--pt-subtle)',
+        borderRadius: 'var(--pt-radius-lg)',
         padding: 12,
-        border: `2px dashed ${isOver ? token.colorPrimary : 'transparent'}`,
+        border: `2px dashed ${isOver ? 'var(--pt-primary)' : 'transparent'}`,
         transition: 'all 0.15s',
       }}
     >
@@ -41,7 +39,7 @@ export function KanbanColumn({ status, issues, onAddIssue, onIssueClick }: Props
           justifyContent: 'space-between',
           marginBottom: 12,
           paddingBottom: 8,
-          borderBottom: `1px solid ${token.colorBorderSecondary}`,
+          borderBottom: '1px solid var(--pt-border)',
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -50,29 +48,20 @@ export function KanbanColumn({ status, issues, onAddIssue, onIssueClick }: Props
               width: 8,
               height: 8,
               borderRadius: '50%',
-              background: status.color || token.colorPrimary,
+              background: status.color || 'var(--pt-primary)',
             }}
           />
           <span style={{ fontWeight: 600, fontSize: 14 }}>{status.name}</span>
-          <span
-            style={{
-              fontSize: 12,
-              color: token.colorTextSecondary,
-              background: token.colorFillSecondary,
-              padding: '2px 6px',
-              borderRadius: 4,
-            }}
-          >
-            {issues.length}
-          </span>
+          <Tag style={{ fontSize: 12 }}>{issues.length}</Tag>
         </div>
         {onAddIssue && (
           <Button
-            type="text"
-            size="small"
-            icon={<Plus size={14} />}
-            onClick={() => onAddIssue(status.id)}
+            actionId={`kanban.add-issue-${status.id}`}
+            emphasis="quiet"
+            density="compact"
+            leading={<Plus size={14} />}
             aria-label="Add issue"
+            onActivate={() => onAddIssue(status.id)}
           />
         )}
       </div>

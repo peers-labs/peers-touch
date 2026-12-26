@@ -12,10 +12,7 @@ package dashboard
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"fmt"
-	"os"
 	"sync"
 	"time"
 
@@ -27,7 +24,6 @@ import (
 	"github.com/peers-labs/peers-touch/station/app/subserver/dashboard/domain"
 	"github.com/peers-labs/peers-touch/station/app/subserver/dashboard/infrastructure"
 	federationdomain "github.com/peers-labs/peers-touch/station/app/subserver/federation/domain"
-	coreauth "github.com/peers-labs/peers-touch/station/frame/core/auth"
 	log "github.com/peers-labs/peers-touch/station/frame/core/logger"
 	"github.com/peers-labs/peers-touch/station/frame/core/option"
 	nativefed "github.com/peers-labs/peers-touch/station/frame/core/plugin/native/federation"
@@ -61,17 +57,19 @@ type subServer struct {
 	db *gorm.DB
 
 	// Application services (DDD application layer)
-	authSvc       *application.AuthService
-	overviewSvc   *application.OverviewService
-	actorsSvc     *application.ActorService
-	chatDebugSvc  *application.ChatDebugService
-	storageSvc    *application.StorageService
-	nodesSvc      *application.NodesService
-	ossSvc        *application.OSSService
-	aiSvc         agentservice.ProviderManagementPort
-	pluginSvc     providerplugin.ControlPort
-	agentHooks    agentservice.StationAgentHookManagement
-	federationSvc federationdomain.ManagementPort
+	auditSvc       *application.AuditService
+	ownerChecker   OwnerChecker
+	overviewSvc    *application.OverviewService
+	actorsSvc      *application.ActorService
+	maintenanceSvc *application.ActorMaintenanceService
+	chatDebugSvc   *application.ChatDebugService
+	storageSvc     *application.StorageService
+	nodesSvc       *application.NodesService
+	ossSvc         *application.OSSService
+	aiSvc          agentservice.ProviderManagementPort
+	pluginSvc      providerplugin.ControlPort
+	agentHooks     agentservice.StationAgentHookManagement
+	federationSvc  federationdomain.ManagementPort
 
 	// Infrastructure repositories (DDD infrastructure layer)
 	auditRepo infrastructure.AuditRepository
@@ -124,36 +122,18 @@ func (s *subServer) Init(ctx context.Context, opts ...option.Option) error {
 	}
 	s.db = rds
 
-	// Auto-migrate dashboard-specific tables
-	if err := infrastructure.MigrateDashboardPTIDColumn(rds); err != nil {
-		s.status = server.StatusError
-		return err
-	}
-	if err := rds.AutoMigrate(&domain.DashboardAdmin{}, &domain.DashboardSession{}, &domain.DashboardAuditLog{}); err != nil {
+	// Auto-migrate dashboard-specific tables. The legacy dashboard_admins
+	// and dashboard_sessions tables are no longer managed by this subserver;
+	// identity lives on the Station actor plane plus the owner roster.
+	if err := rds.AutoMigrate(&domain.DashboardAuditLog{}); err != nil {
 		s.status = server.StatusError
 		return fmt.Errorf("[dashboard] auto-migrate failed: %w", err)
-	}
-
-	// Resolve JWT secret — prefer config, fall back to env var, then random
-	jwtSecret := cfg.Peers.Dashboard.JWTSecret
-	if jwtSecret == "" {
-		jwtSecret = deriveFallbackSecret(ctx)
-	}
-
-	// Parse session TTL
-	sessionTTL := 24 * time.Hour
-	if cfg.Peers.Dashboard.SessionTTL != "" {
-		if d, err := time.ParseDuration(cfg.Peers.Dashboard.SessionTTL); err == nil {
-			sessionTTL = d
-		}
 	}
 
 	// ---------------------------------------------------------------------------
 	// DDD wiring: infrastructure → application
 	// ---------------------------------------------------------------------------
 
-	adminRepo := infrastructure.NewAdminRepository(rds)
-	sessionRepo := infrastructure.NewSessionRepository(rds)
 	auditRepo := infrastructure.NewAuditRepository(rds)
 	actorQueryRepo := infrastructure.NewActorQueryRepository(rds)
 	storageRepo := infrastructure.NewStorageRepository(rds)
@@ -163,15 +143,11 @@ func (s *subServer) Init(ctx context.Context, opts ...option.Option) error {
 
 	s.auditRepo = auditRepo
 
-	// Build the framework-level JWT provider once and hand it
-	// to AuthService. Doing it here (rather than inside
-	// NewAuthService) keeps `application/` decoupled from
-	// configuration: the secret + TTL only ever cross the
-	// dashboard boundary at this single line.
-	jwtProvider := coreauth.NewJWTProvider(jwtSecret, sessionTTL)
-	s.authSvc = application.NewAuthService(adminRepo, sessionRepo, auditRepo, jwtProvider, sessionTTL)
+	s.auditSvc = application.NewAuditService(auditRepo)
+	s.ownerChecker = newDefaultOwnerChecker()
 	s.overviewSvc = application.NewOverviewService(actorQueryRepo, auditRepo, nil)
 	s.actorsSvc = application.NewActorService(actorQueryRepo)
+	s.maintenanceSvc = application.NewActorMaintenanceService(infrastructure.NewActorMaintenanceStore(rds))
 	s.chatDebugSvc = application.NewChatDebugService(rds)
 	s.storageSvc = application.NewStorageService(storageRepo)
 	s.nodesSvc = application.NewNodesService(nodesRepo, nil)
@@ -182,14 +158,6 @@ func (s *subServer) Init(ctx context.Context, opts ...option.Option) error {
 	if s.registry != nil {
 		s.overviewSvc.SetRegistry(s.registry)
 		s.nodesSvc.SetRegistry(s.registry)
-	}
-
-	// Bootstrap the super user if configured
-	superUser := cfg.Peers.Dashboard.SuperUser
-	if superUser.Username != "" && superUser.Password != "" {
-		if err := s.authSvc.EnsureSuperUser(ctx, superUser.Username, superUser.Password); err != nil {
-			log.Errorf(ctx, "[dashboard] failed to ensure super user: %v", err)
-		}
 	}
 
 	log.Infof(ctx, "[dashboard] subserver initialised (DDD architecture)")
@@ -303,10 +271,10 @@ func (s *subServer) Address() server.SubserverAddress {
 
 // Handlers returns the HTTP handlers registered by this SubServer.
 // Returns nil when the dashboard is disabled.
-// API handlers are registered first, followed by embedded static file handlers
-// for serving the frontend SPA from the Go binary.
+// The legacy embedded antd SPA was removed; the dashboard UI ships only as
+// the peers.dashboard applet, while the JSON API handlers remain here.
 func (s *subServer) Handlers() []server.Handler {
-	if s.disabled || s.authSvc == nil {
+	if s.disabled || s.db == nil {
 		return nil
 	}
 
@@ -316,9 +284,6 @@ func (s *subServer) Handlers() []server.Handler {
 	handlers = append(handlers, h.pluginHandlers()...)
 	handlers = append(handlers, h.agentHookHandlers()...)
 	handlers = append(handlers, h.federationHandlers()...)
-
-	// Append embedded static file serving handlers (SPA, assets, favicon).
-	handlers = append(handlers, staticFileHandlers()...)
 
 	return handlers
 }
@@ -341,18 +306,4 @@ func (s *subServer) getConnectionMaterialIssuer() nativeRelay.ConnectionMaterial
 
 func (s *subServer) getAttachmentService() nativeRelay.AttachmentService {
 	return nativeRelay.AttachmentServiceSnapshot()
-}
-
-// deriveFallbackSecret returns a fallback JWT secret derived from environment.
-// If no environment variable is set, a random secret is generated per process
-// lifetime and a warning is logged.
-func deriveFallbackSecret(ctx context.Context) string {
-	if secret := os.Getenv("PEERS_AUTH_SECRET"); secret != "" {
-		return "dashboard-" + secret
-	}
-
-	b := make([]byte, 32)
-	_, _ = rand.Read(b)
-	log.Warnf(ctx, "[dashboard] no jwt_secret configured, using random secret (sessions will NOT survive restart)")
-	return hex.EncodeToString(b)
 }

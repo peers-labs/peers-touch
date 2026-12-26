@@ -1,0 +1,7 @@
+.ptc-agent-profile-navigation {
+  min-width: 0;
+}
+
+.ptc-agent-profile-navigation__panel {
+  padding-block-start: var(--pt-space-md);
+}

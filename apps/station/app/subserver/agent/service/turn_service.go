@@ -100,6 +100,7 @@ type TurnConfig struct {
 	FallbackModel             string // Alternate model for billing/model_not_found fallback recovery.
 	WorkspaceRoot             string
 	WorkspaceReference        string
+	PermissionMode            string // normalized desktop posture; empty = legacy AUTO/MANUAL
 	AuthorizedCapabilities    *AuthorizedCapabilitySet
 	PrecreatedTurnID          string
 	ExistingTurnID            string
@@ -869,6 +870,7 @@ func (s *TurnService) queuedTurnConfig(
 		ExecutionSelection:        cloneExecutionSelection(request.GetExecutionSelection()),
 		Effort:                    request.GetEffort(),
 		ThinkingMode:              domain.ThinkingMode(request.GetThinkingMode()),
+		PermissionMode:            NormalizePermissionMode(request.GetPermissionMode()),
 		ClientCapabilitySessionID: request.GetClientCapabilitySessionId(),
 		RequestedBudgetJSON:       requestedBudgetJSON,
 		Attachments:               request.GetAttachments(),
@@ -4161,6 +4163,7 @@ func (s *TurnService) processToolCalls(
 				BindingRevision: authorized.Binding.GetRevision(),
 				ExecutionOwner:  authorized.Manifest.GetExecutionOwner(),
 				Arguments:       []byte(tc.Arguments),
+				PermissionMode:  config.PermissionMode,
 			})
 		}
 
@@ -4188,6 +4191,8 @@ func (s *TurnService) processToolCalls(
 			StepID:                    config.StepID,
 			ClientCapabilitySessionID: config.ClientCapabilitySessionID,
 			ReadinessSnapshotID:       config.AuthorizedCapabilities.SnapshotID,
+			WorkspaceRoot:             config.WorkspaceRoot,
+			PermissionMode:            config.PermissionMode,
 			Deadline:                  time.Now().UTC().Add(localToolTimeout),
 			Calls:                     proposals,
 		}
@@ -5913,18 +5918,43 @@ func (s *TurnService) ResumeReadyToolContinuation(
 	ctx context.Context,
 	leaseDuration time.Duration,
 ) (resumed bool, resumeErr error) {
+	return s.resumeReadyToolContinuation(ctx, leaseDuration, "")
+}
+
+// resumeReadyToolContinuationForTurn runs one continuation whose claim is
+// scoped to a single delegated child TurnID. It shares the exact claim,
+// receipt, provider and settlement logic of the global worker path.
+func (s *TurnService) resumeReadyToolContinuationForTurn(
+	ctx context.Context,
+	leaseDuration time.Duration,
+	turnID string,
+) (bool, error) {
+	return s.resumeReadyToolContinuation(ctx, leaseDuration, strings.TrimSpace(turnID))
+}
+
+func (s *TurnService) resumeReadyToolContinuation(
+	ctx context.Context,
+	leaseDuration time.Duration,
+	turnScope string,
+) (resumed bool, resumeErr error) {
 	if s.toolDispatch == nil {
 		return false, fmt.Errorf("tool dispatch not configured")
 	}
 	if err := s.toolDispatch.ReconcileExpiredContinuations(ctx); err != nil {
 		return false, err
 	}
-	continuation, err := s.toolDispatch.ClaimReadyContinuation(ctx, leaseDuration)
-	if err == gorm.ErrRecordNotFound {
+	var continuation *persistence.ToolContinuation
+	var claimErr error
+	if turnScope != "" {
+		continuation, claimErr = s.toolDispatch.ClaimReadyContinuationForTurn(ctx, leaseDuration, turnScope)
+	} else {
+		continuation, claimErr = s.toolDispatch.ClaimReadyContinuation(ctx, leaseDuration)
+	}
+	if claimErr == gorm.ErrRecordNotFound {
 		return false, nil
 	}
-	if err != nil {
-		return false, err
+	if claimErr != nil {
+		return false, claimErr
 	}
 	releaseContinuationClaim := true
 	defer func() {
@@ -6794,11 +6824,44 @@ func (s *TurnService) executeDelegation(
 		if err != nil {
 			return childResult, err
 		}
+		// Give the delegated child turn the same durable TaskRun/ExecutionStep
+		// lifecycle as a root chat turn, nested under the parent step. Without
+		// this the child ExecuteTurn would run and persist a turn but leave no
+		// execution-step lineage for the unified work tree to project.
+		if s.chatTaskService != nil {
+			childTaskID, ensureErr := s.chatTaskService.EnsureChatTask(
+				execCtx,
+				config.ActorID,
+				config.AgentID,
+				childConversationID,
+				t.Description,
+				t.Description,
+			)
+			if ensureErr != nil {
+				return childResult, fmt.Errorf("ensure delegated child chat task: %w", ensureErr)
+			}
+			childAuthority, beginErr := s.chatTaskService.BeginChildChatStep(
+				execCtx,
+				childTaskID,
+				config.AgentID,
+				t.Description,
+				config.StepID,
+			)
+			if beginErr != nil {
+				return childResult, fmt.Errorf("begin delegated child step: %w", beginErr)
+			}
+			childConfig.TaskID = childTaskID
+			childConfig.StepID = childAuthority.StepID
+			childConfig.ExecutorLeaseID = childAuthority.LeaseID
+			childConfig.LeaseFencingToken = childAuthority.FencingToken
+		}
 
 		childInput := fmt.Sprintf("You are a delegated sub-agent. Your task:\n\n%s\n\n"+
+			"Your stable agent id for tool `agent_id` arguments is %q. "+
+			"Always pass this exact id; never use the product name.\n"+
 			"Available tools: %v\n"+
 			"Complete this task and return a concise summary of results.",
-			t.Description, toolset)
+			t.Description, config.AgentID, toolset)
 
 		startedAt := time.Now()
 
@@ -6806,16 +6869,42 @@ func (s *TurnService) executeDelegation(
 		if childTurn != nil {
 			childResult.ChildTurnID = childTurn.TurnID
 			childResult.ToolIterations = childTurn.ToolIterations
+		} else if strings.TrimSpace(childConfig.TurnID) != "" {
+			// ExecuteTurn records the generated TurnID on the config even when
+			// it settles the turn as failed and returns a nil domain turn.
+			childResult.ChildTurnID = childConfig.TurnID
 		}
 		if err != nil {
 			return childResult, fmt.Errorf("child turn failed: %w", err)
 		}
 
+		// A tool-bearing child pauses in waiting_local_tool. The global
+		// RunToolContinuationWorker cannot pump it: that single worker goroutine
+		// is currently blocked inside this parent's delegate_task execution.
+		// Drain the child's own tools and continuations inline on the executor
+		// goroutine until the child reaches a terminal state.
+		if !isTerminalTurnDomainStatus(childTurn.Status) {
+			pumpedTurn, pumpErr := s.pumpDelegatedChildTurn(execCtx, childTurn)
+			if pumpErr != nil {
+				if pumpedTurn != nil {
+					childTurn = pumpedTurn
+					childResult.ChildTurnID = childTurn.TurnID
+				}
+				return childResult, fmt.Errorf("pump delegated child turn: %w", pumpErr)
+			}
+			if pumpedTurn != nil {
+				childTurn = pumpedTurn
+				childResult.ChildTurnID = childTurn.TurnID
+				if childTurn.ToolIterations > childResult.ToolIterations {
+					childResult.ToolIterations = childTurn.ToolIterations
+				}
+			}
+		}
+
 		endedAt := time.Now()
-		status := domain.DelegationStatusRunning
+		status, summary := delegationChildOutcome(childTurn, execCtx)
 		var finishedAt *time.Time
-		if childTurn.Status == domain.TurnStatusCompleted {
-			status = domain.DelegationStatusCompleted
+		if status != domain.DelegationStatusRunning {
 			finishedAt = &endedAt
 		}
 		return &domain.DelegationResult{
@@ -6826,7 +6915,7 @@ func (s *TurnService) executeDelegation(
 			TaskDescription:     t.Description,
 			ChildToolset:        toolset,
 			Status:              status,
-			ResultSummary:       childTurn.FinalResponse,
+			ResultSummary:       summary,
 			ToolIterations:      childTurn.ToolIterations,
 			StartedAt:           startedAt,
 			EndedAt:             finishedAt,
@@ -6847,6 +6936,209 @@ func (s *TurnService) executeDelegation(
 
 	resultJSON, _ := json.Marshal(results)
 	return string(resultJSON), nil
+}
+
+const (
+	// delegatedChildPumpLeaseTTL matches the global worker's continuation lease.
+	delegatedChildPumpLeaseTTL = toolContinuationLeaseTTL
+	// delegatedChildPumpMaxRounds is a defensive runaway ceiling. Each round
+	// drains one tool batch plus at most one provider continuation; the
+	// authoritative iteration/tool/wall-time budgets terminate the child
+	// first (defaults: 50 agent steps, 100 tool calls, 300s wall time).
+	delegatedChildPumpMaxRounds = 256
+)
+
+// pumpDelegatedChildTurn converges a paused delegated child on the calling
+// delegation-executor goroutine. The global RunToolContinuationWorker is
+// blocked inside the parent's delegate_task tool call, so waiting for that
+// worker to claim the child would self-deadlock until the child's wall budget
+// expires. Every claim here is scoped to childTurn.TurnID and reuses the same
+// claim, receipt, chat-step and provider settlement primitives as the worker.
+// It never re-invokes ExecuteTurn, so an attempt that already issued its first
+// provider call receives exactly the continuation call it is owed.
+func (s *TurnService) pumpDelegatedChildTurn(
+	ctx context.Context,
+	childTurn *domain.Turn,
+) (*domain.Turn, error) {
+	if s == nil || s.toolDispatch == nil {
+		return nil, fmt.Errorf("tool dispatch not configured")
+	}
+	if childTurn == nil || strings.TrimSpace(childTurn.TurnID) == "" {
+		return nil, fmt.Errorf("delegated child turn is missing its id")
+	}
+	turnID := childTurn.TurnID
+
+	for round := 0; round < delegatedChildPumpMaxRounds; round++ {
+		if pumpErr := executionContextError(ctx); pumpErr != nil {
+			return s.settleDelegatedChildPumpTermination(
+				ctx, turnID, wallTimeExhaustedReason, pumpErr,
+			)
+		}
+
+		madeProgress := false
+		drained, drainErr := s.drainDelegatedChildStationTools(ctx, turnID)
+		if drainErr != nil {
+			// The execution path usually records its own failed receipt before
+			// returning; continue to the continuation/terminal checks rather
+			// than abandoning a batch that may already be ready.
+			logger.Errorf(ctx, "delegation: child station tool drain failed turn_id=%s err=%v", turnID, drainErr)
+		} else if drained {
+			madeProgress = true
+		}
+
+		resumed, resumeErr := s.resumeReadyToolContinuationForTurn(
+			ctx, delegatedChildPumpLeaseTTL, turnID,
+		)
+		if resumeErr != nil {
+			logger.Errorf(ctx, "delegation: child continuation failed turn_id=%s err=%v", turnID, resumeErr)
+			if terminal, loadErr := s.loadDelegatedChildTurn(ctx, turnID); loadErr == nil &&
+				isTerminalTurnDomainStatus(terminal.Status) {
+				return terminal, nil
+			}
+			return s.settleDelegatedChildPumpTermination(
+				ctx, turnID, "delegation_child_continuation_failed", resumeErr,
+			)
+		}
+		if resumed {
+			madeProgress = true
+		}
+
+		terminal, err := s.loadDelegatedChildTurn(ctx, turnID)
+		if err != nil {
+			return nil, err
+		}
+		if isTerminalTurnDomainStatus(terminal.Status) {
+			return terminal, nil
+		}
+
+		if !madeProgress {
+			// No Station-owned call was claimable and no continuation was
+			// ready. The child is parked on an external/client receipt or an
+			// unrecoverable batch; the inline pump cannot converge it. Settle
+			// it failed now so the parent receives a terminal DelegationResult
+			// instead of waiting for the 300s delegation budget.
+			cause := fmt.Errorf("delegated child %s is waiting on a non-station tool or an unavailable continuation", turnID)
+			return s.settleDelegatedChildPumpTermination(
+				ctx, turnID, "delegation_child_unsettled", cause,
+			)
+		}
+	}
+
+	cause := fmt.Errorf("delegated child %s exceeded %d inline pump rounds", turnID, delegatedChildPumpMaxRounds)
+	return s.settleDelegatedChildPumpTermination(
+		ctx, turnID, maxAgentStepsExhaustedReason, cause,
+	)
+}
+
+// drainDelegatedChildStationTools executes every ready Station-owned tool call
+// for one child turn. A claim/execution error stops the drain pass so a call
+// left in "prepared" state is not re-run hot; the pump retries on its next
+// round after the continuation/terminal checks.
+func (s *TurnService) drainDelegatedChildStationTools(ctx context.Context, turnID string) (bool, error) {
+	drained := false
+	for {
+		claim, err := s.toolDispatch.ClaimReadyStationToolForTurn(ctx, turnID)
+		if err != nil {
+			return drained, err
+		}
+		if claim == nil {
+			return drained, nil
+		}
+		drained = true
+		if err := s.executeStationToolClaim(ctx, claim); err != nil {
+			return drained, err
+		}
+	}
+}
+
+// settleDelegatedChildPumpTermination forces a non-terminal child turn into a
+// terminal failed state. failTurnWithEvent is idempotent: an already terminal
+// turn is left untouched, which guarantees no duplicate terminal settlement.
+// The caller context may already be cancelled, so all persistence uses a
+// detached context.
+func (s *TurnService) settleDelegatedChildPumpTermination(
+	ctx context.Context,
+	turnID string,
+	reason string,
+	cause error,
+) (*domain.Turn, error) {
+	settlementCtx := context.WithoutCancel(ctx)
+	if _, err := s.failTurnWithEvent(
+		settlementCtx, "", turnID, "", "", "", 0, reason, cause,
+	); err != nil {
+		return nil, fmt.Errorf("settle delegated child pump turn %s: %w", turnID, err)
+	}
+	terminal, err := s.loadDelegatedChildTurn(settlementCtx, turnID)
+	if err != nil {
+		return nil, err
+	}
+	return terminal, nil
+}
+
+func (s *TurnService) loadDelegatedChildTurn(ctx context.Context, turnID string) (*domain.Turn, error) {
+	db, err := s.getDB(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var row persistence.AgentTurn
+	if err := db.WithContext(ctx).First(&row, "id = ?", turnID).Error; err != nil {
+		return nil, fmt.Errorf("load delegated child turn %s: %w", turnID, err)
+	}
+	return &domain.Turn{
+		TurnID:         row.ID,
+		ConversationID: row.ConversationID,
+		AgentID:        row.AgentID,
+		UserInput:      stringValue(row.UserInput),
+		FinalResponse:  stringValue(row.FinalResponse),
+		ToolIterations: row.ToolIterations,
+		Status:         domain.TurnStatus(row.Status),
+		StartedAt:      row.StartedAt,
+		EndedAt:        row.EndedAt,
+	}, nil
+}
+
+// delegationChildOutcome maps the settled child turn to the delegation result
+// status and summary. A deadline-exceeded child is reported as timeout; any
+// other non-completed terminal state is failed. The pump guarantees the child
+// is terminal, so Running is only a defensive fallback.
+func delegationChildOutcome(
+	childTurn *domain.Turn,
+	execCtx context.Context,
+) (domain.DelegationStatus, string) {
+	summary := strings.TrimSpace(childTurn.FinalResponse)
+	timedOut := execCtx != nil && errors.Is(executionContextError(execCtx), context.DeadlineExceeded)
+	switch childTurn.Status {
+	case domain.TurnStatusCompleted:
+		return domain.DelegationStatusCompleted, summary
+	case domain.TurnStatusFailed:
+		if timedOut {
+			if summary == "" {
+				summary = "delegated child timed out"
+			}
+			return domain.DelegationStatusTimeout, summary
+		}
+		if summary == "" {
+			summary = "delegated child failed"
+		}
+		return domain.DelegationStatusFailed, summary
+	case domain.TurnStatusCancelled, domain.TurnStatusInterrupted:
+		if timedOut {
+			return domain.DelegationStatusTimeout, fallbackDelegationSummary(summary, "delegated child timed out")
+		}
+		return domain.DelegationStatusFailed, fallbackDelegationSummary(summary, "delegated child was "+string(childTurn.Status))
+	default:
+		if timedOut {
+			return domain.DelegationStatusTimeout, fallbackDelegationSummary(summary, "delegated child timed out")
+		}
+		return domain.DelegationStatusFailed, fallbackDelegationSummary(summary, "delegated child did not reach a terminal state")
+	}
+}
+
+func fallbackDelegationSummary(summary, fallback string) string {
+	if strings.TrimSpace(summary) != "" {
+		return summary
+	}
+	return fallback
 }
 
 func delegatedTurnConfig(

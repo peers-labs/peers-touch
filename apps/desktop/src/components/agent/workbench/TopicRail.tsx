@@ -1,6 +1,4 @@
-import { ActionIcon } from '@lobehub/ui';
-import { theme } from 'antd';
-import { Hash, MessageSquarePlus } from 'lucide-react';
+import { IconButton } from '@peers-touch/ui';
 import { useTranslation } from 'react-i18next';
 import { useChatStore } from '../../../store/chat';
 import {
@@ -27,7 +25,6 @@ export function TopicRail({
   onOpenChat,
 }: TopicRailProps) {
   const { t } = useTranslation('agent');
-  const { token } = theme.useToken();
   const { selectedAgent, currentAgent } = useActiveAgentSlice((state) => ({
     selectedAgent: state.selectedAgent,
     currentAgent: state.agents.find((agent) => agent.name === state.selectedAgent),
@@ -62,26 +59,31 @@ export function TopicRail({
           alignItems: 'center',
           gap: 4,
           padding: '12px 0 52px',
-          background: token.colorBgContainer,
+          background: 'transparent',
           boxSizing: 'border-box',
         }}
       >
-        <ActionIcon
+        <IconButton
+          actionId="agent.topic.start"
+          iconId="message-square-plus"
+          iconSize={16}
+          label={t('agent.sidebar.startNewTopic')}
+          emphasis="quiet"
           data-pt-agent-session-start
-          icon={MessageSquarePlus}
-          title={t('agent.sidebar.startNewTopic')}
-          onClick={startNewTopic}
-          size={{ blockSize: 36, size: 16 }}
+          onActivate={startNewTopic}
+          style={{ width: 36, height: 36 }}
         />
-        <ActionIcon
+        <IconButton
+          actionId="agent.topic.expand"
+          iconId="hash"
+          iconSize={16}
+          label={t('agent.sidebar.topicsCount', { count: topicCount })}
+          emphasis="quiet"
           data-pt-agent-topics-expand
-          icon={Hash}
-          title={t('agent.sidebar.topicsCount', { count: topicCount })}
-          aria-label={t('agent.sidebar.topicsCount', { count: topicCount })}
-          onClick={onToggle}
-          size={{ blockSize: 36, size: 16 }}
+          onActivate={onToggle}
+          style={{ width: 36, height: 36 }}
         />
-        <span style={{ fontSize: 11, color: token.colorTextSecondary }}>{topicCount}</span>
+        <span style={{ fontSize: 11, color: 'var(--pt-secondary)' }}>{topicCount}</span>
         <PanelToggleDock
           open={false}
           title={t('agent.chat.expandPanel')}
@@ -99,7 +101,7 @@ export function TopicRail({
         minWidth: fullWidth ? 0 : 238,
         height: '100%',
         position: 'relative',
-        background: token.colorBgContainer,
+        background: 'transparent',
         boxSizing: 'border-box',
         overflow: 'hidden',
         paddingBottom: 48,

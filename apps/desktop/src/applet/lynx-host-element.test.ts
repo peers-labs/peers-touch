@@ -216,14 +216,14 @@ describe('LynxHostElement bridge integration', () => {
 
   it('routes topic event subscriptions to the Desktop Gateway instead of the local long-poll queue', async () => {
     const { fakeView } = await createMountedHost()
-    mockAppletInvoke.mockResolvedValue({ ok: true, topic: 'atelier.projection.event', subscribed: true })
+    mockAppletInvoke.mockResolvedValue({ ok: true, topic: 'collaboration.projection.event', subscribed: true })
 
     const response = await fakeView.onNativeModulesCall?.(
       'invoke',
       {
         requestId: 'request-events-subscribe',
         method: 'events.subscribe',
-        params: { topic: 'atelier.projection.event' },
+        params: { topic: 'collaboration.projection.event' },
       },
       'bridge',
     )
@@ -233,7 +233,7 @@ describe('LynxHostElement bridge integration', () => {
       sessionId: 'desktop-session-bridge-test',
       capability: 'events',
       action: 'subscribe',
-      params: { topic: 'atelier.projection.event' },
+      params: { topic: 'collaboration.projection.event' },
       manifest: expect.objectContaining({
         id: 'bridge-test',
         permissions: ['network.request', 'lifecycle.destroy', 'events.poll'],
@@ -245,7 +245,7 @@ describe('LynxHostElement bridge integration', () => {
       requestId: 'request-events-subscribe',
       kind: 'response',
       ok: true,
-      result: { ok: true, topic: 'atelier.projection.event', subscribed: true },
+      result: { ok: true, topic: 'collaboration.projection.event', subscribed: true },
     }))
   })
 
@@ -395,101 +395,6 @@ describe('LynxHostElement bridge integration', () => {
       returnsResult: true,
     })
     expect(response?.result).toEqual({ confirmed: true, cancelled: false })
-  })
-
-  it('executes Atelier artifact preview Host UI commands and hides command metadata from applet result', async () => {
-    const { host, fakeView } = await createMountedHost()
-    const uiHandler = vi.fn().mockResolvedValue({
-      ok: true,
-      accepted: true,
-      opened: true,
-      prepared: true,
-      taskId: 'task-1',
-      artifactId: 'artifact-1',
-      sandboxRef: 'atelier-sandbox://task-1/artifact-1/preview',
-      bodyRef: 'artifact://task-1/artifact-1/body',
-      kind: 'markdown',
-      mode: 'sandbox_manifest',
-      rendererSessionId: 'atelier-preview:task-1:artifact-1',
-      rendererOwner: 'desktop_host',
-      rendererMode: 'host_sandbox_manifest',
-      rendererStatus: 'rendered',
-      rendererCapabilities: ['host_owned_renderer_session', 'host_visual_renderer_surface'],
-      reason: 'Desktop Host rendered a validated Atelier sandbox preview surface.',
-    })
-    host.uiHandler = uiHandler
-    mockAppletInvoke.mockResolvedValue({
-      accepted: true,
-      opened: true,
-      prepared: true,
-      taskId: 'task-1',
-      artifactId: 'artifact-1',
-      sandboxRef: 'atelier-sandbox://task-1/artifact-1/preview',
-      bodyRef: 'artifact://task-1/artifact-1/body',
-      kind: 'markdown',
-      mode: 'sandbox_manifest',
-      rendererSessionId: 'atelier-preview:task-1:artifact-1',
-      rendererOwner: 'desktop_host',
-      rendererMode: 'host_sandbox_manifest',
-      rendererStatus: 'rendered',
-      rendererCapabilities: ['host_owned_renderer_session', 'host_visual_renderer_surface'],
-      reason: 'prepared',
-      __hostCommands: [
-        {
-          type: 'ui',
-          action: 'openAtelierArtifactPreview',
-          params: {
-            taskId: 'task-1',
-            artifactId: 'artifact-1',
-            sandboxRef: 'atelier-sandbox://task-1/artifact-1/preview',
-            bodyRef: 'artifact://task-1/artifact-1/body',
-            rendererSessionId: 'atelier-preview:task-1:artifact-1',
-            rendererOwner: 'desktop_host',
-            rendererMode: 'host_sandbox_manifest',
-            rendererStatus: 'rendered',
-            rendererCapabilities: ['host_owned_renderer_session', 'host_visual_renderer_surface'],
-          },
-          returnsResult: true,
-        },
-      ],
-    })
-
-    const response = await fakeView.onNativeModulesCall?.(
-      'invoke',
-      {
-        requestId: 'request-atelier-preview',
-        method: 'atelier.artifact.preview.open',
-        params: {
-          taskId: 'task-1',
-          artifactId: 'artifact-1',
-          sandboxRef: 'atelier-sandbox://task-1/artifact-1/preview',
-          bodyRef: 'artifact://task-1/artifact-1/body',
-        },
-      },
-      'bridge',
-    )
-
-    expect(uiHandler).toHaveBeenCalledWith({
-      action: 'openAtelierArtifactPreview',
-      params: expect.objectContaining({
-        rendererSessionId: 'atelier-preview:task-1:artifact-1',
-        rendererOwner: 'desktop_host',
-        rendererMode: 'host_sandbox_manifest',
-        rendererStatus: 'rendered',
-      }),
-      returnsResult: true,
-    })
-    expect(response?.result).toMatchObject({
-      accepted: true,
-      opened: true,
-      prepared: true,
-      rendererSessionId: 'atelier-preview:task-1:artifact-1',
-      rendererOwner: 'desktop_host',
-      rendererMode: 'host_sandbox_manifest',
-      rendererStatus: 'rendered',
-      rendererCapabilities: ['host_owned_renderer_session', 'host_visual_renderer_surface'],
-    })
-    expect((response?.result as Record<string, unknown>).__hostCommands).toBeUndefined()
   })
 
   it('executes Gateway-authorized Host device commands and returns product viewport data', async () => {

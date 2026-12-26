@@ -18,24 +18,14 @@ func init() {
 	cfg.RegisterOptions(&dashboardConfig)
 }
 
-// SuperUserConfig holds the initial super admin credentials.
-// The super user is automatically retired once a real admin is created.
-type SuperUserConfig struct {
-	Username string `pconf:"username" json:"username" yaml:"username"`
-	Password string `pconf:"password" json:"password" yaml:"password"`
-}
-
 // DashboardConfig holds all configuration for the dashboard SubServer.
 // Nested struct tags follow the pconf convention for YAML auto-binding.
 type DashboardConfig struct {
 	Peers struct {
 		Dashboard struct {
-			Enable       bool            `pconf:"enable" json:"enable" yaml:"enable"`
-			SuperUser    SuperUserConfig `pconf:"super_user" json:"super_user" yaml:"super_user"`
-			AllowedPTIDs []string        `pconf:"allowed_ptids" json:"allowed_ptids" yaml:"allowed_ptids"`
-			JWTSecret    string          `pconf:"jwt_secret" json:"jwt_secret" yaml:"jwt_secret"`
-			SessionTTL   string          `pconf:"session_ttl" json:"session_ttl" yaml:"session_ttl"`
-			LocalOnly    bool            `pconf:"local_only" json:"local_only" yaml:"local_only"`
+			Enable       bool     `pconf:"enable" json:"enable" yaml:"enable"`
+			AllowedPTIDs []string `pconf:"allowed_ptids" json:"allowed_ptids" yaml:"allowed_ptids"`
+			LocalOnly    bool     `pconf:"local_only" json:"local_only" yaml:"local_only"`
 		} `pconf:"dashboard" json:"dashboard" yaml:"dashboard"`
 	} `pconf:"peers" json:"peers" yaml:"peers"`
 }

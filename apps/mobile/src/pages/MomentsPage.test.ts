@@ -110,7 +110,7 @@ describe('Moments feed-first interaction source contract', () => {
     'utf8',
   );
   const scopeHeaderSource = readFileSync(
-    new URL('./moments/MomentsHeader.tsx', import.meta.url),
+    new URL('./moments/MomentsModuleLayout.tsx', import.meta.url),
     'utf8',
   );
   const sortSheetSource = readFileSync(
@@ -150,10 +150,10 @@ describe('Moments feed-first interaction source contract', () => {
   });
 
   it('matches the confirmed header, scope, and bottom-sheet interaction model', () => {
-    expect(scopeHeaderSource).toContain('<Segmented<MobileMomentsPaneId>');
+    expect(scopeHeaderSource).toContain('<MobileScopedModuleLayout');
     expect(scopeHeaderSource).toContain("value: 'feed'");
     expect(scopeHeaderSource).toContain("value: 'circles'");
-    expect(scopeHeaderSource).toContain('appearance="search"');
+    expect(scopeHeaderSource).toContain("openActionId: 'moments.search.open'");
     expect(scopeHeaderSource).toContain('onOpenExplore');
     expect(sortSheetSource).toContain('<Drawer open side="bottom"');
     expect(sortSheetSource).toContain('onDismiss={onClose}');

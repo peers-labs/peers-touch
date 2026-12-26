@@ -7,9 +7,9 @@ owns:
   - apps/desktop/src/store/momentsNavigation.ts
   - apps/desktop/src/components/moments/
   - apps/desktop/src/pages/moments/
-  - packages/ui/web/src/moment-card.tsx
-  - packages/ui/web/src/moment-comments.tsx
-  - packages/ui/web/src/moments.css
+  - packages/ui/composite/src/moments/moment-card.tsx
+  - packages/ui/composite/src/moments/moment-comments.tsx
+  - packages/ui/composite/src/moments/moments.css
   - apps/desktop/src/acceptance/moments/feedObservation.ts
   - apps/desktop/src/acceptance/moments/commentReadFault.ts
   - tooling/development/secure_content/social_feed_ui.py

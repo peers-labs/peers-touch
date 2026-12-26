@@ -30,6 +30,10 @@ from tooling.acceptance.core.attestation import (
     source_proto_digest,
 )
 from tooling.acceptance.core.errors import BlockedError, ProvisioningError
+from tooling.acceptance.core.dashboard_auth import (
+    DashboardAuthUnavailable,
+    resolve_platform_token,
+)
 from tooling.acceptance.core.provisioner import EnvironmentProvisioner
 from tooling.acceptance.core.resource_diagnostic import ResourceDiagnostic
 from tooling.acceptance.core.provisioning import (
@@ -497,14 +501,17 @@ class DualRelayControlHandler(EphemeralCapabilityHandler):
         return token
 
     def _dashboard_login(self) -> str:
-        status, result = _request_json(
-            self._station_url + "/dashboard/api/auth/login",
-            method="POST",
-            body={"username": "peers", "password": "peers"},
-        )
-        token = str(result.get("token") or "")
-        if status != 200 or token.count(".") != 2:
-            raise ProvisioningError("Station Dashboard login failed")
+        # The dashboard-local password plane is retired. Require a Station owner
+        # actor token (injected or minted from PT_OWNER_ACTOR_* credentials).
+        try:
+            token = resolve_platform_token(self._station_url)
+        except DashboardAuthUnavailable as error:
+            raise ProvisioningError(str(error)) from error
+        if not token:
+            raise ProvisioningError(
+                "Dashboard owner identity required: set PT_DASHBOARD_TOKEN or "
+                "PT_OWNER_ACTOR_EMAIL/PT_OWNER_ACTOR_PASSWORD"
+            )
         _zeroize(self._dashboard_token)
         self._dashboard_token = bytearray(token.encode("utf-8"))
         return token

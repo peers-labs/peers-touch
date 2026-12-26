@@ -36,8 +36,8 @@ owns:
   - apps/station/app/subserver/agent/handler/error_mapper.go
   - apps/station/app/subserver/dashboard/handler_ai.go
   - apps/station/app/subserver/dashboard/handler_federation.go
-  - apps/station/app/subserver/dashboard/web/src/api/client.ts
-  - apps/station/app/subserver/dashboard/web/src/hooks/useControlPlaneAction.ts
+  - apps/station/app/subserver/dashboard/handler.go
+  - apps/station/app/subserver/dashboard/handler_ai_plugin.go
   - apps/desktop/src/store/provider.ts
   - model/domain/agent/provider.proto
   - tooling/docker/compose.yml

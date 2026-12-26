@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import { Button, Popover, UIProvider } from '@peers-touch/ui';
+import { MomentReactionBar } from '@peers-touch/ui-composite';
 import { MobileNavigationHost } from '../../src/components/MobileNavigationHost';
 import { useMobilePageDisposal } from '../../src/components/mobilePageLifetime';
 import '../../src/styles.css';
@@ -24,6 +26,10 @@ function Page({ name }: { name: string }) {
   return <div className="page-container" data-test-page={name} style={{ height: '100%', overflow: 'auto' }}>
     <label>{name} draft<input aria-label={`${name} draft`} data-focus-id={`${name}.draft`} value={draft}
       onChange={event => setDraft(event.target.value)} /></label>
+    {name === 'A' && <MomentReactionBar postId="retained-post" commentCount={0} commentsOpen={false}
+      reactions={[{ kind: 'like', emoji: '👍', label: 'Like post', count: 0, selected: false }]}
+      copy={{ picker: 'Post reactions', add: 'Add a reaction', comments: () => 'Comments', selected: 'selected' }}
+      onToggleComments={() => undefined} onToggleReaction={() => undefined} />}
     {Array.from({ length: 60 }, (_, index) => <p key={index} style={{ minHeight: 32, flexShrink: 0 }}>{name} row {index}</p>)}
   </div>;
 }
@@ -51,7 +57,7 @@ function Fixture() {
       draft: page.querySelector('input')?.value ?? '',
     });
   });
-  return <>
+  return <UIProvider inputFocus="explicit">
     <nav onClickCapture={sampleFirstPaint}>
       {['A', 'B', 'C'].map(name => <button key={name}
         onClick={() => { setDetails([]); setTab(name); }}>Tab {name}</button>)}
@@ -60,6 +66,9 @@ function Fixture() {
       <button onClick={() => { setDetails([...details, nextDetail]); setNextDetail(nextDetail + 1); }}>Push</button>
       <button onClick={() => setDetails(details.slice(0, -1))}>Back</button>
       <button onClick={() => setIdentity(identity + 1)}>Replace identity</button>
+      <Popover label="Shell actions" content={<span>Shell action content</span>}>
+        <Button label="Show shell actions" actionId="shell.open" />
+      </Popover>
     </nav>
     <div style={{ height: 540 }}>
       <MobileNavigationHost key={identity}
@@ -67,7 +76,7 @@ function Fixture() {
           content: tab === 'A' ? <PrimaryA pane={pane} /> : <Page name={tab} /> }}
         details={details.map(id => ({ key: `detail:${id}`, content: <Page name={`D${id}`} /> }))} />
     </div>
-  </>;
+  </UIProvider>;
 }
 
 createRoot(document.getElementById('root')!).render(<Fixture />);

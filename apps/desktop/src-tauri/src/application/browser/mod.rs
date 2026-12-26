@@ -13,6 +13,9 @@ use chromiumoxide::cdp::browser_protocol::input::{
     DispatchKeyEventParams, DispatchKeyEventType, DispatchMouseEventParams, DispatchMouseEventType,
     InsertTextParams, MouseButton,
 };
+use chromiumoxide::cdp::browser_protocol::emulation::{
+    ClearDeviceMetricsOverrideParams, SetDeviceMetricsOverrideParams,
+};
 use chromiumoxide::cdp::browser_protocol::page::{
     CaptureScreenshotFormat, EventScreencastFrame, ScreencastFrameAckParams, StartScreencastFormat,
     StartScreencastParams, StopScreencastParams,
@@ -2234,8 +2237,8 @@ async fn run_screencast(
     session: Arc<SessionHandle>,
     tab: Arc<TabHandle>,
     page: Page,
-    _width: i64,
-    _height: i64,
+    width: i64,
+    height: i64,
     mut stopped: tokio::sync::oneshot::Receiver<()>,
 ) {
     // CDP has one screencast per Page and StopScreencast carries no stream ID.
@@ -2262,6 +2265,27 @@ async fn run_screencast(
     // Headless targets need explicit activation to receive input focus for
     // forwarded pointer/keyboard events (text entry, checkboxes, buttons).
     let _ = page.bring_to_front().await;
+
+    // The panel is a narrow rail while the managed Chrome window launches at a
+    // fixed desktop size. Without a viewport override the screencast keeps the
+    // wide window aspect and the UI letterboxes the real page into a small
+    // strip with large blank bands ("the browser does not open real content").
+    // Drive the layout viewport to the panel's CSS size so frames are 1:1 with
+    // the slot; DSF 1 keeps CDP input coordinates aligned with CSS pixels.
+    let metrics = SetDeviceMetricsOverrideParams::builder()
+        .width(width)
+        .height(height)
+        .device_scale_factor(1.0)
+        .mobile(false)
+        .build();
+    match metrics {
+        Ok(params) => {
+            if let Err(error) = page.execute(params).await {
+                tracing::warn!(error = %error, width, height, "browser: device metrics override failed");
+            }
+        }
+        Err(error) => tracing::warn!(error = %error, "browser: invalid device metrics override"),
+    }
 
     let start = StartScreencastParams::builder()
         .format(StartScreencastFormat::Jpeg)
@@ -2308,6 +2332,11 @@ async fn run_screencast(
 
     let stopped = page.execute(StopScreencastParams::default()).await;
     tracing::debug!(tab_id = %tab.id, acknowledged = stopped.is_ok(), "browser: screencast stopped");
+    // Restore the page's natural viewport before this supervisor releases the
+    // tab lock; a successor applies its own metrics before starting a cast.
+    if let Err(error) = page.execute(ClearDeviceMetricsOverrideParams::default()).await {
+        tracing::debug!(error = %error, tab_id = %tab.id, "browser: clear device metrics failed");
+    }
 }
 
 async fn sync_tab_location(

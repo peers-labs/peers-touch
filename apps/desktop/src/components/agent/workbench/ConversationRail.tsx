@@ -6,7 +6,6 @@ import { useActiveAgentSlice } from '../useActiveAgentStores';
 import { PortalPanel, PORTAL_MAX_WIDTH } from '../../portal/PortalPanel';
 import { MIN_CHAT_COLUMN_WIDTH, useWorkbenchTabsStore } from '../../../store/workbenchTabs';
 import { WorkbenchPanel } from './WorkbenchPanel';
-import { AtelierPlaceholder } from './AtelierPlaceholder';
 
 interface ConversationRailProps {
   narrow: boolean;
@@ -92,21 +91,6 @@ export function ConversationRail({
               onBack={() => onOpenChat(selectedAgent)}
               embedded
             />
-          </div>
-        )}
-        {currentSurface === 'atelier' && (
-          <div
-            data-pt-agent-atelier-frame
-            aria-hidden={false}
-            style={{
-              display: 'flex',
-              flex: 1,
-              minWidth: 0,
-              minHeight: 0,
-              flexDirection: 'column',
-            }}
-          >
-            <AtelierPlaceholder agentName={selectedAgent} />
           </div>
         )}
       </ConversationWorkspace>

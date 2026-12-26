@@ -27,7 +27,7 @@ export const geometry = {
     sans: "Manrope, -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', 'PingFang SC', sans-serif",
     mono: "ui-monospace, SFMono-Regular, Menlo, monospace",
   },
-  typography: { body: 14, small: 12, heading2: 30, heading4: 20, strong: 600, regular: 400, lineHeight: 1.5, touchInput: 16 },
+  typography: { caption: 11, small: 12, body: 14, title: 16, heading4: 20, heading2: 30, strong: 600, regular: 400, lineHeight: 1.5, touchInput: 16 },
   layer: { popup: 1000 },
   social: { feedTopThreshold: 4, feedPillInset: 4, authorAvatar: 48, profileAvatar: 72 },
   motion: {

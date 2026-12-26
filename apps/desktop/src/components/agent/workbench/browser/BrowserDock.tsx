@@ -1,8 +1,13 @@
 import { useEffect, useState } from 'react';
-import { BrowserSurface, resolveBrowserAddress } from '@peers-touch/ui';
+import { resolveBrowserAddress } from '@peers-touch/ui';
+import { BrowserSurface } from '@peers-touch/ui-composite';
 import { useTranslation } from 'react-i18next';
 import { useChatStore } from '../../../../store/chat';
-import { resolveBrowserDeviceId, useBrowserSessionsStore } from '../../../../store/browserSessions';
+import {
+  resolveAddressDraft,
+  resolveBrowserDeviceId,
+  useBrowserSessionsStore,
+} from '../../../../store/browserSessions';
 import { useWorkbenchTabsStore } from '../../../../store/workbenchTabs';
 import { BrowserViewport } from './BrowserViewport';
 import { useNativeBrowserEvents } from './useNativeBrowserEvents';
@@ -52,8 +57,12 @@ export function BrowserPanel({ conversationId, deviceId }: { conversationId: str
   const tab = session?.tabs.find(candidate => candidate.tabId === activeTabId) ?? session?.tabs[0] ?? null;
   const owner = `${session?.sessionId ?? conversationId}/${tab?.tabId ?? ''}`;
   const native = useNativeBrowserEvents(session?.sessionId, tab?.tabId);
-  const savedAddress = addressDrafts[tab?.tabId ?? conversationId];
-  const address = !tab || tab.url === 'about:blank' ? '' : tab.url;
+  const address = resolveAddressDraft({
+    tabId: tab?.tabId,
+    conversationId,
+    tabUrl: tab?.url ?? '',
+    drafts: addressDrafts,
+  });
   const run = async (action: () => Promise<unknown>) => {
     if (busy) return;
     setError(undefined); setBusy(true);
@@ -67,7 +76,7 @@ export function BrowserPanel({ conversationId, deviceId }: { conversationId: str
     shortcut={native.shortcut}
     tabs={(session?.tabs ?? []).map(item => ({ id: item.tabId, title: item.title, url: item.url }))}
     activeTabId={tab?.tabId} canGoBack={tab?.canGoBack === true} canGoForward={tab?.canGoForward === true}
-    addressDraft={savedAddress?.url === (tab?.url ?? '') ? savedAddress.value : address}
+    addressDraft={address}
     onAddressDraftChange={value => setAddressDraft(tab?.tabId ?? conversationId, tab?.url ?? '', value)}
     labels={{
       address: t('chat.browser.urlPlaceholder'), blankTab: t('chat.browser.newTab'),

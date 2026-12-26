@@ -33,6 +33,21 @@ type Handler struct {
 	// enforcement. Optional; when nil the service's RoleResolver / zero role is
 	// used.
 	RoleExtractor RoleExtractor
+	// Dashboard supplies first-party Dashboard applet read models. Tests inject
+	// a deterministic query; production wiring lazily builds Station services.
+	Dashboard DashboardQuery
+	// DashboardMaintenance supplies privileged actor repair/reset commands.
+	DashboardMaintenance DashboardMaintenance
+	// DashboardRelay supplies Station Relay attachment read/lifecycle operations.
+	DashboardRelay DashboardRelay
+	// DashboardAccessGate supplies access policy and invite-code operations.
+	DashboardAccessGate DashboardAccessGate
+	// DashboardFederation supplies federation management via the federation subserver.
+	DashboardFederation DashboardFederation
+	// DashboardAI supplies the station AI provider read model.
+	DashboardAI DashboardAI
+	// DashboardOSS supplies OSS buckets/usage/audit read models.
+	DashboardOSS DashboardOSS
 }
 
 // RoleExtractor returns the trusted Station role for the authenticated request.

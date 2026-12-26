@@ -49,20 +49,55 @@ export function failLoading(error: unknown, retry: () => void): void {
   if (button) button.onclick = retry;
 }
 
-/** A real paint opportunity; suspension cannot masquerade as a painted shell. */
+/** Grace window for a visible document to produce a real paint frame. */
+const PAINT_STALL_MS = 2000;
+
+/**
+ * Wait for one real paint frame. A hidden document has rAF suspended by the
+ * compositor, so the stall deadline is armed only while the document is
+ * visible; becoming visible again re-arms the frame request and deadline. A
+ * visible document that still produces no frame within the grace window is a
+ * genuine stall and rejects, so suspension never masquerades as a painted shell
+ * and a hidden window never false-fails the boot gate.
+ */
 export function nextPaint(signal: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
     if (signal.aborted) { reject(new Error('paint cancelled')); return; }
+
     let frame = 0;
-    const finish = (error?: Error) => {
-      clearTimeout(timeout);
+    let timeout: ReturnType<typeof setTimeout> | undefined;
+    let settled = false;
+
+    const detach = () => {
+      if (timeout !== undefined) clearTimeout(timeout);
       cancelAnimationFrame(frame);
-      signal.removeEventListener('abort', abort);
-      if (error) reject(error); else resolve();
+      signal.removeEventListener('abort', onAbort);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
     };
-    const abort = () => finish(new Error('paint cancelled'));
-    const timeout = setTimeout(() => finish(new Error('Window painting paused; retry when the window is visible.')), 2000);
-    signal.addEventListener('abort', abort, { once: true });
-    frame = requestAnimationFrame(() => finish());
+    const finish = (error?: Error) => {
+      if (settled) return;
+      settled = true;
+      detach();
+      if (error) reject(error);
+      else resolve();
+    };
+    const onAbort = () => finish(new Error('paint cancelled'));
+    const onVisibilityChange = () => arm();
+
+    // Arm the frame request and stall deadline only for a visible surface.
+    const arm = () => {
+      if (timeout !== undefined) clearTimeout(timeout);
+      cancelAnimationFrame(frame);
+      if (document.visibilityState !== 'visible') return;
+      timeout = setTimeout(
+        () => finish(new Error('Window painting paused; retry when the window is visible.')),
+        PAINT_STALL_MS,
+      );
+      frame = requestAnimationFrame(() => finish());
+    };
+
+    signal.addEventListener('abort', onAbort, { once: true });
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    arm();
   });
 }

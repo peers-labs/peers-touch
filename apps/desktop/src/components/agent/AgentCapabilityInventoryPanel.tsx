@@ -1,20 +1,19 @@
 /* eslint-disable react-refresh/only-export-components */
 import { useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Flexbox } from 'react-layout-kit';
-import { Alert, Empty, Select, Switch, message as antMessage, theme } from 'antd';
-import { Button, Tag } from '@lobehub/ui';
+import { Alert, Empty, IconButton, Select, Switch, Tag, Flex} from '@peers-touch/ui';
 import {
   BookOpen,
   Cpu,
   Monitor,
   Package,
   Plug,
-  RefreshCw,
   Sparkles,
   Wrench,
   type LucideIcon,
 } from 'lucide-react';
+
+import { notifyError, notifySuccess } from '../../ui/feedback';
 
 import {
   CapabilityApprovalPolicy,
@@ -281,16 +280,16 @@ function readinessLocaleKey(state: CapabilityReadinessState): string {
   }
 }
 
-function readinessTagColor(
+function readinessTagTone(
   state: CapabilityReadinessState,
-): 'success' | 'warning' | 'error' | undefined {
+): 'success' | 'warning' | 'danger' | undefined {
   if (state === CapabilityReadinessState.READY) return 'success';
   if (state === CapabilityReadinessState.DEGRADED) return 'warning';
   if (
     state === CapabilityReadinessState.UNAVAILABLE
     || state === CapabilityReadinessState.BLOCKED
   ) {
-    return 'error';
+    return 'danger';
   }
   return undefined;
 }
@@ -340,13 +339,12 @@ function CapabilityInfoRow({
   label: string;
   value: React.ReactNode;
 }) {
-  const { token } = theme.useToken();
   return (
-    <Flexbox horizontal align="flex-start" justify="space-between" gap={16}>
-      <span style={{ color: token.colorTextSecondary, fontSize: 12 }}>{label}</span>
+    <Flex direction="row" align="flex-start" justify="space-between" gap={16}>
+      <span style={{ color: 'var(--pt-secondary)', fontSize: 12 }}>{label}</span>
       <span
         style={{
-          color: token.colorText,
+          color: 'var(--pt-text)',
           fontSize: 12,
           minWidth: 0,
           overflowWrap: 'anywhere',
@@ -355,7 +353,7 @@ function CapabilityInfoRow({
       >
         {value}
       </span>
-    </Flexbox>
+    </Flex>
   );
 }
 
@@ -377,7 +375,6 @@ export function AgentCapabilityInventoryPanel({
   focusRequestId,
 }: AgentCapabilityInventoryPanelProps) {
   const { t } = useTranslation('agent');
-  const { token } = theme.useToken();
   const items = useMemo(
     () => projectCapabilityInventory(manifests, bindings, readiness),
     [bindings, manifests, readiness],
@@ -422,7 +419,7 @@ export function AgentCapabilityInventoryPanel({
     try {
       await loadAgent(agentId);
     } catch (error) {
-      antMessage.error(
+      notifyError(
         error instanceof Error
           ? error.message
           : t('agent.profile.capabilityInventory.actionFailed'),
@@ -442,7 +439,7 @@ export function AgentCapabilityInventoryPanel({
           idempotencyKey: crypto.randomUUID(),
           reason: 'agent_profile_capability_unbound',
         });
-        antMessage.success(t('agent.profile.capabilityInventory.unbound'));
+        notifySuccess(t('agent.profile.capabilityInventory.unbound'));
         return;
       }
       await upsertBinding({
@@ -458,9 +455,9 @@ export function AgentCapabilityInventoryPanel({
         expectedBindingRevision: selected.binding?.revision ?? 0n,
         idempotencyKey: crypto.randomUUID(),
       });
-      antMessage.success(t('agent.profile.capabilityInventory.bound'));
+      notifySuccess(t('agent.profile.capabilityInventory.bound'));
     } catch (error) {
-      antMessage.error(
+      notifyError(
         error instanceof Error
           ? error.message
           : t('agent.profile.capabilityInventory.actionFailed'),
@@ -484,9 +481,9 @@ export function AgentCapabilityInventoryPanel({
         expectedBindingRevision: selected.binding.revision,
         idempotencyKey: crypto.randomUUID(),
       });
-      antMessage.success(t('agent.profile.capabilityInventory.policyUpdated'));
+      notifySuccess(t('agent.profile.capabilityInventory.policyUpdated'));
     } catch (error) {
-      antMessage.error(
+      notifyError(
         error instanceof Error
           ? error.message
           : t('agent.profile.capabilityInventory.actionFailed'),
@@ -497,21 +494,23 @@ export function AgentCapabilityInventoryPanel({
   const errorNotice = visibleError ? (
     <Alert
       data-pt-agent-capability-error={visibleError.type}
-      type="error"
-      showIcon
+      tone="danger"
       style={{ gridColumn: '1 / -1' }}
-      message={(
+      title={(
         <span data-pt-agent-capability-error-text={visibleError.localeKey}>
           {t(visibleError.localeKey, { defaultValue: visibleError.localeKey })}
         </span>
       )}
       action={(
-        <Button
-          icon={<RefreshCw size={14} />}
-          onClick={() => void refresh()}
-          title={t('agent.profile.capabilityInventory.refresh')}
-          aria-label={t('agent.profile.capabilityInventory.refresh')}
-          size="small"
+        <IconButton
+          actionId="agent.capability.refresh-error"
+          iconId="refresh-cw"
+          iconSize={14}
+          label={t('agent.profile.capabilityInventory.refresh')}
+          emphasis="quiet"
+          density="compact"
+          execution={loading ? 'pending' : 'idle'}
+          onActivate={() => void refresh()}
         />
       )}
     />
@@ -519,13 +518,12 @@ export function AgentCapabilityInventoryPanel({
 
   if (!selected) {
     return (
-      <Flexbox gap={10} data-pt-agent-capability-inventory>
+      <Flex gap={10} data-pt-agent-capability-inventory>
         {errorNotice}
         <Empty
           description={t('agent.profile.capabilityInventory.empty')}
-          image={Empty.PRESENTED_IMAGE_SIMPLE}
         />
-      </Flexbox>
+      </Flex>
     );
   }
 
@@ -561,16 +559,16 @@ export function AgentCapabilityInventoryPanel({
       }}
     >
       {errorNotice}
-      <Flexbox gap={8} style={{ minWidth: 0 }}>
-        <Flexbox horizontal align="center" justify="space-between" gap={12}>
-          <span style={{ color: token.colorText, fontSize: 12, fontWeight: 600 }}>
+      <Flex gap={8} style={{ minWidth: 0 }}>
+        <Flex direction="row" align="center" justify="space-between" gap={12}>
+          <span style={{ color: 'var(--pt-text)', fontSize: 12, fontWeight: 600 }}>
             {t('agent.profile.capabilityInventory.inventory')}
           </span>
           <Tag style={{ margin: 0 }}>
             {t('agent.profile.capabilityInventory.count', { count: items.length })}
           </Tag>
-        </Flexbox>
-        <Flexbox
+        </Flex>
+        <Flex
           gap={4}
           style={{ maxHeight: 360, minHeight: 0, overflow: 'auto', paddingRight: 2 }}
         >
@@ -590,10 +588,10 @@ export function AgentCapabilityInventoryPanel({
                 })}
                 style={{
                   alignItems: 'center',
-                  background: active ? token.colorPrimaryBg : 'transparent',
+                  background: active ? 'var(--pt-primarySubtle)' : 'transparent',
                   border: 0,
                   borderRadius: 7,
-                  color: token.colorText,
+                  color: 'var(--pt-text)',
                   cursor: 'pointer',
                   display: 'flex',
                   gap: 10,
@@ -604,7 +602,7 @@ export function AgentCapabilityInventoryPanel({
                 }}
               >
                 <CapabilitySourceIcon sourceKind={item.manifest.sourceKind} />
-                <Flexbox flex={1} gap={1} style={{ minWidth: 0 }}>
+                <Flex flex={1} gap={1} style={{ minWidth: 0 }}>
                   <span
                     style={{
                       fontSize: 13,
@@ -618,7 +616,7 @@ export function AgentCapabilityInventoryPanel({
                   </span>
                   <span
                     style={{
-                      color: token.colorTextTertiary,
+                      color: 'var(--pt-muted)',
                       fontSize: 11,
                       overflow: 'hidden',
                       textOverflow: 'ellipsis',
@@ -629,7 +627,7 @@ export function AgentCapabilityInventoryPanel({
                     {' @ '}
                     {capabilityVersionLabel(item.manifest.version)}
                   </span>
-                </Flexbox>
+                </Flex>
                 <Tag style={{ margin: 0 }}>
                   {t(
                     `agent.profile.capabilityInventory.source.${
@@ -639,7 +637,7 @@ export function AgentCapabilityInventoryPanel({
                 </Tag>
                 {item.binding?.enabled ? (
                   <Tag
-                    color={readinessTagColor(itemReadiness)}
+                    tone={readinessTagTone(itemReadiness)}
                     style={{ margin: 0 }}
                   >
                     {t(
@@ -652,10 +650,10 @@ export function AgentCapabilityInventoryPanel({
               </button>
             );
           })}
-        </Flexbox>
-      </Flexbox>
+        </Flex>
+      </Flex>
 
-      <Flexbox
+      <Flex
         data-pt-agent-capability-detail={selected.key}
         data-pt-agent-capability-permission-kind={
           selected.manifest.capabilityId === focusCapabilityId
@@ -671,13 +669,13 @@ export function AgentCapabilityInventoryPanel({
         gap={14}
         style={{ minWidth: 0 }}
       >
-        <Flexbox horizontal align="center" gap={10}>
+        <Flex direction="row" align="center" gap={10}>
           <span
             style={{
               alignItems: 'center',
-              background: token.colorPrimaryBg,
+              background: 'var(--pt-primarySubtle)',
               borderRadius: 7,
-              color: token.colorPrimary,
+              color: 'var(--pt-primary)',
               display: 'inline-flex',
               height: 30,
               justifyContent: 'center',
@@ -686,10 +684,10 @@ export function AgentCapabilityInventoryPanel({
           >
             <CapabilitySourceIcon sourceKind={selected.manifest.sourceKind} />
           </span>
-          <Flexbox flex={1} gap={2} style={{ minWidth: 0 }}>
+          <Flex flex={1} gap={2} style={{ minWidth: 0 }}>
             <span
               style={{
-                color: token.colorText,
+                color: 'var(--pt-text)',
                 fontSize: 14,
                 fontWeight: 700,
                 overflow: 'hidden',
@@ -703,7 +701,7 @@ export function AgentCapabilityInventoryPanel({
               <span
                 title={selected.manifest.displayMetadata.description}
                 style={{
-                  color: token.colorTextSecondary,
+                  color: 'var(--pt-secondary)',
                   display: '-webkit-box',
                   fontSize: 12,
                   overflow: 'hidden',
@@ -714,20 +712,22 @@ export function AgentCapabilityInventoryPanel({
                 {selected.manifest.displayMetadata.description}
               </span>
             ) : null}
-          </Flexbox>
-          <Button
+          </Flex>
+          <IconButton
+            actionId="agent.capability.refresh"
+            iconId="refresh-cw"
+            iconSize={14}
+            label={t('agent.profile.capabilityInventory.refresh')}
+            emphasis="quiet"
+            density="compact"
             data-pt-agent-capability-refresh
-            aria-label={t('agent.profile.capabilityInventory.refresh')}
-            title={t('agent.profile.capabilityInventory.refresh')}
-            icon={<RefreshCw size={14} />}
-            loading={loading}
-            onClick={refresh}
-            size="small"
-            style={{ height: 30, padding: 0, width: 30 }}
+            execution={loading ? 'pending' : 'idle'}
+            onActivate={() => void refresh()}
+            style={{ height: 30, width: 30 }}
           />
-        </Flexbox>
+        </Flex>
 
-        <Flexbox gap={7}>
+        <Flex gap={7}>
           <CapabilityInfoRow
             label={t('agent.profile.capabilityInventory.field.source')}
             value={(
@@ -770,42 +770,44 @@ export function AgentCapabilityInventoryPanel({
                 : t('agent.profile.capabilityInventory.none')
             }
           />
-        </Flexbox>
+        </Flex>
 
-        <Flexbox
+        <Flex
           gap={10}
           style={{
-            borderTop: `1px solid ${token.colorBorderSecondary}`,
+            borderTop: '1px solid var(--pt-border)',
             paddingTop: 12,
           }}
         >
-          <Flexbox horizontal align="center" justify="space-between" gap={16}>
-            <Flexbox gap={2}>
-              <span style={{ color: token.colorText, fontSize: 12, fontWeight: 600 }}>
+          <Flex direction="row" align="center" justify="space-between" gap={16}>
+            <Flex gap={2}>
+              <span style={{ color: 'var(--pt-text)', fontSize: 12, fontWeight: 600 }}>
                 {t('agent.profile.capabilityInventory.binding.title')}
               </span>
-              <span style={{ color: token.colorTextSecondary, fontSize: 12 }}>
+              <span style={{ color: 'var(--pt-secondary)', fontSize: 12 }}>
                 {t(`agent.profile.capabilityInventory.binding.${bindingState}`)}
               </span>
-            </Flexbox>
+            </Flex>
             <Switch
               data-pt-agent-capability-binding={selected.key}
+              aria-label={t('agent.profile.capabilityInventory.binding.title')}
               checked={Boolean(selected.binding?.enabled)}
               disabled={isCapabilityBindingToggleDisabled(selected, pending)}
-              loading={pending}
-              onChange={updateBinding}
+              onCheckedChange={(enabled) => void updateBinding(enabled)}
             />
-          </Flexbox>
-          <Flexbox horizontal align="center" justify="space-between" gap={16}>
-            <span style={{ color: token.colorTextSecondary, fontSize: 12 }}>
+          </Flex>
+          <Flex direction="row" align="center" justify="space-between" gap={16}>
+            <span style={{ color: 'var(--pt-secondary)', fontSize: 12 }}>
               {t('agent.profile.capabilityInventory.field.approvalPolicy')}
             </span>
-            <Select
+            <Select<CapabilityApprovalPolicy>
               data-pt-agent-capability-policy={selected.key}
               data-pt-agent-capability-policy-value={approvalPolicy}
               aria-label={t('agent.profile.capabilityInventory.field.approvalPolicy')}
               disabled={!selected.binding || pending}
-              onChange={updateApprovalPolicy}
+              onValueChange={(value) => {
+                if (typeof value === 'number') void updateApprovalPolicy(value);
+              }}
               options={APPROVAL_POLICY_OPTIONS.map((policy) => ({
                 label: t(
                   `agent.profile.capabilityInventory.approval.${approvalPolicyLocaleKey(
@@ -814,45 +816,45 @@ export function AgentCapabilityInventoryPanel({
                 ),
                 value: policy,
               }))}
-              size="small"
+              density="compact"
               style={{ minWidth: 150 }}
               value={approvalPolicy}
             />
-          </Flexbox>
-        </Flexbox>
+          </Flex>
+        </Flex>
 
-        <Flexbox
+        <Flex
           data-pt-agent-capability-readiness={readinessLocaleKey(readinessState)}
           gap={7}
           style={{
-            borderTop: `1px solid ${token.colorBorderSecondary}`,
+            borderTop: '1px solid var(--pt-border)',
             paddingTop: 12,
           }}
         >
-          <Flexbox horizontal align="center" justify="space-between" gap={12}>
-            <span style={{ color: token.colorText, fontSize: 12, fontWeight: 600 }}>
+          <Flex direction="row" align="center" justify="space-between" gap={12}>
+            <span style={{ color: 'var(--pt-text)', fontSize: 12, fontWeight: 600 }}>
               {t('agent.profile.capabilityInventory.readiness.title')}
             </span>
-            <Tag color={readinessTagColor(readinessState)} style={{ margin: 0 }}>
+            <Tag tone={readinessTagTone(readinessState)} style={{ margin: 0 }}>
               {t(
                 `agent.profile.capabilityInventory.readiness.${readinessLocaleKey(
                   readinessState,
                 )}`,
               )}
             </Tag>
-          </Flexbox>
+          </Flex>
           <CapabilityInfoRow
             label={t('agent.profile.capabilityInventory.field.compatibility')}
             value={(
               <Tag
                 data-pt-agent-capability-compatibility={compatibility}
-                color={
+                tone={
                   compatibility === 'compatible'
                     ? 'success'
                     : compatibility === 'degraded'
                       ? 'warning'
                       : compatibility === 'incompatible'
-                        ? 'error'
+                        ? 'danger'
                         : undefined
                 }
                 style={{ margin: 0 }}
@@ -873,22 +875,22 @@ export function AgentCapabilityInventoryPanel({
           <CapabilityInfoRow
             label={t('agent.profile.capabilityInventory.field.reason')}
             value={(
-              <Flexbox
+              <Flex
                 data-pt-agent-capability-reason-code={reasonCode || 'not_projected'}
                 align="flex-end"
                 gap={2}
               >
                 <span>{reasonLabel}</span>
                 {reasonCode ? (
-                  <code style={{ color: token.colorTextTertiary, fontSize: 11 }}>
+                  <code style={{ color: 'var(--pt-muted)', fontSize: 11 }}>
                     {reasonCode}
                   </code>
                 ) : null}
-              </Flexbox>
+              </Flex>
             )}
           />
-        </Flexbox>
-      </Flexbox>
+        </Flex>
+      </Flex>
     </div>
   );
 }

@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Button, Empty, Spin } from '@peers-touch/ui';
+import { Button, Empty, LoadingLine } from '@peers-touch/ui';
 import {
   Inbox,
   Settings2,
@@ -67,7 +67,7 @@ export function SocialEmptyState({
   const Icon = (() => {
     switch (kind) {
       case 'loading':
-        return <Spin size="large" />;
+        return <LoadingLine />;
       case 'degraded':
       case 'unavailable':
         return <AlertTriangle size={iconSize} color={iconColor} />;

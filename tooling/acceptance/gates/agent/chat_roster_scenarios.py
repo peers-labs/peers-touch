@@ -67,7 +67,7 @@ def roster(runner: AgentNativeJourney, agent_id: str) -> dict[str, Any]:
           .find(isViewportVisible);
         const actionElement = [...document.querySelectorAll(arguments[1])]
           .find(isViewportVisible);
-        const menuElement = actionElement?.closest('.ant-dropdown');
+        const menuElement = actionElement?.closest('[role=menu]');
         if (!triggerElement || !menuElement) return null;
         const trigger = triggerElement.getBoundingClientRect();
         const menu = menuElement.getBoundingClientRect();

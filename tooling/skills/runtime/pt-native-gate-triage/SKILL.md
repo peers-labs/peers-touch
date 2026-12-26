@@ -53,9 +53,11 @@ change (see [Platform adapters](#platform-adapters)).
    tolerances, hit-tests or time budgets to force green.
 3. Do **not** replace real W3C/native input with JS-dispatched synthetic
    events as a fallback. Synthetic probes may diagnose, never certify.
-4. Do **not** delete stable/protected profiles or shared mainline data
-   volumes. Destructive reset needs explicit user authorization and an exact
-   project/volume scope check first.
+4. Do **not** delete Profile topology definitions or shared mainline data
+   volumes during triage. Creating, deleting, or renaming a Profile requires
+   explicit human authorization; destructive reset of an existing Profile
+   follows the workspace capability, exact project/volume scope, and OS lease
+   checks first.
 5. Same root cause failing 2–3 times stops retries; switch to a control
    experiment (ref/DB/load matrix) instead of repeating the same run.
 6. Acceptance Infra fixes mechanism/timing/driver fidelity only. Business

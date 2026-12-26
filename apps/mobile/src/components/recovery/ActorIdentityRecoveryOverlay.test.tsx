@@ -59,6 +59,22 @@ describe('ActorIdentityRecoveryOverlay', () => {
     expect(markup).toContain('mobile.recovery.actorIdentity.switchStation');
   });
 
+  it('offers the existing-device link action when provided and keeps switch station', () => {
+    const markup = renderToStaticMarkup(
+      <ActorIdentityRecoveryOverlay
+        {...baseProps}
+        onLinkDevice={vi.fn()}
+        backupAvailable={false}
+        backupChecking={false}
+        backupCheckError={false}
+      />,
+    );
+
+    expect(markup).toContain('data-acceptance-id="recovery-actor-identity-link"');
+    expect(markup).toContain('mobile.recovery.actorIdentity.linkDevice');
+    expect(markup).toContain('mobile.recovery.actorIdentity.switchStation');
+  });
+
   it('fails open to the phrase path when the backup check errors', () => {
     const markup = renderToStaticMarkup(
       <ActorIdentityRecoveryOverlay

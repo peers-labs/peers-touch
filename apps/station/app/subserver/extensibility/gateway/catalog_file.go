@@ -38,6 +38,7 @@ type fileCatalogData struct {
 	Entries  []fileCatalogEntry   `json:"entries"`
 	Agents   []fileCatalogAgent   `json:"agents"`
 	Defaults []fileCatalogDefault `json:"defaults"`
+	Owners   []string             `json:"owners,omitempty"`
 }
 
 type fileCatalogEntry struct {
@@ -83,6 +84,7 @@ func NewFileCatalog(path string) (*FileCatalog, error) {
 		Entries:  make([]catalogEntryRecord, 0, len(data.Entries)),
 		Agents:   make([]catalogAgentRecord, 0, len(data.Agents)),
 		Defaults: make([]catalogDefaultRecord, 0, len(data.Defaults)),
+		Owners:   data.Owners,
 	}
 	for _, e := range data.Entries {
 		snap.Entries = append(snap.Entries, catalogEntryRecord{
@@ -158,6 +160,43 @@ func (c *FileCatalog) Flush() error {
 	return c.persistLocked()
 }
 
+// AddOwner records an owner and durably persists the roster.
+func (c *FileCatalog) AddOwner(subjectPTID string) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if err := c.MemoryCatalog.AddOwner(subjectPTID); err != nil {
+		return err
+	}
+	return c.persistLocked()
+}
+
+// RemoveOwner deletes an owner and durably persists the roster.
+func (c *FileCatalog) RemoveOwner(subjectPTID string) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if err := c.MemoryCatalog.RemoveOwner(subjectPTID); err != nil {
+		return err
+	}
+	return c.persistLocked()
+}
+
+// BootstrapFirstOwner claims the first owner and persists only when it won.
+func (c *FileCatalog) BootstrapFirstOwner(subjectPTID string) (bool, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	claimed, err := c.MemoryCatalog.BootstrapFirstOwner(subjectPTID)
+	if err != nil || !claimed {
+		return claimed, err
+	}
+	if err := c.persistLocked(); err != nil {
+		// Roll back the in-memory claim so a failed durable write cannot leave
+		// a ghost owner that blocks the real first installer.
+		_ = c.MemoryCatalog.RemoveOwner(subjectPTID)
+		return false, err
+	}
+	return true, nil
+}
+
 // persistLocked writes the full snapshot atomically. Caller holds c.mu.
 func (c *FileCatalog) persistLocked() error {
 	snap := c.snapshot()
@@ -166,6 +205,7 @@ func (c *FileCatalog) persistLocked() error {
 		Entries:  make([]fileCatalogEntry, 0, len(snap.Entries)),
 		Agents:   make([]fileCatalogAgent, 0, len(snap.Agents)),
 		Defaults: make([]fileCatalogDefault, 0, len(snap.Defaults)),
+		Owners:   snap.Owners,
 	}
 	for _, e := range snap.Entries {
 		data.Entries = append(data.Entries, fileCatalogEntry{

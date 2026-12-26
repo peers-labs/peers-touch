@@ -1,0 +1,17 @@
+{
+  "shots": [
+    "01-dm-write-light-wide",
+    "02-dm-write-dark-wide",
+    "03-dm-write-light-narrow",
+    "04-dm-write-dark-narrow",
+    "05-dm-edit-light-wide",
+    "06-cli-shell-dark-wide",
+    "07-batch-light-wide",
+    "08-batch-dark-narrow",
+    "09-mode-menu-light",
+    "10-reject-reason-light",
+    "11-outofroot-dark",
+    "12-blacklist-light"
+  ],
+  "pageerrors": []
+}

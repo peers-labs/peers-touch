@@ -4,6 +4,10 @@ import { Button } from '@peers-touch/ui';
 import { useChatStore } from '../../store/chat';
 import { useChatTurnDirectionsStore } from '../../store/chatTurnDirections';
 import { submitCurrentTurnDirection, withdrawCurrentTurnDirection } from '../../runtimes/chatRuntime';
+import {
+  getTurnDirectionAvailability,
+  isTurnDirectionControlVisible,
+} from './turnDirectionAvailability';
 
 export function CurrentTurnDirectionControl({ hasLocalAttachments }: { hasLocalAttachments: boolean }) {
   const { t } = useTranslation('chat');
@@ -11,30 +15,29 @@ export function CurrentTurnDirectionControl({ hasLocalAttachments }: { hasLocalA
   const hydrated = useChatTurnDirectionsStore((state) => state.hydrated);
   const text = useChatStore((state) => state.composerDrafts[state.currentSessionKey] ?? '');
   const hasReferences = useChatStore((state) => !!state.composerAttachments[state.currentSessionKey]?.length);
-  if (!record || (!record.active && !record.retryText
-    && !['running_tool', 'settled'].includes(record.response?.boundaryState ?? ''))) return null;
-  const reason = !hydrated ? 'chat.direction.restoring'
-    : hasLocalAttachments || hasReferences ? 'chat.direction.textOnly'
-    : !text.trim() ? 'chat.direction.inputRequired'
-    : new TextEncoder().encode(text).length > 16 * 1024 ? 'chat.direction.tooLong'
-    : record.submitting ? 'chat.direction.submitting'
-    : record.retryText === text ? undefined
-    : record.phase !== 'ready' ? 'chat.direction.boundaryLoading'
-    : !['running_tool', 'settled'].includes(record.response?.boundaryState ?? '')
-      ? 'chat.direction.boundaryClosed' : undefined;
+  if (!isTurnDirectionControlVisible(record)) return null;
+  const reason = getTurnDirectionAvailability({
+    record,
+    hydrated,
+    hasLocalAttachments,
+    hasReferences,
+    text,
+  });
   return (
     <Button
       actionId="agent-adjust-current-task"
       className="sc-direction-adjust"
       data-pt-agent-turn-direction-submit
+      aria-keyshortcuts="Alt+Enter"
+      title={t('chat.direction.adjustShortcutHint')}
       emphasis="quiet"
       density="compact"
       leading={<CornerUpRight size={14} />}
-      execution={record.submitting ? 'pending' : 'idle'}
+      execution={record?.submitting ? 'pending' : 'idle'}
       availability={reason ? { kind: 'disabled', reason: t(reason) } : undefined}
       onActivate={() => { void submitCurrentTurnDirection(); }}
     >
-      {t(record.retryText === text ? 'chat.direction.checkOriginal' : 'chat.direction.adjust')}
+      {t(record?.retryText === text ? 'chat.direction.checkOriginal' : 'chat.direction.adjust')}
     </Button>
   );
 }

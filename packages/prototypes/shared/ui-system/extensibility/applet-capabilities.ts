@@ -29,7 +29,6 @@ export const APPLET_CAPABILITY_NAMESPACES = [
   'skills',
   'tasks',
   'agent',
-  'atelier',
   'ai',
   'telemetry',
 ] as const;
@@ -57,7 +56,6 @@ export const KNOWN_APPLET_METHODS: Record<AppletCapabilityNamespace, readonly st
   skills: ['list', 'invoke'],
   tasks: ['start', 'cancel', 'list'],
   agent: ['startSession', 'stream', 'send'],
-  atelier: ['workspace.load', 'project.createFromGoal', 'message.send'],
   ai: ['chat', 'generate'],
   telemetry: ['track', 'reportError'],
 };
@@ -84,8 +82,8 @@ export function normalizePermission(permission: string): string {
 
 /**
  * Classify one dotted permission method. The bridge convention is
- * `<namespace>.<action>`; some actions themselves contain dots (e.g.
- * `atelier.workspace.load`), so only the first segment is the namespace.
+ * `<namespace>.<action>`; some actions themselves contain dots (for example
+ * a nested `workspace.load` action), so only the first segment is the namespace.
  */
 export function checkPermission(rawMethod: string): PermissionCheck {
   const method = rawMethod.trim();
@@ -98,7 +96,7 @@ export function checkPermission(rawMethod: string): PermissionCheck {
   }
   const knownActions = KNOWN_APPLET_METHODS[namespace as AppletCapabilityNamespace] ?? [];
   // Allow dotted sub-actions: the declared action may be a prefix chain whose
-  // first segment is a known action (e.g. workspace.load under atelier).
+  // first segment is a known action (for example a nested workspace action).
   const firstAction = action.split('.')[0];
   const actionKnown = knownActions.includes(action) || knownActions.includes(firstAction);
   return {

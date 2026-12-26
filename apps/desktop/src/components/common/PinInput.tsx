@@ -7,7 +7,7 @@ import React, {
   useRef,
   useState,
 } from 'react';
-import { Flexbox } from 'react-layout-kit';
+import { Flex } from '@peers-touch/ui';
 
 // ─── Public Interface ────────────────────────────────────────────────────────
 
@@ -259,9 +259,9 @@ export const PinInput = memo(
       );
 
       return (
-        <Flexbox align="center" gap={0}>
-          <Flexbox
-            horizontal
+        <Flex align="center" gap={0}>
+          <Flex
+            direction="row"
             gap={8}
             align="center"
             onBlur={handleContainerBlur}
@@ -280,7 +280,7 @@ export const PinInput = memo(
                 inputRef={getInputRef(i)}
               />
             ))}
-          </Flexbox>
+          </Flex>
           {error && (
             <div
               style={{
@@ -293,7 +293,7 @@ export const PinInput = memo(
               {error}
             </div>
           )}
-        </Flexbox>
+        </Flex>
       );
     },
   ),

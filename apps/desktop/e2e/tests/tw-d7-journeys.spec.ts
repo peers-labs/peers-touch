@@ -90,7 +90,7 @@ test('memory candidates are gated until a human confirms them', async ({ tauriPa
     await page.click('[data-login-submit]');
     await poll(page, `!!document.querySelector('[data-pt-primary-nav]')`, 60_000);
   }
-  await page.click('[data-pt-primary-nav="agent"] [role="button"]');
+  await page.evaluate(() => { window.location.hash = '#/agent'; });
   await poll(page, `!!document.querySelector('[data-pt-agent-composer-input]')`, 60_000);
 
   // Deterministic queue: clear earlier d7 seeds, then create one candidate to

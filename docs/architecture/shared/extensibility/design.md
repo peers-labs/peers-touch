@@ -185,7 +185,7 @@ Contribution { point: "agent.skill", id, version, payloadRef,
 | 绑定 | 装载什么 | 隔离/执行 | 典型 EP | 现状对应（背景） |
 |---|---|---|---|---|
 | **B0 声明式内容** | JSON/Markdown/令牌/文案/目录 | 不执行代码，Host 直接渲染/索引 | rail.item、settings.section、i18n、theme、command-template、workspace-preset、knowledge | 硬编码 rail、x-config、locales、Skill 正文 |
-| **B1 沙箱 UI** | Lynx/Applet bundle + service | 独立运行时 + Capability Gateway 强授权 | ui.surface、applet | Applet Runtime、Note/Atelier |
+| **B1 沙箱 UI** | Lynx/Applet bundle + service | 独立运行时 + Capability Gateway 强授权 | ui.surface、applet | Applet Runtime、Note |
 | **B2 标准协议进程** | 外部可执行/服务，stdio JSON-RPC 或 gRPC 或 MCP | 进程隔离 + 能力白名单 + 资源限制 | channel.adapter、model.provider、agent.runtime、agent.tool(MCP) | channel pluginrpc、providerplugin、runtime_plugin、MCP |
 | **B3 原生 SPI** | 编译进/受控加载的原生模块 | 同进程最高信任，仅官方/ vetted，稳定 SDK/ABI | station.frame.plugin、native-driver | `frame/core/plugin`、Desktop driver |
 

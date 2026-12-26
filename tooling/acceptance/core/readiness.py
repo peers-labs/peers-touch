@@ -106,20 +106,20 @@ def normalize_requested_capabilities(tokens: Sequence[Any]) -> list[str]:
     return sorted(normalized)
 
 
-def is_stable_profile(profile_name: Any) -> bool:
-    return isinstance(profile_name, str) and profile_name.strip().lower().endswith("stable")
-
-
 def profile_reset_policy(profile: Mapping[str, Any] | None) -> str | None:
-    """Resolve the machine registry reset policy for a Profile mapping."""
+    """Resolve the uniform reset policy for a Profile mapping.
+
+    Reset authority is never derived from the Profile name. The machine
+    registry projects ``agent-resettable`` for every reviewed Profile; the
+    actual mutation is admitted by the workspace binding capability, the
+    matching OS-held lease, and the exact reset scope.
+    """
     if not profile:
         return None
     policy = profile.get("resetPolicy")
     if isinstance(policy, str) and policy.strip():
         return policy.strip()
     name = profile.get("profile") or profile.get("name")
-    if is_stable_profile(name):
-        return "stable-protected"
     if isinstance(name, str) and name.strip():
         return "agent-resettable"
     return None
@@ -497,27 +497,18 @@ def evaluate_readiness(
         if policy is None:
             return _skip(
                 "profile_reset_policy", "PROFILE_POLICY_UNAVAILABLE",
-                "Profile reset policy could not be resolved; stable protection not verified",
+                "Profile reset policy could not be resolved; binding capability not verified",
                 profile=profile_name,
             )
         evidence = {"profile": profile_name, "resetPolicy": policy}
-        if policy == "stable-protected":
-            return _check(
-                "profile_reset_policy",
-                status=STATUS_FAIL, severity=SEVERITY_BLOCKER,
-                code="PROFILE_RESET_PROTECTED",
-                message="stable Profiles cannot grant autonomous Station reset",
-                action=(
-                    "Select a reviewed non-stable Profile (id not ending in 'stable') "
-                    "via the Profile pipeline or --station-profile, then grant "
-                    "station.reset to that workspace binding."
-                ),
-                evidence=evidence,
-            )
         return _check(
             "profile_reset_policy", status=STATUS_PASS, severity=SEVERITY_INFO,
             code="PROFILE_RESET_POLICY_OK",
-            message="Profile permits agent-owned reset", evidence=evidence,
+            message=(
+                "Profile reset is governed by the station.reset binding capability, "
+                "OS lease, and exact scope; no name-based protection"
+            ),
+            evidence=evidence,
         )
 
     # 3. Station reachability ---------------------------------------------

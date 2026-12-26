@@ -1,4 +1,5 @@
-import { Activity, createContext, useContext, useEffect, useRef, type ReactNode } from 'react';
+import { RetainedOverlayFrame } from '@peers-touch/ui';
+import { createContext, useContext, useEffect, useRef, type ReactNode } from 'react';
 
 export interface MobilePageLifetime {
   readonly visible: boolean;
@@ -19,9 +20,8 @@ export function MobilePageActivity({ visible, children }: { visible: boolean; ch
     lifetime.disposals.forEach(dispose => dispose());
     lifetime.disposals.clear();
   });
-  return <MobilePageLifetimeContext.Provider value={lifetime}>
-    <Activity mode={visible ? 'visible' : 'hidden'}>{children}</Activity>
-  </MobilePageLifetimeContext.Provider>;
+  const content = <MobilePageLifetimeContext.Provider value={lifetime}>{children}</MobilePageLifetimeContext.Provider>;
+  return <RetainedOverlayFrame visible={visible} children={content} />;
 }
 
 /**

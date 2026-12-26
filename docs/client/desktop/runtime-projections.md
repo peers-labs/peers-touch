@@ -95,7 +95,7 @@ comparing its bytes. Diagnostics only expose receipt recovery
 when the Portal explicitly supplies the original current-Topic message/Turn
 action; child diagnostics receive no action. The Portal rechecks that identity
 and Session before invoking `toolRuntime`. Inspection never switches the parent's Chat or
-creates an Atelier surface. At most 200 message rows remain in the inspection.
+creates a separate work surface. At most 200 message rows remain in the inspection.
 Topic/Session/read generations fence late responses, and `agentTopicRuntime`
 teardown clears the Portal along with other Agent projections.
 
@@ -363,10 +363,9 @@ no enabled capability bindings remains ready during capability-session warmup;
 an unrelated background request cannot replace that state with checking.
 Saving and unresolved required capabilities retain their checking feedback.
 
-Atelier is temporarily withheld pending product design. Shell navigation and
-both applet launcher sections omit it; restored/direct Atelier or orchestration
-routes return to Agent Chat. Its package, installation and user data remain
-owned by the applet runtime.
+The legacy orchestration work surface is removed. Shell navigation and both
+applet launcher sections omit it; restored/direct orchestration routes return
+to Agent Chat.
 
 Pages may trigger a first-screen fallback load, but they must not be the primary mechanism that keeps business projections fresh.
 
@@ -778,12 +777,11 @@ Prefetch is **not** a substitute for a runtime — runtimes own *long-lived* pro
 | Search overlay | `components/search/SearchHost.tsx` (Shell overlay slot) | `search` (session) | on-demand; no route |
 | `chat` | `pages/SocialChatPage.descriptor.tsx` | `messaging`, `social` | migrated |
 | `settings` | `pages/SettingsPage.descriptor.tsx` | `settings` | migrated; AI owns Discover and Memory as lazy sections |
-| `applets` | `pages/AppletsPage.descriptor.tsx` | `applets` | migrated internal launcher; no primary-nav entry |
-| `applet:*` | `pages/AppletRuntimePage.descriptor.tsx` | `applets` | migrated dynamic route; `appletsRuntime` owns `acquirePage/releasePage` session lease |
+| `applet:*` | `pages/AppletRuntimePage.descriptor.tsx` | `applets` | dynamic route; the legacy `applets` grid launcher (`AppletsPage`) was removed — applets open from Storefront / Settings → Extensions; `appletsRuntime` owns `acquirePage/releasePage` session lease |
 | `moments` | `pages/moments/MomentsApp.descriptor.tsx` | `moments`, `social`, `messaging` | migrated |
 | `agent` | `pages/AgentChatPage.descriptor.tsx` | `agent-capability`, `agent-topic`, `agent-tool`, `social` | migrated (`preload: idle`, `keepAlive: forever`); page is a pure `AgentWorkbench` renderer |
 | `home` | `pages/HomePage.descriptor.tsx` | `home` | migrated (`preload: eager`, `keepAlive: forever`); page renders the Station Home projection |
 | `evaluation` | `pages/EvaluationPage.descriptor.tsx` | `evaluation`, `agent-capability` | migrated internal/Acceptance surface (`preload: on-visit`, `keepAlive: lru(1)`); no user navigation entry |
-| `agent-profile`, `agent-orchestration` | — | — | legacy `PageRouter` fallback; orchestration is an internal Atelier-owned mode with no standalone navigation entry |
+| `agent-profile`, `agent-orchestration` | — | — | legacy `PageRouter` fallback; orchestration is an internal legacy mode with no standalone navigation entry |
 
 New pages that fit the contract should ship as descriptors from day one. Adding a page to the legacy `PageRouter` requires an explicit reason in the PR description.

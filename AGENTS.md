@@ -183,8 +183,8 @@ Example:
     requires no declaration, OWNER, PlanMount, Session, or close receipt.
     Complex tasks may use an explicit `.dev-workflow/tasks/<taskId>` record.
     Runtime operations still require reviewed Profile, capability, exact
-    target/scope, current source identity, stable protection, and OS-held
-    lease. See `docs/global/workflow.md`.
+    target/scope, current source identity, and OS-held lease; the Profile name
+    is never an authorization condition. See `docs/global/workflow.md`.
 
 ---
 
@@ -278,14 +278,15 @@ hours to diagnose.
 - Source and documentation work do not require a machine task ledger.
 - Local Dev and Acceptance Suite Runtime own physical resource lifecycle,
   contention, and quarantine.
-- Station reset follows the canonical Profile ID policy: IDs ending in
-  `stable` case-insensitively are protected; every other reviewed Profile is
-  Agent-resettable when binding capability, exact scope, current source
-  identity, topology, and OS-held lease all match.
-- An existing reviewed non-stable Profile is direct authority for the
-  operations declared by its binding capabilities. Selecting or registering
-  it, creating its runtime instance, deploying, restarting, and exact-scope
-  reset do not require a separate chat authorization prompt.
+- Station reset authority is uniform for every reviewed Profile (including an
+  ID ending in `stable`): the workspace binding capability, exact scope,
+  current source identity, topology, and OS-held lease must all match; the
+  Profile name is never a policy input.
+- Any existing reviewed Profile is direct authority for the operations
+  declared by its binding capabilities. Selecting or registering it,
+  creating its runtime instance, deploying, restarting, and exact-scope
+  reset do not require a separate chat authorization prompt once the Profile
+  is allocated or bound at any point in the task.
 - Optional task progress, Plan files, Hook state, and chat identity neither
   grant nor block runtime acquisition.
 - Do not evade an actual resource conflict by changing worktree, Profile,
@@ -300,9 +301,10 @@ hours to diagnose.
 ### Profile-Scoped Development Environment Operations
 
 AI agents may create and operate development runtime instances as needed by the
-task. `make profile-init` may create a worktree-local Profile, while an existing
-reviewed non-stable Profile may be selected, registered, provisioned, deployed,
-restarted, and reset without a separate approval round.
+task. `make profile-init` may create a worktree-local Profile, while an
+existing reviewed Profile — including one ending in `stable` — may be
+selected, registered, provisioned, deployed, restarted, and reset without a
+separate approval round once it is allocated or bound to the task.
 
 These operations remain bounded:
 
@@ -313,13 +315,14 @@ These operations remain bounded:
   sourced as executable shell;
 - environment-repository definitions used for remote mutation must be
   Git-tracked and clean;
-- adding or changing a tracked Profile in the sibling `env` repository is an
-  ordinary source change only when that repository is explicitly in task scope;
+- adding, copying, renaming, or changing a tracked Profile or deploy
+  definition in the sibling `env` repository requires the explicit human
+  topology authorization stated in `env/AGENTS.md`; inspection and precise
+  change reporting remain allowed;
 - Profile capability, exact target or reset scope, current source identity,
-  stable protection, and OS-held lease must all pass at the concrete entrypoint;
-- Profile IDs ending in `stable`, case-insensitively, remain protected from
-  autonomous reset; stable selection grants connect only, stable deploy needs
-  an explicit user-directed capability binding, and stable reset is forbidden.
+  tracked-clean topology, and OS-held lease must all pass at the concrete
+  entrypoint; Profile name (including a terminal `stable` suffix) is never an
+  authorization condition, and no name-derived reset guard remains;
 
 Profile selection and runtime provisioning are not worktree creation. They may
 proceed automatically inside the user-selected worktree. A missing target or
@@ -638,7 +641,8 @@ boundary instead of silently creating one.
    a material product/architecture/security/privacy/compatibility/rollout
    choice that accepted sources cannot resolve.
    Current-worktree rebuildable compilation cache cleanup and exact-scope
-   reviewed non-stable development data reset are authorized maintenance.
+   reviewed-Profile development data reset (including a `stable` Profile when
+   its capability and lease are bound) are authorized maintenance.
    Apply `docs/global/workflow.md` and the original cleanup owner, exclude
    concurrent writers, then continue work without another permission prompt.
 6. **Small fixes** (single-file bug fix, cosmetic tweak) skip DESIGN + PLAN.
@@ -720,9 +724,9 @@ boundary instead of silently creating one.
    release, history rewrite, and worktree operations remain separately
    governed.
 8. Hook events are advisory. Unknown events, missing identity, ambiguous host
-   context, and Hook failures return neutral output. Real permission, stable
-   protection, data scope, and OS-held resource locks stay in concrete
-   operation entrypoints.
+   context, and Hook failures return neutral output. Real permission,
+   capability/scope fencing, and OS-held resource locks stay in concrete
+   operation entrypoints; Profile name is never a permission source.
 9. Current-source evidence must bind the current commit and workspace digest.
    Source changes invalidate prior evidence. Caller-authored PASS values do not
    become formal proof.

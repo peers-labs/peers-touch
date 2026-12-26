@@ -1,0 +1,1715 @@
+{
+  "schema": "peers.ui.component-bom/v1",
+  "generatedAt": "2026-12-25",
+  "layerVocabulary": [
+    "base",
+    "frame",
+    "domain"
+  ],
+  "count": 162,
+  "modules": [
+    {
+      "id": "packages/ui/composite/src/account/PublicProfileSurface",
+      "path": "packages/ui/composite/src/account/PublicProfileSurface.tsx",
+      "package": "@peers-touch/ui-composite",
+      "layer": "domain",
+      "exports": [
+        "PublicProfileSurface"
+      ]
+    },
+    {
+      "id": "packages/ui/composite/src/agent-attribution/AgentAttributionSurface",
+      "path": "packages/ui/composite/src/agent-attribution/AgentAttributionSurface.tsx",
+      "package": "@peers-touch/ui-composite",
+      "layer": "domain",
+      "exports": [
+        "AgentAttributionSurface",
+        "AgentAttributionUnavailable"
+      ]
+    },
+    {
+      "id": "packages/ui/composite/src/agent-attribution/types",
+      "path": "packages/ui/composite/src/agent-attribution/types.ts",
+      "package": "@peers-touch/ui-composite",
+      "layer": "domain",
+      "exports": []
+    },
+    {
+      "id": "packages/ui/composite/src/agent-hooks/definition",
+      "path": "packages/ui/composite/src/agent-hooks/definition.ts",
+      "package": "@peers-touch/ui-composite",
+      "layer": "domain",
+      "exports": [
+        "newHookAction",
+        "newHookDefinition",
+        "parseHookAttributes",
+        "hookDefinitionError",
+        "changeHookEvent"
+      ]
+    },
+    {
+      "id": "packages/ui/composite/src/agent-hooks/HookManagementSurface",
+      "path": "packages/ui/composite/src/agent-hooks/HookManagementSurface.tsx",
+      "package": "@peers-touch/ui-composite",
+      "layer": "domain",
+      "exports": [
+        "HookManagementSurface"
+      ]
+    },
+    {
+      "id": "packages/ui/composite/src/agent-hooks/HookRuleEditor",
+      "path": "packages/ui/composite/src/agent-hooks/HookRuleEditor.tsx",
+      "package": "@peers-touch/ui-composite",
+      "layer": "domain",
+      "exports": [
+        "HookRuleEditor"
+      ]
+    },
+    {
+      "id": "packages/ui/composite/src/agent-hooks/HookRunList",
+      "path": "packages/ui/composite/src/agent-hooks/HookRunList.tsx",
+      "package": "@peers-touch/ui-composite",
+      "layer": "domain",
+      "exports": [
+        "HookRunList"
+      ]
+    },
+    {
+      "id": "packages/ui/composite/src/agent-hooks/locales",
+      "path": "packages/ui/composite/src/agent-hooks/locales.ts",
+      "package": "@peers-touch/ui-composite",
+      "layer": "domain",
+      "exports": [
+        "HOOK_LOCALES"
+      ]
+    },
+    {
+      "id": "packages/ui/composite/src/agent-hooks/types",
+      "path": "packages/ui/composite/src/agent-hooks/types.ts",
+      "package": "@peers-touch/ui-composite",
+      "layer": "domain",
+      "exports": [
+        "HOOK_EVENTS",
+        "BLOCKING_HOOK_EVENTS"
+      ]
+    },
+    {
+      "id": "packages/ui/composite/src/agent-result/AgentFilesChangedSurface",
+      "path": "packages/ui/composite/src/agent-result/AgentFilesChangedSurface.tsx",
+      "package": "@peers-touch/ui-composite",
+      "layer": "domain",
+      "exports": [
+        "AgentFilesChangedSurface"
+      ]
+    },
+    {
+      "id": "packages/ui/composite/src/agent-result/fileChanges",
+      "path": "packages/ui/composite/src/agent-result/fileChanges.ts",
+      "package": "@peers-touch/ui-composite",
+      "layer": "domain",
+      "exports": [
+        "aggregateFileChanges"
+      ]
+    },
+    {
+      "id": "packages/ui/composite/src/agent-tool-call/locales",
+      "path": "packages/ui/composite/src/agent-tool-call/locales.ts",
+      "package": "@peers-touch/ui-composite",
+      "layer": "domain",
+      "exports": [
+        "toolCallLabels"
+      ]
+    },
+    {
+      "id": "packages/ui/composite/src/agent-tool-call/tool-call.types",
+      "path": "packages/ui/composite/src/agent-tool-call/tool-call.types.ts",
+      "package": "@peers-touch/ui-composite",
+      "layer": "domain",
+      "exports": []
+    },
+    {
+      "id": "packages/ui/composite/src/agent-tool-call/ToolCallSurface",
+      "path": "packages/ui/composite/src/agent-tool-call/ToolCallSurface.tsx",
+      "package": "@peers-touch/ui-composite",
+      "layer": "domain",
+      "exports": [
+        "ToolCallSurface"
+      ]
+    },
+    {
+      "id": "packages/ui/composite/src/agent-turn-timeline/AgentTurnTimelineSurface",
+      "path": "packages/ui/composite/src/agent-turn-timeline/AgentTurnTimelineSurface.tsx",
+      "package": "@peers-touch/ui-composite",
+      "layer": "domain",
+      "exports": [
+        "AgentTurnTimelineSurface"
+      ]
+    },
+    {
+      "id": "packages/ui/composite/src/agent-turn-timeline/types",
+      "path": "packages/ui/composite/src/agent-turn-timeline/types.ts",
+      "package": "@peers-touch/ui-composite",
+      "layer": "domain",
+      "exports": []
+    },
+    {
+      "id": "packages/ui/composite/src/agent/AgentProfileNavigation",
+      "path": "packages/ui/composite/src/agent/AgentProfileNavigation.tsx",
+      "package": "@peers-touch/ui-composite",
+      "layer": "domain",
+      "exports": [
+        "AgentProfileNavigation"
+      ]
+    },
+    {
+      "id": "packages/ui/composite/src/agent/AgentRosterRow",
+      "path": "packages/ui/composite/src/agent/AgentRosterRow.tsx",
+      "package": "@peers-touch/ui-composite",
+      "layer": "domain",
+      "exports": [
+        "AgentRosterRow"
+      ]
+    },
+    {
+      "id": "packages/ui/composite/src/agent/AgentTopicRail",
+      "path": "packages/ui/composite/src/agent/AgentTopicRail.tsx",
+      "package": "@peers-touch/ui-composite",
+      "layer": "domain",
+      "exports": [
+        "AgentTopicRail"
+      ]
+    },
+    {
+      "id": "packages/ui/composite/src/agent/NativeActivityRecordSurface",
+      "path": "packages/ui/composite/src/agent/NativeActivityRecordSurface.tsx",
+      "package": "@peers-touch/ui-composite",
+      "layer": "domain",
+      "exports": [
+        "NativeActivityRecordSurface"
+      ]
+    },
+    {
+      "id": "packages/ui/composite/src/agent/ThreadConversationSurface",
+      "path": "packages/ui/composite/src/agent/ThreadConversationSurface.tsx",
+      "package": "@peers-touch/ui-composite",
+      "layer": "domain",
+      "exports": [
+        "ThreadConversationSurface"
+      ]
+    },
+    {
+      "id": "packages/ui/composite/src/agent/unified-work-rail/preview",
+      "path": "packages/ui/composite/src/agent/unified-work-rail/preview.ts",
+      "package": "@peers-touch/ui-composite",
+      "layer": "domain",
+      "exports": [
+        "DEFAULT_PREVIEW_MAX_LENGTH",
+        "toPlainPreview",
+        "latestMessagePreview"
+      ]
+    },
+    {
+      "id": "packages/ui/composite/src/agent/unified-work-rail/rail-order",
+      "path": "packages/ui/composite/src/agent/unified-work-rail/rail-order.ts",
+      "package": "@peers-touch/ui-composite",
+      "layer": "domain",
+      "exports": [
+        "moveId",
+        "applyKeyOrder",
+        "applyAgentOrder",
+        "flattenTopicTree"
+      ]
+    },
+    {
+      "id": "packages/ui/composite/src/agent/unified-work-rail/ranking",
+      "path": "packages/ui/composite/src/agent/unified-work-rail/ranking.ts",
+      "package": "@peers-touch/ui-composite",
+      "layer": "domain",
+      "exports": [
+        "rankAgents",
+        "touchAgentUsage"
+      ]
+    },
+    {
+      "id": "packages/ui/composite/src/agent/unified-work-rail/SortableRailRow",
+      "path": "packages/ui/composite/src/agent/unified-work-rail/SortableRailRow.tsx",
+      "package": "@peers-touch/ui-composite",
+      "layer": "domain",
+      "exports": [
+        "SortableRailRow"
+      ]
+    },
+    {
+      "id": "packages/ui/composite/src/agent/unified-work-rail/types",
+      "path": "packages/ui/composite/src/agent/unified-work-rail/types.ts",
+      "package": "@peers-touch/ui-composite",
+      "layer": "domain",
+      "exports": []
+    },
+    {
+      "id": "packages/ui/composite/src/agent/unified-work-rail/UnifiedWorkRail",
+      "path": "packages/ui/composite/src/agent/unified-work-rail/UnifiedWorkRail.tsx",
+      "package": "@peers-touch/ui-composite",
+      "layer": "domain",
+      "exports": [
+        "UnifiedAgentWorkRail",
+        "UnifiedTaskListRail"
+      ]
+    },
+    {
+      "id": "packages/ui/composite/src/agent/unified-work-rail/UnifiedWorkRow",
+      "path": "packages/ui/composite/src/agent/unified-work-rail/UnifiedWorkRow.tsx",
+      "package": "@peers-touch/ui-composite",
+      "layer": "domain",
+      "exports": [
+        "UnifiedWorkHoverCard",
+        "getInlineProgress",
+        "UnifiedWorkRow",
+        "UnifiedManageBar",
+        "UnifiedArchiveDialog"
+      ]
+    },
+    {
+      "id": "packages/ui/composite/src/agent/unified-work-rail/work-items",
+      "path": "packages/ui/composite/src/agent/unified-work-rail/work-items.ts",
+      "package": "@peers-touch/ui-composite",
+      "layer": "domain",
+      "exports": [
+        "groupUnifiedWorkItemsByAgent"
+      ]
+    },
+    {
+      "id": "packages/ui/composite/src/ai-provider-settings/AIProviderSettingsSurface",
+      "path": "packages/ui/composite/src/ai-provider-settings/AIProviderSettingsSurface.tsx",
+      "package": "@peers-touch/ui-composite",
+      "layer": "domain",
+      "exports": [
+        "AIProviderSettingsSurface"
+      ]
+    },
+    {
+      "id": "packages/ui/composite/src/ai-provider-settings/native-account-input",
+      "path": "packages/ui/composite/src/ai-provider-settings/native-account-input.ts",
+      "package": "@peers-touch/ui-composite",
+      "layer": "domain",
+      "exports": [
+        "NativeAccountInputError"
+      ]
+    },
+    {
+      "id": "packages/ui/composite/src/ai-provider-settings/provider-plugin.types",
+      "path": "packages/ui/composite/src/ai-provider-settings/provider-plugin.types.ts",
+      "package": "@peers-touch/ui-composite",
+      "layer": "domain",
+      "exports": [
+        "ProviderPluginKind",
+        "ProviderPluginStatus",
+        "ProviderPluginErrorCategory",
+        "ProviderPluginEnrollmentState",
+        "enrollmentReasonKind",
+        "enrollmentReasonKey",
+        "isEnrollmentConflict"
+      ]
+    },
+    {
+      "id": "packages/ui/composite/src/ai-provider-settings/ProviderPluginManagerSurface",
+      "path": "packages/ui/composite/src/ai-provider-settings/ProviderPluginManagerSurface.tsx",
+      "package": "@peers-touch/ui-composite",
+      "layer": "domain",
+      "exports": [
+        "ProviderPluginManagerSurface"
+      ]
+    },
+    {
+      "id": "packages/ui/composite/src/ai-provider-settings/settings.types",
+      "path": "packages/ui/composite/src/ai-provider-settings/settings.types.ts",
+      "package": "@peers-touch/ui-composite",
+      "layer": "domain",
+      "exports": []
+    },
+    {
+      "id": "packages/ui/composite/src/auth/auth.types",
+      "path": "packages/ui/composite/src/auth/auth.types.ts",
+      "package": "@peers-touch/ui-composite",
+      "layer": "domain",
+      "exports": []
+    },
+    {
+      "id": "packages/ui/composite/src/auth/AuthBootPreview",
+      "path": "packages/ui/composite/src/auth/AuthBootPreview.tsx",
+      "package": "@peers-touch/ui-composite",
+      "layer": "domain",
+      "exports": [
+        "AuthBootPreview"
+      ]
+    },
+    {
+      "id": "packages/ui/composite/src/auth/authCopy",
+      "path": "packages/ui/composite/src/auth/authCopy.ts",
+      "package": "@peers-touch/ui-composite",
+      "layer": "domain",
+      "exports": [
+        "authTranslate"
+      ]
+    },
+    {
+      "id": "packages/ui/composite/src/auth/AuthSurface",
+      "path": "packages/ui/composite/src/auth/AuthSurface.tsx",
+      "package": "@peers-touch/ui-composite",
+      "layer": "domain",
+      "exports": [
+        "AuthSurface"
+      ]
+    },
+    {
+      "id": "packages/ui/composite/src/auth/bootSurface",
+      "path": "packages/ui/composite/src/auth/bootSurface.ts",
+      "package": "@peers-touch/ui-composite",
+      "layer": "domain",
+      "exports": [
+        "bootSurfaceHtml"
+      ]
+    },
+    {
+      "id": "packages/ui/composite/src/bots/bots.copy",
+      "path": "packages/ui/composite/src/bots/bots.copy.ts",
+      "package": "@peers-touch/ui-composite",
+      "layer": "domain",
+      "exports": [
+        "botsCopy"
+      ]
+    },
+    {
+      "id": "packages/ui/composite/src/bots/bots.types",
+      "path": "packages/ui/composite/src/bots/bots.types.ts",
+      "package": "@peers-touch/ui-composite",
+      "layer": "domain",
+      "exports": []
+    },
+    {
+      "id": "packages/ui/composite/src/bots/BotsSurface",
+      "path": "packages/ui/composite/src/bots/BotsSurface.tsx",
+      "package": "@peers-touch/ui-composite",
+      "layer": "domain",
+      "exports": [
+        "BotsSurface"
+      ]
+    },
+    {
+      "id": "packages/ui/composite/src/browser/browser-surface",
+      "path": "packages/ui/composite/src/browser/browser-surface.tsx",
+      "package": "@peers-touch/ui-composite",
+      "layer": "domain",
+      "exports": [
+        "BrowserSurface"
+      ]
+    },
+    {
+      "id": "packages/ui/composite/src/channels/lark-binding.avatar",
+      "path": "packages/ui/composite/src/channels/lark-binding.avatar.ts",
+      "package": "@peers-touch/ui-composite",
+      "layer": "domain",
+      "exports": [
+        "larkBotAvatarMaximumBytes"
+      ]
+    },
+    {
+      "id": "packages/ui/composite/src/channels/lark-binding.copy",
+      "path": "packages/ui/composite/src/channels/lark-binding.copy.ts",
+      "package": "@peers-touch/ui-composite",
+      "layer": "domain",
+      "exports": [
+        "larkBindingCopy"
+      ]
+    },
+    {
+      "id": "packages/ui/composite/src/channels/lark-binding.types",
+      "path": "packages/ui/composite/src/channels/lark-binding.types.ts",
+      "package": "@peers-touch/ui-composite",
+      "layer": "domain",
+      "exports": []
+    },
+    {
+      "id": "packages/ui/composite/src/channels/LarkBindingSurface",
+      "path": "packages/ui/composite/src/channels/LarkBindingSurface.tsx",
+      "package": "@peers-touch/ui-composite",
+      "layer": "domain",
+      "exports": [
+        "LarkBindingSurface"
+      ]
+    },
+    {
+      "id": "packages/ui/composite/src/chat/ChatLeafSurface",
+      "path": "packages/ui/composite/src/chat/ChatLeafSurface.tsx",
+      "package": "@peers-touch/ui-composite",
+      "layer": "domain",
+      "exports": [
+        "ChatLeafSurface"
+      ]
+    },
+    {
+      "id": "packages/ui/composite/src/chat/ChatTextEditorSurface",
+      "path": "packages/ui/composite/src/chat/ChatTextEditorSurface.tsx",
+      "package": "@peers-touch/ui-composite",
+      "layer": "domain",
+      "exports": [
+        "ChatTextEditorSurface"
+      ]
+    },
+    {
+      "id": "packages/ui/composite/src/composer/composer-model-picker",
+      "path": "packages/ui/composite/src/composer/composer-model-picker.tsx",
+      "package": "@peers-touch/ui-composite",
+      "layer": "domain",
+      "exports": [
+        "ComposerModelPicker"
+      ]
+    },
+    {
+      "id": "packages/ui/composite/src/composer/composer-resource-controls",
+      "path": "packages/ui/composite/src/composer/composer-resource-controls.tsx",
+      "package": "@peers-touch/ui-composite",
+      "layer": "domain",
+      "exports": [
+        "ComposerResourceControls",
+        "ComposerResourcePicker",
+        "ComposerResourceStrip",
+        "ExecutionSpaceSelect",
+        "ComposerExecutionSpace"
+      ]
+    },
+    {
+      "id": "packages/ui/composite/src/computer-use/ComputerUseSurface",
+      "path": "packages/ui/composite/src/computer-use/ComputerUseSurface.tsx",
+      "package": "@peers-touch/ui-composite",
+      "layer": "domain",
+      "exports": [
+        "ComputerUseSurface"
+      ]
+    },
+    {
+      "id": "packages/ui/composite/src/conversation-list/ConversationList",
+      "path": "packages/ui/composite/src/conversation-list/ConversationList.tsx",
+      "package": "@peers-touch/ui-composite",
+      "layer": "domain",
+      "exports": [
+        "ConversationListViewport",
+        "ConversationRow",
+        "ConversationList"
+      ]
+    },
+    {
+      "id": "packages/ui/composite/src/conversation/conversation-index",
+      "path": "packages/ui/composite/src/conversation/conversation-index.tsx",
+      "package": "@peers-touch/ui-composite",
+      "layer": "domain",
+      "exports": [
+        "CONVERSATION_INDEX_ROW_H",
+        "CONVERSATION_INDEX_DOT_PITCH",
+        "CONVERSATION_INDEX_MAX_H",
+        "clampIndex",
+        "activeDotTrackY",
+        "DotRail",
+        "ConversationIndex",
+        "ConversationIndexTarget"
+      ]
+    },
+    {
+      "id": "packages/ui/composite/src/conversation/piano-conversation-index",
+      "path": "packages/ui/composite/src/conversation/piano-conversation-index.tsx",
+      "package": "@peers-touch/ui-composite",
+      "layer": "domain",
+      "exports": [
+        "PIANO_THICK",
+        "PIANO_GAP_MIN",
+        "PIANO_GAP_MAX",
+        "PIANO_BAND_RATIO",
+        "PIANO_BASE_W",
+        "PIANO_MAX_W",
+        "PIANO_IDLE_W",
+        "PIANO_IDLE_CURRENT_W",
+        "PIANO_IDLE_H",
+        "PIANO_BASE_H",
+        "PIANO_MAX_H",
+        "PIANO_SCROLL_PULSE_MS",
+        "PIANO_MAGNET_RADIUS",
+        "PIANO_DEFAULT_VIEWPORT_H",
+        "PIANO_HOVER_CLOSE_DELAY_MS",
+        "pianoRailMetrics",
+        "pianoTrackY",
+        "PianoConversationRail"
+      ]
+    },
+    {
+      "id": "packages/ui/composite/src/cron-toolbar/CronToolbarSurface",
+      "path": "packages/ui/composite/src/cron-toolbar/CronToolbarSurface.tsx",
+      "package": "@peers-touch/ui-composite",
+      "layer": "domain",
+      "exports": [
+        "CronToolbarSurface"
+      ]
+    },
+    {
+      "id": "packages/ui/composite/src/document-reader/DocumentReaderSurface",
+      "path": "packages/ui/composite/src/document-reader/DocumentReaderSurface.tsx",
+      "package": "@peers-touch/ui-composite",
+      "layer": "domain",
+      "exports": [
+        "DocumentReaderSurface",
+        "parseArtifactTable"
+      ]
+    },
+    {
+      "id": "packages/ui/composite/src/frame/ModuleGantry",
+      "path": "packages/ui/composite/src/frame/ModuleGantry.tsx",
+      "package": "@peers-touch/ui-composite",
+      "layer": "frame",
+      "exports": [
+        "ModuleGantry"
+      ]
+    },
+    {
+      "id": "packages/ui/composite/src/hooks",
+      "path": "packages/ui/composite/src/hooks.ts",
+      "package": "@peers-touch/ui-composite",
+      "layer": "domain",
+      "exports": []
+    },
+    {
+      "id": "packages/ui/composite/src/i18n",
+      "path": "packages/ui/composite/src/i18n.ts",
+      "package": "@peers-touch/ui-composite",
+      "layer": "domain",
+      "exports": []
+    },
+    {
+      "id": "packages/ui/composite/src/identity/identity-card",
+      "path": "packages/ui/composite/src/identity/identity-card.tsx",
+      "package": "@peers-touch/ui-composite",
+      "layer": "domain",
+      "exports": [
+        "FollowButton",
+        "IdentityCard",
+        "IdentityTrigger"
+      ]
+    },
+    {
+      "id": "packages/ui/composite/src/identity/profile-cover",
+      "path": "packages/ui/composite/src/identity/profile-cover.tsx",
+      "package": "@peers-touch/ui-composite",
+      "layer": "domain",
+      "exports": [
+        "EmptyProfileCover"
+      ]
+    },
+    {
+      "id": "packages/ui/composite/src/mobile-agent/mobile-agent-access",
+      "path": "packages/ui/composite/src/mobile-agent/mobile-agent-access.ts",
+      "package": "@peers-touch/ui-composite",
+      "layer": "domain",
+      "exports": [
+        "mobileAgentVisible",
+        "mobileAgentTopicVisible"
+      ]
+    },
+    {
+      "id": "packages/ui/composite/src/mobile-agent/mobile-agent-continuation",
+      "path": "packages/ui/composite/src/mobile-agent/mobile-agent-continuation.ts",
+      "package": "@peers-touch/ui-composite",
+      "layer": "domain",
+      "exports": [
+        "mobileAgentPhaseLabel",
+        "mobileAgentNeedsAttention",
+        "mobileAgentExecutionBlocked",
+        "mobileAgentReadOnlyReason",
+        "mobileAgentPlacementLabel"
+      ]
+    },
+    {
+      "id": "packages/ui/composite/src/mobile-agent/mobile-agent-message",
+      "path": "packages/ui/composite/src/mobile-agent/mobile-agent-message.ts",
+      "package": "@peers-touch/ui-composite",
+      "layer": "domain",
+      "exports": [
+        "mobileAgentMessageSelection",
+        "mobileAgentMessageReason",
+        "mobileAgentTurnMarkdown"
+      ]
+    },
+    {
+      "id": "packages/ui/composite/src/mobile-agent/mobile-agent-process",
+      "path": "packages/ui/composite/src/mobile-agent/mobile-agent-process.ts",
+      "package": "@peers-touch/ui-composite",
+      "layer": "domain",
+      "exports": [
+        "mobileAgentProcessStatus",
+        "mobileAgentProcessDuration",
+        "mobileAgentProcessPath",
+        "mobileAgentProcessSummary",
+        "mobileAgentProcessMarkdown"
+      ]
+    },
+    {
+      "id": "packages/ui/composite/src/mobile-agent/mobile-agent-reading",
+      "path": "packages/ui/composite/src/mobile-agent/mobile-agent-reading.ts",
+      "package": "@peers-touch/ui-composite",
+      "layer": "domain",
+      "exports": [
+        "mobileAgentReadingTarget",
+        "mobileAgentReadingOffset",
+        "mobileAgentReadingAnchor"
+      ]
+    },
+    {
+      "id": "packages/ui/composite/src/mobile-agent/mobile-agent-search",
+      "path": "packages/ui/composite/src/mobile-agent/mobile-agent-search.ts",
+      "package": "@peers-touch/ui-composite",
+      "layer": "domain",
+      "exports": [
+        "searchMobileAgent"
+      ]
+    },
+    {
+      "id": "packages/ui/composite/src/mobile-agent/mobile-agent-task-order",
+      "path": "packages/ui/composite/src/mobile-agent/mobile-agent-task-order.ts",
+      "package": "@peers-touch/ui-composite",
+      "layer": "domain",
+      "exports": [
+        "mobileAgentTaskGroups"
+      ]
+    },
+    {
+      "id": "packages/ui/composite/src/mobile-agent/mobile-agent.types",
+      "path": "packages/ui/composite/src/mobile-agent/mobile-agent.types.ts",
+      "package": "@peers-touch/ui-composite",
+      "layer": "domain",
+      "exports": []
+    },
+    {
+      "id": "packages/ui/composite/src/mobile-agent/MobileAgentChangePreview",
+      "path": "packages/ui/composite/src/mobile-agent/MobileAgentChangePreview.tsx",
+      "package": "@peers-touch/ui-composite",
+      "layer": "domain",
+      "exports": [
+        "MobileAgentChangePreview"
+      ]
+    },
+    {
+      "id": "packages/ui/composite/src/mobile-agent/MobileAgentHome",
+      "path": "packages/ui/composite/src/mobile-agent/MobileAgentHome.tsx",
+      "package": "@peers-touch/ui-composite",
+      "layer": "domain",
+      "exports": [
+        "MobileAgentHome"
+      ]
+    },
+    {
+      "id": "packages/ui/composite/src/mobile-agent/MobileAgentLayers",
+      "path": "packages/ui/composite/src/mobile-agent/MobileAgentLayers.tsx",
+      "package": "@peers-touch/ui-composite",
+      "layer": "domain",
+      "exports": [
+        "MobileAgentLayers"
+      ]
+    },
+    {
+      "id": "packages/ui/composite/src/mobile-agent/MobileAgentMessageActions",
+      "path": "packages/ui/composite/src/mobile-agent/MobileAgentMessageActions.tsx",
+      "package": "@peers-touch/ui-composite",
+      "layer": "domain",
+      "exports": [
+        "MobileAgentMessageActions"
+      ]
+    },
+    {
+      "id": "packages/ui/composite/src/mobile-agent/MobileAgentPages",
+      "path": "packages/ui/composite/src/mobile-agent/MobileAgentPages.tsx",
+      "package": "@peers-touch/ui-composite",
+      "layer": "domain",
+      "exports": [
+        "resourceSource",
+        "MobileAgentPages"
+      ]
+    },
+    {
+      "id": "packages/ui/composite/src/mobile-agent/MobileAgentProcess",
+      "path": "packages/ui/composite/src/mobile-agent/MobileAgentProcess.tsx",
+      "package": "@peers-touch/ui-composite",
+      "layer": "domain",
+      "exports": [
+        "MobileAgentProcess",
+        "MobileAgentProcessDetail"
+      ]
+    },
+    {
+      "id": "packages/ui/composite/src/mobile-agent/MobileAgentQueue",
+      "path": "packages/ui/composite/src/mobile-agent/MobileAgentQueue.tsx",
+      "package": "@peers-touch/ui-composite",
+      "layer": "domain",
+      "exports": [
+        "MobileAgentQueue"
+      ]
+    },
+    {
+      "id": "packages/ui/composite/src/mobile-agent/MobileAgentReminders",
+      "path": "packages/ui/composite/src/mobile-agent/MobileAgentReminders.tsx",
+      "package": "@peers-touch/ui-composite",
+      "layer": "domain",
+      "exports": [
+        "reminderStatus",
+        "MobileAgentReminders",
+        "MobileAgentReminderDetail"
+      ]
+    },
+    {
+      "id": "packages/ui/composite/src/mobile-agent/MobileAgentSurface",
+      "path": "packages/ui/composite/src/mobile-agent/MobileAgentSurface.tsx",
+      "package": "@peers-touch/ui-composite",
+      "layer": "domain",
+      "exports": [
+        "activeWork",
+        "MobileAgentSurface"
+      ]
+    },
+    {
+      "id": "packages/ui/composite/src/mobile-module-layouts/MobileScopedModuleLayout",
+      "path": "packages/ui/composite/src/mobile-module-layouts/MobileScopedModuleLayout.tsx",
+      "package": "@peers-touch/ui-composite",
+      "layer": "domain",
+      "exports": [
+        "MobileScopedModuleLayout"
+      ]
+    },
+    {
+      "id": "packages/ui/composite/src/mobile-profile/MobileProfileIdentity",
+      "path": "packages/ui/composite/src/mobile-profile/MobileProfileIdentity.tsx",
+      "package": "@peers-touch/ui-composite",
+      "layer": "domain",
+      "exports": [
+        "MobileProfileIdentity"
+      ]
+    },
+    {
+      "id": "packages/ui/composite/src/moments/feed-sort-float",
+      "path": "packages/ui/composite/src/moments/feed-sort-float.tsx",
+      "package": "@peers-touch/ui-composite",
+      "layer": "domain",
+      "exports": [
+        "FeedSortFloat"
+      ]
+    },
+    {
+      "id": "packages/ui/composite/src/moments/gantry-hooks",
+      "path": "packages/ui/composite/src/moments/gantry-hooks.ts",
+      "package": "@peers-touch/ui-composite",
+      "layer": "domain",
+      "exports": [
+        "MOMENTS_GANTRY_HOOKS"
+      ]
+    },
+    {
+      "id": "packages/ui/composite/src/moments/moment-card",
+      "path": "packages/ui/composite/src/moments/moment-card.tsx",
+      "package": "@peers-touch/ui-composite",
+      "layer": "domain",
+      "exports": [
+        "MomentCard",
+        "MomentAuthor",
+        "MomentTrustMeta",
+        "MomentReactionBar",
+        "StatGrid",
+        "UserProfileHeader"
+      ]
+    },
+    {
+      "id": "packages/ui/composite/src/moments/moment-circles",
+      "path": "packages/ui/composite/src/moments/moment-circles.tsx",
+      "package": "@peers-touch/ui-composite",
+      "layer": "domain",
+      "exports": [
+        "MomentCircleCard",
+        "MomentCircleEditor"
+      ]
+    },
+    {
+      "id": "packages/ui/composite/src/moments/moment-comments",
+      "path": "packages/ui/composite/src/moments/moment-comments.tsx",
+      "package": "@peers-touch/ui-composite",
+      "layer": "domain",
+      "exports": [
+        "MomentCommentRow",
+        "MomentCommentComposer"
+      ]
+    },
+    {
+      "id": "packages/ui/composite/src/moments/moment-composer",
+      "path": "packages/ui/composite/src/moments/moment-composer.tsx",
+      "package": "@peers-touch/ui-composite",
+      "layer": "domain",
+      "exports": [
+        "MomentComposerImages",
+        "MomentComposerSurface",
+        "MomentAudiencePicker"
+      ]
+    },
+    {
+      "id": "packages/ui/composite/src/moments/moment-sharing",
+      "path": "packages/ui/composite/src/moments/moment-sharing.tsx",
+      "package": "@peers-touch/ui-composite",
+      "layer": "domain",
+      "exports": [
+        "MomentShareDialog",
+        "MomentOriginalLink"
+      ]
+    },
+    {
+      "id": "packages/ui/composite/src/network/network.copy",
+      "path": "packages/ui/composite/src/network/network.copy.ts",
+      "package": "@peers-touch/ui-composite",
+      "layer": "domain",
+      "exports": [
+        "networkCopy"
+      ]
+    },
+    {
+      "id": "packages/ui/composite/src/network/network.types",
+      "path": "packages/ui/composite/src/network/network.types.ts",
+      "package": "@peers-touch/ui-composite",
+      "layer": "domain",
+      "exports": []
+    },
+    {
+      "id": "packages/ui/composite/src/network/NetworkSurface",
+      "path": "packages/ui/composite/src/network/NetworkSurface.tsx",
+      "package": "@peers-touch/ui-composite",
+      "layer": "domain",
+      "exports": [
+        "NetworkSurface"
+      ]
+    },
+    {
+      "id": "packages/ui/composite/src/plugin-market/market-app-run",
+      "path": "packages/ui/composite/src/plugin-market/market-app-run.tsx",
+      "package": "@peers-touch/ui-composite",
+      "layer": "domain",
+      "exports": [
+        "AppRunView",
+        "resolveAppMeta"
+      ]
+    },
+    {
+      "id": "packages/ui/composite/src/plugin-market/market-apps-home",
+      "path": "packages/ui/composite/src/plugin-market/market-apps-home.tsx",
+      "package": "@peers-touch/ui-composite",
+      "layer": "domain",
+      "exports": [
+        "AppsHome"
+      ]
+    },
+    {
+      "id": "packages/ui/composite/src/plugin-market/market-dialogs",
+      "path": "packages/ui/composite/src/plugin-market/market-dialogs.tsx",
+      "package": "@peers-touch/ui-composite",
+      "layer": "domain",
+      "exports": [
+        "AddSourceDialog",
+        "UninstallDialog"
+      ]
+    },
+    {
+      "id": "packages/ui/composite/src/plugin-market/market-icons",
+      "path": "packages/ui/composite/src/plugin-market/market-icons.tsx",
+      "package": "@peers-touch/ui-composite",
+      "layer": "domain",
+      "exports": [
+        "MarketIcon",
+        "resolveMarketIcon"
+      ]
+    },
+    {
+      "id": "packages/ui/composite/src/plugin-market/market-parts",
+      "path": "packages/ui/composite/src/plugin-market/market-parts.tsx",
+      "package": "@peers-touch/ui-composite",
+      "layer": "domain",
+      "exports": [
+        "MarketBrandMark",
+        "MarketIconMark",
+        "MarketKindTabs",
+        "KindScroller",
+        "LaunchName",
+        "ResponsiveSearch"
+      ]
+    },
+    {
+      "id": "packages/ui/composite/src/plugin-market/market-store",
+      "path": "packages/ui/composite/src/plugin-market/market-store.tsx",
+      "package": "@peers-touch/ui-composite",
+      "layer": "domain",
+      "exports": [
+        "MarketStore"
+      ]
+    },
+    {
+      "id": "packages/ui/composite/src/plugin-market/plugin-market.copy",
+      "path": "packages/ui/composite/src/plugin-market/plugin-market.copy.ts",
+      "package": "@peers-touch/ui-composite",
+      "layer": "domain",
+      "exports": [
+        "PLUGIN_MARKET_COPY_KEYS",
+        "pluginMarketEnglishCopy",
+        "formatMarketCopy",
+        "createPluginMarketTranslate"
+      ]
+    },
+    {
+      "id": "packages/ui/composite/src/plugin-market/plugin-market.types",
+      "path": "packages/ui/composite/src/plugin-market/plugin-market.types.ts",
+      "package": "@peers-touch/ui-composite",
+      "layer": "domain",
+      "exports": []
+    },
+    {
+      "id": "packages/ui/composite/src/plugin-market/PluginMarketSurface",
+      "path": "packages/ui/composite/src/plugin-market/PluginMarketSurface.tsx",
+      "package": "@peers-touch/ui-composite",
+      "layer": "domain",
+      "exports": [
+        "PluginMarketSurface"
+      ]
+    },
+    {
+      "id": "packages/ui/composite/src/profile/profile-image",
+      "path": "packages/ui/composite/src/profile/profile-image.tsx",
+      "package": "@peers-touch/ui-composite",
+      "layer": "domain",
+      "exports": [
+        "usePrefersReducedMotion",
+        "OptimisticImageLayer"
+      ]
+    },
+    {
+      "id": "packages/ui/composite/src/profile/ProfileCoverSurface",
+      "path": "packages/ui/composite/src/profile/ProfileCoverSurface.tsx",
+      "package": "@peers-touch/ui-composite",
+      "layer": "domain",
+      "exports": [
+        "ProfileCoverSurface"
+      ]
+    },
+    {
+      "id": "packages/ui/composite/src/recovery/recovery.copy",
+      "path": "packages/ui/composite/src/recovery/recovery.copy.ts",
+      "package": "@peers-touch/ui-composite",
+      "layer": "domain",
+      "exports": [
+        "recoveryCopy",
+        "recoveryMessage"
+      ]
+    },
+    {
+      "id": "packages/ui/composite/src/recovery/recovery.types",
+      "path": "packages/ui/composite/src/recovery/recovery.types.ts",
+      "package": "@peers-touch/ui-composite",
+      "layer": "domain",
+      "exports": [
+        "recoveryStages"
+      ]
+    },
+    {
+      "id": "packages/ui/composite/src/recovery/RecoverySurface",
+      "path": "packages/ui/composite/src/recovery/RecoverySurface.tsx",
+      "package": "@peers-touch/ui-composite",
+      "layer": "domain",
+      "exports": [
+        "RecoverySurface"
+      ]
+    },
+    {
+      "id": "packages/ui/composite/src/scheduled-wake/ScheduledWakeSurface",
+      "path": "packages/ui/composite/src/scheduled-wake/ScheduledWakeSurface.tsx",
+      "package": "@peers-touch/ui-composite",
+      "layer": "domain",
+      "exports": [
+        "scheduledWakeCopy",
+        "ScheduledWakeSurface"
+      ]
+    },
+    {
+      "id": "packages/ui/composite/src/search/GlobalSearchSurface",
+      "path": "packages/ui/composite/src/search/GlobalSearchSurface.tsx",
+      "package": "@peers-touch/ui-composite",
+      "layer": "domain",
+      "exports": [
+        "renderSearchMetadata",
+        "GlobalSearchSurface"
+      ]
+    },
+    {
+      "id": "packages/ui/composite/src/search/search-data.types",
+      "path": "packages/ui/composite/src/search/search-data.types.ts",
+      "package": "@peers-touch/ui-composite",
+      "layer": "domain",
+      "exports": []
+    },
+    {
+      "id": "packages/ui/composite/src/search/search.fixtures",
+      "path": "packages/ui/composite/src/search/search.fixtures.ts",
+      "package": "@peers-touch/ui-composite",
+      "layer": "domain",
+      "exports": [
+        "readySurface",
+        "blankSurface",
+        "emptySurface",
+        "loadingSurface",
+        "errorSurface",
+        "longTextSurface",
+        "searchFixtures"
+      ]
+    },
+    {
+      "id": "packages/ui/composite/src/search/search.types",
+      "path": "packages/ui/composite/src/search/search.types.ts",
+      "package": "@peers-touch/ui-composite",
+      "layer": "domain",
+      "exports": []
+    },
+    {
+      "id": "packages/ui/composite/src/settings/SettingsScrollSurface",
+      "path": "packages/ui/composite/src/settings/SettingsScrollSurface.tsx",
+      "package": "@peers-touch/ui-composite",
+      "layer": "domain",
+      "exports": [
+        "SettingsScrollSurface"
+      ]
+    },
+    {
+      "id": "packages/ui/composite/src/transcript/terminal",
+      "path": "packages/ui/composite/src/transcript/terminal.tsx",
+      "package": "@peers-touch/ui-composite",
+      "layer": "domain",
+      "exports": [
+        "TerminalSurface"
+      ]
+    },
+    {
+      "id": "packages/ui/composite/src/transcript/thinking-view",
+      "path": "packages/ui/composite/src/transcript/thinking-view.tsx",
+      "package": "@peers-touch/ui-composite",
+      "layer": "domain",
+      "exports": [
+        "ThinkingView"
+      ]
+    },
+    {
+      "id": "packages/ui/composite/src/transcript/turn-transcript",
+      "path": "packages/ui/composite/src/transcript/turn-transcript.tsx",
+      "package": "@peers-touch/ui-composite",
+      "layer": "domain",
+      "exports": [
+        "TurnTranscript",
+        "MessageActions"
+      ]
+    },
+    {
+      "id": "packages/ui/lynx/src/Button",
+      "path": "packages/ui/lynx/src/Button.tsx",
+      "package": "@peers-touch/ui-lynx",
+      "layer": "base",
+      "exports": [
+        "Button"
+      ]
+    },
+    {
+      "id": "packages/ui/lynx/src/Checkbox",
+      "path": "packages/ui/lynx/src/Checkbox.tsx",
+      "package": "@peers-touch/ui-lynx",
+      "layer": "base",
+      "exports": [
+        "Checkbox"
+      ]
+    },
+    {
+      "id": "packages/ui/lynx/src/Dialog",
+      "path": "packages/ui/lynx/src/Dialog.tsx",
+      "package": "@peers-touch/ui-lynx",
+      "layer": "base",
+      "exports": [
+        "Dialog"
+      ]
+    },
+    {
+      "id": "packages/ui/lynx/src/Input",
+      "path": "packages/ui/lynx/src/Input.tsx",
+      "package": "@peers-touch/ui-lynx",
+      "layer": "base",
+      "exports": [
+        "Input"
+      ]
+    },
+    {
+      "id": "packages/ui/lynx/src/Switch",
+      "path": "packages/ui/lynx/src/Switch.tsx",
+      "package": "@peers-touch/ui-lynx",
+      "layer": "base",
+      "exports": [
+        "Switch"
+      ]
+    },
+    {
+      "id": "packages/ui/lynx/src/TextArea",
+      "path": "packages/ui/lynx/src/TextArea.tsx",
+      "package": "@peers-touch/ui-lynx",
+      "layer": "base",
+      "exports": [
+        "TextArea"
+      ]
+    },
+    {
+      "id": "packages/ui/lynx/src/theme",
+      "path": "packages/ui/lynx/src/theme.ts",
+      "package": "@peers-touch/ui-lynx",
+      "layer": "base",
+      "exports": [
+        "createLynxTheme",
+        "lightTheme",
+        "darkTheme"
+      ]
+    },
+    {
+      "id": "packages/ui/lynx/src/tokens",
+      "path": "packages/ui/lynx/src/tokens.ts",
+      "package": "@peers-touch/ui-lynx",
+      "layer": "base",
+      "exports": [
+        "color",
+        "space",
+        "radius",
+        "control",
+        "typography",
+        "statusTone"
+      ]
+    },
+    {
+      "id": "packages/ui/web/src/actions",
+      "path": "packages/ui/web/src/actions.tsx",
+      "package": "@peers-touch/ui",
+      "layer": "base",
+      "exports": [
+        "Button",
+        "IconButton",
+        "Link",
+        "Toggle",
+        "CopyButton",
+        "DownloadButton",
+        "ActionGroup"
+      ]
+    },
+    {
+      "id": "packages/ui/web/src/advanced-fields",
+      "path": "packages/ui/web/src/advanced-fields.tsx",
+      "package": "@peers-touch/ui",
+      "layer": "base",
+      "exports": [
+        "SearchField",
+        "Autocomplete",
+        "InlineEdit",
+        "ColorPicker",
+        "ColorSwatches",
+        "DateField",
+        "TimeField",
+        "DateTimeField",
+        "DateTimeRangeField",
+        "DateRangeField",
+        "ShortcutField",
+        "Rating",
+        "ToggleGroup",
+        "ImageChoice",
+        "FilePicker",
+        "FileDropzone",
+        "CommandPicker",
+        "SlashCommandMenu",
+        "MentionPicker",
+        "EmojiPicker",
+        "RichTextEditor",
+        "TreeSelect",
+        "ReorderableList"
+      ]
+    },
+    {
+      "id": "packages/ui/web/src/advanced-layout",
+      "path": "packages/ui/web/src/advanced-layout.tsx",
+      "package": "@peers-touch/ui",
+      "layer": "base",
+      "exports": [
+        "OverflowToolbar",
+        "ResizablePanel",
+        "ResizableNavigationRail",
+        "OverflowHint",
+        "SurfaceFade",
+        "PageHeader",
+        "SubBar",
+        "SectionNav",
+        "NavigationToggle",
+        "Sheet",
+        "FloatingPanel",
+        "CommandPalette",
+        "CalendarView"
+      ]
+    },
+    {
+      "id": "packages/ui/web/src/application-feedback",
+      "path": "packages/ui/web/src/application-feedback.tsx",
+      "package": "@peers-touch/ui",
+      "layer": "base",
+      "exports": [
+        "createFeedbackChannel",
+        "FeedbackHost"
+      ]
+    },
+    {
+      "id": "packages/ui/web/src/browser-address",
+      "path": "packages/ui/web/src/browser-address.ts",
+      "package": "@peers-touch/ui",
+      "layer": "base",
+      "exports": [
+        "resolveBrowserAddress"
+      ]
+    },
+    {
+      "id": "packages/ui/web/src/command-suggestions",
+      "path": "packages/ui/web/src/command-suggestions.tsx",
+      "package": "@peers-touch/ui",
+      "layer": "base",
+      "exports": [
+        "matchingCommandSuggestions",
+        "useCommandSuggestions",
+        "AgentCommandSuggestions"
+      ]
+    },
+    {
+      "id": "packages/ui/web/src/content",
+      "path": "packages/ui/web/src/content.tsx",
+      "package": "@peers-touch/ui",
+      "layer": "base",
+      "exports": [
+        "sanitizeDocument",
+        "CodeBlock",
+        "CodeSnippet",
+        "CodeEditor",
+        "summarizeCodeDiff",
+        "CodeDiff",
+        "DiagramPreview",
+        "ShortcutHint",
+        "SecretValue",
+        "HighlightText"
+      ]
+    },
+    {
+      "id": "packages/ui/web/src/content-reel/content-reel",
+      "path": "packages/ui/web/src/content-reel/content-reel.tsx",
+      "package": "@peers-touch/ui",
+      "layer": "base",
+      "exports": [
+        "ContentReel"
+      ]
+    },
+    {
+      "id": "packages/ui/web/src/content-reel/content-reel.types",
+      "path": "packages/ui/web/src/content-reel/content-reel.types.ts",
+      "package": "@peers-touch/ui",
+      "layer": "base",
+      "exports": []
+    },
+    {
+      "id": "packages/ui/web/src/content-reel/reel-viewport",
+      "path": "packages/ui/web/src/content-reel/reel-viewport.tsx",
+      "package": "@peers-touch/ui",
+      "layer": "base",
+      "exports": [
+        "ReelViewport"
+      ]
+    },
+    {
+      "id": "packages/ui/web/src/content-reel/use-reel-follow",
+      "path": "packages/ui/web/src/content-reel/use-reel-follow.ts",
+      "package": "@peers-touch/ui",
+      "layer": "base",
+      "exports": [
+        "useReelFollow"
+      ]
+    },
+    {
+      "id": "packages/ui/web/src/conversation-tools",
+      "path": "packages/ui/web/src/conversation-tools.tsx",
+      "package": "@peers-touch/ui",
+      "layer": "base",
+      "exports": [
+        "ConversationTools"
+      ]
+    },
+    {
+      "id": "packages/ui/web/src/data",
+      "path": "packages/ui/web/src/data.tsx",
+      "package": "@peers-touch/ui",
+      "layer": "base",
+      "exports": [
+        "Text",
+        "Paragraph",
+        "Heading",
+        "Avatar",
+        "AvatarGroup",
+        "List",
+        "ListItem",
+        "ListItemMeta",
+        "Descriptions",
+        "Description",
+        "DataTable",
+        "Pagination",
+        "VirtualList"
+      ]
+    },
+    {
+      "id": "packages/ui/web/src/drawer-assembly",
+      "path": "packages/ui/web/src/drawer-assembly.ts",
+      "package": "@peers-touch/ui",
+      "layer": "base",
+      "exports": [
+        "drawerPolicy",
+        "bounded",
+        "expandedCatalogWidth",
+        "catalogBounds",
+        "settleCatalogBoundary",
+        "catalogRestAfterFrame",
+        "resolveDrawerAssembly",
+        "drawerEase"
+      ]
+    },
+    {
+      "id": "packages/ui/web/src/feedback",
+      "path": "packages/ui/web/src/feedback.tsx",
+      "package": "@peers-touch/ui",
+      "layer": "base",
+      "exports": [
+        "Alert",
+        "Tag",
+        "Badge",
+        "Empty",
+        "Spin",
+        "Progress",
+        "Skeleton",
+        "Result",
+        "createToastChannel",
+        "ToastHost",
+        "Statistic"
+      ]
+    },
+    {
+      "id": "packages/ui/web/src/fields",
+      "path": "packages/ui/web/src/fields.tsx",
+      "package": "@peers-touch/ui",
+      "layer": "base",
+      "exports": [
+        "Field",
+        "FieldFrame",
+        "TextField",
+        "TextArea",
+        "PasswordField",
+        "NumberField",
+        "OTPField"
+      ]
+    },
+    {
+      "id": "packages/ui/web/src/file-picker",
+      "path": "packages/ui/web/src/file-picker.tsx",
+      "package": "@peers-touch/ui",
+      "layer": "base",
+      "exports": [
+        "FilePickButton"
+      ]
+    },
+    {
+      "id": "packages/ui/web/src/focus",
+      "path": "packages/ui/web/src/focus.ts",
+      "package": "@peers-touch/ui",
+      "layer": "base",
+      "exports": [
+        "InputFocusContext",
+        "useInputFocusPolicy",
+        "isEditableFocusTarget",
+        "restoreNavigationFocus"
+      ]
+    },
+    {
+      "id": "packages/ui/web/src/form",
+      "path": "packages/ui/web/src/form.tsx",
+      "package": "@peers-touch/ui",
+      "layer": "base",
+      "exports": [
+        "FormValidationError",
+        "createFormController",
+        "useFormController",
+        "useFormValue",
+        "Form",
+        "FormField",
+        "FormGroup",
+        "FormFooter"
+      ]
+    },
+    {
+      "id": "packages/ui/web/src/icon",
+      "path": "packages/ui/web/src/icon.tsx",
+      "package": "@peers-touch/ui",
+      "layer": "base",
+      "exports": [
+        "BrandMark",
+        "Icon"
+      ]
+    },
+    {
+      "id": "packages/ui/web/src/identity",
+      "path": "packages/ui/web/src/identity.tsx",
+      "package": "@peers-touch/ui",
+      "layer": "base",
+      "exports": [
+        "AvatarEdit",
+        "AgentAvatar",
+        "GroupAvatar",
+        "FileTypeGlyph",
+        "EmojiArtwork",
+        "GuideStep"
+      ]
+    },
+    {
+      "id": "packages/ui/web/src/image-grid",
+      "path": "packages/ui/web/src/image-grid.tsx",
+      "package": "@peers-touch/ui",
+      "layer": "base",
+      "exports": [
+        "Lightbox",
+        "ImageGrid"
+      ]
+    },
+    {
+      "id": "packages/ui/web/src/layout",
+      "path": "packages/ui/web/src/layout.tsx",
+      "package": "@peers-touch/ui",
+      "layer": "base",
+      "exports": [
+        "Flex",
+        "Center",
+        "Grid",
+        "Block",
+        "Card",
+        "Divider",
+        "ScrollArea",
+        "Layout",
+        "Header"
+      ]
+    },
+    {
+      "id": "packages/ui/web/src/list",
+      "path": "packages/ui/web/src/list.tsx",
+      "package": "@peers-touch/ui",
+      "layer": "base",
+      "exports": [
+        "ListSection",
+        "ListRow"
+      ]
+    },
+    {
+      "id": "packages/ui/web/src/markdown",
+      "path": "packages/ui/web/src/markdown.tsx",
+      "package": "@peers-touch/ui",
+      "layer": "base",
+      "exports": [
+        "findMarkdownMentions",
+        "Markdown"
+      ]
+    },
+    {
+      "id": "packages/ui/web/src/media",
+      "path": "packages/ui/web/src/media.tsx",
+      "package": "@peers-touch/ui",
+      "layer": "base",
+      "exports": [
+        "CallControl",
+        "Image",
+        "ImageViewer",
+        "HtmlPreview",
+        "QrCode",
+        "VideoPlayer",
+        "AudioPlayer",
+        "Carousel"
+      ]
+    },
+    {
+      "id": "packages/ui/web/src/mobile",
+      "path": "packages/ui/web/src/mobile.tsx",
+      "package": "@peers-touch/ui",
+      "layer": "base",
+      "exports": [
+        "MobileStatusBar",
+        "MobileNavBar",
+        "MobileTabBar"
+      ]
+    },
+    {
+      "id": "packages/ui/web/src/mobile-tab-swipe",
+      "path": "packages/ui/web/src/mobile-tab-swipe.ts",
+      "package": "@peers-touch/ui",
+      "layer": "base",
+      "exports": [
+        "useMobileTabSwipe"
+      ]
+    },
+    {
+      "id": "packages/ui/web/src/navigation",
+      "path": "packages/ui/web/src/navigation.tsx",
+      "package": "@peers-touch/ui",
+      "layer": "base",
+      "exports": [
+        "Tabs",
+        "Accordion",
+        "Collapsible",
+        "Breadcrumb",
+        "Steps",
+        "SideNav",
+        "Tree"
+      ]
+    },
+    {
+      "id": "packages/ui/web/src/navigation-highlight",
+      "path": "packages/ui/web/src/navigation-highlight.ts",
+      "package": "@peers-touch/ui",
+      "layer": "base",
+      "exports": [
+        "NAV_HIGHLIGHT_CLASS",
+        "NAV_HIGHLIGHT_CYCLES",
+        "NAV_HIGHLIGHT_CYCLE_MS",
+        "NAV_HIGHLIGHT_DURATION_MS",
+        "pulseNavigationTarget",
+        "pulseNavigationSelector"
+      ]
+    },
+    {
+      "id": "packages/ui/web/src/overlays",
+      "path": "packages/ui/web/src/overlays.tsx",
+      "package": "@peers-touch/ui",
+      "layer": "base",
+      "exports": [
+        "Popover",
+        "Menu",
+        "ContextMenu",
+        "Tooltip",
+        "Dialog",
+        "Drawer",
+        "BottomSheet",
+        "ConfirmAction",
+        "SplitButton"
+      ]
+    },
+    {
+      "id": "packages/ui/web/src/provider",
+      "path": "packages/ui/web/src/provider.tsx",
+      "package": "@peers-touch/ui",
+      "layer": "base",
+      "exports": [
+        "OverlayContext",
+        "UIProvider",
+        "useUITokens",
+        "useOverlayHost"
+      ]
+    },
+    {
+      "id": "packages/ui/web/src/reorderable",
+      "path": "packages/ui/web/src/reorderable.tsx",
+      "package": "@peers-touch/ui",
+      "layer": "base",
+      "exports": [
+        "ReorderableList"
+      ]
+    },
+    {
+      "id": "packages/ui/web/src/resize-handle",
+      "path": "packages/ui/web/src/resize-handle.tsx",
+      "package": "@peers-touch/ui",
+      "layer": "base",
+      "exports": [
+        "ResizeHandle",
+        "useResizable"
+      ]
+    },
+    {
+      "id": "packages/ui/web/src/retained-overlay-frame",
+      "path": "packages/ui/web/src/retained-overlay-frame.tsx",
+      "package": "@peers-touch/ui",
+      "layer": "base",
+      "exports": [
+        "RetainedOverlayVisibility",
+        "RetainedOverlayFrame"
+      ]
+    },
+    {
+      "id": "packages/ui/web/src/runtime",
+      "path": "packages/ui/web/src/runtime.tsx",
+      "package": "@peers-touch/ui",
+      "layer": "base",
+      "exports": [
+        "ReadingAnchor",
+        "FocusBoundary",
+        "RenderSuspension",
+        "MotionPolicy",
+        "useMotionPolicy",
+        "FontAssets",
+        "ViewErrorBoundary"
+      ]
+    },
+    {
+      "id": "packages/ui/web/src/scrollbar-activity",
+      "path": "packages/ui/web/src/scrollbar-activity.ts",
+      "package": "@peers-touch/ui",
+      "layer": "base",
+      "exports": [
+        "SCROLL_ACTIVE_ATTRIBUTE",
+        "installGlobalScrollbarActivity"
+      ]
+    },
+    {
+      "id": "packages/ui/web/src/selection",
+      "path": "packages/ui/web/src/selection.tsx",
+      "package": "@peers-touch/ui",
+      "layer": "base",
+      "exports": [
+        "Checkbox",
+        "CheckboxGroup",
+        "Radio",
+        "RadioGroup",
+        "Switch",
+        "Select",
+        "shouldCollapseToIcons",
+        "Segmented",
+        "Slider"
+      ]
+    },
+    {
+      "id": "packages/ui/web/src/use-drawer-assembly",
+      "path": "packages/ui/web/src/use-drawer-assembly.ts",
+      "package": "@peers-touch/ui",
+      "layer": "base",
+      "exports": [
+        "useDrawerAssembly"
+      ]
+    },
+    {
+      "id": "packages/ui/web/src/workbench-layout",
+      "path": "packages/ui/web/src/workbench-layout.tsx",
+      "package": "@peers-touch/ui",
+      "layer": "base",
+      "exports": [
+        "WORKBENCH_READING_MINIMUM",
+        "resolveWorkbenchGeometry",
+        "WorkbenchLayout"
+      ]
+    }
+  ]
+}

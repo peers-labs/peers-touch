@@ -2,7 +2,7 @@
 
 > **Status**: active
 > **Version**: v1.0
-> **Created**: 2026-06-22 | **Updated**: 2026-10-29
+> **Created**: 2026-06-22 | **Updated**: 2026-12-23
 > **Owner**: Architecture Team
 
 ---
@@ -62,21 +62,24 @@
 | 站点 | 原型 ID | 归属层级 | 原型路径 | 落地目标 | 对应设计版本 | 状态 | 入口文档 |
 |------|---------|----------|---------|---------|------------|------|---------|
 | desktop | `desktop` | Desktop 一级站点外壳（North Star） | `packages/prototypes/shared/ui-system/DesignDirections.tsx`（manifest：`packages/prototypes/desktop/host/prototype.manifest.ts`） | 与 Frontend Eles 桌面原型同一份 peers-ui 宿主：动态 / 消息 / Agent / 插件市场 / 设置；旧 antd·lobe `desktop/shell` 已删除。2026-12-15 落地 UEA-D19~D22 原型切片：删除左下铃铛、通知历史迁入设置→消息通知、好友请求主家固定在消息→联系人（带待处理角标）、原铃铛槽位改为唯一插件/商店入口（受设置开关控制）、D22 全开放总线+Wrapper/PEP 可交互授权实验室（`extensibility/plugin-event-wrapper.ts` + `PluginEventPrototype.tsx`，30 条单测） | plugin-entry-and-host-event-bus UEA-D19~D22；platform/client/ui-system | pending-review（D19~D22 切片） | [prototype/README.md](../../platform/client/ui-system/prototype/README.md) |
-| frontend-eles | `ui-system` | Frontend Eles 独立风格/元素审阅入口 | `packages/prototypes/shared/ui-system/` | Quiet Internet Draft V2、130项能力目录、基础/表达样本；`agent/` 子模块以纯 peers-ui 一比一覆盖 Agent 对话/工作面六 dock/Profile/Atelier/Settings AI 八节（peer-only 门禁 + 无头探针验证）；不代表生产主题或业务 runtime | platform/client/ui-system | drafting | [prototype/README.md](../../platform/client/ui-system/prototype/README.md) |
+| desktop | `agent-tool-permission` | Agent 工具授权干预面（Desktop Shell 内 review surface，非独立卡片；`?surface=tool-permission`） | `packages/prototypes/shared/ui-system/agent/intervention/`（由 `DesignDirections.tsx` 挂载） | P4 晋升 `@peers-touch/ui-composite` agent-intervention / agent-permission-mode；P1 Station DecideIntervention+grant | 20261223-local-tool-default-access-and-permission-modes | pending-review | [tool-permission/prototype/README.md](../../domains/agent/tool-permission/prototype/README.md) |
+| frontend-eles | `ui-system` | Frontend Eles 独立风格/元素审阅入口 | `packages/prototypes/shared/ui-system/` | Quiet Internet Draft V2、130项能力目录、基础/表达样本；`agent/` 子模块以纯 peers-ui 一比一覆盖 Agent 对话/工作面六 dock/Profile/Settings AI 八节（peer-only 门禁 + 无头探针验证）；不代表生产主题或业务 runtime | platform/client/ui-system | drafting | [prototype/README.md](../../platform/client/ui-system/prototype/README.md) |
 | desktop | `next-agent` | 已撤出 Desktop Shell；hidden，候选源码仅保留 | `packages/prototypes/desktop/features/next-agent/` | 用户否定体验并要求恢复；原 AgentFeature / Composer / Workbench 已恢复，生产内核未变更 | agent/next-agent 20261116 撤回 | superseded | [prototype/README.md](../../domains/agent/next-agent/prototype/README.md) |
 | desktop | `agent-canvas` | Desktop Agent 页内编排入口 | `packages/prototypes/agent-canvas/` | Agent 页内编排入口（由 North Star Desktop 宿主的 Agent 页打开）；原型为 React web 展示 | agent/agent-canvas-orchestration | drafting | [agent-canvas-orchestration.md](../../domains/agent/agent-canvas-orchestration.md) |
 | desktop | `cron-toolbar` | Cron 标题与局部工具栏 | `packages/prototypes/desktop/features/cron-toolbar/` | Desktop Cron 工具栏；任务及创建使用本地示例 | cron-toolbar-contract | drafting | [工具栏合同](../../../client/desktop/cron-toolbar-contract.md) |
-| desktop | `atelier` | Desktop 内的 applet 原型，不是一级模块 | `packages/prototypes/desktop/applets/atelier/` | Applet（Lynx），运行在 Desktop 容器内；原型为 React+LobeUI web 展示 | atelier/functional-modules §1 | drafting | [prototype/README.md](../../domains/applets/atelier/prototype/README.md) |
 | desktop | `applet-lifecycle` | Desktop Applet Box 极简 launcher 原型，不是一级模块 | `packages/prototypes/desktop/features/applet-lifecycle/` | Desktop Applet Box 安装包导入、展示、打开、运行、通知、退出、卸载；原型为 React web 展示 | applet-runtime/official-applet-architecture-contract + applet-launcher-ux-contract | landed | [prototype/README.md](../../platform/applet-runtime/prototype/README.md) |
-| desktop | `applet-workspace` | Desktop Applet 多实例容器原型，不是一级模块 | `packages/prototypes/desktop/features/applet-workspace/` | Desktop Applet Workspace：固定 Home tab、多实例小程序 tabs、Pin to System、detach、immersive；原型为 React web 展示 | applet-runtime/browser-like-workspace + applet-launcher-ux-contract + frontend-runtime/AppletContainerShell | drafting | [prototype/README.md](../../platform/applet-runtime/prototype/README.md) |
 | desktop | `plugin-market` | 插件市场原型（独立工程 + Shell 进程内模块注入，非 iframe），不是一级模块 | `packages/prototypes/desktop/features/plugin-market/` | 验证「先装商店→商店展示插件→安装/打开/卸载」操作流程；首期 Apps 真实闭环，其余类型占位；React web mock | applet-runtime/applet-git-source §13–14 + D-11~D-20 | drafting | [prototype/README.md](../../platform/applet-runtime/prototype/README.md) |
+| desktop | `peers-dashboard-framework-comparison` | Applet 内容层框架对齐对照（独立自包含 HTML，未接入 Portal manifest，评审切片，不是一级模块） | `packages/prototypes/desktop/applets/peers-dashboard/comparison.html` | peers.dashboard Lynx 内容层：删重复内层品牌头、15 chip 改分组导航、首屏高密度运维内容、收敛 ui-lynx 标准件 | north-star ui-tokens 2026-12 + PR#123 HostHeader/ModuleGantry | drafting | [comparison.html](../../../../packages/prototypes/desktop/applets/peers-dashboard/comparison.html) |
+| desktop | `peers-dashboard-applet-injection` | 标准 Applet 前端注入面（桌面壳「应用」槽注入；hidden，无独立画廊卡） | `packages/prototypes/portal/applet-inject.html` + `src/applet-inject/main.ts`；manifest `desktop/applets/peers-dashboard/prototype.manifest.ts`；壳注入缝 `shared/ui-system/DesignDirections.tsx`、`desktop/features/plugin-market/src/MarketSurface.tsx`、`desktop/applets/peers-dashboard/{DashboardAppletRuntime.tsx,applet-host-bridge.ts}`；composite 缝 `ui/composite/src/plugin-market/{PluginMarketSurface.tsx,market-app-run.tsx,plugin-market.types.ts}` | 正式入口为桌面壳左下「应用」rail：MarketPane AppsHome 内置 Peers Dashboard 卡，点击后在通用 SubBar（返回/PD/名称/v0.1.0/全屏/Pin）下以 `renderAppRuntime` 可选缝 edge-to-edge 挂载官方 `main.web.bundle`（`@lynx-js/web-core`，与 Desktop 同 0.21.x），无第二门头、边框或卡片；缺省仍渲染计数占位。`/applet-inject.html?id=peers.dashboard` 仅保留无壳深链调试。bridge 实现 `peers-touch.applet.bridge` mock host 与真实 Station fixtures；`make run-prototype` 经 `tooling/scripts/prototype/prepare-applet-assets.mjs` 自动从 peers-plugins 同步；只读验证。2026-12-25 壳槽位真实渲染验证：3 个 overview fixture 请求 200，截图 `.local/reports/dashboard-framework-injection-20261225/2-dashboard-fullscreen.png`（14 项 composite 测试通过） | applet-runtime 桥接契约 + HostHeader（PR#123） | drafting（验证 harness，非待确认设计稿） | [applet-inject.html](../../../../packages/prototypes/portal/applet-inject.html) |
 | desktop | `modern-chat-agent` | Desktop Agent 产品原型（antd·lobe 旧栈，已下线） | 源码已于 2026-12-12 清理删除；Agent 唯一入口为 `shared/ui-system` 的小派/Agent | Peers Touch Modern Chat Agent；历史上由 Desktop Shell 的 Agent 页面承载 | agent/modern-chat-agent | superseded（源码已删） | [prototype/README.md](../../domains/agent/modern-chat-agent/prototype/README.md) |
 | desktop | `call` | Desktop Chat/通话能力历史原型，不是一级模块 | `packages/prototypes/desktop/features/call/` | 已由 `social-chat` 中的 Call UX 接替 | voice-video-calls | superseded | [prototype/README.md](../../domains/chat/calling/prototype/README.md)（历史路径，归属 desktop） |
 | desktop | `social-chat` | Desktop Chat 能力原型（antd 旧栈，已下线） | 源码已于 2026-12-12 清理删除；私聊/群聊的现行 peers-ui 宿主为 `shared/ui-system/chat` 与 Moments | Desktop 私聊 / 群聊体验；原型为 React web 展示 | client/chat + social-runtime | superseded（源码已删） | [prototype/README.md](../../domains/social/core/prototype/README.md) |
 | desktop | `bot-inbox` | Desktop Bot/驻留能力原型，不是一级模块，hidden 由 Shell 接入 | `packages/prototypes/desktop/features/bot-inbox/` | Coding-agent webhook Bot：Bot 会话事件卡片（接入 social-chat ChatArea）、全局 Bots 设置、菜单栏 tray 驻留与 OS 通知；原型为 React web 展示 | domains/bot | confirmed | [prototype/README.md](../../domains/bot/prototype/README.md) |
+| desktop | `content-reel` | Desktop Shell 内 review 场景（Agent 页 `?surface=content-reel`，同 computer-use/event-bus 先例），不是独立卡片/独立工程 | `packages/prototypes/shared/ui-system/content-reel/ContentReelScene.tsx`（原语 `ContentReel.tsx`） | 通用 ContentReel：思考/步骤/状态/产物同一消息 header 区块连续放映、流式自动跟随、上滑暂停+回到最新、完成折叠一行摘要、丝滑展开；宽度不超过消息列；标题不展示模型名。L2/L3 证据已过，原语已提升 `@peers-touch/ui` 并接 Desktop 真实 turn（ReelViewport），待 Owner 确认后接 Mobile | client/ui-system（thinking/process 呈现演进） | pending-review | [content-reel/README.md](../../../../packages/prototypes/shared/ui-system/content-reel/README.md) |
 | mobile | `mobile-chat` | Mobile Shell 一级站点基准 | `packages/prototypes/mobile/chat/` | Mobile Shell / Search / Chat / Call / Social / Contacts / Settings / recovery / single Agent；2026-12-06 Agent 候选保留 Tasks / Agents、全局内容搜索与＋的两条独立新增流程，对话及其阅读页面隐藏主导航，输入外侧8px、左对齐新会话引导、分层附件选择；消息输入栏已按当前 Mobile 源码对齐，证据见入口文档；未确认原生或逐像素一致性，原型为 React web 展示 | apps/mobile MobileShell + client/chat + search + mobile-social-parity + social-runtime + mobile/agent-capability-design §10.1 | drafting | [prototype/README.md](../../platform/client/mobile/prototype/README.md) |
 | dashboard | `station-dashboard` | Station Dashboard 一级站点运维台体验基准 | `packages/prototypes/dashboard/station-dashboard/` | Relay Operator 邀请/撤销与 Station Operator 接受/续期/迁移/卸载的双边挂载生命周期 | relay-attachment v0.1 | pending-review | [prototype/README.md](../../platform/runtime/node-connectivity/relay-attachment/prototype/README.md) |
 | control | `x-config` | X Config 一级站点管理台 | `packages/prototypes/control/x-config/` | 官方 Relay/公开 Station 候选与升级配置、草稿校验、直接发布和恢复 | x-config v2.0 | confirmed | [prototype/README.md](../../platform/client/control-plane/prototype/README.md) |
+| dashboard | `dashboard-oss-upload` | Station Dashboard OSS 对象上传入口（`station-dashboard` 局部能力切片；独立自包含 HTML，未接入 Portal manifest） | `packages/prototypes/dashboard/station-dashboard/oss-upload.html`（源码提交 `a37113aa9`） | `peers.dashboard` applet OSS 路由的文件选择与上传状态面（Lynx + `@peers-touch/ui-lynx`）；经 applet-sdk `file.pick` + `network.uploadBinary` 到 Station 网关 `/api/v1/extensibility/dashboard/oss/upload` | ui-tokens 2026-12（color/space/radius/typography）+ OSS 二进制上传契约 | confirmed（2026-12-23 Owner 会话明确选择「确认这一版」，绑定六张 clean 截图） | [对象存储设计](../../platform/station/object-storage.md) + [2026-12-23 登记条目](#2026-12-23-dashboard-oss-upload-原型登记confirmed) |
 
 > 状态取值：`drafting`（搭建中）· `pending-review`（待确认）· `confirmed`（已确认，可落地）· `landed`（已落地）· `superseded`（已废弃）。
 > 登记表的一级维度是原型站点；`frontend-eles` 承载共享元素/风格，applet、通话、聊天等仍挂在所属产品站点下。
@@ -111,11 +114,10 @@ North Star 壳或生产准入）：
 - D20 好友请求主家固定在 消息 → 联系人：「联系人」分段带待处理计数角标，
   新的请求区可接受/拒绝；铃铛不再承担请求入口。
 - D21 原铃铛槽位改为唯一插件/商店入口（`data-plugin-store-entry`），打开当前
-  激活的 storefront；主一级导航不再重复 market。显隐与默认商店在
-  设置 → 插件治理（设备本地偏好，原型 mock）。
+  激活的 storefront；主一级导航不再重复 market。显隐、Plugin sources、Installed Store、默认商店和已安装扩展分组在
+  设置 → 高级 → 扩展插件（设备本地偏好，原型 mock）；入口开关关闭时后续管理区整体禁用。
 - D22 提供「全开放宿主总线 + 每会话 `PluginEventWrapper`/PEP」可交互实验室，
-  深链 `?site=frontend-eles&surface=event-bus`，从 设置 → 插件治理 →
-  事件能力授权实验室 也可进入；覆盖信任级 × 事件类 × 投影矩阵、段通配越权拒绝、
+  仅供开发评审，入口为 `?site=desktop&surface=event-bus`；覆盖信任级 × 事件类 × 投影矩阵、段通配越权拒绝、
   敏感事件同意、高扇出关闭、有界队列丢最旧帧 + `event.lag`、订阅幂等/释放/审计。
 - 证据：`extensibility/plugin-event-wrapper.test.ts` 30 条单测全绿；无头
   Chromium 17 项 DOM/溢出断言全过（1440/900/390 宽无横向溢出）；canonical
@@ -127,6 +129,136 @@ North Star 壳或生产准入）：
 - 未证明：真实 Tauri/Rust 桥、跨运行时事件投递、正式 grant/consent 持久化、
   性能与背压阈值；全量 176 场景 north-star 套件未在本原型轮整体重跑
   （仅重跑受影响场景），这些留待 D19~D22 正式执行计划与 Journey/Acceptance。
+
+### 2026-12-23 dashboard-oss-upload 原型登记（confirmed）
+
+- 界面：Station Dashboard「OSS 对象存储」路由的文件上传入口与完整状态面，
+  是 `station-dashboard` 一级站点下的局部能力切片，不是独立一级站点。
+- 原型入口：`packages/prototypes/dashboard/station-dashboard/oss-upload.html`
+  （自包含 HTML/CSS/JS，无外部依赖；源码提交 `a37113aa9`，分支
+  `acceptance/mobile-agent-pr2-20261209`）。URL 参数
+  `?state=idle|selected|uploading|success|error`、`&theme=dark`。
+- Token 来源：直接使用 `@peers-touch/ui-tokens` 的 light/dark 真值
+  （space 4/8/12/16/20/24/32；radius 4/8/10/14/18/22/999；light canvas
+  `#f4f5f4`、surface `#ffffff`、text `#171a1c`、primary `#1a1d20`、pine
+  `#2f6a50`；dark canvas `#101211`、surface `#171b19`、text `#f1f3f2`），
+  未引入第二套视觉变量。
+- 覆盖状态：Idle dropzone、Selected 文件卡、Uploading 46% 进度、
+  Success 提示 + 100%、Error 64% + retry、Dark success；并展示 visibility、
+  key prefix 与审计说明。
+- L2 证据（本机 Chrome headless 直接渲染 file URL，视口 1440×900，
+  2x DPR；路径在 worktree `.local/`，git-ignored）：
+  `.local/reports/oss-upload-prototype-20261223/clean-01-idle.png`、
+  `clean-02-selected.png`、`clean-03-uploading.png`、`clean-04-success.png`、
+  `clean-05-error.png`、`clean-06-dark.png`。判定项：主操作层级、间距密度、
+  状态色语义、进度/错误文案、dark 对比、dropzone 边界与圆角一致。
+- 生产入口（尚未加视觉上传入口，等待本原型 confirmed）：
+  peers-plugins `applets/peers.dashboard/frontend/src/full-dashboard/OSSRoute.tsx`；
+  用例编排 `oss-upload.ts` 的 `pickAndUploadOSSObject()`，端口为
+  `OssPickPort` / `OssUploadPort`，生产接线复用 applet-sdk
+  `file.pick()` 与 `network.uploadBinary()`。
+- 宿主与后端接线已就绪并通过本地检查：applet-sdk 29 项测试、dashboard
+  前端 85 项测试、`cargo test application::applets` 67 项通过；网关路径
+  `POST /api/v1/extensibility/dashboard/oss/upload`（multipart：file、
+  bucket_id、visibility、chat_session_id、filename）。
+- 状态：`confirmed`。2026-12-23 Owner 在当前会话的确认决策中明确选择
+  「确认这一版」，确认对象为上述六张 clean 截图与具体行为
+  （拖放/选择→文件卡→进度→成功或失败重试→dark）。该确认仅覆盖本 OSS
+  上传切片；落地实现须与确认版本的信息结构、状态与 token 视觉一致，
+  源码或交互变动使摘要失效时须重新确认。
+- 落地约束：在 `@peers-touch/ui-lynx` 用同源组件实现 `OSSRoute.tsx`
+  上传卡并接 `pickAndUploadOSSObject()`；确认后才可改该视觉入口。
+- 已知差异 / 待补：该 HTML 是 token 对齐用独立静态原型，未纳入
+  Prototype Portal manifest，也不是 Lynx 组件；落地时在
+  `@peers-touch/ui-lynx` 用同源组件实现并在原生容器复验。真实 Desktop/Mobile
+  选文件→multipart 上传→回读属真机验证，按用户要求排在最后；
+  Mobile `file.pick` 桥尚未实现。
+
+### 2026-12-25 dashboard 导航左右结构调整（用户确认，仅导航范围）
+
+- 界面：peers.dashboard applet 内容层导航，从顶部横向 15 chip 改为左侧分组
+  竖排导航 + 右侧内容（左右结构）。
+- 原型入口：`packages/prototypes/desktop/applets/peers-dashboard/comparison.html`
+  的 AFTER 帧（`?view=after`），原为 drafting 对照切片；2026-12-25 用户原话
+  「还是换成左右结构tab吧」，并在确认问题中选择「分组左栏（推荐）」。
+  确认对象为 `.local/reports/dashboard-nav-20261225/target-after.png`
+  （1440 宽截图）。确认范围**仅限导航结构**：15 项按 概览 / 运行时 /
+  数据与存储 / 安全与治理 / 系统 五组竖排，active 为 pine 浅底 + 左侧 3px
+  指示条；路由标签保持英文，分组标题沿用确认稿中文文案。对照页中的另外三项
+  提案（删内容层重复品牌头、Overview 高密度运维内容、组件收敛）**未确认、
+  未实施**。
+- 生产入口：peers-plugins
+  `applets/peers.dashboard/frontend/src/full-dashboard/FullDashboardApp.tsx`
+  （`route-catalog.ts` 新增 `DASHBOARD_NAV_GROUPS`，`full-dashboard.styles.ts`
+  新增侧栏/分组样式）；宿主注入面 `DashboardAppletRuntime.tsx` 无 UI 改动，
+  `module-governance context` 对该宿主返回 `uiSurfaces=[]`（插件源码在
+  peers-plugins 独立仓，不在本仓完整界面登记内），故沿用 2026-12-23 OSS
+  切片先例：总账文字记录 + 用户确认，不伪造 surface 映射。
+- 验证（headless Chromium + 桌面壳注入面，CDP）：15 项全部在同一竖列、
+  5 个分组标题齐全；点击 OSS/Security/Logs/Federation/Overview 内容正确切换；
+  1440 与 900/760 宽 `scrollWidth-clientWidth=0` 无横向溢出；无异常；
+  上传/取消/文件卡 × 三流程在新壳层下回归 PASS（证据
+  `.local/reports/dashboard-nav-20261225/`、
+  `dashboard-framework-injection-20261225/write-flows/`）。
+- 用户评审反馈「二级太纵深了，居左靠齐」：根因是 lynx-web 运行时把 row 内
+  文本按主轴居中（`justify-content:flex-start` 不生效，`--flex:1` 对 x-text
+  也不生效），并非 padding 过深。改为列容器 + 3px 指示条 border + 9px padding，
+  与分组标题共享 12px 内缩；CDP 实测 5 个分组标题与 15 个二级项文本 x 坐标
+  全部为 80（同一基线），1440/900/760 宽零溢出、切换与上传三流程回归通过
+  （提交 peers-plugins `755529f`，证据
+  `.local/reports/dashboard-nav-20261225/nav-aligned-1440.png`）。
+- 未证明：真实 Desktop/Tauri WKWebView 原生渲染与窄窗行为、真实 Station 数据。
+  本记录不把 web-core CDP 证据当作原生验收。
+
+### 2026-12-25 dashboard-ai-providers 原型登记（confirmed，已落地）
+
+- 触发：用户评审 AI Provider 页「表单非常原始」「定制插件 Provider 没表达」，
+  原话「市场常见的 provider，opencode、lobehub 都支持了的，我们也支持了的」。
+- 原型入口：`packages/prototypes/dashboard/station-dashboard/ai-providers.html`
+  （自包含 HTML，1440/980/760 响应式；截图证据
+  `.local/reports/dashboard-nav-20261225/ai-providers-{top,editor,models,cli,modal}.png`）。
+- 业务逻辑来源（非臆造）：Station Web 权威实现
+  `apps/station/app/subserver/dashboard/web/src/pages/AIPage.tsx` 与
+  `packages/ui/composite/src/ai-provider-settings/AIProviderSettingsSurface.tsx`；
+  预设目录来自 `apps/station/app/subserver/agent/catalog/providers.default.yaml`
+  （11 个 HTTP 预设 + 5 个 CLI 适配器）；插件 Provider 由插件注册，协议
+  `plugin:<id>`（`service/provider_plugin.go`）；List 接口合并目录与自定义记录
+  （`service/provider_management_service.go:110-147`）。
+- 用户确认（2026-12-25）：「确认，按此实现」，并选择「扩展 Go 网关」补齐缺口。
+- 落地：peers-plugins `AIRoute.tsx` 重写为 Configured / Plugin providers / Custom /
+  Marketplace 分区 + HTTP/CLI 分段 + Connection/Models 编辑器（预设自动填充、
+  API Key 链接、Discover、手动加模型、自定义创建、CLI 安装态）；
+  网关新增 `ai/models/discover`、`ai/provider-plugins/{list,activate,deactivate,
+  restart,uninstall}`、`ai/install/{start,status}` 路由（capability：读
+  admin.dashboard.read，写/发现 admin.dashboard.ai.manage），Go 测试与插件
+  98 项 node 测试通过。
+- 用户评审追加三点（2026-12-25）：配置应弹 Dialog 而非内联表单；切 CLI tab
+  不得残留 HTTP/Ollama 内容；组件须用 peers-ui。已确认按此修正：原型
+  `ai-providers.html` 改为配置 Dialog（`ai-proto-ollama-dialog.png`），切 tab
+  关闭弹窗；共享层 `@peers-touch/ui-lynx` 新增 token 化 `Dialog`/`Switch`
+  原语（11 项测试），AIRoute 统一改用共享组件，CDP 验证弹窗开关与 CLI 隔离。
+- 已知边界：Applet 未接插件包上传/ enrollment 管理（仍在 Station Web Provider
+  Plugin Manager）；Access/Verify Tab 未在 Applet 实现（网关 policy/access 已透出）；
+  CLI ready 适配器的运行时配置弹窗未做（网关未透出 runtime_config 更新）。
+- 未证明：真实 WKWebView 渲染、真实 Station 插件安装与上游 Discover 写操作。
+
+### 2026-12-25 dashboard 输入框同源统一（待重新确认）
+
+- 触发：Owner 指出 Dashboard 全部输入框呈扁平样式、未使用 peers-ui：「检查下所有输入框，怎么都这扁的风格，不是我们的peers-ui组件啊」。
+- 根因：`@peers-touch/ui-lynx` 只有 Button/Switch/Dialog，没有 Input；插件 10 个路由文件的 28 处输入框直接使用 `@lynx-js/lynx-ui` 裸 `<input>` 并手写视觉样式。lynx-web 的 `x-input` 为 `display:contents`，`height:inherit` 对内部字段失效，页面实际只渲染约 19px 高的扁输入框。
+- 落地：共享层新增 token 化 `Input`（外壳 frame `view` + 无边框 input dock，36px `control.normal`、radius.md、12px 水平内缩、focus 环、disabled 态；setValue 同步受控值），导出类型并登记 component BOM；插件 28 处全部切换到 `@peers-touch/ui-lynx`，删除 `searchInput`/`maintenanceInput` 的手写视觉属性，只保留 `flexGrow` 布局。
+- web-core 兼容：`packages/prototypes/shared/lynx-web-flex-shim.ts` 增加 `x-input{display:block}`、内部 part 高度 100% 与 `x-view:has(x-input:focus)` focus 环；原生 Lynx 由 `setNativeProps` 驱动同一 focus 态。
+- 原型同步：`ai-providers.html`、`oss-upload.html` 输入框由手写 38px 对齐到共享 token 36px 与标准 focus 环；旧确认因源码摘要变化失效，状态回到 pending-review，需 Owner 对新截图重新确认。
+- CDP 证据（web-core，非原生验收）：`.local/reports/dashboard-nav-20261225/input-accessgates-final.png`、`input-ai-dialog-final.png`、`input-verify-ai-dialog.png`（7 个页面 frame 实测 36px、inner 34px，focus 边框/光环生效，输入值回显）。
+
+### 2026-12-25 dashboard Provider Access 授权区（confirmed，已落地）
+
+- 触发：架构审计发现 station 级 Provider 即使配好 Key，Agent 执行仍需逐 Provider 的 `ProviderAccessGrant`；旧 Applet 未接 `ai/access/get|set`，用户在「自动授权」(A) 与「显式授权」(B) 中选择 **B**。
+- 原型：`ai-providers.html` 的 Configure 弹窗新增第三个 **Access** tab（Connection/Models/Access）：Who can use（All actors / Specific actors + 搜索勾选，展示 name/@username/PTID）、Available models（All models / Specific models + 勾选）、Save access；证据 `.local/reports/dashboard-nav-20261225/ai-access-all.png`、`ai-access-specific.png`。Owner 2026-12-25 确认「按此实现」。
+- 落地（peers-plugins）：`AIRoute.tsx` 接入 `/ai/access/get`（POST，读 revision/grants）与 `/ai/access/set`（乐观锁 revision）；`dashboard-data.ts` 新增 grant 类型与 `normalizeAIProviderAccess`/`accessFormFromSnapshot`/`buildAccessGrants` 纯函数（四种 actor×model 范围展开，空选择拒绝提交）；Actor 列表复用 `listActors` + `projectActorRows`；manifest 补 `ai/access/get` 白名单；新增共享 `@peers-touch/ui-lynx` `Checkbox` 原语（token 化，含测试）。
+- Dialog footer 收敛为仅 Connection tab 显示；Models/Access 使用内联动作，避免跨 tab 误操作。
+- CDP 证据（web-core + portal fixture，非原生/真实 Station）：`.local/reports/dashboard-nav-20261225/access-prod-all.png`、`access-prod-specific.png`；实测 get 200、勾选 Dave 后 set 请求体为 `{actor_ptid, all_models:true}` + revision 2 并回显保存成功；插件 103 项 node 测试、ui-lynx 23 项测试通过。
+- 未证明：真实 Station 授权链路与 Agent 实际对话放行、真实 WKWebView/原生 Lynx；plugin 类型 Provider 不显示 Access tab（其授权随插件生命周期）。
 
 ---
 
@@ -366,75 +498,6 @@ master 21 条、local 14 条、共享 7 条，合计 28 个唯一 ID。
   "schemaVersion": 1,
   "surfaces": [
     {
-      "id": "dashboard-provider-plugins",
-      "prototypeId": "station-dashboard",
-      "contract": "docs/architecture/domains/agent/provider-plugin-lifecycle/design.md",
-      "component": "ProviderPluginManagerSurface",
-      "package": "@peers-touch/ui-composite/ai-provider-settings",
-      "exportFile": "packages/ui/composite/src/ai-provider-settings/index.ts",
-      "presentationRoots": [
-        "packages/ui/composite/src/ai-provider-settings/ProviderPluginManagerSurface.tsx",
-        "packages/ui/composite/src/ai-provider-settings/provider-plugin.types.ts",
-        "packages/ui/composite/src/ai-provider-settings/provider-plugin.css"
-      ],
-      "prototype": {
-        "adapter": "packages/prototypes/dashboard/station-dashboard/src/ProviderPluginManagerPrototype.tsx",
-        "symbol": "ProviderPluginManagerPrototype",
-        "entryChain": [
-          "packages/prototypes/dashboard/station-dashboard/src/DashboardPrototype.tsx",
-          "packages/prototypes/dashboard/station-dashboard/src/ProviderPluginManagerPrototype.tsx"
-        ],
-        "allowedSlotTags": []
-      },
-      "production": {
-        "adapter": "apps/station/app/subserver/dashboard/web/src/components/ProviderPluginManager.tsx",
-        "symbol": "ProviderPluginManager",
-        "entryChain": [
-          "apps/station/app/subserver/dashboard/web/src/pages/AIPage.tsx",
-          "apps/station/app/subserver/dashboard/web/src/components/ProviderPluginManager.tsx"
-        ],
-        "contextPaths": [
-          "apps/station/app/subserver/dashboard/web/src/api/providerPlugins.ts"
-        ],
-        "allowedSlotTags": [],
-        "resources": []
-      },
-      "protectedClasses": [
-        "ptc-provider-plugins",
-        "ppl-"
-      ],
-      "status": "confirmed",
-      "confirmation": {
-        "by": "agent:Trae",
-        "request": "Agent merge-integration admission for PPL-D11 enrollment folded into the shared provider plugin surface; preserves WIP lifecycle fences and all master enrollment behavior; real Journey still required.",
-        "evidence": "Same current-source round as ui-review: dashboard check clean, targeted 19/19 and full dashboard suite 43/43 pass, vite build + dist rebuild succeed, composite 150/150 and prototype check clean. Philosophy review is source-level only; native/real Station Journey and formal Acceptance remain UNPROVEN; no user confirmation or browser replay is claimed.",
-        "sourceDigest": "5c9509d390671f190ee5ed193467757865460d3faca6cc5d2553eae937d2c745",
-        "feedbackId": "feedback-6117d8c47658026ce59c8358",
-        "prototypeId": "station-dashboard",
-        "philosophyReview": {
-          "judgment": "The managed generation is the single subject: identity state tags, the live-legacy convergence count and bounded enrollment reason stay on the version row in the shared surface, while token issue/rotate/revoke retains its request lifetime in the Dashboard host behind a typed accessory seam. The shared surface owns presentation, overlay focus and the overlay host boundary so a direct host mount cannot crash; the host keeps its antd token workspace. Wire enum names and locale suffixes remain identities rather than numbers, and one-time plaintext is never persisted. This admits the merged source contract after jsdom, type and build evidence only; real Station, authenticated browser and native-file Journey proof remains separate and UNPROVEN.",
-          "refs": [
-            "docs/architecture/domains/agent/provider-plugin-lifecycle/design.md",
-            "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
-            "docs/architecture/platform/client/ui-system/composite-promotion/design.md",
-            "docs/client/common/ui-identity/craft-quality.md"
-          ],
-          "sourceDigest": "9eb5d8281ddc360a07f25e226eeb41af7b910150132cfedced915ffc09566a6e"
-        }
-      },
-      "feedback": {
-        "id": "feedback-6117d8c47658026ce59c8358",
-        "revision": 5,
-        "request": "PR7 integration G3: restore accepted shared Provider plugin manager; prevent late job A responses replacing job B and stop terminal progress.",
-        "requestRef": "/tmp/peers-touch-show-gitea-20261209/browser-review/g3-provider-plugin-polling",
-        "review": {
-          "sourceDigest": "5c9509d390671f190ee5ed193467757865460d3faca6cc5d2553eae937d2c745",
-          "evidence": "Canonical worktree peers-touch-show work/peers-touch-show-next merge integration. Dashboard web pnpm run check (tsc) clean; targeted vitest contract 2/2, lifecycle 9/9, enrollment 8/8; full pnpm test src = 9 files 43/43 passing; pnpm run build success and rebuilt dist assets index-DIWWglMt.js + index-BG47odc9.css containing enrollment toggle/enum markers; @peers-touch/ui-composite check clean and its tests 19 files 150/150; station-dashboard prototype check clean. Evidence is source/jsdom/build only: no real Station, authenticated Chromium panel Journey, native file chooser or formal Acceptance was run, so native/real Journey acceptance remains UNPROVEN and no user confirmation is claimed.",
-          "target": "Merge PPL-D11 enrollment projection into the shared ProviderPluginManagerSurface/types: state tags, live legacy count, bounded reason copy, toggle and a typed host enrollmentPanel seam; preserve WIP epoch/generation/serial-poll fences and master issue/rotate/revoke/plaintext/409 behavior."
-        }
-      }
-    },
-    {
       "id": "application-feedback",
       "prototypeId": "ui-system",
       "contract": "docs/architecture/platform/client/ui-system/specs/feedback.md",
@@ -501,70 +564,6 @@ master 21 条、local 14 条、共享 7 条，合计 28 个唯一 ID。
           "sourceDigest": "19676abba649fdfe0b673f7c2b757ef00d8d2934fa6df6b043f4a2a18e77dcb0",
           "evidence": "Actual current shared prototype: /tmp/peers-touch-show-integration-20261207/ui-repair-render-verified-v3.log, 4 completed cases (1440/760 × light/dark), no page errors. Pointer request preview Escape preserves the independently focused draft after two animation frames; local /help opens and Escape returns to the same draft; grouped model/resources menus and conversation search actually open/close; original queued request edit/cancel preserves queued text and the pre-edit draft; one account-default picker opens its actual options; same-host toast dismisses; Computer Use sample pause waits for returned action and resumes with the original task draft.\nAfter production ChatInput/model-identity repairs, actually rerendered the same four interactions against current materialized source: /tmp/peers-touch-show-integration-20261207/ui-repair-production-source.log (4/4, no page errors), screenshots ui-repair-production-source/. The production dependency graph invalidated Computer Use's prior source digest; this re-review uses the original dev writer and current source, not a manual digest rewrite.\nActually opened screenshots: ui-repair-verified-v3/independent-focus-760-light.png, queue-edit-1440-dark.png, account-default-1440-light.png. Shared real UIProvider focus regression: standards-map/overlay-focus-after-fix.log, 7/7 cases, no skip; original strengthened test waits the scheduled focus frames.\nScope: shared presentation and prototype interaction only. Account-default prototype currently displays sample MODEL entries; it does not prove model-free CLI persistence. Production composerFill Send/Enter and typed CLI selection/readback are pending actual component regressions after admission; original native business Journeys and formal Acceptance remain separate.\nFailed attempts retained: ui-repair-render.log lacks Playwright in system Python; ui-repair-render-with-original-interpreter.log exposes the Portal fullscreen Escape return-to-fullscreen-button; ui-repair-render-scoped.log and verified/v2 logs expose test selectors reaching the Portal Worktree combobox/option or waiting for the idle Send label. The final actual replay uses the existing own-worktree interpreter, scopes MODEL options to their listbox, uses the original stable composer-send action and preserves all target assertions.",
           "target": "共享浮层指针预览的 Escape 不夺走独立输入焦点，键盘导航保留原返回目标；输入辅助查看可退出并保留草稿，快捷填入普通提示回到可发送态；模型与 CLI 共用目录及原有默认 owner，合法 CLI 原生默认不伪造模型 ID。"
-        }
-      }
-    },
-    {
-      "id": "dashboard-ai-provider-settings",
-      "prototypeId": "station-dashboard",
-      "contract": "docs/architecture/domains/agent/provider-station-ownership/design.md",
-      "component": "AIProviderSettingsSurface",
-      "package": "@peers-touch/ui-composite/ai-provider-settings",
-      "exportFile": "packages/ui/composite/src/ai-provider-settings/index.ts",
-      "presentationRoots": [
-        "packages/ui/composite/src/ai-provider-settings/"
-      ],
-      "prototype": {
-        "adapter": "packages/prototypes/dashboard/station-dashboard/src/AIProviderSettingsPrototype.tsx",
-        "symbol": "AIProviderSettingsPrototype",
-        "entryChain": [
-          "packages/prototypes/dashboard/station-dashboard/src/DashboardPrototype.tsx",
-          "packages/prototypes/dashboard/station-dashboard/src/AIProviderSettingsPrototype.tsx"
-        ],
-        "allowedSlotTags": []
-      },
-      "production": {
-        "adapter": "apps/station/app/subserver/dashboard/web/src/components/AIProviderSettingsAdapter.tsx",
-        "symbol": "AIProviderSettingsAdapter",
-        "entryChain": [
-          "apps/station/app/subserver/dashboard/web/src/pages/AIPage.tsx",
-          "apps/station/app/subserver/dashboard/web/src/components/AIProviderSettings.tsx",
-          "apps/station/app/subserver/dashboard/web/src/components/AIProviderSettingsAdapter.tsx"
-        ],
-        "allowedSlotTags": [],
-        "resources": []
-      },
-      "protectedClasses": [
-        "ptc-ai-settings"
-      ],
-      "status": "confirmed",
-      "confirmation": {
-        "by": "agent:Trae",
-        "request": "Agent digest rebind for dashboard-ai-provider-settings after the shared ai-provider-settings barrel/directory gained the PPL-D11 enrollment contract; settings surface itself unchanged.",
-        "evidence": "Digest-only rebind: AIProviderSettingsSurface/settings.types unchanged; shared barrel and sibling provider-plugin files changed for the enrollment merge. composite check + 150 tests, dashboard check + 43 tests + build, prototype check all pass. No new settings browser replay; real Settings Journey remains UNPROVEN.",
-        "sourceDigest": "cdd2e5df7d0cf2df29d0178cc4aeb6fc5eed9826afcd1560d79ba67d290444f7",
-        "feedbackId": "feedback-65a2b06f21161389f2c8244f",
-        "prototypeId": "station-dashboard",
-        "philosophyReview": {
-          "judgment": "Current settings retain the shared input/form/file/confirmation owners, original native model and approved path mapping, explicit concurrent-config reload, and credential-only updates preserving the draft. Actual current themed wide/narrow replay verifies these paths. Rebinding source metadata admits continued production verification, not user acceptance or live credential success.",
-          "refs": [
-            "docs/architecture/domains/agent/provider-station-ownership/design.md",
-            "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
-            "docs/architecture/platform/client/ui-system/composite-promotion/design.md",
-            "docs/client/common/ui-identity/craft-quality.md"
-          ],
-          "sourceDigest": "e0129b17670b3fe19bfb4b5442ab9d8c4f7dc1119d514b5b75c2e2fe3eb0e4c2"
-        }
-      },
-      "feedback": {
-        "id": "feedback-65a2b06f21161389f2c8244f",
-        "revision": 28,
-        "request": "PR7 shared export integration: re-review the unchanged Provider settings against the current complete source and philosophy; preserve model input, credential/file contract and configuration draft.",
-        "requestRef": "/tmp/peers-touch-show-gitea-20261209/browser-review/g3-settings-replay-1.log",
-        "review": {
-          "sourceDigest": "cdd2e5df7d0cf2df29d0178cc4aeb6fc5eed9826afcd1560d79ba67d290444f7",
-          "evidence": "Current-source merge integration touched the shared ai-provider-settings directory (provider-plugin types/surface/css and index barrel) for the separate dashboard-provider-plugins surface; AIProviderSettingsSurface.tsx and settings.types.ts were not modified. @peers-touch/ui-composite check clean and its 150/150 tests pass; dashboard web check/43 tests/build pass; station-dashboard prototype check clean. This is a digest rebind of the unchanged settings UX, not a new settings review; real Settings Journey and user acceptance remain UNPROVEN.",
-          "target": "Rebind the AI provider settings surface digest after the shared ai-provider-settings directory and barrel gained the PPL-D11 enrollment contract; AIProviderSettingsSurface and settings types are unchanged."
         }
       }
     },
@@ -639,11 +638,11 @@ master 21 条、local 14 条、共享 7 条，合计 28 个唯一 ID。
       "prototypeId": "ui-system",
       "contract": "docs/client/common/ui-identity/modules/agent/README.md",
       "component": "BrowserSurface",
-      "package": "@peers-touch/ui",
-      "exportFile": "packages/ui/web/src/index.ts",
+      "package": "@peers-touch/ui-composite",
+      "exportFile": "packages/ui/composite/src/index.ts",
       "presentationRoots": [
-        "packages/ui/web/src/browser-surface.tsx",
-        "packages/ui/web/src/browser-surface.css",
+        "packages/ui/composite/src/browser/browser-surface.tsx",
+        "packages/ui/composite/src/browser/browser-surface.css",
         "packages/ui/web/src/browser-address.ts"
       ],
       "prototype": {
@@ -774,11 +773,11 @@ master 21 条、local 14 条、共享 7 条，合计 28 个唯一 ID。
       "prototypeId": "ui-system",
       "contract": "docs/client/common/ui-identity/modules/agent/README.md",
       "component": "ComposerModelPicker",
-      "package": "@peers-touch/ui",
-      "exportFile": "packages/ui/web/src/index.ts",
+      "package": "@peers-touch/ui-composite",
+      "exportFile": "packages/ui/composite/src/index.ts",
       "presentationRoots": [
-        "packages/ui/web/src/composer-model-picker.tsx",
-        "packages/ui/web/src/composer-model-picker.css"
+        "packages/ui/composite/src/composer/composer-model-picker.tsx",
+        "packages/ui/composite/src/composer/composer-model-picker.css"
       ],
       "prototype": {
         "adapter": "packages/prototypes/shared/ui-system/agent/conversation/ComposerModelPicker.tsx",
@@ -844,11 +843,11 @@ master 21 条、local 14 条、共享 7 条，合计 28 个唯一 ID。
       "prototypeId": "ui-system",
       "contract": "docs/client/common/ui-identity/modules/agent/README.md",
       "component": "ComposerResourceControls",
-      "package": "@peers-touch/ui",
-      "exportFile": "packages/ui/web/src/index.ts",
+      "package": "@peers-touch/ui-composite",
+      "exportFile": "packages/ui/composite/src/index.ts",
       "presentationRoots": [
-        "packages/ui/web/src/composer-resource-controls.tsx",
-        "packages/ui/web/src/composer-resource-controls.css"
+        "packages/ui/composite/src/composer/composer-resource-controls.tsx",
+        "packages/ui/composite/src/composer/composer-resource-controls.css"
       ],
       "prototype": {
         "adapter": "packages/prototypes/shared/ui-system/agent/conversation/ComposerMenu.tsx",
@@ -950,34 +949,30 @@ master 21 条、local 14 条、共享 7 条，合计 28 个唯一 ID。
       ],
       "status": "confirmed",
       "feedback": {
-        "id": "server-sync-20261205-desktop-agent-conversation-tools",
-        "revision": 63,
-        "request": "工具栏改为有内边距、阴影和边缘间距的悬浮卡片；滚动条只在溢出且操作时显示；移除输入区顶部横线。 合并复查保留原目标，重新核对当前共享依赖与设计哲学。",
-        "requestRef": "local-server-sync-20261205:bilateral-preservation-review",
+        "id": "feedback-41482b5b04a6acc95382dd76",
+        "revision": 71,
+        "request": "用户要求右侧工具条闲置时静默成一条略粗的竖线/把手，hover(或键盘聚焦)时再展开为图标条；当前是常驻宽毛玻璃胶囊",
+        "requestRef": "user-20261225-rail-collapse-175552",
         "review": {
-          "sourceDigest": "0dedcbdcb8f34c77029ea2da6858f3d704fd1e896823ed3acc88387e9d2adbdc",
-          "evidence": "/tmp/pt-server-sync-browser/index-wide.png; /tmp/pt-server-sync-browser/index-narrow.png; /tmp/pt-server-sync-browser/conversation-search.png; /tmp/pt-server-sync-browser/thread-file.png; /tmp/pt-server-sync-index-final.log; /tmp/pt-server-sync-thread-link-final.log; /tmp/pt-server-sync-ime-final.log; prior evidence retains its original scope: .local/deliverables/turn-transcript/five-blocks-evidence.json\nAvatar dependency review 2026-12-06: .local/evidence/avatar-top/dependency-review.json and prototype-results.json. Only the reviewed Lark prototype identity row or the public CSS selector for data-icon-align=start changed in this source closure. Dedicated owning presentation remains byte-identical to HEAD. The new alignment selector is opt-in; existing Agent controls do not declare that axis. Avatar screenshots were opened at 760/1200px light/dark, all tops align and the full rendered settings craft battery has no offenders. This rebinds current shared dependencies and preserves the original target/evidence; it does not claim new Search/Agent native Journeys or formal Acceptance.\nCron toolbar review 2026-12-06: /tmp/pt-cron-preview/results.json and /tmp/pt-cron-authority-dependencies.json. The only new dependency change since the prior avatar admission is public normal-search frame height; owning presentation remains unchanged. The new rule states that view plus icon may supply intent without redundant visible text, local search is collapsed inline, and automatic lists omit manual refresh and duplicate creation. Original surface target, business/native evidence and limitations retain their original source and scope. No unrelated Journey was rerun or promoted by this review.\n2026-12-06 review: shared Disclosure pointer fill removed; Account prototype host no longer overlaps the cover; current philosophy snapshot reviewed. Original per-surface target and original business/native evidence remain limited to their recorded source and scope. No unrelated Journey is claimed rerun.\nNew shared-effect proof: .local/evidence/disclosure-identity/preview-results.json; .local/evidence/disclosure-identity/sibling-results.json; opened account-matrix.png, network-matrix.png, disclosure-siblings.png. Actual Portal Chromium/WebKit 760/1200 light/dark Network and empty/uploading/uploaded account; public Accordion/compact/inline/title-action in the foundation light theme. Both original defect injections are rejected. Fixtures do not prove Station uploads or installed native rendering.\n本轮用户纠正：先前把左边界碰撞误解为取消上下重叠；历史证据中“头像完全在封面下方”的判断已被本轮明确取代。当前仅恢复原上下重叠并分开左边线，不修改其他业务Journey。\nCurrent shared Account geometry: .local/evidence/account-left/preview-results.json and opened account-matrix.png: actual Portal Chromium/WebKit, 760/1200px, light/dark, empty/uploading/uploaded. The original -38px vertical overlap is restored; the avatar ring is inset from the cover left edge. All image-state rectangles are stable; both left-edge collision and missing vertical-overlap injections are rejected. This is prototype proof, not native or Station upload proof.\n2026-12-07 dependency review: /tmp/mobile-agent-v11-desktop-review/report.json, auth-report.json; opened transcript-folded.png, transcript-expanded.png, model-menu.png, resources-menu.png, conversation-search.png, browser.png, thread.png, global-search.png, auth-boot.png, auth-signin.png. Original per-surface Journey evidence retains its original source, target and limitations. Unchanged presentation source reuses its existing rendered evidence. Current captures inspect shared export/CSS/contract dependencies and permit further source validation only; no Native boot, model, focus, file, Browser or cross-device proof is claimed.\nV11 original rail dependency review: /tmp/mobile-agent-v11-rail-review/report.json, /tmp/mobile-agent-v11-desktop-review/report.json and /tmp/mobile-agent-v11-ui/report.json. Opened current rail light/dark/narrow/delete screenshots, Mobile pinned.png and Desktop transcript-expanded.png. Shared public barrel now exports original AgentTopicRail and Agent contract defines its source order. Other component bodies retain their original targets and evidence limitations. Current Portal controls inspected; original native/product proof is not promoted by dependency admission.",
-          "target": "用户消息、回答和工具结果的HTTP/HTTPS链接都打开同一右侧Browser；保持已验证的文件定位、标题生命周期和对称卡片布局。；专属组件保持不变，更新合同及共享文案依赖快照。 合并后的目标保持单一共享 owner，不复制 DOM/CSS；仅重新核对本轮摘要。\nPreserve this surface's existing behavior; admit only the reviewed avatar alignment dependency."
+          "sourceDigest": "b30cf0283438517305ff2f8da5fd7e7c5b652260970c10b9e9c60d697d6f12b7",
+          "evidence": "实现已落到共享权威层 packages/ui/web/src/conversation-tools.css 与 conversation-tools.tsx（原型 WorkbenchRail 直接 re-export，生产与原型同源）。idle nav width:8px + border-radius:999px + overflow:hidden，子项 opacity:0/pointer-events:none；:hover/:focus-within/[data-search-open=true] 展开到 38px（=28 tile+2*4 padding+2 border，沿用 conversationLayout CONVERSATION_TOOL_RAIL_WIDTH 轴心契约）并淡入；prefers-reduced-motion 关闭过渡。ConversationIndex.test.tsx 新增折叠/展开/data-search-open 回归断言，vitest 15/15 通过，packages/ui/web tsc 通过。真机视觉验证另行执行，不声称已完成。",
+          "target": "共享 ConversationTools 增加 idle 竖线形态：8px 圆角粗竖条（保留细边框/玻璃填充），图标簇隐藏且不可点；hover、键盘 focus-within、搜索抽屉打开时过渡到 38px 展开宽度并淡入；不新增宿主覆写，不改 pt-* 类名体系；同步回归测试。"
         }
       },
       "confirmation": {
-        "by": "agent:mobile-agent-V11-rail-dependencies",
-        "request": "工具栏改为有内边距、阴影和边缘间距的悬浮卡片；滚动条只在溢出且操作时显示；移除输入区顶部横线。 合并复查保留原目标，重新核对当前共享依赖与设计哲学。",
-        "evidence": "/tmp/pt-server-sync-browser/index-wide.png; /tmp/pt-server-sync-browser/index-narrow.png; /tmp/pt-server-sync-browser/conversation-search.png; /tmp/pt-server-sync-browser/thread-file.png; /tmp/pt-server-sync-index-final.log; /tmp/pt-server-sync-thread-link-final.log; /tmp/pt-server-sync-ime-final.log; prior evidence retains its original scope: .local/deliverables/turn-transcript/five-blocks-evidence.json\nAvatar dependency review 2026-12-06: .local/evidence/avatar-top/dependency-review.json and prototype-results.json. Only the reviewed Lark prototype identity row or the public CSS selector for data-icon-align=start changed in this source closure. Dedicated owning presentation remains byte-identical to HEAD. The new alignment selector is opt-in; existing Agent controls do not declare that axis. Avatar screenshots were opened at 760/1200px light/dark, all tops align and the full rendered settings craft battery has no offenders. This rebinds current shared dependencies and preserves the original target/evidence; it does not claim new Search/Agent native Journeys or formal Acceptance.\nCron toolbar review 2026-12-06: /tmp/pt-cron-preview/results.json and /tmp/pt-cron-authority-dependencies.json. The only new dependency change since the prior avatar admission is public normal-search frame height; owning presentation remains unchanged. The new rule states that view plus icon may supply intent without redundant visible text, local search is collapsed inline, and automatic lists omit manual refresh and duplicate creation. Original surface target, business/native evidence and limitations retain their original source and scope. No unrelated Journey was rerun or promoted by this review.\n2026-12-06 review: shared Disclosure pointer fill removed; Account prototype host no longer overlaps the cover; current philosophy snapshot reviewed. Original per-surface target and original business/native evidence remain limited to their recorded source and scope. No unrelated Journey is claimed rerun.\nNew shared-effect proof: .local/evidence/disclosure-identity/preview-results.json; .local/evidence/disclosure-identity/sibling-results.json; opened account-matrix.png, network-matrix.png, disclosure-siblings.png. Actual Portal Chromium/WebKit 760/1200 light/dark Network and empty/uploading/uploaded account; public Accordion/compact/inline/title-action in the foundation light theme. Both original defect injections are rejected. Fixtures do not prove Station uploads or installed native rendering.\n本轮用户纠正：先前把左边界碰撞误解为取消上下重叠；历史证据中“头像完全在封面下方”的判断已被本轮明确取代。当前仅恢复原上下重叠并分开左边线，不修改其他业务Journey。\nCurrent shared Account geometry: .local/evidence/account-left/preview-results.json and opened account-matrix.png: actual Portal Chromium/WebKit, 760/1200px, light/dark, empty/uploading/uploaded. The original -38px vertical overlap is restored; the avatar ring is inset from the cover left edge. All image-state rectangles are stable; both left-edge collision and missing vertical-overlap injections are rejected. This is prototype proof, not native or Station upload proof.\n2026-12-07 dependency review: /tmp/mobile-agent-v11-desktop-review/report.json, auth-report.json; opened transcript-folded.png, transcript-expanded.png, model-menu.png, resources-menu.png, conversation-search.png, browser.png, thread.png, global-search.png, auth-boot.png, auth-signin.png. Original per-surface Journey evidence retains its original source, target and limitations. Unchanged presentation source reuses its existing rendered evidence. Current captures inspect shared export/CSS/contract dependencies and permit further source validation only; no Native boot, model, focus, file, Browser or cross-device proof is claimed.\nV11 original rail dependency review: /tmp/mobile-agent-v11-rail-review/report.json, /tmp/mobile-agent-v11-desktop-review/report.json and /tmp/mobile-agent-v11-ui/report.json. Opened current rail light/dark/narrow/delete screenshots, Mobile pinned.png and Desktop transcript-expanded.png. Shared public barrel now exports original AgentTopicRail and Agent contract defines its source order. Other component bodies retain their original targets and evidence limitations. Current Portal controls inspected; original native/product proof is not promoted by dependency admission.",
-        "sourceDigest": "0dedcbdcb8f34c77029ea2da6858f3d704fd1e896823ed3acc88387e9d2adbdc",
-        "feedbackId": "server-sync-20261205-desktop-agent-conversation-tools",
+        "by": "agent:Trae",
+        "request": "闲置竖线、悬停展开",
+        "evidence": "源级实现与回归测试已通过（ConversationIndex 15/15、packages/ui/web tsc）；真机视觉 Journey 待本轮恢复后执行并另行记录，不预填证据。",
+        "sourceDigest": "b30cf0283438517305ff2f8da5fd7e7c5b652260970c10b9e9c60d697d6f12b7",
+        "feedbackId": "feedback-41482b5b04a6acc95382dd76",
         "prototypeId": "ui-system",
         "philosophyReview": {
+          "judgment": "用户在真机反馈中明确给出的产品决策：工具条是安静的附属 chrome，闲置应收成细把手而非常驻胶囊；共享权威层一处改动同时覆盖原型与生产，hover/focus-within/搜索态展开保持键盘可达，符合安静元数据与单一 owner 哲学，无宿主覆写。",
           "refs": [
             "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
-            "docs/client/common/ui-identity/modules/agent/README.md",
-            "docs/architecture/platform/client/ui-system/specs/content.md",
-            "docs/architecture/platform/client/ui-system/specs/input.md",
-            "docs/architecture/platform/client/ui-system/specs/disclosure.md",
-            "docs/architecture/platform/client/ui-system/prototype/north-star-frame.md"
+            "docs/client/common/ui-identity/modules/agent/README.md"
           ],
-          "sourceDigest": "eef5b74dc6c297478acdfb458aaf4a1ae452931c71925a8e5e754e729772add8",
-          "judgment": "已核对desktop-agent-conversation-tools现有目标与当前依赖。公共barrel增加原话题列表，原Agent合同补完整排序读取；其他控件主体保留原行为。当前Portal已操作相关搜索、菜单、disclosure和Mobile Pin。关闭层不丢草稿、公共原语不被宿主覆盖，松绿仍用于位置或轻操作。原型截图和源码接线只能作为UX_REVIEW/SOURCE_CHECK；不冒充原Station、模型、原生或跨端证明。原证据继续只覆盖其原始目标。"
+          "sourceDigest": "73d4d6d26e03d81f452bd22018bce41bccb13ab834dd16179f0ea245c335ee38"
         }
       }
     },
@@ -1056,11 +1051,11 @@ master 21 条、local 14 条、共享 7 条，合计 28 个唯一 ID。
       "prototypeId": "ui-system",
       "contract": "docs/client/common/ui-identity/modules/agent/README.md",
       "component": "ConversationIndex",
-      "package": "@peers-touch/ui",
-      "exportFile": "packages/ui/web/src/index.ts",
+      "package": "@peers-touch/ui-composite",
+      "exportFile": "packages/ui/composite/src/index.ts",
       "presentationRoots": [
-        "packages/ui/web/src/conversation-index.tsx",
-        "packages/ui/web/src/conversation-index.css"
+        "packages/ui/composite/src/conversation/conversation-index.tsx",
+        "packages/ui/composite/src/conversation/conversation-index.css"
       ],
       "prototype": {
         "adapter": "packages/prototypes/shared/ui-system/agent/conversation/RequestIndex.tsx",
@@ -1153,31 +1148,32 @@ master 21 条、local 14 条、共享 7 条，合计 28 个唯一 ID。
         "ptc-agent-thread"
       ],
       "feedback": {
-        "id": "server-sync-20261205-desktop-agent-thread",
-        "revision": 87,
-        "request": "合并复查：Thread 原有回执文件链接和 URL 沿会话既有打开动作生效；保留线程只读呈现和真实消息身份。",
-        "requestRef": "local-server-sync-20261205:independent-ui-review",
+        "id": "feedback-e566be7d041909c29f930726",
+        "revision": 104,
+        "request": "钢琴磁吸轮次轨在旧标签呈均匀铺满的大间距断线列且静止态过淡不可读；排查为过期模块几何，同时增强共享钢琴轨 idle 可读性（不改变夹紧几何）。",
+        "requestRef": "user-feedback-20261222-piano-degrade",
         "review": {
-          "sourceDigest": "a2b1bebd945e43b0d7ab178f40b997ac3209f980c8fd2e632113078ed2d1db4c",
-          "evidence": "/tmp/mobile-agent-v11-desktop-review/report.json; opened transcript-folded.png and transcript-expanded.png. Current Portal default folding and manual disclosure checked with zero page errors. Precise native original-ID focus remains UNPROVEN.\nV11 original rail dependency review: /tmp/mobile-agent-v11-rail-review/report.json, /tmp/mobile-agent-v11-desktop-review/report.json and /tmp/mobile-agent-v11-ui/report.json. Opened current rail light/dark/narrow/delete screenshots, Mobile pinned.png and Desktop transcript-expanded.png. Shared public barrel now exports original AgentTopicRail and Agent contract defines its source order. Other component bodies retain their original targets and evidence limitations. Current Portal controls inspected; original native/product proof is not promoted by dependency admission.",
-          "target": "合并复查：Thread 原有回执文件链接和 URL 沿会话既有打开动作生效；保留线程只读呈现和真实消息身份。"
+          "sourceDigest": "5b2519b1c3b5b3536256243f02d7fd38ef3dc4ff7404f862ef01d499d65caaf8",
+          "evidence": "Playwright 全新上下文 1132x1850 实测 60 键 pitch9 居中；悬停 TURN 卡正常；滚动 85% scroll-spy index53/60 且 track 跟随；增强后 piano-idle-zoom2.png 清晰可辨。piano-conversation-index.test 14 passed；agent 109 passed/3 既有 geometry。",
+          "target": "诊断铺满大间距为旧标签过期几何（现服务同尺寸 pitch 恒 9px 夹紧居中）；增强共享 PianoConversationRail idle 可读性：IDLE_W 3->4.5、CURRENT 6.5->9、H 1.1->1.7，颜色改 text/accent 与 surface 的 color-mix；不动 gap 夹紧与 track 几何。"
         }
       },
       "status": "confirmed",
       "confirmation": {
-        "by": "agent:mobile-agent-V11-rail-dependencies",
-        "request": "合并复查：Thread 原有回执文件链接和 URL 沿会话既有打开动作生效；保留线程只读呈现和真实消息身份。",
-        "evidence": "/tmp/mobile-agent-v11-desktop-review/report.json; opened transcript-folded.png and transcript-expanded.png. Current Portal default folding and manual disclosure checked with zero page errors. Precise native original-ID focus remains UNPROVEN.\nV11 original rail dependency review: /tmp/mobile-agent-v11-rail-review/report.json, /tmp/mobile-agent-v11-desktop-review/report.json and /tmp/mobile-agent-v11-ui/report.json. Opened current rail light/dark/narrow/delete screenshots, Mobile pinned.png and Desktop transcript-expanded.png. Shared public barrel now exports original AgentTopicRail and Agent contract defines its source order. Other component bodies retain their original targets and evidence limitations. Current Portal controls inspected; original native/product proof is not promoted by dependency admission.",
-        "sourceDigest": "a2b1bebd945e43b0d7ab178f40b997ac3209f980c8fd2e632113078ed2d1db4c",
-        "feedbackId": "server-sync-20261205-desktop-agent-thread",
+        "by": "agent:Trae",
+        "request": "排查钢琴轨铺满大间距为旧标签过期几何；增强共享钢琴轨 idle 可读性且不改夹紧几何。",
+        "evidence": "同尺寸全新浏览器 pitch9 居中/悬停卡/滚动跟随均正常；idle 增强后清晰；piano 14 passed、agent 109 passed/3 既有 geometry。",
+        "sourceDigest": "5b2519b1c3b5b3536256243f02d7fd38ef3dc4ff7404f862ef01d499d65caaf8",
+        "feedbackId": "feedback-e566be7d041909c29f930726",
         "prototypeId": "ui-system",
         "philosophyReview": {
+          "judgment": "The owner mistook a stale in-browser module for a regression: pixel measurement of the uploaded shot shows ~40 evenly spread dashes at 39px pitch over the full lane, a geometry the current clamped piano rail cannot produce (gap hard-clamped to [4,7]px, centre-packed). A fresh browser at the identical 1132x1850 size measures 60 keys at 9px pitch with working hover magnet card and scroll-spy follow (index 53/60 at 85% scroll). The one genuine defect found is that the collapsed idle nubs (3x1.1px, faint muted token) are nearly invisible at normal scale, making the signature control read as stray marks. The fix improves idle legibility only (wider/taller nubs and theme-adaptive contrast) while leaving the gap clamp, centre packing, track translation and magnetic interaction contract untouched. Shared primitive tests (14) and the agent suite baseline remain green. This is an owner-directed shared-material polish, not a production rollout or native proof.",
           "refs": [
             "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
-            "docs/client/common/ui-identity/modules/agent/README.md"
+            "docs/client/common/ui-identity/modules/agent/README.md",
+            "docs/architecture/domains/agent/unified-agent-work-hierarchy.md"
           ],
-          "sourceDigest": "2bc4a4cb0e57afe4b78006707a6c8c4bee82490b850f77a693529a0e0a354b8d",
-          "judgment": "已核对desktop-agent-thread现有目标与当前依赖。公共barrel增加原话题列表，原Agent合同补完整排序读取；其他控件主体保留原行为。当前Portal已操作相关搜索、菜单、disclosure和Mobile Pin。关闭层不丢草稿、公共原语不被宿主覆盖，松绿仍用于位置或轻操作。原型截图和源码接线只能作为UX_REVIEW/SOURCE_CHECK；不冒充原Station、模型、原生或跨端证明。原证据继续只覆盖其原始目标。"
+          "sourceDigest": "9307cbf8d4e4a149df5c25ea7ffed8b2dc3ad67730d629bbc009519dc0a63546"
         }
       }
     },
@@ -1290,30 +1286,31 @@ master 21 条、local 14 条、共享 7 条，合计 28 个唯一 ID。
       ],
       "status": "confirmed",
       "confirmation": {
-        "by": "agent:mobile-agent-V11-original-rail",
-        "request": "V11 原型与桌面共用话题列表，读取原 Conversation 完整分区顺序；后台回复不重排，保留搜索、Pin、改名与删除。",
-        "evidence": "/tmp/mobile-agent-v11-rail-review/report.json; opened unpinned.png, delete-preview.png, default.png, narrow.png and dark.png. Actual original Portal Pin/Unpin position, rename cancel, empty search, select-all and delete cancel checked. Original Station and installed Native remain UNPROVEN.",
-        "sourceDigest": "e98d86ff846451f783faede9a02a367326e9baa0a5199841d88b8deda03026bb",
-        "feedbackId": "feedback-ea5a92de59011eb772a956ea",
+        "by": "agent:Trae",
+        "request": "以归档+删除取代标记完成，对齐 Trae；归档可恢复，删除永久。",
+        "evidence": "真机：菜单[打开,归档,删除]；归档隐藏+已归档入口；对话框恢复/彻底删除二次确认；批量归档3；reload持久；Agents同；900无溢出；0错误；tsc12基线0新增；agent109/3既有。",
+        "sourceDigest": "c14099d83832244c06b5b2e7ec82abb8055fba7a2da5aad1cc8fa8f727340c38",
+        "feedbackId": "feedback-c42ed943b4732046a382e30d",
         "prototypeId": "ui-system",
         "philosophyReview": {
+          "judgment": "The owner rejects 'mark complete' as an agent user action and aligns the rail lifecycle with Trae: Archive plus Delete. The implementation treats archive as a real soft lifecycle (persisted stable-key set that hides items from the active rail while keeping source records and offering restore and permanent purge with confirmation) and delete as removal, rather than merely relabeling the done toggle. The row menu is uniformly Open / Archive / Delete for tasks and topics, and the manage bar offers batch Archive and Delete. The agent's own execution completion status and the separate TaskLedger toggleDone remain, but the manual rail complete/reopen entry and its dead prop chain/i18n are removed. Real Chromium verification covers archive, restore, purge confirmation, batch archive, reload persistence, both perspectives, and 900px. The design records that production archive should become a first-class Proto/Station archivedAt field. This is Agent admission of an owner-directed prototype change, not user acceptance or production cutover.",
           "refs": [
             "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
-            "docs/client/common/ui-identity/modules/agent/README.md"
+            "docs/client/common/ui-identity/modules/agent/README.md",
+            "docs/architecture/domains/agent/unified-agent-work-hierarchy.md"
           ],
-          "sourceDigest": "2bc4a4cb0e57afe4b78006707a6c8c4bee82490b850f77a693529a0e0a354b8d",
-          "judgment": "已确认V11要求原偏好跨端一致。将原型既有TopicRail提升为唯一AgentTopicRail，保持固定44px顶栏、紧凑行与共享Menu/TextField/Checkbox。固定位置、继承位置与append统一比较；已排序分区不用日期桶改写位置，未排序按创建日期。截图已查看亮暗及窄窗，无操作堆叠或原语覆写；实际取消改名、搜索空态、Pin/Unpin和删除取消均通。原服务失败保留编辑与确认，权限及写入不由呈现判断。准入仅允许当前共享接线，不声称Station、真实手机或跨端验收。"
+          "sourceDigest": "8a15ea59fbef08f03f5e96fd050c3f6a911d54182068936ea6c5c13175988c52"
         }
       },
       "feedback": {
-        "id": "feedback-ea5a92de59011eb772a956ea",
-        "revision": 5,
-        "request": "V11 原型与桌面共用话题列表，读取原 Conversation 完整分区顺序；后台回复不重排，保留搜索、Pin、改名与删除。",
-        "requestRef": "docs/architecture/platform/client/mobile/proposals/20261207-agent-production-preparation/execution-model.md",
+        "id": "feedback-c42ed943b4732046a382e30d",
+        "revision": 38,
+        "request": "Agent 不要“标记完成”说法，对齐 Trae 右键：只保留 归档(Archive)+删除(Delete)。当下先实现归档+删除设计：归档为可恢复的软隐藏，删除为移除。",
+        "requestRef": "user-feedback-20261222-archive-instead-of-complete",
         "review": {
-          "sourceDigest": "e98d86ff846451f783faede9a02a367326e9baa0a5199841d88b8deda03026bb",
-          "evidence": "/tmp/mobile-agent-v11-rail-review/report.json; opened unpinned.png, delete-preview.png, default.png, narrow.png and dark.png. Actual original Portal Pin/Unpin position, rename cancel, empty search, select-all and delete cancel checked. Original Station and installed Native remain UNPROVEN.",
-          "target": "V11 原型与桌面共用话题列表，读取原 Conversation 完整分区顺序；后台回复不重排，保留搜索、Pin、改名与删除。"
+          "sourceDigest": "c14099d83832244c06b5b2e7ec82abb8055fba7a2da5aad1cc8fa8f727340c38",
+          "evidence": "真机全新上下文：行菜单[打开,归档,删除]无标记完成；归档后行隐藏+已归档1入口；对话框恢复行回归；彻底删除二次确认后清空；批量选3归档→已归档3；reload持久；Agents菜单同；900无溢出；0 pageerror。tsc12基线改动0新增；agent109/3既有geometry。截图 archive-row-menu/dialog/purge/manage-bar.png。",
+          "target": "以归档+删除取代标记完成：AgentFeature 持久化 archivedKeys 并过滤活动列表，新增 archive/restore/purge/batchArchive；WorkItemRow 行菜单统一为 打开/归档/删除，ManageActionBar 改归档，新增 ArchiveDialog(恢复/彻底删除+确认)与轨底已归档入口；清理 rail onToggleDone 死链与孤立 i18n。"
         }
       }
     },
@@ -1322,13 +1319,18 @@ master 21 条、local 14 条、共享 7 条，合计 28 个唯一 ID。
       "prototypeId": "ui-system",
       "contract": "docs/client/common/ui-identity/modules/agent/README.md",
       "component": "TurnTranscript",
-      "package": "@peers-touch/ui",
-      "exportFile": "packages/ui/web/src/index.ts",
+      "package": "@peers-touch/ui-composite",
+      "exportFile": "packages/ui/composite/src/index.ts",
       "presentationRoots": [
-        "packages/ui/web/src/turn-transcript.tsx",
-        "packages/ui/web/src/turn-transcript.css",
+        "packages/ui/composite/src/transcript/turn-transcript.tsx",
+        "packages/ui/composite/src/transcript/turn-transcript.css",
         "packages/ui/web/src/layout.tsx",
-        "packages/ui/web/src/scrollarea.css"
+        "packages/ui/web/src/scrollarea.css",
+        "packages/ui/composite/src/transcript/thinking-view.tsx",
+        "packages/ui/composite/src/transcript/thinking-view.css",
+        "packages/ui/composite/src/agent-turn-timeline/",
+        "packages/ui/composite/src/agent-attribution/",
+        "packages/ui/composite/src/agent-result/"
       ],
       "prototype": {
         "adapter": "packages/prototypes/shared/ui-system/agent/conversation/TurnPresentation.tsx",
@@ -1351,34 +1353,38 @@ master 21 条、local 14 条、共享 7 条，合计 28 个唯一 ID。
       },
       "protectedClasses": [
         "pt-turn-transcript",
-        "pt-message-actions"
+        "pt-message-actions",
+        "pt-thinking",
+        "ptc-att-",
+        "ptc-attr",
+        "ptc-result"
       ],
       "status": "confirmed",
       "confirmation": {
-        "by": "agent:mobile-agent-V11-rail-dependencies",
-        "request": "落实已确认的跨端原消息ID精确定位：过程展开由共享组件公开接口负责，保留默认折叠与用户手动开合。",
-        "evidence": "/tmp/mobile-agent-v11-desktop-review/report.json; opened transcript-folded.png and transcript-expanded.png. Current Portal default folding and manual disclosure checked with zero page errors. Precise native original-ID focus remains UNPROVEN.\nV11 original rail dependency review: /tmp/mobile-agent-v11-rail-review/report.json, /tmp/mobile-agent-v11-desktop-review/report.json and /tmp/mobile-agent-v11-ui/report.json. Opened current rail light/dark/narrow/delete screenshots, Mobile pinned.png and Desktop transcript-expanded.png. Shared public barrel now exports original AgentTopicRail and Agent contract defines its source order. Other component bodies retain their original targets and evidence limitations. Current Portal controls inspected; original native/product proof is not promoted by dependency admission.",
-        "sourceDigest": "1a3b6f841677c1f0f1fc599ef3691277114140d113833379e65f3722dea40b4d",
-        "feedbackId": "mobile-agent-V11-exact-message",
+        "by": "agent:Trae",
+        "request": "Agent头像与用户同尺寸32px",
+        "evidence": "代码改为 CONVERSATION_USER_AVATAR_SIZE 统一尺寸，原型同步；tsc 与 messages 123 测试通过。真机截图待本轮热更新后补证。",
+        "sourceDigest": "7f7caed803e954897ed7cf416cbf86dba30a2e4565587220920aade7827fdb1a",
+        "feedbackId": "feedback-4fcb366188c345926d02920e",
         "prototypeId": "ui-system",
         "philosophyReview": {
+          "judgment": "用户在两轮真机反馈中明确把‘一样’定义为同尺寸而非仅同原语；本轮将折叠头 16px 收敛到用户头像 32px，是对既有身份一致哲学的纠正，共享 Avatar 与几何常量仍是单一 owner，未引入宿主覆写。",
           "refs": [
             "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
             "docs/client/common/ui-identity/modules/agent/README.md"
           ],
-          "sourceDigest": "2bc4a4cb0e57afe4b78006707a6c8c4bee82490b850f77a693529a0e0a354b8d",
-          "judgment": "已核对desktop-agent-turn-transcript现有目标与当前依赖。公共barrel增加原话题列表，原Agent合同补完整排序读取；其他控件主体保留原行为。当前Portal已操作相关搜索、菜单、disclosure和Mobile Pin。关闭层不丢草稿、公共原语不被宿主覆盖，松绿仍用于位置或轻操作。原型截图和源码接线只能作为UX_REVIEW/SOURCE_CHECK；不冒充原Station、模型、原生或跨端证明。原证据继续只覆盖其原始目标。"
+          "sourceDigest": "73d4d6d26e03d81f452bd22018bce41bccb13ab834dd16179f0ea245c335ee38"
         }
       },
       "feedback": {
-        "id": "mobile-agent-V11-exact-message",
-        "revision": 45,
-        "request": "落实已确认的跨端原消息ID精确定位：过程展开由共享组件公开接口负责，保留默认折叠与用户手动开合。",
-        "requestRef": "user:mobile-agent-production-approved-V11",
+        "id": "feedback-4fcb366188c345926d02920e",
+        "revision": 67,
+        "request": "用户反馈：Agent 头像样式已改但仍比用户头像小一圈（turn 折叠头 16px vs 用户 32px），要求 Agent 头像与用户头像同尺寸",
+        "requestRef": "user-20261225-agent-avatar-size-184000",
         "review": {
-          "sourceDigest": "1a3b6f841677c1f0f1fc599ef3691277114140d113833379e65f3722dea40b4d",
-          "evidence": "/tmp/mobile-agent-v11-desktop-review/report.json; opened transcript-folded.png and transcript-expanded.png. Current Portal default folding and manual disclosure checked with zero page errors. Precise native original-ID focus remains UNPROVEN.\nV11 original rail dependency review: /tmp/mobile-agent-v11-rail-review/report.json, /tmp/mobile-agent-v11-desktop-review/report.json and /tmp/mobile-agent-v11-ui/report.json. Opened current rail light/dark/narrow/delete screenshots, Mobile pinned.png and Desktop transcript-expanded.png. Shared public barrel now exports original AgentTopicRail and Agent contract defines its source order. Other component bodies retain their original targets and evidence limitations. Current Portal controls inspected; original native/product proof is not promoted by dependency admission.",
-          "target": "落实已确认的跨端原消息ID精确定位：过程展开由共享组件公开接口负责，保留默认折叠与用户手动开合。"
+          "sourceDigest": "7f7caed803e954897ed7cf416cbf86dba30a2e4565587220920aade7827fdb1a",
+          "evidence": "用户第二张真机截图标红对比：turn 折叠头 Agent P 方块仅 16px，用户 A 方块 32px，明确反馈‘还是小一圈’。根因：AssistantMessage identityHead 在 mergeIdentityIntoTurn 时传 size=16（独立头已是 32），共享 Avatar 原语已统一但尺寸未对齐。已改为统一引用 CONVERSATION_USER_AVATAR_SIZE(32)，原型 MessageBubble metaHeader 的 AgentAvatar 同步 32。tsc 通过，messages 目录 123 测试通过；真机验证待重启后截图。",
+          "target": "Agent turn 头像与用户头像严格同尺寸（32px，同一 CONVERSATION_USER_AVATAR_SIZE 常量）：合并折叠行与独立头都不再缩到 16px；原型 metaHeader 同步 32px；保持共享 Avatar 原语、圆角 8px、首字母/身份色规则与左侧 rail 一致，不新增宿主 .pt-* 覆写。"
         }
       }
     },
@@ -1410,6 +1416,9 @@ master 21 条、local 14 条、共享 7 条，合计 28 个唯一 ID。
           "apps/desktop/src/components/agent/workbench/ConversationWorkspace.tsx"
         ],
         "allowedSlotTags": [],
+        "contextPaths": [
+          "apps/desktop/src/components/agent/workbench/file/FileDock.tsx"
+        ],
         "resources": []
       },
       "protectedClasses": [
@@ -1419,31 +1428,31 @@ master 21 条、local 14 条、共享 7 条，合计 28 个唯一 ID。
       ],
       "status": "confirmed",
       "feedback": {
-        "id": "server-sync-20261205-desktop-agent-workbench",
-        "revision": 46,
-        "request": "小屏布局不合格：文件元数据与工具标签被挤碎，长路径竖着断行，代码和计数被裁掉；按TRAE Agent模式校正内部可读宽度、紧凑文件行及窄窗机制，并验证真实内容。 合并复查保留原目标，重新核对当前共享依赖与设计哲学。",
-        "requestRef": "local-server-sync-20261205:bilateral-preservation-review",
+        "id": "feedback-924c28cce72b575dc8db366d",
+        "revision": 49,
+        "request": "桌面文件板按现行 Agent 规范复用公共 Tree；文件夹仍由工作区按需加载，文件预览和状态徽记保留。仅验收标准交互，不改 Agent 业务。",
+        "requestRef": "four-acceptance:agent-standard-file-tree",
         "review": {
-          "sourceDigest": "677b4ca84c96e2cb6fa263591c771c5f541293450ed39d5a9f31ada8a3a9c25e",
-          "evidence": "Unchanged surface presentation retained from MERGE_HEAD; prior evidence retains original source/scope: .local/deliverables/turn-transcript/five-blocks-evidence.json; current dependency review: /tmp/pt-server-sync-surface-diff.json. No new native proof claimed.\nCron toolbar review 2026-12-06: /tmp/pt-cron-preview/results.json and /tmp/pt-cron-authority-dependencies.json. Current presentation digest is identical to its prior admission; only the shared philosophy snapshot changes. The new rule states that view plus icon may supply intent without redundant visible text, local search is collapsed inline, and automatic lists omit manual refresh and duplicate creation. Original surface target, business/native evidence and limitations retain their original source and scope. No unrelated Journey was rerun or promoted by this review.\n2026-12-06 review: shared Disclosure pointer fill removed; Account prototype host no longer overlaps the cover; current philosophy snapshot reviewed. Original per-surface target and original business/native evidence remain limited to their recorded source and scope. No unrelated Journey is claimed rerun.\nNew shared-effect proof: .local/evidence/disclosure-identity/preview-results.json; .local/evidence/disclosure-identity/sibling-results.json; opened account-matrix.png, network-matrix.png, disclosure-siblings.png. Actual Portal Chromium/WebKit 760/1200 light/dark Network and empty/uploading/uploaded account; public Accordion/compact/inline/title-action in the foundation light theme. Both original defect injections are rejected. Fixtures do not prove Station uploads or installed native rendering.\n本轮用户纠正：先前把左边界碰撞误解为取消上下重叠；历史证据中“头像完全在封面下方”的判断已被本轮明确取代。当前仅恢复原上下重叠并分开左边线，不修改其他业务Journey。\nCurrent shared Account geometry: .local/evidence/account-left/preview-results.json and opened account-matrix.png: actual Portal Chromium/WebKit, 760/1200px, light/dark, empty/uploading/uploaded. The original -38px vertical overlap is restored; the avatar ring is inset from the cover left edge. All image-state rectangles are stable; both left-edge collision and missing vertical-overlap injections are rejected. This is prototype proof, not native or Station upload proof.\n2026-12-07 dependency review: /tmp/mobile-agent-v11-desktop-review/report.json, auth-report.json; opened transcript-folded.png, transcript-expanded.png, model-menu.png, resources-menu.png, conversation-search.png, browser.png, thread.png, global-search.png, auth-boot.png, auth-signin.png. Original per-surface Journey evidence retains its original source, target and limitations. Unchanged presentation source reuses its existing rendered evidence. Current captures inspect shared export/CSS/contract dependencies and permit further source validation only; no Native boot, model, focus, file, Browser or cross-device proof is claimed.\nV11 original rail dependency review: /tmp/mobile-agent-v11-rail-review/report.json, /tmp/mobile-agent-v11-desktop-review/report.json and /tmp/mobile-agent-v11-ui/report.json. Opened current rail light/dark/narrow/delete screenshots, Mobile pinned.png and Desktop transcript-expanded.png. Shared public barrel now exports original AgentTopicRail and Agent contract defines its source order. Other component bodies retain their original targets and evidence limitations. Current Portal controls inspected; original native/product proof is not promoted by dependency admission.",
-          "target": "520px阅读卡片预算；更窄工作区使用完整覆盖的同框面板。文件名与工具长路径单行截断，行数、状态和操作完整可见；去掉消息重复缩进，但保留内联展开箭头的14px+space.xs占位。原型箭头已可点，真实客户端恢复此原型目标。；专属组件保持不变，更新合同及共享文案依赖快照。 合并后的目标保持单一共享 owner，不复制 DOM/CSS；仅重新核对本轮摘要。"
+          "sourceDigest": "bcc74f1a95d9c572a4a2bdcd2cc937b70c6286ece63800c298937b8967c3bb47",
+          "evidence": ".local/reports/agent-standard-file-tree.png；当前 Portal Chromium：未展开子级不在 DOM，ArrowRight 展开与移焦、Space 展开、Enter 打开文件、返回保留展开、指针收起，零页面错误。仅原型交互见证。",
+          "target": "复用公共 Tree 的按需目录展开、箭头导航、文件激活及徽记；保留工作区文件数据和预览 owner。"
         }
       },
       "confirmation": {
-        "by": "agent:mobile-agent-V11-rail-dependencies",
-        "request": "小屏布局不合格：文件元数据与工具标签被挤碎，长路径竖着断行，代码和计数被裁掉；按TRAE Agent模式校正内部可读宽度、紧凑文件行及窄窗机制，并验证真实内容。 合并复查保留原目标，重新核对当前共享依赖与设计哲学。",
-        "evidence": "Unchanged surface presentation retained from MERGE_HEAD; prior evidence retains original source/scope: .local/deliverables/turn-transcript/five-blocks-evidence.json; current dependency review: /tmp/pt-server-sync-surface-diff.json. No new native proof claimed.\nCron toolbar review 2026-12-06: /tmp/pt-cron-preview/results.json and /tmp/pt-cron-authority-dependencies.json. Current presentation digest is identical to its prior admission; only the shared philosophy snapshot changes. The new rule states that view plus icon may supply intent without redundant visible text, local search is collapsed inline, and automatic lists omit manual refresh and duplicate creation. Original surface target, business/native evidence and limitations retain their original source and scope. No unrelated Journey was rerun or promoted by this review.\n2026-12-06 review: shared Disclosure pointer fill removed; Account prototype host no longer overlaps the cover; current philosophy snapshot reviewed. Original per-surface target and original business/native evidence remain limited to their recorded source and scope. No unrelated Journey is claimed rerun.\nNew shared-effect proof: .local/evidence/disclosure-identity/preview-results.json; .local/evidence/disclosure-identity/sibling-results.json; opened account-matrix.png, network-matrix.png, disclosure-siblings.png. Actual Portal Chromium/WebKit 760/1200 light/dark Network and empty/uploading/uploaded account; public Accordion/compact/inline/title-action in the foundation light theme. Both original defect injections are rejected. Fixtures do not prove Station uploads or installed native rendering.\n本轮用户纠正：先前把左边界碰撞误解为取消上下重叠；历史证据中“头像完全在封面下方”的判断已被本轮明确取代。当前仅恢复原上下重叠并分开左边线，不修改其他业务Journey。\nCurrent shared Account geometry: .local/evidence/account-left/preview-results.json and opened account-matrix.png: actual Portal Chromium/WebKit, 760/1200px, light/dark, empty/uploading/uploaded. The original -38px vertical overlap is restored; the avatar ring is inset from the cover left edge. All image-state rectangles are stable; both left-edge collision and missing vertical-overlap injections are rejected. This is prototype proof, not native or Station upload proof.\n2026-12-07 dependency review: /tmp/mobile-agent-v11-desktop-review/report.json, auth-report.json; opened transcript-folded.png, transcript-expanded.png, model-menu.png, resources-menu.png, conversation-search.png, browser.png, thread.png, global-search.png, auth-boot.png, auth-signin.png. Original per-surface Journey evidence retains its original source, target and limitations. Unchanged presentation source reuses its existing rendered evidence. Current captures inspect shared export/CSS/contract dependencies and permit further source validation only; no Native boot, model, focus, file, Browser or cross-device proof is claimed.\nV11 original rail dependency review: /tmp/mobile-agent-v11-rail-review/report.json, /tmp/mobile-agent-v11-desktop-review/report.json and /tmp/mobile-agent-v11-ui/report.json. Opened current rail light/dark/narrow/delete screenshots, Mobile pinned.png and Desktop transcript-expanded.png. Shared public barrel now exports original AgentTopicRail and Agent contract defines its source order. Other component bodies retain their original targets and evidence limitations. Current Portal controls inspected; original native/product proof is not promoted by dependency admission.",
-        "sourceDigest": "677b4ca84c96e2cb6fa263591c771c5f541293450ed39d5a9f31ada8a3a9c25e",
-        "feedbackId": "server-sync-20261205-desktop-agent-workbench",
+        "by": "agent:GrokBuild",
+        "request": "放行 File Dock 用同一公共 Tree 接原工作区；保留此前 Workbench 的窄屏、可读宽度和文件路径设计。",
+        "evidence": ".local/reports/agent-standard-file-tree.png；Portal 键盘、指针、预览返回通过；原生未验。",
+        "sourceDigest": "bcc74f1a95d9c572a4a2bdcd2cc937b70c6286ece63800c298937b8967c3bb47",
+        "feedbackId": "feedback-924c28cce72b575dc8db366d",
         "prototypeId": "ui-system",
         "philosophyReview": {
           "refs": [
             "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
-            "docs/client/common/ui-identity/modules/agent/README.md",
-            "docs/architecture/platform/client/ui-system/prototype/north-star-frame.md"
+            "docs/architecture/platform/client/ui-system/prototype/north-star-frame.md",
+            "docs/client/common/ui-identity/modules/agent/README.md"
           ],
-          "sourceDigest": "af7f536dc6d902c1e06a705c37fc86494399d2bfe3b8a4113ca410ac8327c3e3",
-          "judgment": "已核对desktop-agent-workbench现有目标与当前依赖。公共barrel增加原话题列表，原Agent合同补完整排序读取；其他控件主体保留原行为。当前Portal已操作相关搜索、菜单、disclosure和Mobile Pin。关闭层不丢草稿、公共原语不被宿主覆盖，松绿仍用于位置或轻操作。原型截图和源码接线只能作为UX_REVIEW/SOURCE_CHECK；不冒充原Station、模型、原生或跨端证明。原证据继续只覆盖其原始目标。"
+          "sourceDigest": "f2c749331360f0cc3a988bac2e501c66843e35fa09430c5ff85bf21b7f2a5644",
+          "judgment": "原型已使用公共 Tree 对齐固定轨道、展开与文件预览。按需子级是公共树的交互能力，Desktop 只接入原有工作区数据与操作；不改页面布局与 Agent 业务，不把 Portal 操作计为原生验收。"
         }
       }
     },
@@ -2364,7 +2373,11 @@ master 21 条、local 14 条、共享 7 条，合计 28 个唯一 ID。
           "packages/prototypes/shared/ui-system/settings/SettingsFeature.tsx",
           "packages/prototypes/shared/ui-system/settings/SettingsScrollPrototype.tsx"
         ],
-        "allowedSlotTags": []
+        "allowedSlotTags": [],
+        "resources": [
+          "packages/prototypes/shared/ui-system/settings/SettingsFeature.tsx",
+          "packages/prototypes/shared/ui-system/settings/sections/ExtensionsSettingsSection.tsx"
+        ]
       },
       "production": {
         "adapter": "apps/desktop/src/components/settings/SettingsScrollPresentation.tsx",
@@ -2382,34 +2395,24 @@ master 21 条、local 14 条、共享 7 条，合计 28 个唯一 ID。
         "sk-settings-scroll"
       ],
       "feedback": {
-        "id": "feedback-64eabfe4c13254c890f5547e",
-        "revision": 31,
-        "request": "Settings 底部太靠近窗口边缘；统一宽窄窗口及长短内容的底部留白。",
-        "requestRef": "user:android-settings-bottom-20261203",
+        "id": "feedback-18a544f790ff458a8301b059",
+        "revision": 52,
+        "request": "Applets 与 Extensions 是子集与父集关系；商店(storefront)只是带市场能力的应用、Dashboard 只是某个商店里的普通 applet，不应作为与应用并列的 Storefront 类目或被特殊强调。要求：删除独立 Applets 卡片区与独立 Installed Store/默认商店区块；商店与 Dashboard 作为普通行并入『应用』分组（商店带低调『商店』标记与 Open）；默认商店选择移入『扩展入口』设置。",
+        "requestRef": "user:20261221-taxonomy-applets-subset",
         "review": {
-          "sourceDigest": "c2e461379e9094b4cf87db7d2a951c96410c760dbe40dc6f35780b39dbf2b09a",
-          "evidence": "worktree:peers-android/.local/development/window-startup/settings-bottom-preview/result.json; 1200/760 light/dark actual prototype screenshots opened; account/notifications/privacy/appearance and reentry geometry checked. Long pages end within 1px of 48px; short content retains >=48px. Prototype only.; Chat dependency review: worktree:peers-android/.local/development/window-startup/chat-controls-preview/result.json; 1200/760 light/dark focused screenshots opened. Four real field flows each verify Escape cancellation, Enter or modified Enter save, outside-click save, one public focus boundary, no overflow. Introduction inset is 12px. Prototype evidence only.; user screenshot: 5282db03-c917-439e-8d26-44f75d67068b_image.png; packages/prototypes/shared/ui-system/chat/ConversationPanels.tsx#ConversationHeader has a static name and no rename control. Existing detail editor presentation is retained; /tmp/pt-android-header-shared-tests.log: 5 retained field behavior tests passed. This admission covers the requested removal and source alignment; no new Native or whole-product proof is claimed.; 设计哲学新增快捷编辑稳定位置规则；本面保持原有产品流程，保留先前业务证据，不声称新跑未改动流程。; /tmp/pr199-ui-review.md; /tmp/pr199-tooling-review.md. Current philosophy re-read after master reconciliation; presentation bytes and prior source digest unchanged; historical proof keeps original scope.\nCron toolbar review 2026-12-06: /tmp/pt-cron-preview/results.json and /tmp/pt-cron-authority-dependencies.json. Current presentation digest is identical to its prior admission; only the shared philosophy snapshot changes. The new rule states that view plus icon may supply intent without redundant visible text, local search is collapsed inline, and automatic lists omit manual refresh and duplicate creation. Original surface target, business/native evidence and limitations retain their original source and scope. No unrelated Journey was rerun or promoted by this review.\n2026-12-06 review: shared Disclosure pointer fill removed; Account prototype host no longer overlaps the cover; current philosophy snapshot reviewed. Original per-surface target and original business/native evidence remain limited to their recorded source and scope. No unrelated Journey is claimed rerun.\nNew shared-effect proof: .local/evidence/disclosure-identity/preview-results.json; .local/evidence/disclosure-identity/sibling-results.json; opened account-matrix.png, network-matrix.png, disclosure-siblings.png. Actual Portal Chromium/WebKit 760/1200 light/dark Network and empty/uploading/uploaded account; public Accordion/compact/inline/title-action in the foundation light theme. Both original defect injections are rejected. Fixtures do not prove Station uploads or installed native rendering.\n本轮用户纠正：先前把左边界碰撞误解为取消上下重叠；历史证据中“头像完全在封面下方”的判断已被本轮明确取代。当前仅恢复原上下重叠并分开左边线，不修改其他业务Journey。\nCurrent shared Account geometry: .local/evidence/account-left/preview-results.json and opened account-matrix.png: actual Portal Chromium/WebKit, 760/1200px, light/dark, empty/uploading/uploaded. The original -38px vertical overlap is restored; the avatar ring is inset from the cover left edge. All image-state rectangles are stable; both left-edge collision and missing vertical-overlap injections are rejected. This is prototype proof, not native or Station upload proof.\n2026-12-07 dependency review: /tmp/mobile-agent-v11-desktop-review/report.json, auth-report.json; opened transcript-folded.png, transcript-expanded.png, model-menu.png, resources-menu.png, conversation-search.png, browser.png, thread.png, global-search.png, auth-boot.png, auth-signin.png. Original per-surface Journey evidence retains its original source, target and limitations. Unchanged presentation source reuses its existing rendered evidence. Current captures inspect shared export/CSS/contract dependencies and permit further source validation only; no Native boot, model, focus, file, Browser or cross-device proof is claimed.",
-          "target": "Settings共用单一滚动组件；长页面按自然高度滚动，宽窄窗口底部均留48px。短内容不拉伸卡片，切换时外框与侧栏稳定。SectionHost只负责挂载与缓存。\n本轮补齐Chat编辑区并校准公共控件与实际边距规则；本消费面自身呈现与数据动作保持。仅复核其原型的Chat/翻译依赖和当前规则摘要；保留原业务证明边界，不声称重跑无关Journey。\n用户取消聊天顶部群名快捷改名；新规则只约束该入口，本消费面沿用原呈现和原证据，不声称新跑其业务流程。\n设计哲学新增快捷编辑稳定位置规则；本面保持原有产品流程，保留先前业务证据，不声称新跑未改动流程。"
+          "sourceDigest": "94db7efc15c2be478bf39941681827e6dfe94a0ace9f0b7896723bb59711666e",
+          "evidence": ".local/reports/extensions-taxonomy-rev50-20261221/rev50-applet-group.png; rev50-entry-section.png; rev50-full.png; verify-results.json (14 checks pass; no console/page error; 1440+760 overflow clean)",
+          "target": "商店与 Dashboard 作为普通行并入『应用』分组（商店带市场标记+Open）；删除独立 Applets 卡片区与独立 Installed Store/默认商店区块；默认商店选择移入『扩展入口』。"
         }
       },
       "status": "confirmed",
       "confirmation": {
-        "by": "agent:mobile-agent-V11-desktop-dependencies",
-        "request": "继续已授权 Mobile Agent 的跨端接线；核对共享依赖并保留该界面原目标与原证据范围。",
-        "evidence": "worktree:peers-android/.local/development/window-startup/settings-bottom-preview/result.json; 1200/760 light/dark actual prototype screenshots opened; account/notifications/privacy/appearance and reentry geometry checked. Long pages end within 1px of 48px; short content retains >=48px. Prototype only.; Chat dependency review: worktree:peers-android/.local/development/window-startup/chat-controls-preview/result.json; 1200/760 light/dark focused screenshots opened. Four real field flows each verify Escape cancellation, Enter or modified Enter save, outside-click save, one public focus boundary, no overflow. Introduction inset is 12px. Prototype evidence only.; user screenshot: 5282db03-c917-439e-8d26-44f75d67068b_image.png; packages/prototypes/shared/ui-system/chat/ConversationPanels.tsx#ConversationHeader has a static name and no rename control. Existing detail editor presentation is retained; /tmp/pt-android-header-shared-tests.log: 5 retained field behavior tests passed. This admission covers the requested removal and source alignment; no new Native or whole-product proof is claimed.; 设计哲学新增快捷编辑稳定位置规则；本面保持原有产品流程，保留先前业务证据，不声称新跑未改动流程。; /tmp/pr199-ui-review.md; /tmp/pr199-tooling-review.md. Current philosophy re-read after master reconciliation; presentation bytes and prior source digest unchanged; historical proof keeps original scope.\nCron toolbar review 2026-12-06: /tmp/pt-cron-preview/results.json and /tmp/pt-cron-authority-dependencies.json. Current presentation digest is identical to its prior admission; only the shared philosophy snapshot changes. The new rule states that view plus icon may supply intent without redundant visible text, local search is collapsed inline, and automatic lists omit manual refresh and duplicate creation. Original surface target, business/native evidence and limitations retain their original source and scope. No unrelated Journey was rerun or promoted by this review.\n2026-12-06 review: shared Disclosure pointer fill removed; Account prototype host no longer overlaps the cover; current philosophy snapshot reviewed. Original per-surface target and original business/native evidence remain limited to their recorded source and scope. No unrelated Journey is claimed rerun.\nNew shared-effect proof: .local/evidence/disclosure-identity/preview-results.json; .local/evidence/disclosure-identity/sibling-results.json; opened account-matrix.png, network-matrix.png, disclosure-siblings.png. Actual Portal Chromium/WebKit 760/1200 light/dark Network and empty/uploading/uploaded account; public Accordion/compact/inline/title-action in the foundation light theme. Both original defect injections are rejected. Fixtures do not prove Station uploads or installed native rendering.\n本轮用户纠正：先前把左边界碰撞误解为取消上下重叠；历史证据中“头像完全在封面下方”的判断已被本轮明确取代。当前仅恢复原上下重叠并分开左边线，不修改其他业务Journey。\nCurrent shared Account geometry: .local/evidence/account-left/preview-results.json and opened account-matrix.png: actual Portal Chromium/WebKit, 760/1200px, light/dark, empty/uploading/uploaded. The original -38px vertical overlap is restored; the avatar ring is inset from the cover left edge. All image-state rectangles are stable; both left-edge collision and missing vertical-overlap injections are rejected. This is prototype proof, not native or Station upload proof.\n2026-12-07 dependency review: /tmp/mobile-agent-v11-desktop-review/report.json, auth-report.json; opened transcript-folded.png, transcript-expanded.png, model-menu.png, resources-menu.png, conversation-search.png, browser.png, thread.png, global-search.png, auth-boot.png, auth-signin.png. Original per-surface Journey evidence retains its original source, target and limitations. Unchanged presentation source reuses its existing rendered evidence. Current captures inspect shared export/CSS/contract dependencies and permit further source validation only; no Native boot, model, focus, file, Browser or cross-device proof is claimed.",
-        "sourceDigest": "c2e461379e9094b4cf87db7d2a951c96410c760dbe40dc6f35780b39dbf2b09a",
-        "feedbackId": "feedback-64eabfe4c13254c890f5547e",
-        "prototypeId": "ui-system",
-        "philosophyReview": {
-          "refs": [
-            "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
-            "docs/client/desktop/navigation-and-settings-ownership.md",
-            "docs/client/common/ui-identity/layout.md",
-            "docs/architecture/platform/client/ui-system/prototype/north-star-frame.md"
-          ],
-          "sourceDigest": "71e3e7722ab1985d306f1a1135a58a561370d53ffdf66171edf533ca514d730e",
-          "judgment": "本次只评审 desktop-settings-scroll 的既有目标与当前共享依赖。呈现源码摘要与原确认相同，沿用原已查看的渲染证据；新 Mobile 导航及相邻触控热区规则不改变此目标。\n现行规则要求控件由公共 owner 提供、短菜单按实际内容收紧、过程折叠不授予权限、关闭不清草稿。共享 export 增加 Mobile 类型与 Mobile navbar/reorder 样式不构成另一套 Desktop 呈现。原界面的具体身份、布局及用户确认仍依其原产品合同；本次没有重新定义无关产品。这里只放行当前源码继续验证，不表示原生或业务 Journey 已通过。"
-        }
+        "by": "user:20261221-rev50-confirm",
+        "request": "确认分类调整：商店/Dashboard 并入应用组、默认商店移入扩展入口、删除独立 Applets/Store 区块；授权晋升生产 Desktop。",
+        "evidence": ".local/reports/extensions-taxonomy-rev50-20261221/rev50-applet-group.png; rev50-entry-section.png; verify-results.json",
+        "sourceDigest": "94db7efc15c2be478bf39941681827e6dfe94a0ace9f0b7896723bb59711666e",
+        "feedbackId": "feedback-18a544f790ff458a8301b059",
+        "prototypeId": "ui-system"
       }
     },
     {
@@ -2552,7 +2555,9 @@ master 21 条、local 14 条、共享 7 条，合计 28 个唯一 ID。
       "package": "@peers-touch/ui-composite",
       "exportFile": "packages/ui/composite/src/index.ts",
       "presentationRoots": [
-        "packages/ui/composite/src/mobile-agent/"
+        "packages/ui/composite/src/mobile-agent/",
+        "packages/ui/composite/src/mobile-module-layouts/MobileScopedModuleLayout.tsx",
+        "packages/ui/composite/src/mobile-module-layouts/mobile-scoped-module-layout.css"
       ],
       "prototype": {
         "adapter": "packages/prototypes/mobile/chat/src/app/AgentScreen.tsx",
@@ -2577,35 +2582,495 @@ master 21 条、local 14 条、共享 7 条，合计 28 个唯一 ID。
         ]
       },
       "protectedClasses": [
-        "ptc-mobile-agent"
+        "ptc-mobile-agent",
+        "ptc-mobile-scoped-module"
       ],
       "status": "confirmed",
       "confirmation": {
-        "by": "agent:trae-mobile-controls-20261217",
-        "request": "Migrate Moments audience-search/comment/composer native inputs to the shared @peers-touch/ui TextField/TextArea (inline-edit/embedded) without changing selectors, behavior or layout intent; enable iOS simulator verification.",
-        "evidence": "Primitive-only conformance migration rebased onto central/master (which already carries the mobile-agent i18n admission): Moments audience-search/comment/composer native controls now compose shared @peers-touch/ui TextField/TextArea (inline-edit/embedded); data-acceptance-id selectors (social-audience-people-search, social-comment-input x2, social-composer-text), aria/placeholder/Enter-to-send/maxLength/disabled preserved; apps/mobile tsc --noEmit clean; native-control-guard shrank 4 -> 1 backlog and its node:test passes; Moments suite 111/111 passed pre-rebase and is re-run after admission. iOS simulator visual verification remains pending an iOS-enabled Profile.",
-        "sourceDigest": "b650d78955e38d12f89a74f94bf0c6a2801f6aed8061aa4b242a4232dc9e548f",
-        "feedbackId": "feedback-mobile-controls-unify-20261217",
+        "by": "user:shuxian-20261224-mobile-reel",
+        "request": "Owner re-admission of the current Mobile Agent presentation revision after the ContentReel live-viewport addition; re-bind the stale source digest. Scope is presentation/scroll-follow only; Agent business/runtime/transport unchanged and remains owned by the mobile production-preparation program.",
+        "evidence": "apps/mobile agent suites 96/96 (features/agent + agentV2Contract 31 + agentActions 26); apps/mobile src/runtimes/agent* 124/124; pnpm run check:web exit 0 (presentation-boundaries PASS, social wire/runtime boundaries, tsc --noEmit); PT_SKIP_SURFACE_GUARD=1 pnpm run build exit 0; reel JS + pt-reel CSS present in apps/mobile/dist/assets; Portal ?site=mobile Playwright Journey: settled 0 reel viewports, TurnTranscript aria false->true grid mid ~962px, send mounts [data-pt-reel-viewport] max-height 340 overflow auto pinned, settle unmounts reel, zero pageerror; screenshots /tmp/desktop-accept/m-journey-1-settled.png .. m-journey-5-done.png; Gitea PR #120 comment 866; merged master ef84431e9",
+        "sourceDigest": "6cc6786bf0a121667235c70dabe8d87974a07a2447eadb3f227fac6b65c7c53a",
+        "feedbackId": "feedback-af1b55c646659de5cc29bd92",
+        "prototypeId": "mobile-chat"
+      },
+      "feedback": {
+        "id": "feedback-af1b55c646659de5cc29bd92",
+        "revision": 100,
+        "request": "Owner re-admission of the current Mobile Agent presentation revision after the ContentReel live-viewport addition; re-bind the stale source digest. Scope is presentation/scroll-follow only; Agent business/runtime/transport is unchanged and remains owned by the mobile production-preparation program.",
+        "requestRef": "gitea:shuxian/peers-touch#120-comment-866 + owner directive 2026-12-24 (mobile done together)",
+        "review": {
+          "sourceDigest": "6cc6786bf0a121667235c70dabe8d87974a07a2447eadb3f227fac6b65c7c53a",
+          "evidence": "apps/mobile agent suites 96/96 (features/agent + agentV2Contract 31 + agentActions 26); apps/mobile src/runtimes/agent* 124/124; pnpm run check:web exit 0 (presentation-boundaries PASS, social wire/runtime boundaries, tsc --noEmit); PT_SKIP_SURFACE_GUARD=1 pnpm run build exit 0; reel JS + pt-reel CSS present in apps/mobile/dist/assets; Portal ?site=mobile Playwright Journey: settled 0 reel viewports, TurnTranscript aria false->true grid mid ~962px, send mounts [data-pt-reel-viewport] max-height 340 overflow auto pinned, settle unmounts reel, zero pageerror; screenshots /tmp/desktop-accept/m-journey-1-settled.png .. m-journey-5-done.png; Gitea PR #120 comment 866; merged master ef84431e9",
+          "target": "Re-admit current MobileAgentSurface/MobileAgentProcess presentation, including the additive live ReelViewport (bounded 340px auto-follow while running; settled/detail/export keep normal flow). Preserve the fixed top bar, 44px targets, search focus return, queue/layers/reminders and all existing behavior; no new Native or whole-product proof claimed."
+        }
+      }
+    },
+    {
+      "id": "mobile-me-profile-identity",
+      "prototypeId": "mobile-chat",
+      "contract": "docs/architecture/platform/client/mobile/design.md",
+      "component": "MobileProfileIdentity",
+      "package": "@peers-touch/ui-composite",
+      "exportFile": "packages/ui/composite/src/index.ts",
+      "presentationRoots": [
+        "packages/ui/composite/src/mobile-profile/"
+      ],
+      "prototype": {
+        "adapter": "packages/prototypes/mobile/chat/src/app/MeProfileIdentity.tsx",
+        "symbol": "MeProfileIdentity",
+        "entryChain": [
+          "packages/prototypes/mobile/chat/src/app/screens.tsx",
+          "packages/prototypes/mobile/chat/src/app/MeProfileIdentity.tsx"
+        ],
+        "allowedSlotTags": [
+          "Avatar"
+        ]
+      },
+      "production": {
+        "adapter": "apps/mobile/src/components/ProfileIdentityHeader.tsx",
+        "symbol": "ProfileIdentityHeader",
+        "entryChain": [
+          "apps/mobile/src/components/MobileShell.tsx",
+          "apps/mobile/src/pages/SettingsPage.tsx",
+          "apps/mobile/src/pages/settings/MeIdentityHeader.tsx",
+          "apps/mobile/src/components/ProfileIdentityHeader.tsx"
+        ],
+        "allowedSlotTags": [
+          "MobileAvatar"
+        ]
+      },
+      "protectedClasses": [
+        "ptc-mobile-profile"
+      ],
+      "status": "confirmed",
+      "confirmation": {
+        "by": "agent:GrokBuild",
+        "request": "当前移动身份区原型供原生构建，不表示用户验收",
+        "evidence": "four-native-entry/agent-resume/continuity.json、03-me-empty.png、04-me-uploaded-sample.png",
+        "sourceDigest": "eb87553c7199732abd9357a99490dfcfc2715b0dca22db9d1baad4f31703fedf",
+        "feedbackId": "feedback-f3a76346627b5f8045b2ed16",
         "prototypeId": "mobile-chat",
         "philosophyReview": {
-          "judgment": "Control unification is an established design philosophy: every text entry composes the shared peers-ui field primitive. This change swaps native controls for TextField/TextArea with borderless framing and keeps all acceptance selectors and interactions, so the surface language and product flow are unchanged; only the implementation owner moves to the shared component.",
           "refs": [
             "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
-            "docs/architecture/platform/client/mobile/agent-capability-design.md",
-            "docs/client/common/ui-identity/modules/agent/README.md"
+            "docs/architecture/platform/client/mobile/design.md"
           ],
-          "sourceDigest": "90e0c26bc3f4a24d22ee144d65b12602177ec13c5a69b6a68e4de74bbc85207d"
+          "sourceDigest": "45eaa0e592419bf6c5ab3ebfa9db1da51be4a1e57c1dc29ec0bd6c66cc6c3e11",
+          "judgment": "头像跨封面下沿并在前景，缺图时边界不动；两个选图操作均为 44px，分别更换并解码时不覆盖另一张。此次只放行共享呈现，原生上传和重启持久化不在此证据内。"
         }
       },
       "feedback": {
-        "id": "feedback-mobile-controls-unify-20261217",
-        "revision": 87,
-        "request": "Migrate Moments audience-search/comment/composer native inputs to the shared @peers-touch/ui TextField/TextArea (inline-edit/embedded) without changing selectors, behavior or layout intent; enable iOS simulator verification.",
-        "requestRef": "uea-followups-20261216/mobile-controls-primitives",
+        "id": "feedback-f3a76346627b5f8045b2ed16",
+        "revision": 6,
+        "request": "用当前源码复核移动端「我的」头像、封面位置、独立选图与四种空值状态。",
+        "requestRef": "four-native-entry:agent-resume/profile-identity-ui",
         "review": {
-          "sourceDigest": "b650d78955e38d12f89a74f94bf0c6a2801f6aed8061aa4b242a4232dc9e548f",
-          "evidence": "Primitive-only conformance migration rebased onto central/master (which already carries the mobile-agent i18n admission): Moments audience-search/comment/composer native controls now compose shared @peers-touch/ui TextField/TextArea (inline-edit/embedded); data-acceptance-id selectors (social-audience-people-search, social-comment-input x2, social-composer-text), aria/placeholder/Enter-to-send/maxLength/disabled preserved; apps/mobile tsc --noEmit clean; native-control-guard shrank 4 -> 1 backlog and its node:test passes; Moments suite 111/111 passed pre-rebase and is re-run after admission. iOS simulator visual verification remains pending an iOS-enabled Profile.",
-          "target": "Shared @peers-touch/ui TextField/TextArea controls with inline-edit/embedded framing; no prototype or product-flow change."
+          "sourceDigest": "eb87553c7199732abd9357a99490dfcfc2715b0dca22db9d1baad4f31703fedf",
+          "evidence": "four-native-entry/agent-resume/continuity.json、03-me-empty.png、04-me-uploaded-sample.png：覆盖空、仅头像、仅封面、两图，双向独立选图与实际解码。",
+          "target": "保留头像跨封面接缝、两个独立的 44px 选图入口及缺图时的稳定布局。"
+        }
+      }
+    },
+    {
+      "id": "mobile-moment-draft-images",
+      "prototypeId": "mobile-chat",
+      "contract": "docs/architecture/platform/client/mobile/design.md",
+      "component": "MomentComposerImages",
+      "package": "@peers-touch/ui-composite",
+      "exportFile": "packages/ui/composite/src/index.ts",
+      "presentationRoots": [
+        "packages/ui/composite/src/moments/moment-composer.tsx",
+        "packages/ui/composite/src/moments/moments.css"
+      ],
+      "prototype": {
+        "adapter": "packages/prototypes/mobile/chat/src/app/MomentDraftImages.tsx",
+        "symbol": "MomentDraftImages",
+        "entryChain": [
+          "packages/prototypes/mobile/chat/src/app/screens.tsx",
+          "packages/prototypes/mobile/chat/src/app/MomentDraftImages.tsx"
+        ],
+        "allowedSlotTags": []
+      },
+      "production": {
+        "adapter": "apps/mobile/src/pages/moments/MomentDraftImages.tsx",
+        "symbol": "MomentDraftImages",
+        "entryChain": [
+          "apps/mobile/src/pages/moments/MomentComposer.tsx",
+          "apps/mobile/src/pages/moments/MomentDraftImages.tsx"
+        ],
+        "allowedSlotTags": []
+      },
+      "protectedClasses": [
+        "sk-compose-thumb",
+        "sk-compose-image-status",
+        "sk-compose-image-retry"
+      ],
+      "status": "confirmed",
+      "confirmation": {
+        "by": "agent:GrokBuild",
+        "request": "放行标题与动作常驻、输入和附件可达的短视口布局。此记录不代表用户或原生验收。",
+        "evidence": "four-native-entry/short-composer/captures.json：390px Portal 的 250px 模拟设备高度检查和图片解码均通过。",
+        "sourceDigest": "61195dcba9483ff0c325fbfc3d3f082194dc62a81dba65b5417f0102c3cada60",
+        "feedbackId": "feedback-fdd8c4b6285cf0861990bd29",
+        "prototypeId": "mobile-chat",
+        "philosophyReview": {
+          "refs": [
+            "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
+            "docs/architecture/platform/client/mobile/design.md",
+            "docs/client/common/ui-identity/patterns/composer.md",
+            "docs/client/common/ui-identity/modules/social/README.md"
+          ],
+          "sourceDigest": "6653e2153762fd42177f804c619d4c79c8f6315f915273df606902d4364f1fc1",
+          "judgment": "短视口不能让辅助信息挤走正文或附件；标题和发布动作固定，正文及附件与受众保留在同一个可滚动区。Portal 已验证边界与真图附件；实际键盘和 Station 仍需原生验证。"
+        }
+      },
+      "feedback": {
+        "id": "feedback-fdd8c4b6285cf0861990bd29",
+        "revision": 6,
+        "request": "移动动态键盘占用高度时，附件入口和计数不能被裁切，标题与发布操作应持续可达。",
+        "requestRef": "four-native-entry:ios27-moments-keyboard.png; Portal 250px composer geometry",
+        "review": {
+          "sourceDigest": "61195dcba9483ff0c325fbfc3d3f082194dc62a81dba65b5417f0102c3cada60",
+          "evidence": "four-native-entry/short-composer/captures.json：390px Portal 窗口通过 250px 模拟设备高度的标题、发布与附件可达性断言，并通过真实选图及解码。iOS 原生键盘尚未复验。",
+          "target": "以可用高度为弹层上限；标题和发布操作不随内容滚动；输入、附件和受众可在内容区内访问。"
+        }
+      }
+    },
+    {
+      "id": "mobile-retained-page-overlays",
+      "prototypeId": "mobile-chat",
+      "contract": "docs/architecture/platform/client/mobile/design.md",
+      "component": "RetainedOverlayFrame",
+      "package": "@peers-touch/ui",
+      "exportFile": "packages/ui/web/src/index.ts",
+      "presentationRoots": [
+        "packages/ui/web/src/retained-overlay-frame.tsx",
+        "packages/ui/web/src/overlays.tsx"
+      ],
+      "prototype": {
+        "adapter": "packages/prototypes/mobile/chat/src/app/MobilePrototypeFrame.tsx",
+        "symbol": "MobilePrototypeFrame",
+        "entryChain": [
+          "packages/prototypes/mobile/chat/src/app/MobileAppView.tsx",
+          "packages/prototypes/mobile/chat/src/app/MobilePrototypeFrame.tsx"
+        ],
+        "allowedSlotTags": []
+      },
+      "production": {
+        "adapter": "apps/mobile/src/components/mobilePageLifetime.tsx",
+        "symbol": "MobilePageActivity",
+        "entryChain": [
+          "apps/mobile/src/components/MobileShell.tsx",
+          "apps/mobile/src/components/MobileNavigationHost.tsx",
+          "apps/mobile/src/components/mobilePageLifetime.tsx"
+        ],
+        "allowedSlotTags": [
+          "MobilePageLifetimeContext.Provider"
+        ],
+        "contextPaths": [
+          "apps/mobile/src/pages/moments/MomentFeedItem.tsx"
+        ]
+      },
+      "protectedClasses": [
+        "pt-retained-overlay"
+      ],
+      "status": "confirmed",
+      "confirmation": {
+        "by": "agent:GrokBuild",
+        "request": "当前移动动态确认可进入原生检测，不代表用户验收",
+        "evidence": "当前 Mobile Portal WebKit 的原型点击、取消及删除确认复测",
+        "sourceDigest": "b0d20023a90e063640a9585fae1ad7aef9eaf1e71d4dd1a2a629b8d10359a5c6",
+        "feedbackId": "feedback-d96af003670175307a92a177",
+        "prototypeId": "mobile-chat",
+        "philosophyReview": {
+          "refs": [
+            "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
+            "docs/architecture/platform/client/mobile/design.md",
+            "docs/client/common/ui-identity/modules/social/README.md"
+          ],
+          "sourceDigest": "a697adf44ea10dddb2c900288ce1dba866fb85f66fabc4ed8662ff5f71808830",
+          "judgment": "移除动作留在同一对象的标准菜单；确认由当前页面的共享 Dialog 承担。WebKit 下确认触区可被命中且高度为 44px，取消仍保留原卡；不推断原生提交或 Station 删除结果。"
+        }
+      },
+      "feedback": {
+        "id": "feedback-d96af003670175307a92a177",
+        "revision": 11,
+        "request": "用当前源码重测动态卡片的 Menu 与 Dialog；取消无副作用、确认按钮不被底栏遮挡。",
+        "requestRef": "four-native-entry:agent-resume/moments-overlay-webkit",
+        "review": {
+          "sourceDigest": "b0d20023a90e063640a9585fae1ad7aef9eaf1e71d4dd1a2a629b8d10359a5c6",
+          "evidence": "当前 Mobile Portal WebKit 重跑实际点击：取消保留，确认移除原卡，命中测试和 44px 高度通过。",
+          "target": "保留公共对象菜单和确认 Dialog；取消保留原卡，确认有 44px 热区且可点击。"
+        }
+      }
+    },
+    {
+      "id": "desktop-agent-profile-navigation",
+      "prototypeId": "ui-system",
+      "contract": "docs/client/common/ui-identity/modules/agent/README.md",
+      "component": "AgentProfileNavigation",
+      "package": "@peers-touch/ui-composite/agent",
+      "exportFile": "packages/ui/composite/src/agent/index.ts",
+      "presentationRoots": [
+        "packages/ui/composite/src/agent/AgentProfileNavigation.tsx",
+        "packages/ui/composite/src/agent/agent-profile-navigation.css"
+      ],
+      "prototype": {
+        "adapter": "packages/prototypes/shared/ui-system/agent/profile/AgentProfileNavigationSurface.tsx",
+        "symbol": "AgentProfileNavigationSurface",
+        "entryChain": [
+          "packages/prototypes/shared/ui-system/agent/profile/AgentProfile.tsx",
+          "packages/prototypes/shared/ui-system/agent/profile/AgentProfileNavigationSurface.tsx"
+        ],
+        "allowedSlotTags": []
+      },
+      "production": {
+        "adapter": "apps/desktop/src/components/agent/AgentProfileNavigationSurface.tsx",
+        "symbol": "AgentProfileNavigationSurface",
+        "entryChain": [
+          "apps/desktop/src/components/agent/AgentProfileSections.tsx",
+          "apps/desktop/src/components/agent/AgentProfileNavigationSurface.tsx"
+        ],
+        "allowedSlotTags": [],
+        "resources": [],
+        "contextPaths": [
+          "apps/desktop/src/pages/AgentProfilePage.tsx"
+        ]
+      },
+      "protectedClasses": [
+        "ptc-agent-profile-navigation"
+      ],
+      "status": "confirmed",
+      "feedback": {
+        "id": "feedback-9db0699c227d8b28e9039cb7",
+        "revision": 5,
+        "request": "Share Profile section tabs with Portal; preserve Desktop section ownership and add standard keyboard navigation.",
+        "requestRef": "conversation:f8080856-cead-4124-9a5c-7bb431bfb287",
+        "review": {
+          "sourceDigest": "00af6c632323478ac25ecee6e87bf16d14c7a90d4b3e7988aac8a1aecb00bc52",
+          "evidence": "Current Portal 127.0.0.1:3202, Frontend Eles Desktop Agent, Chromium at 1536x920. Opened an Agent Profile through the shared roster menu; trusted ArrowRight, ArrowLeft, Home and End changed selected tab and focus together. The named tablist controlled one active panel with matching aria-labelledby. No page errors. Prototype evidence only. Desktop host mapping refined; Portal and shared presentation sources unchanged since this review.",
+          "target": "Use the shared Identity and Extensions tabs with one active panel; keep each host in control of data and section state."
+        }
+      },
+      "confirmation": {
+        "by": "agent:GrokBuild",
+        "request": "Admit existing shared Profile navigation for Desktop wiring.",
+        "evidence": "Current Portal Chromium keyboard and named panel verification recorded in this feedback round; no native or user confirmation.",
+        "sourceDigest": "00af6c632323478ac25ecee6e87bf16d14c7a90d4b3e7988aac8a1aecb00bc52",
+        "feedbackId": "feedback-9db0699c227d8b28e9039cb7",
+        "prototypeId": "ui-system",
+        "philosophyReview": {
+          "refs": [
+            "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
+            "docs/architecture/platform/client/ui-system/prototype/north-star-frame.md",
+            "docs/client/common/ui-identity/modules/agent/README.md"
+          ],
+          "sourceDigest": "f2c749331360f0cc3a988bac2e501c66843e35fa09430c5ff85bf21b7f2a5644",
+          "judgment": "The shared Tabs preserve the two Profile sections without adding commands or moving data/actions. Current Portal keyboard and accessible panel semantics match the intended section navigation."
+        }
+      }
+    },
+    {
+      "id": "desktop-agent-roster-row",
+      "prototypeId": "ui-system",
+      "contract": "docs/client/common/ui-identity/modules/agent/README.md",
+      "component": "AgentRosterRow",
+      "package": "@peers-touch/ui-composite/agent",
+      "exportFile": "packages/ui/composite/src/agent/index.ts",
+      "presentationRoots": [
+        "packages/ui/composite/src/agent/AgentRosterRow.tsx",
+        "packages/ui/composite/src/agent/agent-roster-row.css"
+      ],
+      "prototype": {
+        "adapter": "packages/prototypes/shared/ui-system/agent/AgentRosterRowSurface.tsx",
+        "symbol": "AgentRosterRowSurface",
+        "entryChain": [
+          "packages/prototypes/shared/ui-system/agent/AgentListBody.tsx",
+          "packages/prototypes/shared/ui-system/agent/AgentRosterRowSurface.tsx"
+        ],
+        "allowedSlotTags": []
+      },
+      "production": {
+        "adapter": "apps/desktop/src/components/agent/workbench/AgentRailItem.tsx",
+        "symbol": "AgentRailItem",
+        "entryChain": [
+          "apps/desktop/src/components/agent/workbench/AgentRail.tsx",
+          "apps/desktop/src/components/agent/workbench/AgentRailItem.tsx"
+        ],
+        "allowedSlotTags": [
+          "AgentIconTile"
+        ],
+        "resources": []
+      },
+      "protectedClasses": [
+        "ptc-agent-roster-row"
+      ],
+      "status": "confirmed",
+      "feedback": {
+        "id": "feedback-0a7ccb65001194a706fbac37",
+        "revision": 5,
+        "request": "Separate expanded roster select and overflow controls using the same public UI row in Portal and Desktop.",
+        "requestRef": "conversation:f8080856-cead-4124-9a5c-7bb431bfb287",
+        "review": {
+          "sourceDigest": "22303fbf5f217e615ffcff17aec6c90cda2d4eca0943910b7a59ae4af8fd76aa",
+          "evidence": "Current Portal 127.0.0.1:3202, Frontend Eles Desktop Agent, Chromium at 1536x920. Trusted Enter selected a row; Enter and Space on a different row opened its overflow without changing selection. Menu was anchored within 12 CSS pixels, Escape restored focus, Profile opened the intended Agent, and Delete was present only on the editable fixture. No page errors. Prototype evidence only. Desktop host mapping refined; Portal and shared presentation sources unchanged since this review.",
+          "target": "Use separate native selection and overflow controls; only show actions allowed by each host."
+        }
+      },
+      "confirmation": {
+        "by": "agent:GrokBuild",
+        "request": "Admit the expanded roster row for Desktop wiring, retaining host action rules.",
+        "evidence": "Current Portal Chromium trusted Enter and Space, anchored geometry, Escape focus return, and row-specific menu actions recorded in this feedback round; no native or user confirmation.",
+        "sourceDigest": "22303fbf5f217e615ffcff17aec6c90cda2d4eca0943910b7a59ae4af8fd76aa",
+        "feedbackId": "feedback-0a7ccb65001194a706fbac37",
+        "prototypeId": "ui-system",
+        "philosophyReview": {
+          "refs": [
+            "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
+            "docs/architecture/platform/client/ui-system/prototype/north-star-frame.md",
+            "docs/client/common/ui-identity/modules/agent/README.md"
+          ],
+          "sourceDigest": "f2c749331360f0cc3a988bac2e501c66843e35fa09430c5ff85bf21b7f2a5644",
+          "judgment": "The row keeps selection and overflow as distinct sibling controls. The menu stays anchored to the row, restores focus, and presents only host-permitted actions. The Portal confirmed both keyboard and pointer affordances without changing host behavior."
+        }
+      }
+    },
+    {
+      "id": "desktop-peer-unified-work-rail",
+      "prototypeId": "ui-system",
+      "contract": "docs/architecture/domains/agent/unified-agent-work-hierarchy.md",
+      "component": "UnifiedAgentWorkRail",
+      "package": "@peers-touch/ui-composite",
+      "exportFile": "packages/ui/composite/src/agent/unified-work-rail/index.ts",
+      "presentationRoots": [
+        "packages/ui/composite/src/agent/unified-work-rail/UnifiedWorkRail.tsx",
+        "packages/ui/composite/src/agent/unified-work-rail/UnifiedWorkRow.tsx",
+        "packages/ui/composite/src/agent/unified-work-rail/unified-work-rail.css",
+        "packages/ui/composite/src/agent/unified-work-rail/types.ts",
+        "packages/ui/composite/src/agent/unified-work-rail/work-items.ts"
+      ],
+      "prototype": {
+        "adapter": "packages/prototypes/shared/ui-system/agent/work-tree/AgentTaskRail.tsx",
+        "symbol": "AgentTaskRail",
+        "entryChain": [
+          "packages/prototypes/shared/ui-system/agent/AgentFeature.tsx",
+          "packages/prototypes/shared/ui-system/agent/work-tree/AgentTaskRail.tsx"
+        ],
+        "allowedSlotTags": [
+          "AgentMark"
+        ]
+      },
+      "production": {
+        "adapter": "apps/desktop/src/components/agent/unified-rail/PeerUnifiedAgentRailSurface.tsx",
+        "symbol": "PeerUnifiedAgentRailSurface",
+        "entryChain": [
+          "apps/desktop/src/components/agent/workbench/AgentWorkbench.tsx",
+          "apps/desktop/src/components/agent/unified-rail/PeerUnifiedWorkRail.tsx",
+          "apps/desktop/src/components/agent/unified-rail/PeerUnifiedAgentRailSurface.tsx"
+        ],
+        "allowedSlotTags": [],
+        "resources": []
+      },
+      "protectedClasses": [
+        "ptc-unified-work-rail"
+      ],
+      "status": "confirmed",
+      "confirmation": {
+        "by": "agent:Trae",
+        "request": "修复 rail hover 卡裁切/滚动条/遮挡，对齐原型浮卡",
+        "evidence": "真机验证卡片完整浮层、灰条消失、拖拽可激活、菜单可达；composite 60 + desktop 3902 测试通过。",
+        "sourceDigest": "a971a1f243c0dc1d11bedc1ebf651cf313e2fd8d7db6cc33f8791ce956d86024",
+        "feedbackId": "feedback-b7869ae8d291db0e018007fe",
+        "prototypeId": "ui-system",
+        "philosophyReview": {
+          "judgment": "用户反馈的是生产窄栏与原型浮卡合同的偏差：裁切来自 app 容器 overflow 把 portal 卡钳在栏内，噪声来自完成态进度/0 计数与重复原生 title。按既有统一工作项合同在共享物料与 app 布局层单点修复，不引入宿主 .pt-* 覆写，符合原型浮卡与安静元数据哲学。",
+          "refs": [
+            "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
+            "docs/client/common/ui-identity/modules/agent/README.md",
+            "docs/architecture/domains/agent/unified-agent-work-hierarchy.md"
+          ],
+          "sourceDigest": "4cd9a25a2d570dacb6d208f9002626341c763d3381f191b0f328d5149a0aff2e"
+        }
+      },
+      "feedback": {
+        "id": "feedback-b7869ae8d291db0e018007fe",
+        "revision": 15,
+        "request": "Agents 视角 hover 卡片体验差：卡片被压窄裁切、底部出现含义不明的横向滚动条、卡片遮住任务导致无法拖动、行右侧操作菜单被遮挡；要求按原型浮层卡规范修复",
+        "requestRef": "user-20261225-rail-card-195000",
+        "review": {
+          "sourceDigest": "a971a1f243c0dc1d11bedc1ebf651cf313e2fd8d7db6cc33f8791ce956d86024",
+          "evidence": "真机复现（238px 生产 rail）：hover 卡被 .peer-unified-rail overflow:hidden 作为 nearestClipFrame 钳制到栏宽，252px 卡片被裁切、foot 行 nowrap 溢出产生卡内横向灰条（即用户所说滚动条），卡片遮住行与拖拽目标；另有原生 title 黑提示与完成态进度条噪声。修复：①移除 app rail 的 overflow:hidden（树 ScrollArea 自有裁切，portal 卡可浮到聊天区）；②删除 .pa-wi-title 原生 title，消除重复黑提示；③hover 卡进度条与‘0 messages’仅在有意义时渲染（完成态不显示进度、计数为 0 不显示）。真机截图：卡片完整浮于聊天区、无灰条、无进度条/0 messages；Tasks 拖拽手势成功进入 isDragging；行‘…’菜单与右侧工具条 hover 展开正常。composite agent 60 测试、desktop 3902 测试通过。",
+          "target": "按统一工作项合同（unified-agent-work-hierarchy §12.19/12.20）恢复原型 hover 浮卡行为：卡片为 portal 富卡、浮于相邻阅读区且不被窄 rail 裁切、无横向滚动条；完成项保持安静（无进度条/0 计数）；rail 行的 grip 拖拽与 hover‘…’菜单不被卡片遮挡；右侧 ConversationTools 保持竖线折叠+悬停展开。不新增 .pt-* 覆写，仅改 app 容器布局与 composite 共享卡片渲染。"
+        }
+      }
+    },
+    {
+      "id": "agent-intervention",
+      "prototypeId": "ui-system",
+      "contract": "docs/architecture/domains/agent/tool-permission/prototype/README.md",
+      "component": "AgentInterventionBar",
+      "package": "@peers-touch/ui-composite/agent-intervention",
+      "exportFile": "packages/ui/composite/src/agent-intervention/index.ts",
+      "presentationRoots": [
+        "packages/ui/composite/src/agent-intervention/"
+      ],
+      "prototype": {
+        "adapter": "packages/prototypes/shared/ui-system/agent/intervention/AgentInterventionPrototype.tsx",
+        "symbol": "AgentInterventionPrototype",
+        "entryChain": [
+          "packages/prototypes/shared/ui-system/agent/intervention/AgentInterventionPrototypeScene.tsx",
+          "packages/prototypes/shared/ui-system/agent/intervention/AgentInterventionPrototype.tsx"
+        ],
+        "allowedSlotTags": []
+      },
+      "production": {
+        "adapter": "apps/desktop/src/components/messages/ToolInterventionBlock.tsx",
+        "symbol": "ToolInterventionBlock",
+        "entryChain": [
+          "apps/desktop/src/components/messages/ToolCallCard.tsx",
+          "apps/desktop/src/components/messages/ToolInterventionBlock.tsx"
+        ],
+        "contextPaths": [
+          "apps/desktop/src/components/messages/interventionMapping.ts",
+          "apps/desktop/src/runtimes/toolRuntime.ts",
+          "apps/desktop/src/store/chat.ts"
+        ],
+        "allowedSlotTags": [],
+        "resources": []
+      },
+      "protectedClasses": [
+        "ptc-iv"
+      ],
+      "status": "confirmed",
+      "confirmation": {
+        "by": "agent:tp-cas-agent-intervention",
+        "request": "补齐授权撤销、diff 投影和四档模式接线；保持旧客户端缺省行为与安全围栏，继续按 dev workflow 交付。",
+        "evidence": "grant list/revoke 全链路、diff mapping、mode field28/Rust persistence/Station admission/TS store 均已实现；Go 18 packages、desktop 1299 tests、composite 226、Rust workspace/symlink、Python 45、locale parity 通过。",
+        "sourceDigest": "cb4d40a9785636e70efc36343ac36c05f747d343189e0af48e1dfbfa5e706d12",
+        "feedbackId": "feedback-agent-intervention-gap-closure-20261226",
+        "prototypeId": "ui-system",
+        "philosophyReview": {
+          "refs": [
+            "docs/architecture/domains/agent/tool-permission/prototype/README.md",
+            "docs/architecture/domains/agent/execution-plans/20261223-local-tool-default-access-and-permission-modes.md",
+            "docs/architecture/platform/client/ui-system/prototype/self-training-methodology.md",
+            "docs/architecture/platform/client/ui-system/composite-promotion/design.md",
+            "docs/client/common/ui-identity/craft-quality.md"
+          ],
+          "sourceDigest": "4099fca21587b08f257a24049c8db4c64aeee22834ee1cdfd3e8604d82e9cc68",
+          "judgment": "当前轮次在既有 ptc-iv-* composite 上扩展真实数据接线，并将模式选择接入共享 store；未新增第二套视觉。源码 digest 与哲学 refs 随本轮变化刷新。Agent admit 仅覆盖当前源码、单测与编译证据；真机 E2E、TRUSTED shell allowlist、批量 Tab、CLI scope/reason 仍 UNPROVEN。"
+        }
+      },
+      "feedback": {
+        "id": "feedback-agent-intervention-gap-closure-20261226",
+        "revision": 33,
+        "request": "补齐授权撤销、diff 投影和四档模式接线；保持旧客户端缺省行为与安全围栏，继续按 dev workflow 交付。",
+        "requestRef": "execution-plan#14.0j",
+        "review": {
+          "sourceDigest": "cb4d40a9785636e70efc36343ac36c05f747d343189e0af48e1dfbfa5e706d12",
+          "evidence": "grant list/revoke 全链路、diff mapping、mode field28/Rust persistence/Station admission/TS store 均已实现；Go 18 packages、desktop 1299 tests、composite 226、Rust workspace/symlink、Python 45、locale parity 通过。",
+          "target": "intervention production mapping + ToolInterventionBlock mode wiring + composite surface"
         }
       }
     }
@@ -2615,14 +3080,15 @@ master 21 条、local 14 条、共享 7 条，合计 28 个唯一 ID。
 
 检查入口：`node tooling/scripts/review/ui-surface-authority.mjs context <目标路径>`、
 `digest`、`verify`。本地 review 和 CI 的 `review/run.sh` 使用同一守卫。
-本节当前登记 34 个唯一界面 ID（两侧台账对象级并集；历史父分支登记为 master
+本节当前登记 37 个唯一界面 ID（两侧台账对象级并集；历史父分支登记为 master
 21 条与 local 14 条扣除共享 7 条，当前记录还包含后续补齐的界面）。
 范围包括 Desktop Auth、Recovery、Cron、Network、Public Profile、Bots、Settings
 滚动、Profile 封面、Lark 绑定、Chat 编辑与内叶、Search、Agent Thread/请求导航/
 Browser/命令候选/Turn 阅读/Composer（模型与资源）/会话工具/Workbench/工具卡/Hooks、
 四类文档阅读入口（工具快照、工作区文档、Agent 成果、Portal 成果）、
 Application Feedback、Desktop Computer Use、Dashboard Provider 设置与插件管理，
-以及 Mobile Chat 的 Mobile Agent 主表面（`mobile-agent`）与跨端 Agent 话题轨
+以及 Mobile Chat 的 Mobile Agent 主表面（`mobile-agent`）、「我的」身份区
+（`mobile-me-profile-identity`）、保留页面浮层（`mobile-retained-page-overlays`）与跨端 Agent 话题轨
 （`desktop-agent-topic-rail`）。登记不等于当前源码准入或产品证明。
 详情/线程外框及投影映射不证明内部业务接线；其余界面仍须逐面登记，不能从
 Search 或某一宿主的通过结果推导全项目已受到同样保护。
@@ -2642,10 +3108,14 @@ Search 或某一宿主的通过结果推导全项目已受到同样保护。
 
 ## 6. 技术栈约束（摘要）
 
-原型是**独立运行的 web 工程**（Vite + React + LobeUI/antd + CSS，浏览器直接看），只为展示终态产品的样子，**不绑定最终运行时**——不碰 Lynx / applet 容器 / SDK。完整约束见 [`global/architecture-document-standard.md` §5.8.2](../../../global/architecture-document-standard.md)。
+原型是**独立运行的 web 工程**（Vite + React + `@peers-touch/ui` + CSS，浏览器直接看），只为展示终态产品的样子，**不绑定最终运行时**——不碰 Lynx / applet 容器 / SDK。完整约束见 [`global/architecture-document-standard.md` §5.8.2](../../../global/architecture-document-standard.md)。
 
 | 维度 | 约定 |
 |------|------|
-| 技术栈 | React + Vite；Frontend Eles 使用 `@peers-touch/ui`，既有产品原型在迁移前可保留其登记的技术栈 |
+| 技术栈 | React + Vite + `@peers-touch/ui` / `@peers-touch/ui-composite`；antd、`@ant-design/*`、`@lobehub/ui`、`antd-style` 已禁止并清除（2026-12-26） |
 | 运行 | 统一使用 `make run-prototype`；在 Prototype Portal 内切换 desktop / mobile / dashboard / control；`pnpm dev` / Vite 只作为 Makefile 内部实现细节 |
 | 落地 | 同运行时共用完整 UI，生产宿主只接数据和动作；跨运行时按已确认合同适配并复验，见 §4.2 |
+
+### 2026-12-26 antd/LobeHub 原型栈清除（工程迁移，设计目标不变）
+
+`dashboard/station-dashboard`、`control/x-config`、`shared`（Model Service/CLI 编辑线框）、`desktop/shared` 与 Portal 已全部迁移到 peers-ui，删除 `design-tokens/antd.ts` 与 Portal 的 antd alias。本次是 Owner 明确要求的「换实现不换设计」：结构、文案、状态与 manifest 归属不变，颜色改走 `--pt-*`（antd 蓝紫→north-star 墨/松绿属预期差异）。`x-config` 原型保持 `confirmed` 状态，但源码摘要因实现库替换而变化，需 Owner 按 §4.2 复验当前版本后重新绑定确认；`station-dashboard` 保持 `pending-review`，不据此升级。迁移后各原型 check/build 通过；视觉复验仍为 `UNPROVEN`。

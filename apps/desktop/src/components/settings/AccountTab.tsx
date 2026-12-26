@@ -8,6 +8,7 @@ import {
   Empty,
   Icon,
   IconButton,
+  LoadingLine,
   Spin,
   Tag,
 } from '@peers-touch/ui';
@@ -548,9 +549,7 @@ export function AccountTab() {
 
   if (loading) {
     return (
-      <div className="sc-account__state">
-        <Spin active />
-      </div>
+<LoadingLine />
     );
   }
 

@@ -13,10 +13,8 @@ import {
   Globe, Lock, MessagesSquare, Pencil, Share2, Trash2, UserCheck,
   UserRoundX, Users, UsersRound,
 } from 'lucide-react';
-import {
-  Avatar, Button, Dialog, IconButton, ImageGrid, MomentAuthor, MomentCard as PeerMomentCard,
-  MomentCommentRow, MomentCommentComposer, MomentOriginalLink, MomentReactionBar, MomentShareDialog, MomentTrustMeta, TextArea, TextField,
-} from '@peers-touch/ui';
+import { Avatar, Button, Dialog, IconButton, ImageGrid, TextArea, TextField } from '@peers-touch/ui';
+import { MomentAuthor, MomentCard as PeerMomentCard, MomentCommentRow, MomentCommentComposer, MomentOriginalLink, MomentReactionBar, MomentShareDialog, MomentTrustMeta } from '@peers-touch/ui-composite';
 import { AuthorTrigger } from './AuthorCard';
 import { replayMomentSlots } from './MomentReplayContent';
 import type { SocialProjection } from '../search/search-replay-social.types';

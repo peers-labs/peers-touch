@@ -9311,8 +9311,15 @@ type ExecuteTurnRequest struct {
 	AdmissionIntent    TurnAdmissionIntent    `protobuf:"varint,25,opt,name=admission_intent,json=admissionIntent,proto3,enum=peers_touch.model.agent.v1.TurnAdmissionIntent" json:"admission_intent,omitempty"`
 	ProcessSource      *TerminalProcessSource `protobuf:"bytes,26,opt,name=process_source,json=processSource,proto3" json:"process_source,omitempty"`
 	ExecutionSelection *ExecutionSelection    `protobuf:"bytes,27,opt,name=execution_selection,json=executionSelection,proto3" json:"execution_selection,omitempty"`
-	unknownFields      protoimpl.UnknownFields
-	sizeCache          protoimpl.SizeCache
+	// User-selected local tool permission posture for this turn:
+	// "ASK" | "ACCEPT_EDITS" | "TRUSTED_WORKSPACE" | "PLAN". Additive field
+	// consumed only over the authenticated desktop channel; Station never
+	// trusts model-supplied values. Empty/omitted keeps the legacy behavior
+	// (Station-internal ASK posture, existing AUTO/MANUAL branches unchanged).
+	// A non-empty unknown value fails closed to ASK.
+	PermissionMode string `protobuf:"bytes,28,opt,name=permission_mode,json=permissionMode,proto3" json:"permission_mode,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *ExecuteTurnRequest) Reset() {
@@ -9476,6 +9483,13 @@ func (x *ExecuteTurnRequest) GetExecutionSelection() *ExecutionSelection {
 		return x.ExecutionSelection
 	}
 	return nil
+}
+
+func (x *ExecuteTurnRequest) GetPermissionMode() string {
+	if x != nil {
+		return x.PermissionMode
+	}
+	return ""
 }
 
 type ExecuteTurnResponse struct {
@@ -23673,7 +23687,8 @@ const file_domain_agent_agent_proto_rawDesc = "" +
 	"_thread_idB\x10\n" +
 	"\x0e_tombstoned_atB\x15\n" +
 	"\x13_tombstoned_by_ptidB\x13\n" +
-	"\x11_tombstone_reason\"\xe4\t\n" +
+	"\x11_tombstone_reason\"\x8d\n" +
+	"\n" +
 	"\x12ExecuteTurnRequest\x12'\n" +
 	"\x0fconversation_id\x18\x01 \x01(\tR\x0econversationId\x12\x19\n" +
 	"\bagent_id\x18\x02 \x01(\tR\aagentId\x12\x1d\n" +
@@ -23695,7 +23710,8 @@ const file_domain_agent_agent_proto_rawDesc = "" +
 	"\x10requested_budget\x18\x18 \x01(\v2).peers_touch.model.agent.v1.RuntimeBudgetR\x0frequestedBudget\x12Z\n" +
 	"\x10admission_intent\x18\x19 \x01(\x0e2/.peers_touch.model.agent.v1.TurnAdmissionIntentR\x0fadmissionIntent\x12X\n" +
 	"\x0eprocess_source\x18\x1a \x01(\v21.peers_touch.model.agent.v1.TerminalProcessSourceR\rprocessSource\x12_\n" +
-	"\x13execution_selection\x18\x1b \x01(\v2..peers_touch.model.agent.v1.ExecutionSelectionR\x12executionSelectionB\b\n" +
+	"\x13execution_selection\x18\x1b \x01(\v2..peers_touch.model.agent.v1.ExecutionSelectionR\x12executionSelection\x12'\n" +
+	"\x0fpermission_mode\x18\x1c \x01(\tR\x0epermissionModeB\b\n" +
 	"\x06_modelB\v\n" +
 	"\t_providerB\x16\n" +
 	"\x14_context_window_sizeB\x0e\n" +

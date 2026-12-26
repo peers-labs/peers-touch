@@ -49,6 +49,9 @@ func taskToJSON(t *persistence.AgentTask) map[string]any {
 	if t.CompletedAt != nil {
 		item["completed_at"] = *t.CompletedAt
 	}
+	if t.ArchivedAt != nil {
+		item["archived_at"] = *t.ArchivedAt
+	}
 	return item
 }
 
@@ -79,10 +82,11 @@ func (h *AgentTaskHandlers) HandleCreateTask(ctx context.Context, req server.Req
 
 func (h *AgentTaskHandlers) HandleListTasks(ctx context.Context, req server.Request, resp server.Response) error {
 	var input struct {
-		AgentID string `json:"agent_id"`
+		AgentID         string `json:"agent_id"`
+		IncludeArchived bool   `json:"include_archived"`
 	}
 	_ = json.Unmarshal(req.Body(), &input)
-	tasks, err := h.svc.ListTasks(ctx, subjectActorID(ctx), input.AgentID)
+	tasks, err := h.svc.ListTasks(ctx, subjectActorID(ctx), input.AgentID, input.IncludeArchived)
 	if err != nil {
 		writeJSON(resp, http.StatusInternalServerError, map[string]any{"ok": false, "error": err.Error()})
 		return nil
@@ -136,6 +140,51 @@ func (h *AgentTaskHandlers) HandleDeleteTask(ctx context.Context, req server.Req
 		return nil
 	}
 	writeJSON(resp, http.StatusOK, map[string]any{"ok": true})
+	return nil
+}
+
+// HandleArchiveTask soft-hides a task (archived_at) without deleting it or
+// changing its execution status.
+func (h *AgentTaskHandlers) HandleArchiveTask(ctx context.Context, req server.Request, resp server.Response) error {
+	var input struct {
+		ID string `json:"id"`
+	}
+	if err := json.Unmarshal(req.Body(), &input); err != nil {
+		writeJSON(resp, http.StatusBadRequest, map[string]any{"ok": false, "error": "invalid request"})
+		return nil
+	}
+	if input.ID == "" {
+		writeJSON(resp, http.StatusBadRequest, map[string]any{"ok": false, "error": "id is required"})
+		return nil
+	}
+	task, err := h.svc.ArchiveTask(ctx, subjectActorID(ctx), input.ID)
+	if err != nil {
+		writeJSON(resp, http.StatusInternalServerError, map[string]any{"ok": false, "error": err.Error()})
+		return nil
+	}
+	writeJSON(resp, http.StatusOK, map[string]any{"ok": true, "task": taskToJSON(task)})
+	return nil
+}
+
+// HandleRestoreTask clears archived_at so the task returns to the active rail.
+func (h *AgentTaskHandlers) HandleRestoreTask(ctx context.Context, req server.Request, resp server.Response) error {
+	var input struct {
+		ID string `json:"id"`
+	}
+	if err := json.Unmarshal(req.Body(), &input); err != nil {
+		writeJSON(resp, http.StatusBadRequest, map[string]any{"ok": false, "error": "invalid request"})
+		return nil
+	}
+	if input.ID == "" {
+		writeJSON(resp, http.StatusBadRequest, map[string]any{"ok": false, "error": "id is required"})
+		return nil
+	}
+	task, err := h.svc.RestoreTask(ctx, subjectActorID(ctx), input.ID)
+	if err != nil {
+		writeJSON(resp, http.StatusInternalServerError, map[string]any{"ok": false, "error": err.Error()})
+		return nil
+	}
+	writeJSON(resp, http.StatusOK, map[string]any{"ok": true, "task": taskToJSON(task)})
 	return nil
 }
 

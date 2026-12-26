@@ -1398,7 +1398,7 @@ class AndroidSocialGate(AcceptanceGate):
         if result.get("updated") is not True:
             raise GateError(f"{label} was not updated")
 
-    def _select_antd_option(
+    def _select_option(
         self,
         session: _ActorScopedSession,
         selector: str,

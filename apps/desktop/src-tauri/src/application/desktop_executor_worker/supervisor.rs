@@ -421,6 +421,23 @@ impl CapabilityWorkerSupervisor {
         workspace_choices::remove_choice(actor_ptid, &device_id, locator)
     }
 
+    /// Persists the permission mode for the actor's active workspace choice.
+    pub fn set_workspace_permission_mode(
+        &self,
+        actor_ptid: &str,
+        mode: &str,
+    ) -> Result<workspace_choices::WorkspaceChoice, String> {
+        let device_id = self.device_id_for_actor(actor_ptid)?;
+        workspace_choices::set_active_permission_mode(actor_ptid, &device_id, mode)
+    }
+
+    /// Reads the persisted permission mode for the actor's active choice.
+    /// Returns an empty string for the legacy/unset posture.
+    pub fn active_workspace_permission_mode(&self, actor_ptid: &str) -> Result<String, String> {
+        let device_id = self.device_id_for_actor(actor_ptid)?;
+        workspace_choices::active_permission_mode(actor_ptid, &device_id)
+    }
+
     /// Activates a stored project locator for the live capability session,
     /// or restores the private sandbox when the locator is absent.
     pub fn activate_workspace_choice(
@@ -2098,16 +2115,39 @@ fn reconcile_workers(
             .cloned();
         let desired_root = match desired_root {
             Some(root) => Some(root),
-            None => {
-                match workspace_choices::load_active_root(&context.actor_ptid, &context.device_id) {
-                    Ok(root) => root,
-                    Err(error) => {
-                        tracing::warn!(account = %account_id, error = %error, "cannot restore workspace selection");
-                        enrollment_backoff.insert(account_id, std::time::Instant::now());
-                        continue;
+            None => match workspace_choices::load_active_root(
+                &context.actor_ptid,
+                &context.device_id,
+            ) {
+                Ok(Some(root)) => Some(root),
+                Ok(None) => {
+                    // First run only: when workspace-choices.json is absent the
+                    // app-managed default root is created and persisted. An
+                    // existing file with an empty/invalid active locator (user
+                    // cancellation) stays untouched; the helper re-stats to
+                    // distinguish those cases and fails closed on corruption.
+                    match workspace_choices::ensure_first_run_default_root(
+                        &context.actor_ptid,
+                        &context.device_id,
+                    ) {
+                        Ok(root) => root,
+                        Err(error) => {
+                            tracing::warn!(
+                                account = %account_id,
+                                error = %error,
+                                "cannot provision first-run default workspace"
+                            );
+                            enrollment_backoff.insert(account_id, std::time::Instant::now());
+                            continue;
+                        }
                     }
                 }
-            }
+                Err(error) => {
+                    tracing::warn!(account = %account_id, error = %error, "cannot restore workspace selection");
+                    enrollment_backoff.insert(account_id, std::time::Instant::now());
+                    continue;
+                }
+            },
         };
         let shell_handle = {
             let mut modes = shell_modes
@@ -3670,5 +3710,25 @@ mod tests {
 
         assert!(ensure_replacement_lease(&source, &same_session, 15_000).is_err());
         assert!(ensure_replacement_lease(&source, &stale, 15_000).is_err());
+    }
+
+    #[test]
+    fn registration_honors_first_run_default_root_for_grant_declaration() {
+        // The root resolved by the first-run helper is fed verbatim into
+        // ActiveWorker::register, which opens it as WorkspaceRoot, builds
+        // workspace grants and declares them on the capability session.
+        let dir = std::env::temp_dir().join(format!(
+            "peers-registration-default-{}",
+            uuid::Uuid::new_v4()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let root = workspace_root_for_registration(
+            "actor-default",
+            "device-default",
+            Some(dir.clone()),
+        )
+        .expect("existing default root is accepted");
+        assert_eq!(root, dir);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

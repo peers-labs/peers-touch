@@ -186,6 +186,33 @@ interface BrowserSessionState {
   insertText: (sessionId: string, tabId: string, text: string) => Promise<void>;
 }
 
+/**
+ * The omnibox draft is keyed by tab id once a tab exists, but the start form
+ * stores it under the conversation key while no tab is published yet. A
+ * createSession publish flips the key and briefly exposes an about:blank tab;
+ * without the fallback below the controlled field collapses to '' for the
+ * whole navigation, which reads as the address bar flashing. Blank baselines
+ * ('' and 'about:blank') are the same empty location for draft ownership.
+ */
+export function isBlankBrowserUrl(url: string | null | undefined): boolean {
+  return !url || url === 'about:blank';
+}
+
+export function resolveAddressDraft(input: {
+  tabId?: string;
+  conversationId: string;
+  tabUrl?: string;
+  drafts: Record<string, { url: string; value: string }>;
+}): string {
+  const { tabId, conversationId, tabUrl = '', drafts } = input;
+  const saved = (tabId ? drafts[tabId] : undefined) ?? drafts[conversationId];
+  const address = isBlankBrowserUrl(tabUrl) ? '' : tabUrl;
+  if (!saved) return address;
+  const baselineMatches = saved.url === tabUrl
+    || (isBlankBrowserUrl(saved.url) && isBlankBrowserUrl(tabUrl));
+  return baselineMatches ? saved.value : address;
+}
+
 function stationStatusToView(status: string): BrowserSessionView['status'] {
   switch (status) {
     case STATION_CLOSED:

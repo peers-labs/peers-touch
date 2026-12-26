@@ -107,6 +107,11 @@ describe('Mobile route owner readiness', () => {
     expect(html).toContain('data-route-state="preparing"');
     expect(html).not.toContain('mobile-route-retry');
     expect(html).not.toContain(DOMAIN_CONTENT);
+    // A lone spinner in the fixed icon box must not carry the empty trailing
+    // flex item that the row gap pushes off-center.
+    expect(html).toContain('mobile-route-state__icon');
+    expect(html).toContain('pt-spinner');
+    expect(html).not.toContain('pt-loading-content');
   });
 
   it.each([

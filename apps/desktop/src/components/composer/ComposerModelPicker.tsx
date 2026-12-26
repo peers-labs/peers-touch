@@ -1,4 +1,5 @@
-import { ComposerModelPicker, type ComposerModelChoice } from '@peers-touch/ui';
+
+import { ComposerModelPicker, ComposerModelChoice } from '@peers-touch/ui-composite';
 import { useTranslation } from 'react-i18next';
 import type { AvailableModel } from '../../services/desktop_api';
 import { ProviderIcon } from '../settings/ProviderIcon';

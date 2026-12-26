@@ -6,17 +6,12 @@
      composer floating near the top. Fill the frame explicitly. */
   height: 100%; box-sizing: border-box;
   flex: 1; min-height: 0;
-  /* Reserve the status-bar strip for in-flow pages (home). The absolute
-     conversation chrome offsets itself by the same inset below. */
+  /* The absolute conversation chrome offsets itself by the same inset below. */
   padding-top: env(safe-area-inset-top, 0px);
   min-width: 0; overflow: hidden; color: var(--pt-text); background: var(--pt-canvas);
   font-family: var(--pt-font); font-size: 14px;
 }
 .ptc-mobile-agent h2, .ptc-mobile-agent-layer h3 { margin: 0; font-size: 12px; font-weight: 600; color: var(--pt-secondary); }
-.ptc-mobile-agent-homebar { flex: 0 0 52px; display: flex; align-items: center; gap: 8px; box-sizing: border-box; padding: 0 14px; }
-.ptc-mobile-agent-home-scope { flex: 0 0 auto; min-width: 0; margin-right: auto; }
-.ptc-mobile-agent-scope-label { display: inline-flex; align-items: center; gap: 5px; }
-.ptc-mobile-agent-home-search { flex: 1 1 auto; min-width: 0; display: grid; }
 .ptc-mobile-agent-home-links { display: flex; justify-content: center; gap: var(--pt-space-sm); margin-top: var(--pt-space-lg); }
 .ptc-mobile-agent-home-links .pt-button { min-height: 44px; font-size: 12px; }
 .ptc-mobile-agent .pt-icon-button, .ptc-mobile-agent-layer .pt-icon-button { min-width: 44px; min-height: 44px; flex-shrink: 0; }

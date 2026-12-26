@@ -1,25 +1,33 @@
 import { useState } from 'react';
-import { Icon, IconButton, Menu, Segmented, TextField } from '@peers-touch/ui';
+import { Icon, IconButton } from '@peers-touch/ui';
+import { ModuleGantry } from '@peers-touch/ui-composite';
 import { makeTranslate, usePrefs } from '../../prefs';
-import type { RailViewMode } from './useWorkTreePreference';
+
+/** Primary rail perspective within 小派: aggregated tasks or agent groups. */
+export type RailPrimaryMode = 'tasks' | 'agents';
 
 /**
- * Unified rail header, mirroring the established ChatRail 消息/联系人 row:
- * a compact icon+label segmented control on the left and quiet search/add
- * tiles on the right of the SAME row. Search expands inline into a field.
- * Add offers two entries: a plain conversation (implicit common space, no
- * directory) and a task (goal + required working directory).
+ * 小派 rail header — a thin configuration of the SHARED
+ * {@link ModuleGantry} (same single source as the chat rail). It only
+ * supplies the task/agent perspective tabs, the context-sensitive add tile and
+ * the optional batch-manage tile. Search is the generic in-row inline swap
+ * (never a floating overlay); geometry/interaction live in the composite.
  */
 export interface NavRailHeaderProps {
-  view: RailViewMode;
-  onViewChange: (view: RailViewMode) => void;
+  mode: RailPrimaryMode;
+  onModeChange: (mode: RailPrimaryMode) => void;
   query: string;
   onQueryChange: (query: string) => void;
-  onNewConversation: () => void;
   onNewTask: () => void;
+  onNewAgent: () => void;
+  manage?: boolean;
+  onToggleManage?: () => void;
 }
 
-export function NavRailHeader({ view, onViewChange, query, onQueryChange, onNewConversation, onNewTask }: NavRailHeaderProps) {
+export function NavRailHeader({
+  mode, onModeChange, query, onQueryChange, onNewTask, onNewAgent,
+  manage = false, onToggleManage,
+}: NavRailHeaderProps) {
   const prefs = usePrefs();
   const t = makeTranslate(prefs.locale);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -29,100 +37,56 @@ export function NavRailHeader({ view, onViewChange, query, onQueryChange, onNewC
     onQueryChange('');
   };
 
-  if (searchOpen) {
-    return (
-      <header className="pa-nav-header" data-rail-search="active">
-        <span className="pa-nav-search">
-          <TextField
-            appearance="search"
-            reveal
-            density="compact"
-            frameClassName="pa-nav-search-field"
-            leading={<Icon iconId="search" size={14} />}
-            clearable
-            autoFocus
-            aria-label={t('agent.topic.search')}
-            placeholder={t('agent.topic.search')}
-            value={query}
-            onValueChange={onQueryChange}
-            onClear={() => onQueryChange('')}
-            onKeyDown={event => {
-              if (event.key === 'Escape') {
-                event.preventDefault();
-                closeSearch();
-              }
-            }}
-          />
-        </span>
-        <IconButton
-          actionId="agent.nav.search-close"
-          iconId="close"
-          iconSize={15}
-          density="compact"
-          className="pa-nav-tile"
-          label={t('agent.common.cancel')}
-          emphasis="quiet"
-          onActivate={closeSearch}
-        />
-      </header>
-    );
-  }
-
   return (
-    <header className="pa-nav-header" data-rail-search="idle">
-      <div className="pa-nav-tabs">
-        <Segmented<RailViewMode>
-          className="pa-nav-subnav"
-          density="compact"
-          fullWidth
-          autoIconOnly={false}
-          aria-label={t('agent.workTree.switchLabel')}
-          value={view}
-          onValueChange={value => { if (value) onViewChange(value); }}
-          options={[
-            { value: 'tree', label: t('agent.workTree.viewTree'), leading: <Icon iconId="list-tree" size={13} /> },
-            { value: 'timeline', label: t('agent.workTree.viewTimeline'), leading: <Icon iconId="history" size={13} /> },
-          ]}
-        />
-      </div>
-      <IconButton
-        actionId="agent.nav.search"
-        iconId="search"
-        iconSize={15}
-        density="compact"
-        className="pa-nav-tile"
-        label={t('agent.topic.search')}
-        emphasis="quiet"
-        onActivate={() => setSearchOpen(true)}
-      />
-      <Menu
-        placement="bottom"
-        label={t('agent.nav.newMenu')}
-        actions={[
-          {
-            id: 'agent.nav.new-conversation',
-            label: t('agent.nav.newConversation'),
-            leading: <Icon iconId="message-square-plus" size={14} />,
-            onActivate: onNewConversation,
-          },
-          {
-            id: 'agent.nav.new-task',
-            label: t('agent.nav.newTask'),
-            leading: <Icon iconId="list-todo" size={14} />,
-            onActivate: onNewTask,
-          },
-        ]}
-      >
-        <IconButton
-          actionId="agent.nav.new"
-          iconId="plus"
-          iconSize={16}
-          density="compact"
-          className="pa-nav-tile"
-          label={t('agent.topic.new')}
-          emphasis="quiet"
-        />
-      </Menu>
-    </header>
+    <ModuleGantry<RailPrimaryMode>
+      preset="rail"
+      className="pa-nav-header"
+      tabsClassName="pa-nav-subnav"
+      tabsAriaLabel={t('agent.nav.modeSwitch')}
+      tabs={[
+        { value: 'tasks', label: t('agent.nav.tabTasks'), leading: <Icon iconId="list-todo" size={13} /> },
+        { value: 'agents', label: t('agent.nav.tabAgents'), leading: <Icon iconId="users" size={13} /> },
+      ]}
+      tabValue={mode}
+      onTabChange={onModeChange}
+      searchOpen={searchOpen}
+      onSearchOpenChange={setSearchOpen}
+      query={query}
+      onQueryChange={onQueryChange}
+      searchLabel={t('agent.topic.search')}
+      closeLabel={t('agent.common.cancel')}
+      searchActionId="agent.nav.search"
+      closeActionId="agent.nav.search-close"
+      searchButtonClassName="pa-nav-tile"
+      closeClassName="pa-nav-tile pa-nav-search-close"
+      onCloseSearch={closeSearch}
+      actions={(
+        <>
+          {onToggleManage && (
+            <IconButton
+              actionId="agent.nav.manage"
+              iconId="list-checks"
+              iconSize={15}
+              density="compact"
+              className={`pa-nav-tile${manage ? ' is-active' : ''}`}
+              label={manage ? t('agent.manage.exit') : t('agent.manage.enter')}
+              aria-pressed={manage || undefined}
+              emphasis={manage ? 'primary' : 'quiet'}
+              onActivate={onToggleManage}
+            />
+          )}
+          <IconButton
+            actionId={mode === 'agents' ? 'agent.nav.new-agent' : 'agent.nav.new-task'}
+            iconId="plus"
+            iconSize={16}
+            density="compact"
+            className="pa-nav-tile"
+            label={mode === 'agents' ? t('agent.nav.newAgent') : t('agent.nav.newTaskTop')}
+            emphasis="quiet"
+            onActivate={mode === 'agents' ? onNewAgent : onNewTask}
+          />
+        </>
+      )}
+    />
   );
 }

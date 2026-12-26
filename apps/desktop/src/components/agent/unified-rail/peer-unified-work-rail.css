@@ -1,0 +1,39 @@
+/* Production Peer unified work rail orchestrator layout.
+ * App-owned layout only; all visual material/geometry lives in the shared
+ * composite unified-work-rail stylesheet. No `.pt-*` primitives are restyled. */
+
+.peer-unified-rail {
+  width: 238px;
+  min-width: 238px;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  /* Do not clip here: the composite hover card portals outside the rail and
+     must float over the chat pane. The tree ScrollArea owns content clipping. */
+  position: relative;
+}
+
+.peer-unified-rail--full {
+  width: 100%;
+  min-width: 0;
+}
+
+.peer-unified-rail--collapsed {
+  width: 48px;
+  min-width: 48px;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 12px 0 52px;
+  position: relative;
+}
+
+.peer-unified-rail__body {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}

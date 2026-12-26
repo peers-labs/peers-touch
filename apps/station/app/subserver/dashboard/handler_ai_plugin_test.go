@@ -86,26 +86,30 @@ func (p *pluginPortTest) GetInstallJob(context.Context, string) (*model.Provider
 
 func newPluginDashboardHandler(t *testing.T, port providerplugin.ControlPort) (*dashboardHandler, string) {
 	t.Helper()
-	t.Setenv("PEERS_AUTH_SECRET", "ai-plugin-test-secret")
+	secret := "ai-plugin-test-secret"
+	ownerPTID := "ptid:v1:actor:peers:p:plugin-admin"
+	t.Setenv("PEERS_AUTH_SECRET", secret)
+	coreauth.Init(coreauth.Config{Secret: secret, AccessTTL: time.Hour})
 	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{Logger: logger.Default.LogMode(logger.Silent)})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := db.AutoMigrate(&domain.DashboardAdmin{}, &domain.DashboardSession{}, &domain.DashboardAuditLog{}); err != nil {
+	if err := db.AutoMigrate(&domain.DashboardAuditLog{}); err != nil {
 		t.Fatal(err)
 	}
-	admins := infrastructure.NewAdminRepository(db)
-	sessions := infrastructure.NewSessionRepository(db)
-	authProvider := coreauth.NewJWTProvider("ai-dashboard-jwt-test-secret", time.Hour)
-	auth := application.NewAuthService(admins, sessions, infrastructure.NewAuditRepository(db), authProvider, time.Hour)
-	if err := auth.EnsureSuperUser(context.Background(), "plugin-admin", "test-password"); err != nil {
-		t.Fatal(err)
-	}
-	login, err := auth.Login(context.Background(), "plugin-admin", "test-password", "127.0.0.1", "plugin-test")
+	audit := infrastructure.NewAuditRepository(db)
+	authProvider := coreauth.NewJWTProvider(secret, time.Hour)
+	_, ownerToken, err := authProvider.Authenticate(context.Background(), coreauth.Credentials{
+		SubjectID: ownerPTID, SessionID: "plugin-owner-session",
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &dashboardHandler{sub: &subServer{authSvc: auth, pluginSvc: port}}, login.Token
+	return &dashboardHandler{sub: &subServer{
+		auditSvc:     application.NewAuditService(audit),
+		ownerChecker: fakeOwnerChecker{owners: map[string]bool{ownerPTID: true}},
+		pluginSvc:    port,
+	}}, ownerToken.Value
 }
 
 func invokePluginRoute(t *testing.T, route server.Handler, token, body string) (int, map[string]any) {

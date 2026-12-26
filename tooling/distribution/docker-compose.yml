@@ -22,9 +22,12 @@ services:
     environment:
       PEERS_NODE_ROLE: station
       PEERS_AUTH_SECRET: ${PEERS_AUTH_SECRET:?PEERS_AUTH_SECRET is required}
-      PEERS_DASHBOARD_USERNAME: ${PEERS_DASHBOARD_USERNAME:?PEERS_DASHBOARD_USERNAME is required}
-      PEERS_DASHBOARD_PASSWORD: ${PEERS_DASHBOARD_PASSWORD:?PEERS_DASHBOARD_PASSWORD is required}
-      PEERS_DASHBOARD_JWT_SECRET: ${PEERS_DASHBOARD_JWT_SECRET:?PEERS_DASHBOARD_JWT_SECRET is required}
+      # D15 extensibility gateway + durable owner roster. The key is generated
+      # by the installer; an empty value leaves the gateway disabled so direct
+      # compose users keep the pre-gateway boot behaviour. The first
+      # authenticated actor claims ownership via /gateway/owners/bootstrap.
+      PEERS_PLUGIN_GATEWAY_KEY: ${PEERS_PLUGIN_GATEWAY_KEY:-}
+      PEERS_PLUGIN_GATEWAY_CATALOG_FILE: ${PEERS_PLUGIN_GATEWAY_CATALOG_FILE:-/app/data/gateway-catalog.json}
       PEERS_DATA_DIR: /app/data
       PEERS_DB_DSN: host=postgres user=peers password=${PEERS_DB_PASSWORD} dbname=peers_touch port=5432 sslmode=disable TimeZone=Asia/Shanghai
       PEERS_NODE_SERVER_SUBSERVER_OSS_STORE_PATH: /app/data/oss

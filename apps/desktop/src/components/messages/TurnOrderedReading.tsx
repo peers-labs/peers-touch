@@ -1,86 +1,65 @@
 import './turn-process-timeline.css';
-import { Button, Link, findMarkdownMentions, type MarkdownMention } from '@peers-touch/ui';
+import { Button, Link, ReelViewport, findMarkdownMentions, type MarkdownMention } from '@peers-touch/ui';
 import {
-  AlertCircle, ChevronRight, Download, ExternalLink, FilePenLine, FileText,
-  Loader2, Play, Search, TerminalSquare, Wrench,
+  Download, ExternalLink, FileText, Play,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { useId, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
-import type { ChatMessage } from '../../store/chat';
+import { useMemo, useSyncExternalStore, type ReactNode } from 'react';
+import type { ChatMessage, ToolCallStatus } from '../../store/chat';
 import { useChatStore } from '../../store/chat';
 import { nativeCaptureKey, useChatArtifactStore } from '../../store/chatArtifacts';
 import { splitTurnReading, type OrderedTurnReadingRow, type TurnReadingRecord } from '@peers-touch/client-chat-core';
 import { AgentMarkdown as Markdown } from './AgentMarkdown';
 import { NativeActivityRecordSurface } from '@peers-touch/ui-composite/agent';
+import { AgentFilesChangedSurface, aggregateFileChanges } from '@peers-touch/ui-composite/agent-result';
 import { ToolCallsBlock } from './ToolCallCard';
 import { TurnAttribution } from './TurnAttribution';
+import { TurnThinking } from './ThinkingBlock';
 import { TurnPresentation } from './TurnPresentation';
 import { TurnArtifactBar, openTurnArtifact, turnArtifactHref } from './TurnArtifactBar';
 import { turnFileReferences } from './turnFileReferences';
-import {
-  groupTurnProcessRows, TURN_PROCESS_ACTIONABLE_STATUSES,
-  type TurnProcessBlock, type TurnProcessGroup, type TurnProcessGroupCategory,
-} from './turnProcessGroups';
 import { openToolFileLocation } from '../../services/workbenchLocations';
+import { readToolFileChanges } from '../../services/toolFileChanges';
 import { formatTurnDuration } from './turnDuration';
 import { isRunnableCodeLanguage, isTextLikeCodeLanguage } from './codeLanguage';
 import { resolveToolCallProjection, toolRuntime } from '../../runtimes/toolRuntime';
 
 const EMPTY_ARTIFACTS: never[] = [];
 
-const TURN_GROUP_ICONS: Record<TurnProcessGroupCategory, typeof Search> = {
-  reading: Search,
-  files: FilePenLine,
-  command: TerminalSquare,
-  activity: Wrench,
-};
-
-const NATIVE_ACTIVITY_KIND_KEYS = [
-  'command_execution', 'file_change', 'todo_list', 'mcp_tool_call', 'collab_agent_tool_call',
-] as const;
+/**
+ * Statuses whose decision cards are owned by the outer TurnPresentation
+ * intervention block. Their rows stay in the flat timeline but never render a
+ * second ToolCall card inside the process record.
+ */
+const ACTIONABLE_TOOL_STATUSES: ReadonlySet<ToolCallStatus> = new Set([
+  'approval_required',
+  'denied',
+  'expired',
+  'unknown_side_effect',
+]);
 
 /**
- * Map known workspace/builtin tool names to existing localized kind labels.
- * Unknown tools fall back to their event/projection name (data, not copy).
+ * Single source of truth for whether a turn renders an expandable process
+ * record (and therefore a disclosure line). The desktop message header uses
+ * the same predicate to decide whether its identity metadata merges into that
+ * disclosure line instead of leaving a lone duration/chevron row.
  */
-function turnGroupToolLabelKey(toolName: string): string | undefined {
-  const name = toolName.trim().toLowerCase();
-  if (name === 'local_file_read') return 'chat.message.toolCall.workspace.read';
-  if (name === 'local_workspace_list') return 'chat.message.toolCall.workspace.list';
-  if (name === 'local_workspace_search'
-    || /(?:^|[_-])(?:search|grep|glob|rg)(?:$|[_-])/.test(name)) {
-    return 'chat.message.toolCall.workspace.search';
-  }
-  if (name === 'web_fetch' || name === 'webfetch') return 'chat.message.toolCall.webFetch.title';
-  if (name === 'web_search' || name === 'websearch') return 'chat.message.toolCall.workspace.search';
-  if (name === 'local_file_write') return 'chat.message.toolCall.workspace.write';
-  if (name === 'local_file_edit' || name === 'local_file_patch') {
-    return 'chat.message.toolCall.workspace.edit';
-  }
-  if (name === 'local_shell_exec' || name === 'local_shell_safe'
-    || /(?:shell|exec|execute|command|terminal)(?:$|[_-])/.test(name)) {
-    return 'chat.message.toolCall.workspace.shell';
-  }
-  return undefined;
-}
-
-function turnGroupHeaderLabel(t: (key: string) => string, group: TurnProcessGroup): string {
-  const labels: string[] = [];
-  for (const toolName of group.toolNames) {
-    const key = turnGroupToolLabelKey(toolName);
-    labels.push(key ? t(key) : toolName);
-  }
-  for (const activity of group.activityMembers) {
-    const kind = activity.row.activityKind;
-    labels.push((NATIVE_ACTIVITY_KIND_KEYS as readonly string[]).includes(kind)
-      ? t(`chat.nativeActivity.kind.${kind}`)
-      : activity.row.title);
-  }
-  return [...new Set(labels)].slice(0, 3).join(' · ');
+export function turnReadingHasProcess(input: {
+  legacy: boolean;
+  record: TurnReadingRecord | undefined;
+  message: ChatMessage;
+  processDetails?: ReactNode;
+}): boolean {
+  const { process } = splitTurnReading(input.legacy ? [] : input.record?.rows ?? []);
+  return process.length > 0
+    || !!input.message.thinking
+    || !!input.message.turnAttribution
+    || (input.legacy && (input.message.toolCalls?.length ?? 0) > 0)
+    || !!input.processDetails;
 }
 
 export function TurnOrderedReading({
-  record, message, onRequestAgain, onExportCode, onRunCode, motionActive = false, legacy = false, processDetails, durationSeconds,
+  record, message, onRequestAgain, onExportCode, onRunCode, motionActive = false, legacy = false, processDetails, durationSeconds, metaLeading, modelMeta, recordLabelOverride,
 }: {
   record: TurnReadingRecord | undefined;
   message: ChatMessage;
@@ -91,6 +70,17 @@ export function TurnOrderedReading({
   legacy?: boolean;
   processDetails?: ReactNode;
   durationSeconds?: number;
+  /**
+   * Identity metadata (avatar/name/model/time) supplied by the message shell.
+   * When a process record exists it shares the disclosure line with the
+   * duration and chevron, matching the prototype so those never occupy a row
+   * by themselves.
+   */
+  metaLeading?: ReactNode;
+  /** Provider/model summary rendered inside the expanded process record. */
+  modelMeta?: ReactNode;
+  /** Accessible disclosure name override, e.g. the failure title. */
+  recordLabelOverride?: string;
 }) {
   const { t } = useTranslation('chat');
   const phase = legacy ? 'legacy' : record?.phase ?? 'loading';
@@ -158,51 +148,86 @@ export function TurnOrderedReading({
         </span>;
       }} />
   </div>;
-  // Actionable decisions stay in the outer intervention block; process groups
+  // Actionable decisions stay in the outer intervention block; timeline rows
   // filter the same ids so approval/denial cards are never rendered twice.
   const actionable = tools.filter(tool =>
-    tool.status !== undefined && TURN_PROCESS_ACTIONABLE_STATUSES.includes(tool.status));
-  // The projection is a small pure pass over the ordered rows; process is a
-  // fresh array per split, so memoizing would not preserve identity anyway.
-  const processBlocks = groupTurnProcessRows({ rows: process, tools });
-  // Row content is the exact pre-grouping rendering; grouping only adds the
-  // category shell and keeps every original row <li> with its reading hooks.
+    tool.status !== undefined && ACTIONABLE_TOOL_STATUSES.has(tool.status));
+  const toolCallIds = useMemo(() => new Set(tools.map(tool => tool.id)), [tools]);
+  // Turn-level files-changed summary from applied write/edit receipts, using
+  // the shared aggregation policy promoted from the prototype ResultView.
+  const fileChangeAgg = useMemo(() => aggregateFileChanges(
+    (message.toolCalls ?? []).flatMap(tool => {
+      const change = readToolFileChanges(tool);
+      return change?.path ? [{ ...change, toolCallId: tool.id }] : [];
+    }),
+  ), [message.toolCalls]);
+  // Flat prototype grammar: every ordered row renders in stream order inside
+  // its own <li>. Tool calls own their card and result receipt; the separate
+  // tool_result event only keeps a quiet fallback while the call projection
+  // has not arrived yet.
   const renderProcessRow = (row: OrderedTurnReadingRow): ReactNode => {
     if (row.kind === 'text') return markdown(row.text);
     if (row.kind === 'external_activity') {
       return <NativeActivityRow row={row} turnId={message.turnId} terminal={!!record?.terminal} />;
     }
     if (row.kind === 'tool_call') {
+      const callTools = tools.filter((tool) => tool.id === row.callId
+        && !actionable.some(item => item.id === tool.id));
+      if (callTools.length === 0) return null;
       return <ToolCallsBlock
-        toolCalls={tools.filter((tool) => tool.id === row.callId && !actionable.some(item => item.id === tool.id))}
+        toolCalls={callTools}
         messageId={message.id}
         turnId={message.turnId}
         onRequestAgain={onRequestAgain}
         motionActive={motionActive}
       />;
     }
-    return <small className="sc-turn-group__result">{t('chat.orderedReading.tool_result', { tool: row.toolName })}</small>;
+    if (toolCallIds.has(row.callId)) return null;
+    return <small className="sc-process-result">{t('chat.orderedReading.tool_result', { tool: row.toolName })}</small>;
   };
-  const hasProcess = process.length > 0 || !!message.turnAttribution || (legacy && tools.length > 0)
-    || !!processDetails;
+  const hasProcess = turnReadingHasProcess({ legacy, record, message, processDetails });
+  const mergedMeta = hasProcess ? metaLeading : undefined;
   return (
     <>
-    <TurnPresentation recordLabel={t('chat.turnRecord.label')}
+    <TurnPresentation recordLabel={recordLabelOverride ?? t('chat.turnRecord.label')}
       duration={formatTurnDuration(t, durationSeconds)}
+      leading={mergedMeta}
+      className={mergedMeta ? 'sc-turn-transcript--merged-meta' : undefined}
       turnId={message.turnId} phase={phase} attemptId={record?.attemptId}
       revealProcessKey={revealProcessKey}
-      process={hasProcess ? <>
+      live={motionActive}
+      process={hasProcess ? <ReelViewport live={!!message.loading} maxHeight={460} className="sc-process-reel">
+      {modelMeta}
+      <TurnThinking done={!motionActive} thinking={message.thinking} />
       {processDetails}
       {legacy && tools.length > 0 && <ToolCallsBlock
         toolCalls={tools.filter(tool => !actionable.some(item => item.id === tool.id))}
         messageId={message.id} turnId={message.turnId} onRequestAgain={onRequestAgain} motionActive={motionActive} />}
-      <TurnProcessTimeline
-        blocks={processBlocks}
-        ariaLabel={t('chat.orderedReading.label')}
-        renderRow={renderProcessRow}
+      <ol className="sc-process-rows" data-pt-turn-timeline
+        aria-label={t('chat.orderedReading.label')}>
+        {process.map(row => (
+          <ProcessRow key={row.sequence} row={row}>
+            {renderProcessRow(row)}
+          </ProcessRow>
+        ))}
+      </ol>
+      <AgentFilesChangedSurface
+        turnId={message.turnId}
+        files={fileChangeAgg.files}
+        totals={fileChangeAgg.totals}
+        labels={{
+          filesChanged: count => t('chat.message.result.filesChanged', { count }),
+          lineCounts: t('chat.message.result.lineCounts'),
+          partialCounts: t('chat.message.result.partialCounts'),
+          openFile: t('chat.message.result.openFile'),
+        }}
+        onOpenFile={path => {
+          const file = fileChangeAgg.files.find(item => item.path === path);
+          if (file?.toolCallId) openFile(file.toolCallId, path);
+        }}
       />
       <TurnAttribution projection={message.turnAttribution} />
-      </> : undefined}
+      </ReelViewport> : undefined}
       intervention={actionable.length ? <ToolCallsBlock toolCalls={actionable}
         messageId={message.id} turnId={message.turnId} onRequestAgain={onRequestAgain}
         motionActive={motionActive} /> : undefined}>
@@ -237,6 +262,26 @@ export function TurnOrderedReading({
   );
 }
 
+function ProcessRow({ row, children }: {
+  row: OrderedTurnReadingRow;
+  children: ReactNode;
+}) {
+  return (
+    <li
+      data-pt-agent-ordered-reading-kind={row.kind}
+      data-pt-agent-ordered-reading-sequence={row.sequence}
+      data-pt-agent-ordered-reading-last-sequence={row.lastSequence}
+      data-pt-agent-ordered-reading-call={
+        row.kind === 'tool_call' || row.kind === 'tool_result' ? row.callId : undefined
+      }
+      data-pt-agent-message-anchor={row.kind === 'text' ? row.messageId : undefined}
+      tabIndex={row.kind === 'text' && row.messageId ? -1 : undefined}
+    >
+      {children}
+    </li>
+  );
+}
+
 function NativeActivityRow({ row, turnId, terminal }: {
   row: Extract<OrderedTurnReadingRow, { kind: 'external_activity' }>;
   turnId?: string;
@@ -264,129 +309,4 @@ function NativeActivityRow({ row, turnId, terminal }: {
     <TurnArtifactBar turnId={turnId} attemptId={row.attemptId}
       nativeItemId={row.itemId} kind="all" placement="tool" />
   </NativeActivityRecordSurface>;
-}
-
-/**
- * Compact grouped process timeline. The root keeps the historical
- * `.sc-turn-reading__rows` list contract; grouping is an additive shell so
- * existing row hooks and acceptance selectors still resolve every original
- * `li[data-pt-agent-ordered-reading-kind]` in stream order.
- */
-function TurnProcessTimeline({ blocks, ariaLabel, renderRow }: {
-  blocks: TurnProcessBlock[];
-  ariaLabel: string;
-  renderRow: (row: OrderedTurnReadingRow) => ReactNode;
-}) {
-  return (
-    <ol className="sc-turn-reading__rows sc-turn-timeline" aria-label={ariaLabel}>
-      {blocks.map(block => (
-        block.kind === 'text'
-          ? <ProcessRowListItem key={block.id} row={block.row} renderRow={renderRow} />
-          : <TurnProcessGroupView key={block.id} group={block} renderRow={renderRow} />
-      ))}
-    </ol>
-  );
-}
-
-/** One original reading row; all ordered-reading data hooks live on this li. */
-function ProcessRowListItem({ row, renderRow }: {
-  row: OrderedTurnReadingRow;
-  renderRow: (row: OrderedTurnReadingRow) => ReactNode;
-}) {
-  return (
-    <li
-      data-pt-agent-ordered-reading-kind={row.kind}
-      data-pt-agent-ordered-reading-sequence={row.sequence}
-      data-pt-agent-ordered-reading-last-sequence={row.lastSequence}
-      data-pt-agent-ordered-reading-call={row.kind === 'tool_call' || row.kind === 'tool_result' ? row.callId : undefined}
-      data-pt-agent-message-anchor={row.kind === 'text' ? row.messageId : undefined}
-      tabIndex={row.kind === 'text' && row.messageId ? -1 : undefined}
-    >
-      {renderRow(row)}
-    </li>
-  );
-}
-
-/**
- * One adjacent category run. Reading runs start folded (their header carries
- * the count and kind labels); files/command/activity start open. Failure and
- * approval signatures force the body open; the local toggle keeps user
- * precedence until the attention signature changes.
- */
-function TurnProcessGroupView({ group, renderRow }: {
-  group: TurnProcessGroup;
-  renderRow: (row: OrderedTurnReadingRow) => ReactNode;
-}) {
-  const { t } = useTranslation('chat');
-  const instanceId = useId();
-  const [open, setOpen] = useState(() => group.forceExpanded || !group.defaultCollapsed);
-  const attentionSignature = `${group.forceExpanded ? 1 : 0}:${group.counts.failed}:${group.counts.approval}`;
-  // Follow the same render-phase state adjustment as ToolCallsBlock: when a
-  // new failure/approval signature arrives, reopen the run. The local toggle
-  // keeps user precedence until the attention signature changes again.
-  const [previousAttentionSignature, setPreviousAttentionSignature] = useState(attentionSignature);
-  if (attentionSignature !== previousAttentionSignature) {
-    setPreviousAttentionSignature(attentionSignature);
-    if (group.forceExpanded) setOpen(true);
-  }
-
-  const bodyId = `sc-turn-group-body-${instanceId}`;
-  const collapsed = !open;
-  const toneClass = group.counts.approval > 0
-    ? 'is-approval'
-    : group.counts.failed > 0 ? 'is-failed' : '';
-  const GroupIcon = TURN_GROUP_ICONS[group.category];
-  const memberCount = group.counts.tools + group.counts.activities;
-
-  return (
-    <li
-      className={`sc-turn-group sc-turn-group--${group.category}${collapsed ? ' is-collapsed' : ''}${toneClass ? ` ${toneClass}` : ''}`}
-      data-pt-agent-turn-group={group.id}
-      data-pt-agent-turn-group-category={group.category}
-      data-pt-agent-turn-group-open={open ? 'true' : 'false'}
-    >
-      <button
-        type="button"
-        className="sc-turn-group__head"
-        aria-expanded={open}
-        aria-controls={bodyId}
-        onClick={() => setOpen(value => !value)}
-      >
-        <span className="sc-turn-group__icon" aria-hidden="true">
-          <GroupIcon size={13} />
-        </span>
-        <span className="sc-turn-group__label">{turnGroupHeaderLabel(t, group)}</span>
-        <span className="sc-turn-group__count">
-          {t('chat.message.toolCall.used', { count: memberCount })}
-        </span>
-        {group.counts.running > 0 && (
-          <span className="sc-turn-group__stat is-running" title={t('chat.message.toolCall.status.pending')}>
-            <Loader2 size={11} className="is-spinning" aria-hidden="true" />
-            {group.counts.running}
-          </span>
-        )}
-        {group.counts.failed > 0 && (
-          <span className="sc-turn-group__stat is-failed" title={t('chat.message.toolCall.status.error')}>
-            <AlertCircle size={11} aria-hidden="true" />
-            {group.counts.failed}
-          </span>
-        )}
-        {group.counts.approval > 0 && (
-          <span className="sc-turn-group__stat is-approval" title={t('chat.message.toolCall.status.approval_required')}>
-            <AlertCircle size={11} aria-hidden="true" />
-            {group.counts.approval}
-          </span>
-        )}
-        <ChevronRight size={14} className="sc-turn-group__chevron" aria-hidden="true" />
-      </button>
-      <div className="sc-turn-group__body" id={bodyId}>
-        <span className="sc-turn-group__rail" aria-hidden="true" />
-        <ol className="sc-turn-group__rows">
-          {group.rows.map(row => (
-            <ProcessRowListItem key={row.sequence} row={row} renderRow={renderRow} />
-          ))}
-        </ol>
-      </div>
-    </li>
-  );
 }

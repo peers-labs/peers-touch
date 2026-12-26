@@ -3,8 +3,11 @@
 import React from 'react';
 import { readFileSync } from 'node:fs';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { create } from '@bufbuild/protobuf';
+import { mobileAuthScopeKey } from '../../features/auth/mobileAuthIdentity';
+import { normalizePeerProfile } from '../../features/social/socialNormalizers';
+import { useSocialStore } from '../../features/social/socialStore';
 import {
   ImageAttachmentSchema,
   ImagePostSchema,
@@ -42,18 +45,24 @@ vi.mock('../../features/social/useMomentsDraft', () => ({
 import {
   canPublishMoment,
   createMomentComposerStyle,
-  createMomentMediaPreviewStyle,
   createRestoredMomentImages,
   hasAuthoritativeImageReadback,
   MomentComposer,
 } from './MomentComposer';
 
+const session = {
+  stationPeerId: 'station-1',
+  stationUrl: 'https://station.example',
+  actorRef: { ptid: 'ptid:alice' },
+  deviceId: 'device-1',
+  sessionId: 'session-1',
+  lifecycleGeneration: 1,
+  authenticatedAt: 1,
+};
+
 function renderMomentComposer(): string {
   return renderToStaticMarkup(React.createElement(MomentComposer, {
-    session: {
-      stationPeerId: 'station-1',
-      actorRef: { ptid: 'ptid:alice' },
-    },
+    session,
     intents: {
       publishMoment: vi.fn(),
     },
@@ -61,6 +70,59 @@ function renderMomentComposer(): string {
     onClose: vi.fn(),
   }));
 }
+
+describe('Moment composer default audience', () => {
+  const originalScope = useSocialStore.getState();
+
+  function setSavedVisibility(defaultVisibility: string, owner = session) {
+    useSocialStore.setState({
+      authSession: owner,
+      sessionKey: mobileAuthScopeKey(owner),
+      currentUserProfile: normalizePeerProfile({ id: owner.actorRef.ptid, defaultVisibility }),
+    });
+  }
+
+  afterEach(() => {
+    useSocialStore.setState({
+      authSession: originalScope.authSession,
+      sessionKey: originalScope.sessionKey,
+      currentUserProfile: originalScope.currentUserProfile,
+    });
+  });
+
+  it.each([
+    ['public', 'public'],
+    ['followers', 'followers'],
+    ['private', 'self'],
+  ])('preselects the saved %s Actor Profile setting', (visibility, audience) => {
+    setSavedVisibility(visibility);
+
+    const markup = renderMomentComposer();
+
+    expect(markup).toContain(`<strong>mobile.moments.audience.${audience}</strong>`);
+    expect(markup).not.toMatch(/<textarea[^>]+disabled/);
+  });
+
+  it.each(['unlisted', '', 'unknown'])('requires a choice for an unsupported or missing setting (%s)', (visibility) => {
+    setSavedVisibility(visibility);
+
+    const markup = renderMomentComposer();
+
+    expect(markup).toContain('<strong>mobile.moments.audience.select</strong>');
+    expect(markup).not.toContain('mobile.moments.audience.publicDescription');
+    expect(markup).toMatch(/<textarea[^>]+disabled/);
+  });
+
+  it.each([
+    { ...session, stationPeerId: 'station-2' },
+    { ...session, actorRef: { ptid: 'ptid:bob' } },
+    { ...session, sessionId: 'session-2' },
+  ])('does not use a profile from another auth scope (%j)', (owner) => {
+    setSavedVisibility('public', owner);
+
+    expect(renderMomentComposer()).toContain('<strong>mobile.moments.audience.select</strong>');
+  });
+});
 
 describe('Moment composer media restoration', () => {
   beforeEach(() => {
@@ -291,7 +353,7 @@ describe('Moment composer media restoration', () => {
       new URL('./MomentComposer.css', import.meta.url),
       'utf8',
     );
-    // The body field now composes the shared @peers-touch/ui TextArea (which
+    // The body field composes the shared @peers-touch/ui TextArea (which
     // renders a native <textarea>); accept either source spelling.
     const inputIndex = Math.max(source.indexOf('<TextArea'), source.indexOf('<textarea'));
     const mediaIndex = source.indexOf('className="moment-composer-media"');
@@ -305,12 +367,13 @@ describe('Moment composer media restoration', () => {
     expect(audienceIndex).toBeGreaterThan(mediaIndex);
     expect(source).not.toContain('<Input.TextArea');
     expect(source).not.toContain('moments-composer-actions');
-    expect(source).toContain('className="moment-composer-media-add"');
-    expect(source).toContain('onClick={() => void handlePickImages()}');
+    expect(source.indexOf('leadingAccessory={<>')).toBeGreaterThan(inputIndex);
+    expect(source.indexOf('data-acceptance-id="social-composer-media-add"')).toBeLessThan(mediaIndex);
+    expect(source).toContain('onActivate={() => void handlePickImages()}');
     expect(source).not.toContain('moments-draft-banner');
     expect(source).not.toContain('pickOnOpen');
     expect(source).not.toContain('initialPickStartedRef');
-    expect(styles).toContain('.moment-composer-textarea {');
+    expect(styles).toContain('.moment-composer-field {');
     expect(styles).toContain(
       '--moment-composer-keyboard-overlap: 0px;',
     );
@@ -326,10 +389,8 @@ describe('Moment composer media restoration', () => {
     expect(styles).toContain(
       'min-height: 42px;',
     );
-    expect(styles).toContain('height: min(400px, 66%);');
-    expect(styles).toContain('min-height: 96px;');
-    expect(styles).toContain('flex: 0 0 112px;');
-    expect(styles).toContain('.moment-composer-media-add {');
+    expect(styles).toContain('height: min(400px, 100%);');
+    expect(styles).not.toContain('.moment-composer-media-add {');
     expect(styles).toContain('--moment-primary: var(--pt-accent, #2f6a50);');
     expect(styles).not.toContain('#6366f1');
     expect(styles).toContain('.moment-audience-target-sheet {');
@@ -347,13 +408,11 @@ describe('Moment composer media restoration', () => {
     });
   });
 
-  it('uses the confirmed prototype media preview treatment', () => {
-    expect(createMomentMediaPreviewStyle(0)).toEqual({
-      '--moment-media-preview-bg':
-        'linear-gradient(135deg, #fccb90 0%, #d57eeb 100%)',
-    });
-    expect(createMomentMediaPreviewStyle(3)).toEqual(
-      createMomentMediaPreviewStyle(0),
-    );
+  it('restores a staged handle without treating it as a preview URL', () => {
+    const ref = 'native-moment-v1:original-handle:attachment-1:image%2Fpng';
+    const item = createRestoredMomentImages([ref])[0];
+    expect(item.persistedRef).toBe(ref);
+    expect(item.stagedHandle).toEqual({ handle: 'original-handle', mimeType: 'image/png' });
+    expect(item).not.toHaveProperty('previewUrl');
   });
 });

@@ -204,8 +204,9 @@ cannot override the allocation. See
 
 Existing reviewed Profiles are direct development-operation authority. Agents
 may select and register them, create their runtime instances, deploy, restart,
-and reset non-stable Profiles as needed by the task without another approval
-prompt. The concrete operation still checks binding capability, exact target or
+and reset any reviewed Profile — including one ending in `stable` — as needed
+by the task without another approval prompt once it is allocated or bound.
+The concrete operation still checks binding capability, exact target or
 reset scope, current source identity, topology, and OS-held lease.
 
 A local compose Profile can be created directly:
@@ -222,10 +223,10 @@ only of shell-safe literal assignments. The resolver emits shell-quoted
 exports; normal development never executes the local file with `source`.
 
 Remote deployment continues to require exactly one Git-tracked, clean Profile
-and deploy definition from the sibling `env` repository. New remote topology is
-an ordinary source change only when that repository is explicitly in task
-scope. Agents must not invent hosts, credentials, or dirty local deploy
-fallbacks.
+and deploy definition from the sibling `env` repository. Creating, copying,
+renaming, or changing new remote topology requires the explicit human
+authorization stated in `env/AGENTS.md`; task scope alone does not grant it.
+Agents must not invent hosts, credentials, or dirty local deploy fallbacks.
 
 `PT_DEV_PROFILE_FILE` is not a general override. It is accepted only with
 `PT_DEV_PROFILE_FILE_AUTHORITY=acceptance-runtime-manifest`, and the owned
@@ -239,10 +240,10 @@ Multi-service equipment uses an operation target independently of the active
 workspace binding: `node tooling/devctl/index.mjs station start
 --target-profile <name> --json`. Machine Dev `--target-profile` resolves the
 same reviewed definition and preserves the registration and local slot.
-The workspace's capability and the target's stable policy still apply.
-Stable deployment needs an explicit binding to that stable Profile; stable
-reset is always refused. Target, exact deployment and current source are
-revalidated after lease acquisition. Acceptance callers share
+The workspace capability and the exact target/scope apply uniformly; the
+Profile name (including a terminal `stable` suffix) never changes admission.
+Target, exact deployment and current source are revalidated after lease
+acquisition. Acceptance callers share
 `tooling/acceptance/provisioners/station_equipment.py`, equip before retaining
 the remote source lease, and re-attest under that lease.
 
@@ -254,30 +255,27 @@ deployment bridge; a dirty or unreadable checkout cannot certify readiness.
 The retained Suite source lease and its independent attestation remain required.
 
 The selected directory name and `PT_DEV_PROFILE` value must match exactly. The
-verified canonical ID then determines reset policy:
+canonical ID no longer carries a reset-policy classification: every reviewed
+Profile, including an ID ending in `stable`, is treated uniformly as
+`agent-resettable` once the workspace binding grants the operation.
 
-- case-insensitive ID ending in `stable`: `stable-protected`, so autonomous
-  `station.reset` is rejected;
-- every other reviewed ID: `agent-resettable`, so the Agent may choose reset
-  without human involvement.
-
-There is no reset-policy environment field or machine-state override. For
-non-stable Profiles, reset still requires the workspace `station.reset`
-capability, the same exact command scope, matching tracked-clean remote
-topology and source identity, and the OS-held reset lease.
+There is no name-based reset-policy field or machine-state override. Reset
+requires the workspace `station.reset` capability, the same exact command
+scope, matching tracked-clean remote topology and source identity, and the
+OS-held reset lease.
 
 Local-source Station reset uses the same lease owner. It requires the active
-non-stable Profile and its slot's exact loopback origin; it cannot target another
-Profile or grant remote deployment. Post-lock validation compares workspace
-bytes as well as Git HEAD. The Fixture resolves data and PID paths beneath
-Machine Dev's workspace runtime directory and verifies the original process,
-configuration and live build digest before resetting disposable state.
+Profile and its slot's exact loopback origin; it cannot target another Profile
+or grant remote deployment. Post-lock validation compares workspace bytes as
+well as Git HEAD. The Fixture resolves data and PID paths beneath Machine Dev's
+workspace runtime directory and verifies the original process, configuration
+and live build digest before resetting disposable state.
 
-Deploy/restart of an existing reviewed non-stable remote Profile is authorized
-by the Profile and workspace capability binding. It needs no separate Plan or
-chat grant. Stable selection defaults to `station.connect`; stable deploy or
-restart requires a user-directed explicit `station.deploy` binding, and stable
-reset remains forbidden.
+Deploy/restart/reset of an existing reviewed remote Profile is authorized by
+the Profile and workspace capability binding plus the OS-held lease. It needs
+no separate Plan, chat grant, or per-conversation human confirmation, including
+for `stable` Profiles; during any task, allocating or binding that Profile with
+the matching capability is the authority.
 
 ### 2.4 Profile Fields
 
@@ -297,6 +295,15 @@ reset remains forbidden.
 | `PT_DESKTOP_APP_GATEWAY_PORT` | yes | `3030` | Desktop Tauri BFF port |
 | `PT_DESKTOP_APP_WEB_PORT` | yes | `3210` | Desktop Tauri web port |
 | `PT_MOBILE_WEB_PORT` | if mobile | `5173` | Mobile dev server port |
+| `PT_TEST_ACTOR` | optional | `alice` | Dev/test actor username injected by `provision-desktop-account.mjs`; unset disables auto injection |
+| `PT_TEST_RECOVERY_PHRASE_<USERNAME>` | if actor recovery | `word1 … word24` | 24-word recovery phrase for the selected actor (quote multi-word values). Git-crypt encrypted profile files; dev/acceptance builds only. |
+
+`PT_TEST_RECOVERY_PHRASE_*` values are client-only dev credentials. They are
+not forwarded to Station deployments (`station-dev.sh`, `deploy.sh`, compose)
+and are redacted from `make config` (both the shell redactor and devctl
+`redactProfile`). The phrase is generated once via the acceptance
+native-recovery flow or Settings backup; the same phrase re-encrypts rebuilt
+recovery archives after a Station data reset.
 
 Addresses in this document use RFC 5737 TEST-NET ranges. Real deployment
 coordinates belong only to the sibling environment repository or machine-local
@@ -408,7 +415,7 @@ registered and its binding must resolve.
 
 | Target | What it does |
 |--------|-------------|
-| `make profile <name>` | Select a reviewed Profile; on first use, allocate the lowest free slot; non-stable remote gets connect+deploy, while stable/local/compose gets connect only |
+| `make profile <name>` | Select a reviewed Profile; on first use, allocate the lowest free slot; remote deploy environments get connect+deploy and reset capability when declared, regardless of Profile name |
 | `make env-register ...` | Explicitly register this verified workspace and allocate profile, slot, and allowed capabilities |
 | `make env-update ...` | Update requested binding fields and current registered branch while no lease is held |
 | `make env-unregister [WORKSPACE_ID=<id>]` | Remove the exact owned idle registration; rejects a live OS-held lease |
@@ -675,15 +682,17 @@ SELECT id, conversation_id, created_at FROM device_queue_lanes ORDER BY created_
 8. **Local creation is direct** — `profile-init` creates one non-overwriting
    worktree-local development Profile.
 9. **Operation admission, then lease** — each runtime operation validates the
-   authoritative binding, current source, target, Profile policy, exact scope,
-   and operation-specific authorization before acquiring its OS-held lease.
+   authoritative binding, current source, target, granted capability, exact
+   scope, and operation-specific authorization before acquiring its OS-held
+   lease.
 10. **Station deploy lease covers the closure** — `make station` holds
     `station.deploy` across deploy, restart, and health readback, and releases
     on success, failure, signal, or timeout.
-11. **Apply Profile-ID reset policy once** — Profiles whose ID does not end in
-    `stable`, case-insensitively, may be reset by
-    the Agent without human confirmation; stable Profiles fail before lease
-    acquisition. Runtime scope and ownership guards still apply.
+11. **Apply capability-owned reset authority once** — every reviewed Profile,
+    including one whose ID ends in `stable`, may be reset by the Agent without
+    human confirmation when the binding grants `station.reset` and exact scope,
+    source, topology, and lease checks pass. Runtime scope and ownership guards
+    still apply; missing capability fails before lease acquisition.
 12. **Explicit unregister** — normal task completion retains the registration.
     Explicit worktree removal invokes unregister separately; it fails while an
     OS-held lease remains or the exact caller/root ownership does not match.

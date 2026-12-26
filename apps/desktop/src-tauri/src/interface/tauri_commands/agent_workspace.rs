@@ -42,6 +42,7 @@ pub struct WorkspaceChoicePayload {
     pub worktree_base: Option<String>,
     pub created_at_ms: i64,
     pub last_used_ms: i64,
+    pub permission_mode: String,
 }
 
 #[derive(Debug, Serialize)]
@@ -51,6 +52,9 @@ pub struct WorkspaceStatePayload {
     pub current_root: Option<String>,
     /// "standard" (hard command allowlist) | "full" (Full Access).
     pub shell_access: String,
+    /// Active workspace permission mode ("ASK"|"ACCEPT_EDITS"|
+    /// "TRUSTED_WORKSPACE"|"PLAN"); empty = legacy/unset.
+    pub permission_mode: String,
     pub choices: Vec<WorkspaceChoicePayload>,
 }
 
@@ -60,6 +64,13 @@ pub struct WorkspaceShellAccessInput {
     /// true = Full Access (arbitrary commands, cwd inside granted workspace);
     /// false = Standard hard allowlist.
     pub full_access: bool,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkspacePermissionModeInput {
+    /// One of ASK / ACCEPT_EDITS / TRUSTED_WORKSPACE / PLAN.
+    pub permission_mode: String,
 }
 
 fn authenticated_actor(
@@ -104,6 +115,7 @@ pub(crate) fn workspace_state_payload(
             worktree_base: choice.worktree_base,
             created_at_ms: choice.created_at_ms,
             last_used_ms: choice.last_used_ms,
+            permission_mode: choice.permission_mode,
         })
         .collect();
     let shell_access = if supervisor.shell_access_full(actor_ptid, &device_id)? {
@@ -111,9 +123,11 @@ pub(crate) fn workspace_state_payload(
     } else {
         "standard"
     };
+    let permission_mode = supervisor.active_workspace_permission_mode(actor_ptid)?;
     Ok(WorkspaceStatePayload {
         current_root,
         shell_access: shell_access.to_string(),
+        permission_mode,
         choices,
     })
 }
@@ -186,6 +200,54 @@ pub(crate) fn activate_workspace(
         return workspace_failed(error);
     }
     list_workspaces(supervisor, actor_ptid)
+}
+
+pub(crate) fn set_workspace_permission_mode(
+    supervisor: &CapabilityWorkerSupervisor,
+    actor_ptid: &str,
+    permission_mode: &str,
+) -> AppResult<WorkspaceStatePayload> {
+    if let Err(error) =
+        supervisor.set_workspace_permission_mode(actor_ptid, permission_mode.trim())
+    {
+        return workspace_failed(error);
+    }
+    list_workspaces(supervisor, actor_ptid)
+}
+
+/// Read the persisted mode for a turn request. Best-effort: an unavailable
+/// live session or device resolution returns None so the Station side keeps
+/// legacy behavior; the authenticated Tauri command path always has a live
+/// session, while headless gateway callers may legitimately resolve nothing.
+pub(crate) fn resolve_turn_permission_mode(
+    supervisor: &CapabilityWorkerSupervisor,
+    actor_ptid: &str,
+) -> Option<String> {
+    if actor_ptid.trim().is_empty() {
+        return None;
+    }
+    supervisor
+        .active_workspace_permission_mode(actor_ptid)
+        .ok()
+        .filter(|mode| !mode.trim().is_empty())
+}
+
+#[tauri::command]
+pub fn agent_workspace_set_permission_mode(
+    input: WorkspacePermissionModeInput,
+    state: State<'_, Arc<AppState>>,
+    supervisor: State<'_, Arc<CapabilityWorkerSupervisor>>,
+    window: Window,
+) -> AppResult<WorkspaceStatePayload> {
+    let actor_ptid = match authenticated_actor(state.inner(), &window) {
+        Ok(actor_ptid) => actor_ptid,
+        Err(error) => return error,
+    };
+    set_workspace_permission_mode(
+        supervisor.inner(),
+        &actor_ptid,
+        input.permission_mode.trim(),
+    )
 }
 
 #[tauri::command]

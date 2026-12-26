@@ -36,7 +36,6 @@
     "agent-turn-trace",
     "agent-quick-completion",
     "agent-event-stream",
-    "agent-atelier-workspace",
     "agent-offline-queue-recovery",
     "agent-revision-retry",
     "agent-workspace",

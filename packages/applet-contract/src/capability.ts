@@ -1,5 +1,6 @@
 export const CapabilityMethod = {
   AppGetContext: 'app.getContext',
+  IdentityGet: 'identity.get',
   AppGetLaunchOptions: 'app.getLaunchOptions',
   LifecycleOnReady: 'lifecycle.onReady',
   LifecycleReportReady: 'lifecycle.reportReady',
@@ -16,7 +17,15 @@ export const CapabilityMethod = {
   NavigationBack: 'navigation.back',
   NetworkRequest: 'network.request',
   NetworkUpload: 'network.upload',
+  // SDK `network.uploadBinary` and the Desktop Rust host dispatch this exact
+  // method (application/applets/mod.rs); the TS adoption gate and JSON schema
+  // enum must accept the byte-for-byte name the dashboard OSS flow declares.
+  NetworkUploadBinary: 'network.uploadBinary',
   NetworkDownload: 'network.download',
+  // SDK `file.pick`; the Desktop host opens the native picker and imports the
+  // selection into the applet sandbox. Mobile bridge support is tracked
+  // separately and is not implied by the shared contract.
+  FilePick: 'file.pick',
   StorageGet: 'storage.get',
   StorageSet: 'storage.set',
   StorageRemove: 'storage.remove',
@@ -33,6 +42,7 @@ export const CapabilityMethod = {
   UiShowModal: 'ui.showModal',
   UiShowActionSheet: 'ui.showActionSheet',
   UiSetNavigationBar: 'ui.setNavigationBar',
+  UiSetHeader: 'ui.setHeader',
   DeviceGetSafeArea: 'device.getSafeArea',
   DeviceGetWindowInfo: 'device.getWindowInfo',
   DeviceVibrate: 'device.vibrate',
@@ -56,20 +66,6 @@ export const CapabilityMethod = {
   AgentStartSession: 'agent.startSession',
   AgentSend: 'agent.send',
   AgentStream: 'agent.stream',
-  AtelierWorkspaceLoad: 'atelier.workspace.load',
-  AtelierProjectCreateFromGoal: 'atelier.project.createFromGoal',
-  AtelierMessageSend: 'atelier.message.send',
-  AtelierEscalationResolve: 'atelier.escalation.resolve',
-  AtelierTaskSetStatus: 'atelier.task.setStatus',
-  AtelierTaskPurge: 'atelier.task.purge',
-  AtelierProviderCapabilities: 'atelier.provider.capabilities',
-  AtelierFeedbackSubmit: 'atelier.feedback.submit',
-  AtelierMemoryConfirmCandidate: 'atelier.memory.confirmCandidate',
-  AtelierFeedbackConfirmRerun: 'atelier.feedback.confirmRerun',
-  AtelierWorkspaceOpen: 'atelier.workspace.open',
-  AtelierArtifactBodyFetch: 'atelier.artifact.body.fetch',
-  AtelierArtifactPreviewOpen: 'atelier.artifact.preview.open',
-  AtelierEventsSubscribe: 'atelier.events.subscribe',
   AiGenerate: 'ai.generate',
   AiChat: 'ai.chat',
   TelemetryTrack: 'telemetry.track',
@@ -97,6 +93,32 @@ export type AppletPermission = CapabilityMethod;
 
 export function isCapabilityMethod(value: unknown): value is CapabilityMethod {
   return typeof value === 'string' && (CapabilityMethods as string[]).includes(value);
+}
+
+/** Visual emphasis a host header action may request. */
+export type HeaderActionTone = 'default' | 'primary' | 'danger';
+
+/**
+ * One business action an applet injects into the host page header. The host
+ * owns the header frame and renders these inside its actions slot; activation
+ * is returned to the applet through the `ui.headerAction` host event.
+ */
+export interface HeaderAction {
+  /** Stable identifier echoed back in the header-action event. */
+  id: string;
+  label: string;
+  /** Optional icon name resolved by the host icon set. */
+  icon?: string;
+  tone?: HeaderActionTone;
+  disabled?: boolean;
+}
+
+/** Params for `ui.setHeader`. Every field is optional; omitted fields keep
+ *  the previous header value, while an explicit empty `actions` clears them. */
+export interface SetHeaderParams {
+  title?: string;
+  subtitle?: string;
+  actions?: HeaderAction[];
 }
 
 export interface NetworkRequestParams {

@@ -1653,18 +1653,18 @@ class ChatResetTargetTests(unittest.TestCase):
                     targets.bound_reset_target("unknown-station", "")
             self.assertNotIn(targets.PROFILE_BINDINGS_ENV, os.environ)
 
-    def test_reviewed_stable_target_remains_protected(self) -> None:
+    def test_reviewed_stable_target_is_admitted_by_binding_authority(self) -> None:
         from tooling.acceptance.fixtures import chat_reset_targets as targets
 
         response = subprocess.CompletedProcess(
             [], 0, stdout=json.dumps({
-                "profile": "prodStable", "resetPolicy": "stable-protected",
+                "profile": "prodStable", "resetPolicy": "agent-resettable",
                 "environment": "prod", "stationUrl": "https://station.example",
             }),
         )
         with patch.object(targets.subprocess, "run", return_value=response):
-            with self.assertRaisesRegex(BlockedError, "PROFILE_RESET_PROTECTED"):
-                targets._reviewed_profile("prodStable")
+            reviewed = targets._reviewed_profile("prodStable")
+        self.assertEqual(reviewed["profile"], "prodStable")
 
     def test_reset_child_inherits_actual_fd_and_source_identity(self) -> None:
         from tooling.acceptance.fixtures import chat_native_actors as actors

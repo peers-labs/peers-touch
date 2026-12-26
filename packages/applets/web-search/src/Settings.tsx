@@ -1,14 +1,19 @@
 import { useEffect, useState } from 'react';
-import { Flexbox } from 'react-layout-kit';
 import {
-  Input, Button, Typography, Tag, Switch, Spin, Popconfirm, theme, message,
-} from 'antd';
-import {
-  Globe, Plus, Trash2, RefreshCw, ExternalLink, Check, X,
-} from 'lucide-react';
+  Flex,
+  Text,
+  Heading,
+  Tag,
+  Switch,
+  Spin,
+  Empty,
+  Popconfirm,
+  Button,
+  TextField,
+} from '@peers-touch/ui';
+import { Globe, Plus, Trash2, RefreshCw, ExternalLink } from 'lucide-react';
 import { api } from './api';
-
-const { Text, Title } = Typography;
+import { notifyError, notifySuccess } from './feedback';
 
 interface PortalSite {
   url: string;
@@ -21,7 +26,6 @@ interface PortalSite {
 }
 
 export function WebSearchSettings() {
-  const { token } = theme.useToken();
   const [sites, setSites] = useState<PortalSite[]>([]);
   const [loading, setLoading] = useState(true);
   const [addingURL, setAddingURL] = useState('');
@@ -47,10 +51,10 @@ export function WebSearchSettings() {
     try {
       await api.appletAction('add-site', { url: addingURL.trim() });
       setAddingURL('');
-      message.success('Site added successfully');
+      notifySuccess('Site added successfully');
       await loadSites();
     } catch (err: any) {
-      message.error(err.message || 'Failed to add site');
+      notifyError(err.message || 'Failed to add site');
     } finally {
       setAdding(false);
     }
@@ -59,10 +63,10 @@ export function WebSearchSettings() {
   const handleRemove = async (url: string) => {
     try {
       await api.appletAction('remove-site', { url });
-      message.success('Site removed');
+      notifySuccess('Site removed');
       await loadSites();
     } catch (err: any) {
-      message.error(err.message || 'Failed to remove site');
+      notifyError(err.message || 'Failed to remove site');
     }
   };
 
@@ -72,7 +76,7 @@ export function WebSearchSettings() {
       await api.appletAction('toggle-site', { url, enabled });
     } catch (err: any) {
       setSites((prev) => prev.map((s) => s.url === url ? { ...s, enabled: !enabled } : s));
-      message.error(err.message || 'Failed to toggle site');
+      notifyError(err.message || 'Failed to toggle site');
     }
   };
 
@@ -80,10 +84,10 @@ export function WebSearchSettings() {
     setCrawling(url);
     try {
       const resp = await api.appletAction<{ articles: number }>('crawl-site', { url });
-      message.success(`Crawled ${resp.articles} articles`);
+      notifySuccess(`Crawled ${resp.articles} articles`);
       await loadSites();
     } catch (err: any) {
-      message.error(err.message || 'Crawl failed');
+      notifyError(err.message || 'Crawl failed');
     } finally {
       setCrawling(null);
     }
@@ -93,9 +97,9 @@ export function WebSearchSettings() {
     setCrawling('all');
     try {
       await api.appletAction('crawl-all');
-      message.success('Background crawl started');
+      notifySuccess('Background crawl started');
     } catch (err: any) {
-      message.error(err.message || 'Crawl failed');
+      notifyError(err.message || 'Crawl failed');
     } finally {
       setTimeout(() => {
         setCrawling(null);
@@ -106,9 +110,9 @@ export function WebSearchSettings() {
 
   if (loading) {
     return (
-      <Flexbox align="center" justify="center" style={{ padding: 40 }}>
+      <Flex align="center" justify="center" style={{ padding: 40 }}>
         <Spin />
-      </Flexbox>
+      </Flex>
     );
   }
 
@@ -116,175 +120,185 @@ export function WebSearchSettings() {
   const totalArticles = sites.reduce((sum, s) => sum + s.articles, 0);
 
   return (
-    <Flexbox gap={20} style={{ padding: 24, maxWidth: 700, overflow: 'auto', height: '100%' }}>
+    <Flex gap={20} style={{ padding: 24, maxWidth: 700, overflow: 'auto', height: '100%' }}>
       {/* Header */}
-      <Flexbox
+      <Flex
         gap={12}
         style={{
-          background: 'linear-gradient(135deg, #667eea15, #764ba215)',
-          borderRadius: 12,
+          background: 'var(--pt-primarySubtle)',
+          borderRadius: 'var(--pt-radius-md)',
           padding: 20,
-          border: `1px solid ${token.colorBorderSecondary}`,
+          border: '1px solid var(--pt-border)',
         }}
       >
-        <Flexbox horizontal align="center" gap={8}>
-          <Globe size={20} style={{ color: token.colorPrimary }} />
-          <Title level={5} style={{ margin: 0 }}>Portal Sites</Title>
+        <Flex direction="row" align="center" gap={8}>
+          <Globe size={20} style={{ color: 'var(--pt-primary)' }} />
+          <Heading level={5} style={{ margin: 0 }}>Portal Sites</Heading>
           <Tag>{enabledCount} active</Tag>
-          <Tag color="blue">{totalArticles} articles</Tag>
-        </Flexbox>
-        <Text type="secondary" style={{ fontSize: 13 }}>
+          <Tag tone="info">{totalArticles} articles</Tag>
+        </Flex>
+        <Text tone="secondary" style={{ fontSize: 13 }}>
           Configure the portal/news sites that the Web Search Agent will crawl and analyze.
           Add your preferred sites — the AI will auto-generate tags based on site content.
         </Text>
-      </Flexbox>
+      </Flex>
 
       {/* Add site */}
-      <Flexbox
-        horizontal
+      <Flex
+        direction="row"
         gap={8}
         align="center"
         style={{
-          background: token.colorBgContainer,
-          borderRadius: 10,
+          background: 'var(--pt-surface)',
+          borderRadius: 'var(--pt-radius-md)',
           padding: '12px 16px',
-          border: `1px solid ${token.colorBorderSecondary}`,
+          border: '1px solid var(--pt-border)',
         }}
       >
-        <Plus size={16} style={{ color: token.colorTextTertiary, flexShrink: 0 }} />
-        <Input
+        <Plus size={16} style={{ color: 'var(--pt-muted)', flexShrink: 0 }} />
+        <TextField
+          framing="inline-edit"
           placeholder="Enter site URL (e.g. https://techcrunch.com)"
           value={addingURL}
-          onChange={(e) => setAddingURL(e.target.value)}
-          onPressEnter={handleAdd}
-          variant="borderless"
+          onValueChange={setAddingURL}
+          onEnter={() => void handleAdd()}
           style={{ flex: 1 }}
         />
         <Button
-          type="primary"
-          size="small"
-          loading={adding}
-          onClick={handleAdd}
-          disabled={!addingURL.trim()}
+          actionId="web-search.add-site"
+          emphasis="primary"
+          density="compact"
+          execution={adding ? 'pending' : 'idle'}
+          availability={addingURL.trim() ? undefined : { kind: 'disabled', reason: 'Enter a site URL first' }}
+          onActivate={() => void handleAdd()}
         >
           Add
         </Button>
-      </Flexbox>
+      </Flex>
 
       {/* Crawl all button */}
-      <Flexbox horizontal justify="flex-end">
+      <Flex direction="row" justify="flex-end">
         <Button
-          size="small"
-          icon={<RefreshCw size={12} className={crawling === 'all' ? 'spin' : ''} />}
-          onClick={handleCrawlAll}
-          loading={crawling === 'all'}
+          actionId="web-search.crawl-all"
+          density="compact"
+          leading={<RefreshCw size={12} />}
+          execution={crawling === 'all' ? 'pending' : 'idle'}
+          onActivate={() => void handleCrawlAll()}
         >
           Crawl All Sites
         </Button>
-      </Flexbox>
+      </Flex>
 
       {/* Site list */}
-      <Flexbox gap={8}>
+      <Flex gap={8}>
         {sites.map((site) => (
-          <Flexbox
+          <Flex
             key={site.url}
             gap={8}
             style={{
-              background: token.colorBgContainer,
-              borderRadius: 10,
+              background: 'var(--pt-surface)',
+              borderRadius: 'var(--pt-radius-md)',
               padding: '14px 16px',
-              border: `1px solid ${site.enabled ? token.colorBorderSecondary : token.colorBorder}`,
+              border: `1px solid ${site.enabled ? 'var(--pt-border)' : 'var(--pt-borderStrong)'}`,
               opacity: site.enabled ? 1 : 0.6,
               transition: 'opacity 0.2s',
             }}
           >
-            <Flexbox horizontal justify="space-between" align="center">
-              <Flexbox horizontal gap={10} align="center" style={{ flex: 1, minWidth: 0 }}>
-                <Globe size={16} style={{ color: token.colorPrimary, flexShrink: 0 }} />
-                <Flexbox gap={2} style={{ flex: 1, minWidth: 0 }}>
-                  <Flexbox horizontal gap={6} align="center">
+            <Flex direction="row" justify="space-between" align="center">
+              <Flex direction="row" gap={10} align="center" style={{ flex: 1, minWidth: 0 }}>
+                <Globe size={16} style={{ color: 'var(--pt-primary)', flexShrink: 0 }} />
+                <Flex gap={2} style={{ flex: 1, minWidth: 0 }}>
+                  <Flex direction="row" gap={6} align="center">
                     <Text strong style={{ fontSize: 14 }}>{site.name}</Text>
                     {site.articles > 0 && (
                       <Tag style={{ fontSize: 10 }}>{site.articles} articles</Tag>
                     )}
-                  </Flexbox>
+                  </Flex>
                   <Text
-                    type="secondary"
+                    tone="secondary"
                     style={{ fontSize: 12, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
                   >
                     {site.url}
                   </Text>
-                </Flexbox>
-              </Flexbox>
+                </Flex>
+              </Flex>
 
-              <Flexbox horizontal gap={6} align="center" style={{ flexShrink: 0 }}>
+              <Flex direction="row" gap={6} align="center" style={{ flexShrink: 0 }}>
                 <Button
-                  type="text"
-                  size="small"
-                  icon={<RefreshCw size={13} className={crawling === site.url ? 'spin' : ''} />}
-                  onClick={() => handleCrawl(site.url)}
-                  disabled={crawling === site.url}
+                  actionId={`web-search.crawl-${site.url}`}
+                  emphasis="quiet"
+                  density="compact"
+                  leading={<RefreshCw size={13} />}
+                  execution={crawling === site.url ? 'pending' : 'idle'}
+                  availability={crawling === site.url ? { kind: 'disabled', reason: 'Crawl in progress' } : undefined}
                   title="Crawl now"
+                  aria-label={`Crawl ${site.name}`}
+                  onActivate={() => void handleCrawl(site.url)}
                 />
                 <Button
-                  type="text"
-                  size="small"
-                  icon={<ExternalLink size={13} />}
-                  onClick={() => window.open(site.url, '_blank')}
+                  actionId={`web-search.open-${site.url}`}
+                  emphasis="quiet"
+                  density="compact"
+                  leading={<ExternalLink size={13} />}
                   title="Open in browser"
+                  aria-label={`Open ${site.name} in browser`}
+                  onActivate={() => window.open(site.url, '_blank')}
                 />
                 <Switch
-                  size="small"
                   checked={site.enabled}
-                  onChange={(checked) => handleToggle(site.url, checked)}
-                  checkedChildren={<Check size={10} />}
-                  unCheckedChildren={<X size={10} />}
+                  onCheckedChange={(checked) => void handleToggle(site.url, checked)}
+                  aria-label={`Enable ${site.name}`}
                 />
                 <Popconfirm
+                  actionId={`web-search.remove-${site.url}`}
                   title="Remove this site?"
+                  confirmLabel="Remove"
+                  cancelLabel="Cancel"
                   onConfirm={() => handleRemove(site.url)}
-                  okText="Remove"
-                  cancelText="Cancel"
                 >
                   <Button
-                    type="text"
-                    size="small"
-                    danger
-                    icon={<Trash2 size={13} />}
+                    actionId={`web-search.remove-button-${site.url}`}
+                    emphasis="quiet"
+                    tone="danger"
+                    density="compact"
+                    leading={<Trash2 size={13} />}
                     title="Remove"
+                    aria-label={`Remove ${site.name}`}
                   />
                 </Popconfirm>
-              </Flexbox>
-            </Flexbox>
+              </Flex>
+            </Flex>
 
             {/* Tags */}
             {site.tags && site.tags.length > 0 && (
-              <Flexbox horizontal gap={4} style={{ paddingLeft: 26 }}>
+              <Flex direction="row" gap={4} style={{ paddingLeft: 26 }}>
                 {site.tags.map((tag) => (
-                  <Tag key={tag} style={{ fontSize: 11, margin: 0 }}>{tag}</Tag>
+                  <Tag key={tag} style={{ fontSize: 11 }}>{tag}</Tag>
                 ))}
-              </Flexbox>
+              </Flex>
             )}
 
             {/* Last crawl info */}
             {site.last_crawl && (
-              <Text type="secondary" style={{ fontSize: 11, paddingLeft: 26 }}>
+              <Text tone="secondary" style={{ fontSize: 11, paddingLeft: 26 }}>
                 Last crawled: {new Date(site.last_crawl).toLocaleString()}
               </Text>
             )}
-          </Flexbox>
+          </Flex>
         ))}
-      </Flexbox>
+      </Flex>
 
       {sites.length === 0 && (
-        <Flexbox align="center" justify="center" gap={8} style={{ padding: 40 }}>
-          <Globe size={32} style={{ color: token.colorTextQuaternary }} />
-          <Text type="secondary">No portal sites configured</Text>
-          <Text type="secondary" style={{ fontSize: 12 }}>
+        <Empty
+          icon={<Globe size={32} style={{ color: 'var(--pt-muted)' }} />}
+          description="No portal sites configured"
+          style={{ padding: 40 }}
+        >
+          <Text tone="secondary" style={{ fontSize: 12 }}>
             Add sites above to start researching
           </Text>
-        </Flexbox>
+        </Empty>
       )}
-    </Flexbox>
+    </Flex>
   );
 }

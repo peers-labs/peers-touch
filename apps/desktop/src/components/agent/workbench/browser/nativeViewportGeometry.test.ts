@@ -77,10 +77,10 @@ describe('native viewport lifetime and occlusion', () => {
     dispose();
   });
 
-  it('hides the native page for the existing antd deletion dialog', async () => {
+  it('hides the native page for the peers-ui deletion dialog', async () => {
     const f = fixture();
     const dispose = observeNativeViewport(f.element, { sessionId: 'session', tabId: 'tab' }, f.host);
-    f.overlays.push({ selector: '.ant-modal-wrap', getClientRects: () => [f.rect],
+    f.overlays.push({ selector: '.pt-overlay:not(.pt-tooltip)', getClientRects: () => [f.rect],
       classList: { contains: () => false }, getBoundingClientRect: () => f.rect });
     await vi.advanceTimersByTimeAsync(1000);
     expect(f.host.bounds.mock.lastCall?.[0].bounds.occluded).toBe(true);

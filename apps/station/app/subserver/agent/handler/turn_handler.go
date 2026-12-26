@@ -762,6 +762,7 @@ func (h *TurnHandlers) turnConfigFromRequest(
 		ExecutionSelection:        req.GetExecutionSelection(),
 		Effort:                    req.GetEffort(),
 		ThinkingMode:              domain.ThinkingMode(req.GetThinkingMode()),
+		PermissionMode:            service.NormalizePermissionMode(req.GetPermissionMode()),
 		ClientCapabilitySessionID: req.GetClientCapabilitySessionId(),
 		RequestedBudgetJSON:       requestedBudgetJSON,
 		Attachments:               req.GetAttachments(),

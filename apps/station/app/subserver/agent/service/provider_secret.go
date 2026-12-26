@@ -107,7 +107,8 @@ func providerCredentialReady(provider *persistence.AgentProvider) bool {
 	if strings.HasPrefix(provider.Protocol, "plugin:") {
 		return true
 	}
-	return state.Source.Kind == "api_key" || state.Source.Kind == "bearer"
+	return state.Source.Kind == "api_key" || state.Source.Kind == "bearer" ||
+		state.Source.Kind == providerv1.CredentialKindTLSClient
 }
 
 // ErrProviderCredentialExpired marks a stored source credential whose expiry

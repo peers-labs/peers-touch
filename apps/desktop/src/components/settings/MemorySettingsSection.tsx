@@ -7,12 +7,12 @@ import {
   DataTable,
   Dialog,
   Empty,
-  Flex,
   Icon,
   IconButton,
   Pagination,
   Segmented,
   Select,
+  LoadingLine,
   Spin,
   Tag,
   Text,
@@ -483,9 +483,7 @@ function BrowseTab({ onDelete, onMutate }: { onDelete: () => void; onMutate: () 
       </div>
 
       {loading ? (
-        <Flex align="center" justify="center" className="sc-memory__loading">
-          <Spin active size="large" />
-        </Flex>
+        <LoadingLine />
       ) : memories.length === 0 ? (
         <Empty description={t('memory.browse.noMemories')} />
       ) : (
@@ -645,9 +643,7 @@ function SearchTab({ mutationVersion, onMutate }: { mutationVersion: number; onM
         />
       </div>
       {loading ? (
-        <Flex align="center" justify="center" className="sc-memory__loading">
-          <Spin active size="large" />
-        </Flex>
+        <LoadingLine />
       ) : results.length === 0 && query ? (
         <Empty description={t('memory.search.noResults')} />
       ) : (
@@ -730,9 +726,7 @@ function PersonaTab() {
 
   if (loading) {
     return (
-      <Flex align="center" justify="center" className="sc-memory__loading">
-        <Spin active size="large" />
-      </Flex>
+        <LoadingLine />
     );
   }
 

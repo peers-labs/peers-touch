@@ -14,6 +14,10 @@
   overflow: hidden;
 }
 .ptc-agent-topic-rail--embedded { width: 100%; }
+/* Fill a flex-column navigation body while keeping the inline collapse dock
+   and its reserved bottom padding (unlike --embedded, which is the Drawer
+   contract and hides the dock). */
+.ptc-agent-topic-rail--fill { flex: 1 1 auto; width: 100%; }
 /* Every header mode (title/tools, batch selection, search) shares one
    reserved 34px row with identical insets, so swapping modes never pushes
    the topic list. North-star geometry: 12px leading, 8px trailing. */

@@ -107,7 +107,7 @@ test('shell tabs stay alive when the viewer closes; closing a tab tears the proc
       await sleep(1_000);
     }
   }
-  await page.click('[data-pt-primary-nav="agent"] [role="button"]');
+  await page.evaluate(() => { window.location.hash = '#/agent'; });
   await poll(page, `!!document.querySelector('[data-pt-agent-composer-input]')`, 60_000);
   await poll(
     page,

@@ -88,7 +88,6 @@ class D11FoundationAdapter:
         report = snapshot.report
         actual = json.dumps(
             {
-                "atelierAliasCount": report["atelierAliasCount"],
                 "entrypointCount": report["entrypointCount"],
                 "guardedEntrypointCount": report["guardedEntrypointCount"],
                 "knownDefectCount": report["knownDefectCount"],
@@ -210,7 +209,6 @@ class D11FoundationAdapter:
             )
         required_counts = (
             "entrypointCount",
-            "atelierAliasCount",
             "guardedEntrypointCount",
         )
         if (
@@ -283,13 +281,9 @@ class D11FoundationAdapter:
 
         route_sets = fixture.get("route_sets")
         entrypoints = fixture.get("entrypoints")
-        aliases = fixture.get("atelier_aliases")
-        tooling_only = fixture.get("tooling_only")
         if (
             not isinstance(route_sets, list)
             or not isinstance(entrypoints, list)
-            or not isinstance(aliases, dict)
-            or not isinstance(tooling_only, list)
         ):
             raise FoundationCandidateError(
                 "D11 fixture source inventory sections are malformed"
@@ -316,13 +310,6 @@ class D11FoundationAdapter:
                     guard.get("scope_source"),
                     f"entrypoints[{index}].guard.scope_source",
                 )
-        add_source(aliases.get("source"), "atelier_aliases.source")
-        for index, item in enumerate(tooling_only):
-            if not isinstance(item, dict):
-                raise FoundationCandidateError(
-                    f"D11 fixture tooling_only[{index}] must be a mapping"
-                )
-            add_source(item.get("source"), f"tooling_only[{index}].source")
         if not sources:
             raise FoundationCandidateError("D11 fixture source inventory is empty")
         return sources

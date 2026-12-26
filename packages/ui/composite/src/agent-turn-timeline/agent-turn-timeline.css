@@ -1,0 +1,194 @@
+/* Shared Agent turn process timeline, promoted from the desktop
+   sc-turn-timeline grouping and the ui-system prototype TurnTimeline.
+   Owns grouping geometry, density and the 1px category rail only; tool cards,
+   native activity rows and markdown keep their own chrome. Tokens only. */
+
+.ptc-att-timeline {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ptc-att-group {
+  min-width: 0;
+}
+
+.ptc-att-group__head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 28px;
+  padding: 2px 6px 2px 4px;
+  border: 0;
+  border-radius: var(--pt-radius-sm, 6px);
+  background: transparent;
+  color: var(--pt-secondary);
+  font-size: 13px;
+  line-height: 20px;
+  text-align: left;
+  cursor: pointer;
+  user-select: none;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.ptc-att-group__head:hover {
+  background: color-mix(in srgb, var(--pt-text) 5%, transparent);
+  color: var(--pt-text);
+}
+
+.ptc-att-group__head:focus-visible {
+  outline: 2px solid var(--pt-focus);
+  outline-offset: 1px;
+}
+
+.ptc-att-group__icon {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  color: var(--pt-muted);
+}
+
+.ptc-att-group--files .ptc-att-group__icon,
+.ptc-att-group--command .ptc-att-group__icon {
+  color: var(--pt-secondary);
+}
+
+.ptc-att-group.is-approval .ptc-att-group__icon {
+  color: var(--pt-warning, #9a5f00);
+}
+
+.ptc-att-group.is-failed .ptc-att-group__icon {
+  color: var(--pt-danger, #c0392f);
+}
+
+.ptc-att-group__label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--pt-text);
+  font-weight: 500;
+}
+
+.ptc-att-group__count {
+  flex: 0 0 auto;
+  color: var(--pt-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.ptc-att-group__stat {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 0 5px;
+  border-radius: 5px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--pt-muted);
+  background: color-mix(in srgb, var(--pt-text) 6%, transparent);
+}
+
+.ptc-att-group__stat svg {
+  flex: 0 0 auto;
+}
+
+.ptc-att-group__stat.is-running {
+  color: var(--pt-primary);
+  background: color-mix(in srgb, var(--pt-primary) 12%, transparent);
+}
+
+.ptc-att-group__stat.is-failed {
+  color: var(--pt-danger, #c0392f);
+  background: color-mix(in srgb, var(--pt-danger, #c0392f) 12%, transparent);
+}
+
+.ptc-att-group__stat.is-approval {
+  color: var(--pt-warning, #9a5f00);
+  background: color-mix(in srgb, var(--pt-warning, #9a5f00) 12%, transparent);
+}
+
+.ptc-att-group__chevron {
+  flex: 0 0 auto;
+  color: var(--pt-muted);
+  transition: transform 160ms ease;
+}
+
+.ptc-att-group:not(.is-collapsed) .ptc-att-group__chevron {
+  transform: rotate(90deg);
+}
+
+.ptc-att-group__body {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 2px 0 2px 10px;
+  padding: 2px 0 2px 14px;
+}
+
+.ptc-att-group__rail {
+  position: absolute;
+  left: 4px;
+  top: 4px;
+  bottom: 4px;
+  width: 1px;
+  background: var(--pt-border);
+  pointer-events: none;
+  transition: background-color 140ms ease;
+}
+
+.ptc-att-group:hover .ptc-att-group__rail,
+.ptc-att-group__head:hover + .ptc-att-group__body .ptc-att-group__rail,
+.ptc-att-group:not(.is-collapsed) .ptc-att-group__rail {
+  background: var(--pt-secondary);
+}
+
+.ptc-att-group.is-collapsed .ptc-att-group__body {
+  display: none;
+}
+
+.ptc-att-group__rows {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ptc-att-group__rows > li {
+  min-width: 0;
+}
+
+.ptc-att-spin {
+  animation: ptc-att-spin 1s linear infinite;
+}
+
+@keyframes ptc-att-spin {
+  to { transform: rotate(360deg); }
+}
+
+/* App tool cards keep their own chrome; avoid doubling the row gap. */
+.ptc-att-timeline .sc-tool-card {
+  margin-block-end: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ptc-att-group__head,
+  .ptc-att-group__chevron,
+  .ptc-att-group__rail,
+  .ptc-att-spin {
+    transition: none;
+    animation: none;
+  }
+}

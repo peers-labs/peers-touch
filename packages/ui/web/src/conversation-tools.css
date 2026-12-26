@@ -1,8 +1,17 @@
-/* Resting rail: a deliberately sheer frosted pill. It floats over transcript
+/* Resting rail: when idle it collapses to a deliberately sheer, slightly
+   thick vertical line; it expands into the frosted pill on hover, keyboard
+   focus within, or while the search drawer is open. It floats over transcript
    rows and user bubbles, so the covered content must stay partially readable
    through the fill. Derived from the theme glass token (works in both light and
    dark) but stepped down in alpha and blur versus a normal raised card. */
-.pt-conversation-tools{position:absolute;top:var(--pt-space-md);right:var(--pt-space-md);z-index:20;display:flex;flex-direction:column;align-items:center;gap:var(--pt-space-xxs);padding:var(--pt-space-xxs);border:1px solid var(--pt-glass-border,var(--pt-border));border-radius:var(--pt-radius-lg);background:color-mix(in srgb,var(--pt-glass-surface,var(--pt-raised,#ffffff)) 60%,transparent);box-shadow:var(--pt-shadow-soft);-webkit-backdrop-filter:blur(15px) saturate(1.28);backdrop-filter:blur(15px) saturate(1.28);transition:background-color var(--pt-motion-fast,140ms) var(--pt-motion-out,ease-out)}
+.pt-conversation-tools{position:absolute;top:var(--pt-space-md);right:var(--pt-space-md);z-index:20;display:flex;flex-direction:column;align-items:center;gap:var(--pt-space-xxs);padding:var(--pt-space-xxs);border:1px solid var(--pt-glass-border,var(--pt-border));border-radius:999px;background:color-mix(in srgb,var(--pt-glass-surface,var(--pt-raised,#ffffff)) 60%,transparent);box-shadow:var(--pt-shadow-soft);-webkit-backdrop-filter:blur(15px) saturate(1.28);backdrop-filter:blur(15px) saturate(1.28);width:8px;overflow:hidden;transition:width var(--pt-motion-fast,140ms) var(--pt-motion-out,ease-out),border-radius var(--pt-motion-fast,140ms) var(--pt-motion-out,ease-out),background-color var(--pt-motion-fast,140ms) var(--pt-motion-out,ease-out)}
+.pt-conversation-tools:hover,.pt-conversation-tools:focus-within,.pt-conversation-tools[data-search-open='true']{width:38px;border-radius:var(--pt-radius-lg)}
+/* Icon clusters fade in only while expanded; they stay focusable so keyboard
+   Tab itself triggers :focus-within expansion. */
+.pt-conversation-tools>*{opacity:0;pointer-events:none;transition:opacity var(--pt-motion-fast,140ms) var(--pt-motion-out,ease-out)}
+.pt-conversation-tools:hover>*,
+.pt-conversation-tools:focus-within>*,
+.pt-conversation-tools[data-search-open='true']>*{opacity:1;pointer-events:auto}
 /* While the transcript is actively scrolling beneath the floating rail, step
    the fill up slightly so moving text stays legible; it remains translucent.
    The activity attribute is owned by ScrollArea/global scroll controller. */

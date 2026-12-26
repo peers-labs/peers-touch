@@ -4,7 +4,7 @@ import { PAGE_WIDTH_TIERS, type PageWidthTier } from '../../layout/pageWidth';
 /**
  * North-star settings layout primitives.
  *
- * The shared settings skeleton owns no antd/lobehub chrome anymore: geometry
+ * The shared settings skeleton owns no external-library chrome: geometry
  * and tonal steps come from @peers-touch/ui tokens via the sc-settings-*
  * classes in ui/northstar.css, matching the prototype grouped-card grammar
  * (white cards on the paper floor, plain-text titles, hairlines inside the

@@ -1,10 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Flexbox } from 'react-layout-kit';
 import { WindowDragRegion } from '../components/shell/WindowDragRegion';
-import { Button, Tag } from '@lobehub/ui';
-import { Empty, Input, Select, theme } from 'antd';
+import {
+  Button,
+  Empty,
+  Flex,
+  Select,
+  Tag,
+  TextArea,
+  TextField,
+} from '@peers-touch/ui';
 import {
   Activity,
   ArrowLeft,
@@ -204,7 +210,6 @@ function desktopExecutorPrompt(
 
 export function AgentCanvasPage({ onBack, onCreateAgent }: AgentCanvasPageProps) {
   const { t } = useTranslation('agent');
-  const { token } = theme.useToken();
   const agents = useAgentStore(s => s.agents);
   const loadAgents = useAgentStore(s => s.loadAgents);
   const [nodes, setNodes] = useState<CanvasNode[]>([]);
@@ -712,8 +717,8 @@ export function AgentCanvasPage({ onBack, onCreateAgent }: AgentCanvasPageProps)
         height: '100%',
         minWidth: 0,
         display: 'flex',
-        background: token.colorBgLayout,
-        color: token.colorText,
+        background: 'var(--pt-frame)',
+        color: 'var(--pt-text)',
         overflow: 'hidden',
       }}
     >
@@ -723,39 +728,40 @@ export function AgentCanvasPage({ onBack, onCreateAgent }: AgentCanvasPageProps)
             flexShrink: 0,
             minHeight: 86,
             padding: '16px 22px',
-            borderBottom: `1px solid ${token.colorBorderSecondary}`,
-            background: 'rgba(255, 255, 255, 0.82)',
+            borderBottom: `1px solid var(--pt-border)`,
+            background: 'var(--pt-surface)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
             gap: 16,
           }}
         >
-          <Flexbox horizontal align="center" gap={12} style={{ minWidth: 0 }}>
+          <Flex direction="row" align="center" gap={12} style={{ minWidth: 0 }}>
             <Button
-              size="small"
-              icon={<ArrowLeft size={15} />}
-              onClick={onBack}
+              actionId="canvas.back"
+              density="compact"
+              leading={<ArrowLeft size={15} />}
+              onActivate={onBack}
               title={t('agent.canvas.back')}
               aria-label={t('agent.canvas.back')}
               style={{ width: 32, height: 32, padding: 0 }}
             />
-            <Flexbox gap={2} style={{ minWidth: 0 }}>
-              <span style={{ fontSize: 11, fontWeight: 750, color: token.colorTextTertiary, textTransform: 'uppercase', letterSpacing: 0.4 }}>
+            <Flex gap={2} style={{ minWidth: 0 }}>
+              <span style={{ fontSize: 11, fontWeight: 750, color: 'var(--pt-muted)', textTransform: 'uppercase', letterSpacing: 0.4 }}>
                 {t('agent.canvas.eyebrow')}
               </span>
-              <span style={{ fontSize: 22, fontWeight: 850, color: token.colorText, letterSpacing: -0.4 }}>
+              <span style={{ fontSize: 22, fontWeight: 850, color: 'var(--pt-text)', letterSpacing: -0.4 }}>
                 {t('agent.canvas.title')}
               </span>
-              <span style={{ fontSize: 12, color: token.colorTextSecondary }}>
+              <span style={{ fontSize: 12, color: 'var(--pt-secondary)' }}>
                 {t('agent.canvas.subtitle')}
               </span>
-            </Flexbox>
-          </Flexbox>
-          <Flexbox horizontal align="center" gap={8} style={{ flexShrink: 0 }}>
-            <Tag color="purple" style={{ margin: 0 }}>{engineLabel}</Tag>
-            <Tag color="green" style={{ margin: 0 }}>{t('agent.canvas.goalKeeperEnabled')}</Tag>
-          </Flexbox>
+            </Flex>
+          </Flex>
+          <Flex direction="row" align="center" gap={8} style={{ flexShrink: 0 }}>
+            <Tag tone="info" style={{ margin: 0 }}>{engineLabel}</Tag>
+            <Tag tone="success" style={{ margin: 0 }}>{t('agent.canvas.goalKeeperEnabled')}</Tag>
+          </Flex>
         </header></WindowDragRegion>
 
         <section
@@ -773,9 +779,9 @@ export function AgentCanvasPage({ onBack, onCreateAgent }: AgentCanvasPageProps)
             style={{
               minHeight: 0,
               borderRadius: 22,
-              border: `1px solid ${token.colorBorderSecondary}`,
-              background: 'rgba(255,255,255,0.92)',
-              boxShadow: '0 18px 48px rgba(15, 23, 42, 0.06)',
+              border: `1px solid var(--pt-border)`,
+              background: 'var(--pt-surface)',
+              boxShadow: 'var(--pt-shadow-float)',
               display: 'flex',
               flexDirection: 'column',
               overflow: 'hidden',
@@ -784,33 +790,36 @@ export function AgentCanvasPage({ onBack, onCreateAgent }: AgentCanvasPageProps)
           >
             {libraryOpen ? (
               <>
-            <Flexbox horizontal align="center" justify="space-between" gap={12} style={{ padding: 14, borderBottom: `1px solid ${token.colorBorderSecondary}` }}>
-              <Flexbox gap={2} style={{ minWidth: 0 }}>
-                <span style={{ fontSize: 14, fontWeight: 800, color: token.colorText }}>{t('agent.canvas.library')}</span>
-                <span style={{ fontSize: 11, color: token.colorTextTertiary }}>{t('agent.canvas.libraryHint')}</span>
-              </Flexbox>
-              <Flexbox horizontal gap={6} style={{ flexShrink: 0 }}>
+            <Flex direction="row" align="center" justify="space-between" gap={12} style={{ padding: 14, borderBottom: `1px solid var(--pt-border)` }}>
+              <Flex gap={2} style={{ minWidth: 0 }}>
+                <span style={{ fontSize: 14, fontWeight: 800, color: 'var(--pt-text)' }}>{t('agent.canvas.library')}</span>
+                <span style={{ fontSize: 11, color: 'var(--pt-muted)' }}>{t('agent.canvas.libraryHint')}</span>
+              </Flex>
+              <Flex direction="row" gap={6} style={{ flexShrink: 0 }}>
                 <Button
+                  actionId="canvas.create-agent"
                   data-pt-agent-create
-                  disabled={isRunning}
-                  icon={<Plus size={14} />}
-                  size="small"
+                  availability={isRunning ? { kind: 'disabled', reason: t('agent.canvas.status.running') } : undefined}
+                  leading={<Plus size={14} />}
+                  density="compact"
                   title={t('agent.sidebar.createAgent')}
-                  onClick={handleCreateAgent}
+                  onActivate={handleCreateAgent}
                 />
-                <Button size="small" icon={<PanelLeftClose size={14} />} onClick={() => setLibraryOpen(false)} title={t('agent.canvas.collapseLibrary')} />
-              </Flexbox>
-            </Flexbox>
+                <Button actionId="canvas.collapse-library" density="compact" leading={<PanelLeftClose size={14} />} onActivate={() => setLibraryOpen(false)} title={t('agent.canvas.collapseLibrary')} />
+              </Flex>
+            </Flex>
             <div style={{ padding: '12px 12px 8px' }}>
-              <Input
+              <TextField
+                appearance="search"
+                density="compact"
+                leading={<Search size={14} color={'var(--pt-muted)'} />}
                 value={agentSearch}
-                onChange={(event) => setAgentSearch(event.target.value)}
-                prefix={<Search size={14} color={token.colorTextQuaternary} />}
+                onValueChange={setAgentSearch}
                 placeholder={t('agent.sidebar.searchAgents')}
                 style={{ height: 36, borderRadius: 10 }}
               />
             </div>
-            <Flexbox gap={8} style={{ flex: 1, minHeight: 0, overflow: 'auto', padding: '0 12px 12px' }}>
+            <Flex gap={8} style={{ flex: 1, minHeight: 0, overflow: 'auto', padding: '0 12px 12px' }}>
               {visibleAgents.map((agent) => {
                 const selected = nodes.some((node) => node.agent.id === agent.id);
                 return (
@@ -827,9 +836,9 @@ export function AgentCanvasPage({ onBack, onCreateAgent }: AgentCanvasPageProps)
                       minHeight: 58,
                       padding: '9px 10px',
                       borderRadius: 14,
-                      border: `1px solid ${selected ? token.colorPrimaryBorder : token.colorBorderSecondary}`,
-                      background: selected ? token.colorPrimaryBg : token.colorBgContainer,
-                      color: token.colorText,
+                      border: `1px solid ${selected ? 'var(--pt-primary)' : 'var(--pt-border)'}`,
+                      background: selected ? 'var(--pt-primary-subtle)' : 'var(--pt-surface)',
+                      color: 'var(--pt-text)',
                       cursor: isRunning ? 'not-allowed' : 'pointer',
                       textAlign: 'left',
                     }}
@@ -839,19 +848,19 @@ export function AgentCanvasPage({ onBack, onCreateAgent }: AgentCanvasPageProps)
                       <span style={{ display: 'block', fontSize: 13, fontWeight: 750, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                         {agent.title || agent.name}
                       </span>
-                      <span style={{ display: 'block', fontSize: 11, color: token.colorTextTertiary, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      <span style={{ display: 'block', fontSize: 11, color: 'var(--pt-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                         {agent.description || t('agent.canvas.agentFallback')}
                       </span>
                     </span>
-                    <Plus size={14} color={token.colorTextTertiary} />
+                    <Plus size={14} color={'var(--pt-muted)'} />
                   </button>
                 );
               })}
-              {visibleAgents.length === 0 && <Empty description={t('agent.sidebar.noMatchingAgents')} image={Empty.PRESENTED_IMAGE_SIMPLE} />}
-            </Flexbox>
-            <div style={{ padding: 12, borderTop: `1px solid ${token.colorBorderSecondary}` }}>
-              <div style={{ marginBottom: 8, fontSize: 13, fontWeight: 800, color: token.colorText }}>{t('agent.canvas.templates')}</div>
-              <Flexbox gap={6}>
+              {visibleAgents.length === 0 && <Empty description={t('agent.sidebar.noMatchingAgents')} />}
+            </Flex>
+            <div style={{ padding: 12, borderTop: `1px solid var(--pt-border)` }}>
+              <div style={{ marginBottom: 8, fontSize: 13, fontWeight: 800, color: 'var(--pt-text)' }}>{t('agent.canvas.templates')}</div>
+              <Flex gap={6}>
                 {canvasTemplates.map((template) => (
                   <button
                     key={template.id}
@@ -866,27 +875,27 @@ export function AgentCanvasPage({ onBack, onCreateAgent }: AgentCanvasPageProps)
                       padding: '9px 10px',
                       border: 0,
                       borderRadius: 12,
-                      background: token.colorFillQuaternary,
-                      color: token.colorText,
+                      background: 'var(--pt-subtle)',
+                      color: 'var(--pt-text)',
                       cursor: isRunning ? 'not-allowed' : 'pointer',
                       textAlign: 'left',
                     }}
                   >
                     <span style={{ flex: 1, minWidth: 0 }}>
                       <span style={{ display: 'block', fontSize: 12, fontWeight: 800 }}>{template.title}</span>
-                      <span style={{ display: 'block', fontSize: 11, color: token.colorTextTertiary, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{template.description}</span>
+                      <span style={{ display: 'block', fontSize: 11, color: 'var(--pt-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{template.description}</span>
                     </span>
-                    <ChevronRight size={14} color={token.colorTextTertiary} />
+                    <ChevronRight size={14} color={'var(--pt-muted)'} />
                   </button>
                 ))}
-              </Flexbox>
+              </Flex>
             </div>
               </>
             ) : (
-              <Flexbox align="center" gap={10} style={{ height: '100%', padding: '12px 0' }}>
-                <Button size="small" icon={<PanelLeftOpen size={14} />} onClick={() => setLibraryOpen(true)} title={t('agent.canvas.expandLibrary')} />
-                <span style={{ width: 26, height: 1, background: token.colorBorderSecondary }} />
-                <Flexbox align="center" gap={8} style={{ flex: 1, minHeight: 0, overflow: 'auto' }}>
+              <Flex align="center" gap={10} style={{ height: '100%', padding: '12px 0' }}>
+                <Button actionId="canvas.expand-library" density="compact" leading={<PanelLeftOpen size={14} />} onActivate={() => setLibraryOpen(true)} title={t('agent.canvas.expandLibrary')} />
+                <span style={{ width: 26, height: 1, background: 'var(--pt-border)' }} />
+                <Flex align="center" gap={8} style={{ flex: 1, minHeight: 0, overflow: 'auto' }}>
                   {visibleAgents.map((agent) => {
                     const selected = nodes.some((node) => node.agent.id === agent.id);
                     return (
@@ -901,7 +910,7 @@ export function AgentCanvasPage({ onBack, onCreateAgent }: AgentCanvasPageProps)
                           height: 38,
                           borderRadius: 12,
                           border: 0,
-                          background: selected ? token.colorPrimaryBg : 'transparent',
+                          background: selected ? 'var(--pt-primary-subtle)' : 'transparent',
                           display: 'flex',
                           alignItems: 'center',
                           justifyContent: 'center',
@@ -912,8 +921,8 @@ export function AgentCanvasPage({ onBack, onCreateAgent }: AgentCanvasPageProps)
                       </button>
                     );
                   })}
-                </Flexbox>
-              </Flexbox>
+                </Flex>
+              </Flex>
             )}
           </aside>
 
@@ -923,23 +932,24 @@ export function AgentCanvasPage({ onBack, onCreateAgent }: AgentCanvasPageProps)
                 flexShrink: 0,
                 padding: '14px 16px',
                 borderRadius: '22px 22px 0 0',
-                border: `1px solid ${token.colorBorderSecondary}`,
+                border: `1px solid var(--pt-border)`,
                 borderBottom: 0,
-                background: 'rgba(255,255,255,0.92)',
+                background: 'var(--pt-surface)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'space-between',
                 gap: 12,
               }}
             >
-              <Flexbox gap={2}>
-                <span style={{ fontSize: 14, fontWeight: 800, color: token.colorText }}>{t('agent.canvas.boardTitle')}</span>
-                <span style={{ fontSize: 12, color: token.colorTextTertiary }}>{t('agent.canvas.boardHint')}</span>
-              </Flexbox>
+              <Flex gap={2}>
+                <span style={{ fontSize: 14, fontWeight: 800, color: 'var(--pt-text)' }}>{t('agent.canvas.boardTitle')}</span>
+                <span style={{ fontSize: 12, color: 'var(--pt-muted)' }}>{t('agent.canvas.boardHint')}</span>
+              </Flex>
               <Button
-                size="small"
-                icon={<RotateCcw size={14} />}
-                onClick={resetCanvas}
+                actionId="canvas.reset"
+                density="compact"
+                leading={<RotateCcw size={14} />}
+                onActivate={resetCanvas}
                 title={t('agent.canvas.reset')}
                 aria-label={t('agent.canvas.reset')}
                 style={{ width: 32, height: 32, padding: 0 }}
@@ -951,30 +961,30 @@ export function AgentCanvasPage({ onBack, onCreateAgent }: AgentCanvasPageProps)
                 minHeight: 220,
                 overflow: 'auto',
                 padding: 16,
-                border: `1px solid ${token.colorBorderSecondary}`,
+                border: `1px solid var(--pt-border)`,
                 borderBottom: 0,
-                background: 'rgba(255,255,255,0.68)',
+                background: 'var(--pt-canvas)',
               }}
             >
               {nodes.length === 0 ? (
-                <Flexbox align="center" justify="center" gap={10} style={{ height: '100%', minHeight: 240, color: token.colorTextTertiary, textAlign: 'center' }}>
+                <Flex align="center" justify="center" gap={10} style={{ height: '100%', minHeight: 240, color: 'var(--pt-muted)', textAlign: 'center' }}>
                   <MousePointer2 size={28} />
-                  <span style={{ maxWidth: 360, fontSize: 15, fontWeight: 750, color: token.colorTextSecondary }}>{t('agent.canvas.emptyTitle')}</span>
+                  <span style={{ maxWidth: 360, fontSize: 15, fontWeight: 750, color: 'var(--pt-secondary)' }}>{t('agent.canvas.emptyTitle')}</span>
                   <span style={{ maxWidth: 360, fontSize: 12 }}>{t('agent.canvas.empty')}</span>
-                </Flexbox>
+                </Flex>
               ) : (
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: 14 }}>
                   {nodes.map((node, index) => {
                     const selected = selectedNodeId === node.id;
                     const statusStyle = node.status === 'completed'
-                      ? { color: token.colorSuccessText, background: token.colorSuccessBg }
+                      ? { color: 'var(--pt-success)', background: 'var(--pt-success-subtle)' }
                       : node.status === 'running'
-                        ? { color: token.colorPrimaryText, background: token.colorPrimaryBg }
+                        ? { color: 'var(--pt-primary)', background: 'var(--pt-primary-subtle)' }
                         : node.status === 'failed'
-                          ? { color: token.colorErrorText, background: token.colorErrorBg }
+                          ? { color: 'var(--pt-danger)', background: 'var(--pt-danger-subtle)' }
                           : node.status === 'cancelled'
-                            ? { color: token.colorWarningText, background: token.colorWarningBg }
-                            : { color: token.colorTextSecondary, background: token.colorFillQuaternary };
+                            ? { color: 'var(--pt-warning)', background: 'var(--pt-warning-subtle)' }
+                            : { color: 'var(--pt-secondary)', background: 'var(--pt-subtle)' };
                     return (
                       <div
                         key={node.id}
@@ -990,26 +1000,26 @@ export function AgentCanvasPage({ onBack, onCreateAgent }: AgentCanvasPageProps)
                         style={{
                           minHeight: 140,
                           borderRadius: 18,
-                          border: `1px solid ${selected ? token.colorPrimaryBorder : token.colorBorderSecondary}`,
-                          background: selected ? token.colorPrimaryBg : token.colorBgContainer,
+                          border: `1px solid ${selected ? 'var(--pt-primary)' : 'var(--pt-border)'}`,
+                          background: selected ? 'var(--pt-primary-subtle)' : 'var(--pt-surface)',
                           padding: 14,
                           textAlign: 'left',
                           cursor: 'pointer',
-                          boxShadow: selected ? '0 14px 34px rgba(15, 23, 42, 0.08)' : '0 10px 28px rgba(15, 23, 42, 0.05)',
+                          boxShadow: selected ? 'var(--pt-shadow-float)' : 'var(--pt-shadow-soft)',
                         }}
                       >
-                        <Flexbox horizontal align="center" justify="space-between" gap={10}>
-                          <Flexbox horizontal align="center" gap={10} style={{ minWidth: 0 }}>
+                        <Flex direction="row" align="center" justify="space-between" gap={10}>
+                          <Flex direction="row" align="center" gap={10} style={{ minWidth: 0 }}>
                             <AgentIconTile agent={node.agent} size={38} selected={selected} />
-                            <Flexbox style={{ minWidth: 0 }}>
-                              <span style={{ fontSize: 11, fontWeight: 700, color: token.colorTextTertiary }}>
+                            <Flex style={{ minWidth: 0 }}>
+                              <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--pt-muted)' }}>
                                 {node.role === 'synthesizer' ? t('agent.canvas.synthesizer') : t('agent.canvas.agentIndex', { index: index + 1 })}
                               </span>
-                              <span style={{ fontSize: 14, fontWeight: 800, color: token.colorText, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                              <span style={{ fontSize: 14, fontWeight: 800, color: 'var(--pt-text)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                                 {node.agent.title || node.agent.name}
                               </span>
-                            </Flexbox>
-                          </Flexbox>
+                            </Flex>
+                          </Flex>
                           <button
                             type="button"
                             title={t('agent.canvas.removeNode')}
@@ -1023,8 +1033,8 @@ export function AgentCanvasPage({ onBack, onCreateAgent }: AgentCanvasPageProps)
                               height: 26,
                               border: 0,
                               borderRadius: 9,
-                              background: token.colorFillQuaternary,
-                              color: token.colorTextSecondary,
+                              background: 'var(--pt-subtle)',
+                              color: 'var(--pt-secondary)',
                               display: 'flex',
                               alignItems: 'center',
                               justifyContent: 'center',
@@ -1034,11 +1044,11 @@ export function AgentCanvasPage({ onBack, onCreateAgent }: AgentCanvasPageProps)
                           >
                             <Trash2 size={13} />
                           </button>
-                        </Flexbox>
+                        </Flex>
                         <span style={{ ...statusStyle, display: 'inline-flex', marginTop: 12, borderRadius: 999, padding: '4px 8px', fontSize: 11, fontWeight: 750 }}>
                           {t(`agent.canvas.status.${node.status}`)}
                         </span>
-                        <p style={{ margin: '10px 0 0', fontSize: 12, lineHeight: 1.5, color: token.colorTextSecondary }}>
+                        <p style={{ margin: '10px 0 0', fontSize: 12, lineHeight: 1.5, color: 'var(--pt-secondary)' }}>
                           {node.agent.description || t('agent.canvas.agentFallback')}
                         </p>
                       </div>
@@ -1052,152 +1062,171 @@ export function AgentCanvasPage({ onBack, onCreateAgent }: AgentCanvasPageProps)
                 flexShrink: 0,
                 padding: 16,
                 borderRadius: '0 0 22px 22px',
-                border: `1px solid ${token.colorBorderSecondary}`,
-                background: 'rgba(255,255,255,0.92)',
+                border: `1px solid var(--pt-border)`,
+                background: 'var(--pt-surface)',
               }}
             >
-              <Flexbox horizontal align="center" justify="space-between" gap={12} style={{ marginBottom: 10 }}>
-                <Flexbox gap={2}>
-                  <span style={{ fontSize: 14, fontWeight: 800, color: token.colorText }}>{t('agent.canvas.promptTitle')}</span>
-                  <span style={{ fontSize: 12, color: token.colorTextTertiary }}>{t('agent.canvas.promptHint')}</span>
-                </Flexbox>
-                <Button size="small" icon={<Sparkles size={14} />} onClick={fillExamplePrompt} disabled={isRunning}>
+              <Flex direction="row" align="center" justify="space-between" gap={12} style={{ marginBottom: 10 }}>
+                <Flex gap={2}>
+                  <span style={{ fontSize: 14, fontWeight: 800, color: 'var(--pt-text)' }}>{t('agent.canvas.promptTitle')}</span>
+                  <span style={{ fontSize: 12, color: 'var(--pt-muted)' }}>{t('agent.canvas.promptHint')}</span>
+                </Flex>
+                <Button
+                  actionId="canvas.fill-example"
+                  density="compact"
+                  leading={<Sparkles size={14} />}
+                  onActivate={fillExamplePrompt}
+                  availability={isRunning ? { kind: 'disabled', reason: t('agent.canvas.status.running') } : undefined}
+                >
                   {t('agent.canvas.fillExample')}
                 </Button>
-              </Flexbox>
-              <Input.TextArea
+              </Flex>
+              <TextArea
                 value={prompt}
-                onChange={(event) => {
-                  setPrompt(event.target.value);
-                  setRunState(event.target.value.trim() && nodes.length > 0 ? 'matched' : 'idle');
+                onValueChange={(value) => {
+                  setPrompt(value);
+                  setRunState(value.trim() && nodes.length > 0 ? 'matched' : 'idle');
                 }}
                 placeholder={t('agent.canvas.promptPlaceholder')}
                 disabled={isRunning}
-                autoSize={{ minRows: 4, maxRows: 7 }}
+                autoGrow
+                minimumRows={4}
+                maximumRows={7}
                 style={{ borderRadius: 16, padding: 12, boxShadow: 'none' }}
               />
             </div>
           </section>
 
           <aside style={{ minHeight: 0, overflow: 'auto', display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <section style={{ padding: 14, borderRadius: 20, border: `1px solid ${token.colorBorderSecondary}`, background: 'rgba(255,255,255,0.92)', boxShadow: '0 18px 48px rgba(15, 23, 42, 0.06)' }}>
-              <Flexbox horizontal align="center" gap={8} style={{ marginBottom: 12 }}>
-                <Layers3 size={16} color={token.colorPrimary} />
-                <span style={{ fontSize: 14, fontWeight: 800, color: token.colorText }}>{t('agent.canvas.engineTitle')}</span>
-              </Flexbox>
-              <Flexbox gap={8}>
+            <section style={{ padding: 14, borderRadius: 20, border: `1px solid var(--pt-border)`, background: 'var(--pt-surface)', boxShadow: 'var(--pt-shadow-float)' }}>
+              <Flex direction="row" align="center" gap={8} style={{ marginBottom: 12 }}>
+                <Layers3 size={16} color={'var(--pt-primary)'} />
+                <span style={{ fontSize: 14, fontWeight: 800, color: 'var(--pt-text)' }}>{t('agent.canvas.engineTitle')}</span>
+              </Flex>
+              <Flex gap={8}>
                 <InfoRow icon={<Layers3 size={14} />} label={t('agent.canvas.matchedEngine')} value={engineLabel} />
                 <InfoRow icon={<Bot size={14} />} label={t('agent.canvas.nodeCount')} value={String(nodes.length)} />
                 <InfoRow icon={<CircleStop size={14} />} label={t('agent.canvas.runState')} value={t(`agent.canvas.status.${runState}`)} />
-              </Flexbox>
-              <Flexbox gap={6} style={{ marginTop: 12 }}>
-                <span style={{ fontSize: 12, fontWeight: 750, color: token.colorTextSecondary }}>
+              </Flex>
+              <Flex gap={6} style={{ marginTop: 12 }}>
+                <span style={{ fontSize: 12, fontWeight: 750, color: 'var(--pt-secondary)' }}>
                   {t('agent.canvas.timeBudget')}
                 </span>
-                <Select
-                  size="small"
+                <Select<number>
+                  density="compact"
                   value={budgetTimeMs}
                   disabled={isRunning}
                   options={budgetOptions}
-                  onChange={(value) => setBudgetTimeMs(value)}
+                  onValueChange={(value) => setBudgetTimeMs(typeof value === 'number' ? value : 0)}
                   style={{ width: '100%' }}
                 />
-                <span style={{ fontSize: 11, lineHeight: 1.45, color: token.colorTextTertiary }}>
+                <span style={{ fontSize: 11, lineHeight: 1.45, color: 'var(--pt-muted)' }}>
                   {t('agent.canvas.timeBudgetHint')}
                 </span>
-              </Flexbox>
-              <Flexbox gap={6} style={{ marginTop: 12 }}>
-                <span style={{ fontSize: 12, fontWeight: 750, color: token.colorTextSecondary }}>
+              </Flex>
+              <Flex gap={6} style={{ marginTop: 12 }}>
+                <span style={{ fontSize: 12, fontWeight: 750, color: 'var(--pt-secondary)' }}>
                   {t('agent.canvas.judgeAgent')}
                 </span>
-                <Select
-                  size="small"
+                <Select<string>
+                  density="compact"
                   value={selectedJudgeAgentId || undefined}
                   placeholder={t('agent.canvas.judgeAgentPlaceholder')}
                   disabled={isRunning || judgeOptions.length === 0}
                   options={judgeOptions}
-                  onChange={(value) => setJudgeAgentId(value)}
+                  onValueChange={(value) => setJudgeAgentId(typeof value === 'string' ? value : '')}
                   style={{ width: '100%' }}
                 />
-                <span style={{ fontSize: 11, lineHeight: 1.45, color: token.colorTextTertiary }}>
+                <span style={{ fontSize: 11, lineHeight: 1.45, color: 'var(--pt-muted)' }}>
                   {t('agent.canvas.judgeAgentHint')}
                 </span>
-              </Flexbox>
-              <Flexbox horizontal gap={8} style={{ marginTop: 12 }}>
+              </Flex>
+              <Flex direction="row" gap={8} style={{ marginTop: 12 }}>
                 {runState === 'running' && (
-                  <Button size="small" icon={<CircleStop size={14} />} onClick={stopCanvas}>
+                  <Button actionId="canvas.stop" density="compact" leading={<CircleStop size={14} />} onActivate={stopCanvas}>
                     {t('agent.canvas.stop')}
                   </Button>
                 )}
-                <Button size="small" type="primary" icon={<Play size={14} />} disabled={!canRun || runState === 'running'} onClick={runCanvas} style={{ flex: 1 }}>
+                <Button
+                  actionId="canvas.run"
+                  density="compact"
+                  emphasis="primary"
+                  leading={<Play size={14} />}
+                  availability={!canRun || isRunning
+                    ? { kind: 'disabled', reason: nodes.length === 0 ? t('agent.canvas.resultNoNodes') : t('agent.canvas.resultNoPrompt') }
+                    : undefined}
+                  onActivate={runCanvas}
+                  style={{ flex: 1 }}
+                >
                   {t('agent.canvas.run')}
                 </Button>
-              </Flexbox>
+              </Flex>
             </section>
 
-            <section style={{ padding: 14, borderRadius: 20, border: `1px solid ${token.colorBorderSecondary}`, background: 'rgba(255,255,255,0.92)' }}>
-              <Flexbox horizontal align="center" gap={8} style={{ marginBottom: 12 }}>
-                <Activity size={16} color={token.colorPrimary} />
-                <span style={{ fontSize: 14, fontWeight: 800, color: token.colorText }}>{t('agent.canvas.progressTitle')}</span>
-              </Flexbox>
-              <Flexbox gap={8}>
+            <section style={{ padding: 14, borderRadius: 20, border: `1px solid var(--pt-border)`, background: 'var(--pt-surface)' }}>
+              <Flex direction="row" align="center" gap={8} style={{ marginBottom: 12 }}>
+                <Activity size={16} color={'var(--pt-primary)'} />
+                <span style={{ fontSize: 14, fontWeight: 800, color: 'var(--pt-text)' }}>{t('agent.canvas.progressTitle')}</span>
+              </Flex>
+              <Flex gap={8}>
                 {nodes.length === 0 ? (
-                  <span style={{ fontSize: 12, color: token.colorTextTertiary }}>{t('agent.canvas.progressEmpty')}</span>
+                  <span style={{ fontSize: 12, color: 'var(--pt-muted)' }}>{t('agent.canvas.progressEmpty')}</span>
                 ) : nodes.map((node) => (
                   <InfoRow key={node.id} icon={<CheckCircle2 size={14} />} label={node.agent.title || node.agent.name} value={t(`agent.canvas.status.${node.status}`)} />
                 ))}
-              </Flexbox>
+              </Flex>
             </section>
 
-            <section style={{ padding: 14, borderRadius: 20, border: `1px solid ${token.colorBorderSecondary}`, background: 'rgba(255,255,255,0.92)' }}>
-              <Flexbox horizontal align="center" gap={8} style={{ marginBottom: 12 }}>
-                <Bot size={16} color={token.colorPrimary} />
-                <span style={{ fontSize: 14, fontWeight: 800, color: token.colorText }}>{selectedNode ? t('agent.canvas.nodeSettings') : t('agent.canvas.agentDetails')}</span>
-              </Flexbox>
-              <Flexbox gap={8}>
+            <section style={{ padding: 14, borderRadius: 20, border: `1px solid var(--pt-border)`, background: 'var(--pt-surface)' }}>
+              <Flex direction="row" align="center" gap={8} style={{ marginBottom: 12 }}>
+                <Bot size={16} color={'var(--pt-primary)'} />
+                <span style={{ fontSize: 14, fontWeight: 800, color: 'var(--pt-text)' }}>{selectedNode ? t('agent.canvas.nodeSettings') : t('agent.canvas.agentDetails')}</span>
+              </Flex>
+              <Flex gap={8}>
                 <InfoRow icon={<MousePointer2 size={14} />} label={t('agent.canvas.selectedNode')} value={selectedNode?.agent.title || selectedNode?.agent.name || t('agent.canvas.none')} />
                 <InfoRow icon={<Layers3 size={14} />} label={t('agent.canvas.taskId')} value={taskId || t('agent.canvas.none')} />
                 <InfoRow icon={<Layers3 size={14} />} label={t('agent.canvas.nodeId')} value={selectedNode?.id || t('agent.canvas.none')} />
                 <InfoRow icon={<Bot size={14} />} label={t('agent.canvas.turnId')} value={selectedNode?.turnId || t('agent.canvas.none')} />
                 {selectedNode?.resultSummary && (
-                  <div style={{ padding: 10, borderRadius: 12, border: `1px solid ${token.colorBorderSecondary}`, background: token.colorFillQuaternary }}>
-                    <div style={{ marginBottom: 4, fontSize: 12, fontWeight: 700, color: token.colorText }}>{t('agent.canvas.resultSummary')}</div>
-                    <div style={{ fontSize: 12, lineHeight: 1.5, color: token.colorTextSecondary }}>{formatCanvasResultSummary(selectedNode.resultSummary, t)}</div>
+                  <div style={{ padding: 10, borderRadius: 12, border: `1px solid var(--pt-border)`, background: 'var(--pt-subtle)' }}>
+                    <div style={{ marginBottom: 4, fontSize: 12, fontWeight: 700, color: 'var(--pt-text)' }}>{t('agent.canvas.resultSummary')}</div>
+                    <div style={{ fontSize: 12, lineHeight: 1.5, color: 'var(--pt-secondary)' }}>{formatCanvasResultSummary(selectedNode.resultSummary, t)}</div>
                   </div>
                 )}
                 {selectedNode && (
                   <Button
-                    size="small"
-                    icon={<Trash2 size={14} />}
-                    onClick={() => removeNode(selectedNode.id)}
-                    disabled={isRunning}
+                    actionId={`canvas.remove-node:${selectedNode.id}`}
+                    density="compact"
+                    leading={<Trash2 size={14} />}
+                    onActivate={() => removeNode(selectedNode.id)}
+                    availability={isRunning ? { kind: 'disabled', reason: t('agent.canvas.status.running') } : undefined}
                     title={t('agent.canvas.removeNode')}
                     aria-label={t('agent.canvas.removeNode')}
                     style={{ width: 32, height: 32, padding: 0 }}
                   />
                 )}
-              </Flexbox>
+              </Flex>
             </section>
 
-            <section style={{ padding: 14, borderRadius: 20, border: `1px solid ${token.colorBorderSecondary}`, background: 'rgba(255,255,255,0.92)' }}>
-              <Flexbox horizontal align="center" justify="space-between" style={{ marginBottom: 10 }}>
-                <span style={{ fontSize: 14, fontWeight: 800, color: token.colorText }}>{t('agent.canvas.resultTitle')}</span>
+            <section style={{ padding: 14, borderRadius: 20, border: `1px solid var(--pt-border)`, background: 'var(--pt-surface)' }}>
+              <Flex direction="row" align="center" justify="space-between" style={{ marginBottom: 10 }}>
+                <span style={{ fontSize: 14, fontWeight: 800, color: 'var(--pt-text)' }}>{t('agent.canvas.resultTitle')}</span>
                 <Tag style={{ margin: 0 }}>{t(`agent.canvas.status.${runState}`)}</Tag>
-              </Flexbox>
+              </Flex>
               {hasResult ? (
-                <Flexbox gap={10}>
+                <Flex gap={10}>
                   {resultCards.map((card) => (
                     <ResultCard key={card.title} title={card.title} tone={card.tone} lines={card.lines} />
                   ))}
-                </Flexbox>
+                </Flex>
               ) : (
-                <Flexbox horizontal align="center" gap={10} style={{ padding: 14, borderRadius: 16, border: `1px dashed ${token.colorBorder}`, background: token.colorFillQuaternary, color: token.colorTextSecondary }}>
+                <Flex direction="row" align="center" gap={10} style={{ padding: 14, borderRadius: 16, border: `1px dashed var(--pt-border)`, background: 'var(--pt-subtle)', color: 'var(--pt-secondary)' }}>
                   <Activity size={18} />
                   <span style={{ fontSize: 12, lineHeight: 1.5 }}>{t('agent.canvas.resultIdle')}</span>
-                </Flexbox>
+                </Flex>
               )}
               {runState === 'failed' && runError && (
-                <div style={{ marginTop: 10, fontSize: 12, color: token.colorErrorText }}>{runError}</div>
+                <div style={{ marginTop: 10, fontSize: 12, color: 'var(--pt-danger)' }}>{runError}</div>
               )}
             </section>
           </aside>
@@ -1208,13 +1237,12 @@ export function AgentCanvasPage({ onBack, onCreateAgent }: AgentCanvasPageProps)
 }
 
 function InfoRow({ icon, label, value }: { icon: ReactNode; label: string; value: string }) {
-  const { token } = theme.useToken();
   return (
-    <Flexbox horizontal align="center" gap={8} style={{ padding: 10, borderRadius: 10, border: `1px solid ${token.colorBorderSecondary}` }}>
-      <span style={{ color: token.colorTextTertiary, display: 'flex' }}>{icon}</span>
-      <span style={{ flex: 1, fontSize: 12, color: token.colorTextSecondary }}>{label}</span>
-      <span style={{ maxWidth: 150, fontSize: 12, fontWeight: 650, color: token.colorText, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{value}</span>
-    </Flexbox>
+    <Flex direction="row" align="center" gap={8} style={{ padding: 10, borderRadius: 10, border: `1px solid var(--pt-border)` }}>
+      <span style={{ color: 'var(--pt-muted)', display: 'flex' }}>{icon}</span>
+      <span style={{ flex: 1, fontSize: 12, color: 'var(--pt-secondary)' }}>{label}</span>
+      <span style={{ maxWidth: 150, fontSize: 12, fontWeight: 650, color: 'var(--pt-text)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{value}</span>
+    </Flex>
   );
 }
 
@@ -1227,13 +1255,12 @@ function ResultCard({
   tone: 'purple' | 'blue' | 'green' | 'orange' | 'red';
   lines: string[];
 }) {
-  const { token } = theme.useToken();
   const toneColor = {
-    purple: token.colorPrimary,
-    blue: token.colorInfo,
-    green: token.colorSuccess,
-    orange: token.colorWarning,
-    red: token.colorError,
+    purple: 'var(--pt-primary)',
+    blue: 'var(--pt-info)',
+    green: 'var(--pt-success)',
+    orange: 'var(--pt-warning)',
+    red: 'var(--pt-danger)',
   }[tone];
 
   return (
@@ -1242,22 +1269,22 @@ function ResultCard({
         minHeight: 150,
         padding: 14,
         borderRadius: 18,
-        border: `1px solid ${token.colorBorderSecondary}`,
-        background: token.colorBgContainer,
-        boxShadow: '0 12px 36px rgba(15, 23, 42, 0.05)',
+        border: `1px solid var(--pt-border)`,
+        background: 'var(--pt-surface)',
+        boxShadow: 'var(--pt-shadow-soft)',
       }}
     >
-      <Flexbox horizontal align="center" gap={8} style={{ marginBottom: 10 }}>
+      <Flex direction="row" align="center" gap={8} style={{ marginBottom: 10 }}>
         <span style={{ width: 8, height: 8, borderRadius: 999, background: toneColor }} />
-        <span style={{ fontSize: 13, fontWeight: 750, color: token.colorText }}>{title}</span>
-      </Flexbox>
-      <Flexbox gap={7}>
+        <span style={{ fontSize: 13, fontWeight: 750, color: 'var(--pt-text)' }}>{title}</span>
+      </Flex>
+      <Flex gap={7}>
         {lines.map((line, index) => (
-          <div key={`${title}-${index}`} style={{ fontSize: 12, lineHeight: 1.55, color: token.colorTextSecondary }}>
+          <div key={`${title}-${index}`} style={{ fontSize: 12, lineHeight: 1.55, color: 'var(--pt-secondary)' }}>
             {line}
           </div>
         ))}
-      </Flexbox>
+      </Flex>
     </div>
   );
 }

@@ -131,9 +131,23 @@ func (c ProductionConfig) NewService() (*Service, error) {
 	svc := NewService(issuer, catalog, revocation, audit, quota)
 	switch {
 	case c.Roles != nil:
+		// Explicit durable resolver (composition root / tests) wins.
 		svc.Roles = c.Roles
-	case len(c.AdminPTIDs) > 0:
-		svc.Roles = NewOwnerAllowlistResolver(c.AdminPTIDs)
+	default:
+		// The catalog is the authoritative owner roster for the reference
+		// deployment. Seed the legacy env allowlist idempotently so existing
+		// installs keep their bootstrap owners; afterwards the durable roster
+		// — including the first installer claim — is authoritative.
+		if owners, ok := catalog.(OwnerDirectory); ok {
+			for _, ptid := range c.AdminPTIDs {
+				_ = owners.AddOwner(ptid)
+			}
+		}
+		if resolver, ok := catalog.(RoleResolver); ok {
+			svc.Roles = resolver
+		} else if len(c.AdminPTIDs) > 0 {
+			svc.Roles = NewOwnerAllowlistResolver(c.AdminPTIDs)
+		}
 	}
 	return svc, nil
 }

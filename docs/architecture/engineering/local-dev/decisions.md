@@ -32,13 +32,14 @@
 | LDCP-D18 | Require committed resource-plan provenance for planner-owned leases | superseded by DWF-D46 |
 | LDCP-D19 | Retire the Peers Dev browser service and keep Workflow Snapshot read-only | accepted |
 | LDCP-D20 | Unregister environments only through coordinated Development close | superseded by DWF-D46 |
-| LDCP-D21 | Let reviewed Profiles authorize development operations and protect only the stable suffix | accepted |
+| LDCP-D21 | Let reviewed Profiles authorize development operations; terminal stable-suffix protection superseded by LDCP-D28 | accepted |
 | LDCP-D22 | Use one Desktop install orchestrator with platform adapters | accepted |
 | LDCP-D23 | Declare peer Profile resource dependencies under the existing Machine Dev owner | accepted |
 | LDCP-D24 | Reuse iOS simulators within one machine-wide capacity budget | superseded by LDCP-D26 |
 | LDCP-D25 | Recover and verify cleanup through the resource instance owner | accepted |
 | LDCP-D26 | Let users assign resource IDs per Profile, expose sharing and confirm overwrites | accepted |
 | LDCP-D27 | Discover readable resources for users and resolve IDs internally | accepted |
+| LDCP-D28 | Capability and lease own reset authority for every Profile, including stable | accepted |
 
 ## LDCP-D01: Machine Control-Plane Root
 
@@ -959,7 +960,9 @@ prevents worktree deletion from bypassing live lifecycle owners.
 
 ## LDCP-D21: Reviewed Profiles Authorize Development Operations
 
-**Status**: accepted
+**Status**: accepted (the terminal `stable`-suffix protection in this
+decision is superseded by LDCP-D28; the reviewed-Profile capability authority
+remains in force)
 **Date**: 2026-10-15
 
 ### Context
@@ -1328,3 +1331,65 @@ machine correctness independently of display names.
 Discovery and readable descriptors become required entrypoint behavior.
 Unknown or ambiguous resources remain clearly identified; no extra Profile
 schema or independent allocator is introduced.
+
+## LDCP-D28: Capability and Lease Own Reset Authority for Every Profile
+
+**Status**: accepted
+**Date**: 2026-12-24
+**Source**: user directive that allocation of a Profile at any point in a task
+authorizes full deployment/reset, including `stable`; repeated per-conversation
+authorization is incorrect
+**Supersedes the stable-suffix protection in**: LDCP-D21
+
+### Context
+
+LDCP-D21 made reviewed Profiles authoritative but retained a terminal
+`stable` suffix protection: stable Profiles defaulted to `station.connect`,
+deploy/restart required a separate user-directed binding, and reset was blocked
+with `PROFILE_RESET_PROTECTED`. The separate `env` repository AGENTS rule still
+carried the older LDCP-D09 per-conversation human grant and was injected into
+every session, so Agents re-asked for authorization even after the task had
+allocated the exact Profile. The name is not an ownership or data-safety
+boundary; the binding capability, exact scope, source identity, and OS lease
+already provide the real guards.
+
+### Decision
+
+- The canonical Profile ID never derives deploy or reset policy. Every reviewed
+  Profile, including a `stable` suffix, projects the uniform
+  `agent-resettable` value.
+- Deploy, restart, and reset are authorized by the workspace binding
+  capability (`station.deploy` / `station.reset`), the exact target or reset
+  scope, current source identity, tracked-clean remote topology, and the
+  matching OS-held lease. Allocation or binding during the task is sufficient;
+  no per-conversation human confirmation is required.
+- `PROFILE_RESET_PROTECTED`, `stable-protected`, the stable cross-Profile
+  explicit-binding check, and the name-based shell/mobile guards are removed.
+- The capability, scope, source fencing, and lease guards remain and fail
+  closed as typed control-plane errors. Creating or copying a new remote
+  environment definition still requires explicit human authorization (LDCP-D09
+  topology-creation guard remains in `env/AGENTS.md`); this decision relaxes
+  operations on existing reviewed Profiles only.
+
+### Rationale
+
+The development environment is intentionally disposable, and the reviewed
+Profile plus its binding is the authority. A suffix-based exception created a
+second policy source, contradicted the capability model, and interrupted
+autonomous work without adding a real safety boundary.
+
+### Alternatives Considered
+
+- Keep stable reset forbidden while opening deploy: rejected by the user, who
+  requested full authority for allocated Profiles including stable.
+- Remove capability/lease/scope guards as well: rejected; that would permit
+  unscoped destructive operations and break concurrency protection.
+
+### Consequences
+
+- Node registry, resource store, Python readiness/fixtures, reset shell, and
+  ephemeral mobile-resource predicates no longer branch on the Profile name.
+- `resetPolicy` remains as a uniform readiness/schema projection; it carries
+  no protection semantics.
+- The `env` repository `AGENTS.md` is aligned to this model; it still governs
+  creation of new topology separately.

@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { Alert, Collapsible, CopyButton, ListRow, ListSection, Spin, Tag, Text } from '@peers-touch/ui';
+import { Alert, Collapsible, CopyButton, ListRow, ListSection, LoadingLine, Tag, Text } from '@peers-touch/ui';
 import { networkCopy } from './network.copy';
 import type { NetworkRead, NetworkSurfaceProps } from './network.types';
 import './network.css';
@@ -35,7 +35,7 @@ export function NetworkSurface({ model: m, locale }: NetworkSurfaceProps) {
     return <div className="ptc-network__first-read" data-network-read={
       read.error ? 'error' : !read.initialized ? 'loading' : 'empty'}>
       {read.error ? <Alert variant="inline" tone="warning" title={c.failed} description={read.error} />
-        : !read.initialized ? <Spin size="small" label={c.loading} />
+        : !read.initialized ? <LoadingLine label={c.loading} />
           : <><Text strong>{empty}</Text><p><Text tone="secondary">{help}</Text></p></>}
     </div>;
   };
@@ -68,7 +68,7 @@ export function NetworkSurface({ model: m, locale }: NetworkSurfaceProps) {
       </Tag>} />
       <ListRow label={c.route} control={route ? <Tag tone="neutral" data-network-route={route.kind}>
         {route.kind === 'direct' ? c.direct : c.relay}
-      </Tag> : m.station.error ? c.unknown : !m.station.initialized ? <Spin size="small" label={c.loading} /> : c.noRoute} />
+      </Tag> : m.station.error ? c.unknown : !m.station.initialized ? <LoadingLine label={c.loading} /> : c.noRoute} />
     </ListSection>
 
     <ListSection inset title={c.federations} data-network-group="federations"

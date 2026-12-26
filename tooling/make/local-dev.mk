@@ -222,6 +222,37 @@ station-stop:
 station-restart:
 	@$(DEVCTL) station restart
 
+# Test-environment data modes: MODE=clean|seeded (default seeded).
+# Dry-run by default; append APPLY=1 I_UNDERSTAND_RESET=1 to execute a reset.
+env-data-mode-test:
+	@node --test tooling/scripts/local-dev/env-data-mode.test.mjs tooling/scripts/local-dev/provision-desktop-identity.test.mjs tooling/scripts/local-dev/provision-desktop-account.test.mjs tooling/scripts/local-dev/test-accounts.test.mjs
+
+test-accounts:
+	@node tooling/scripts/local-dev/test-accounts.mjs
+
+env-data-plan:
+	@bash $(LOCAL_DEV_SCRIPTS)/env-provision-data.sh $(if $(PROFILE),--profile $(PROFILE),) $(if $(MODE),--mode $(MODE),) $(if $(HOST),--host $(HOST),) $(if $(STATION_URL),--station-url $(STATION_URL),) $(if $(IOS_UDID),--ios-udid $(IOS_UDID),)
+
+env-data-apply:
+	@I_UNDERSTAND_RESET=1 bash $(LOCAL_DEV_SCRIPTS)/env-provision-data.sh --apply $(if $(PROFILE),--profile $(PROFILE),) $(if $(MODE),--mode $(MODE),) $(if $(HOST),--host $(HOST),) $(if $(STATION_URL),--station-url $(STATION_URL),) $(if $(IOS_UDID),--ios-udid $(IOS_UDID),)
+
+provision-desktop:
+	@node $(LOCAL_DEV_SCRIPTS)/provision-desktop-identity.mjs --account "$${ACCOUNT:-bob@p.t}" --password "$${PASSWORD:-1}" $(if $(GATEWAY),--gateway $(GATEWAY),)
+
+# Profile-driven actor recovery injection (reads PT_TEST_ACTOR /
+# PT_TEST_RECOVERY_PHRASE_* from the resolved profile). Requires `make desktop`
+# gateway to be listening; force a fresh injection after a data reset.
+account-provision:
+	@$(DEVCTL) desktop account-provision
+
+# Move stale local identity/route proof aside after a Station reset/reseed.
+# Dry-run by default; apply with: I_UNDERSTAND_RESET=1 make env-desktop-reset PROFILE=fedlab-a WORKSPACE=<id> APPLY=1
+env-desktop-reset:
+	@I_UNDERSTAND_RESET="$(I_UNDERSTAND_RESET)" bash $(LOCAL_DEV_SCRIPTS)/reset-desktop-local-state.sh $(if $(PROFILE),--profile $(PROFILE),) $(if $(WORKSPACE),--workspace $(WORKSPACE),) $(if $(DATA_ROOT),--data-root $(DATA_ROOT),) $(if $(filter 1,$(INCLUDE_DB)),--include-db,) $(if $(filter 1,$(APPLY)),--apply,)
+
+ios-physical-check:
+	@python3 tooling/acceptance/provisioners/mobile_physical_identity.py --udid "$${IOS_UDID:?set IOS_UDID}" --check
+
 relay:
 	@bash $(LOCAL_DEV_SCRIPTS)/relay-dev.sh
 

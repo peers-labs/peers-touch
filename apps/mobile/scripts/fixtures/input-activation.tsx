@@ -7,7 +7,7 @@ import { MobileNorthStarProvider } from '../../src/app/MobileNorthStarProvider';
 import { MobileI18nProvider } from '../../src/app/mobileI18n';
 import { MobileChatComposer } from '../../src/pages/chat/MobileChatComposer';
 import { FindPeopleSurface } from '../../src/pages/contacts/FindPeopleSurface';
-import { MomentsHeader } from '../../src/pages/moments/MomentsHeader';
+import { MomentsModuleLayout } from '../../src/pages/moments/MomentsModuleLayout';
 import { SocialCirclesContent } from '../../src/pages/moments/SocialCirclesContent';
 import { ScopeExitDraftDecisionOverlay } from '../../src/components/recovery/ScopeExitDraftDecisionOverlay';
 import { ChatPage } from '../../src/pages/ChatPage';
@@ -32,7 +32,7 @@ function Fixture() {
   const composer = useRef<HTMLDivElement>(null);
   const panels = useRef<HTMLDivElement>(null);
   return <MobileI18nProvider>
-    <MomentsHeader pane="feed" searchOpen={searchOpen} query={query}
+    <MomentsModuleLayout pane="feed" searchOpen={searchOpen} query={query} children={null}
       onQueryChange={setQuery} onSearchOpenChange={setSearchOpen}
       onPaneChange={() => {}} onAdd={() => {}} onOpenSearch={() => {}}
       onOpenGlobalSearch={() => {}} onOpenExplore={() => {}} onOpenNotifications={() => {}} />
@@ -41,9 +41,10 @@ function Fixture() {
         results={[]} loading={false} feedback="idle" actions={{}}
         onQueryChange={setQuery} onScopeChange={() => {}} onSearch={() => {}} onBack={() => {}} />
     </div>
-    <SocialCirclesContent query="" header={open => (
+    <SocialCirclesContent query="" renderLayout={(open, content) => <>
       <Button actionId="fixture.circle" onActivate={open}>Create circle</Button>
-    )} onOpenCircle={() => {}} />
+      {content}
+    </>} onOpenCircle={() => {}} />
     <nav>
       <Button actionId="fixture.reply" onActivate={() => setContext('reply')}>Reply</Button>
       <Button actionId="fixture.edit" onActivate={() => { setDraft('edit text'); setContext('edit'); }}>Edit</Button>

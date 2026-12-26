@@ -104,6 +104,11 @@ export function useTaskLedger() {
     }));
   }, []);
 
+  /** Delete a task from the local ledger (prototype; artifacts are retained). */
+  const removeTask = useCallback((taskId: string) => {
+    setTasks(current => current.filter(task => task.id !== taskId));
+  }, []);
+
   /** Create a goal and simulate the goal → steps → artifact loop. */
   const createGoal = useCallback((raw: string, options?: { agentId?: string; workspaceId?: string }) => {
     const title = raw.trim();
@@ -209,6 +214,7 @@ export function useTaskLedger() {
     answerQuestion,
     decideApproval,
     toggleDone,
+    removeTask,
     createGoal,
   };
 }

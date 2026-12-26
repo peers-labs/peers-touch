@@ -1,8 +1,14 @@
 import { useState, useCallback, useRef, useEffect } from 'react';
-import { Flexbox } from 'react-layout-kit';
-import { Markdown } from '@lobehub/ui';
-import { Typography, Spin, Tag, message } from 'antd';
-import { theme } from 'antd';
+import {
+  UIProvider,
+  FeedbackHost,
+  Flex,
+  Text,
+  Heading,
+  Tag,
+  Spin,
+  Markdown,
+} from '@peers-touch/ui';
 import {
   Globe,
   Search,
@@ -14,8 +20,7 @@ import {
 import { api } from './api';
 import type { SearchResultItem } from './api';
 import { MessageComposer } from './components/MessageComposer';
-
-const { Title, Text } = Typography;
+import { feedbackChannel, notifyError } from './feedback';
 
 interface ResearchResult {
   query: string;
@@ -37,7 +42,6 @@ export function WebSearchAppletPage({
 }) {
   const [results, setResults] = useState<ResearchResult[]>([]);
   const [researching, setResearching] = useState(false);
-  const { token } = theme.useToken();
   const resultsEndRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -85,7 +89,7 @@ export function WebSearchAppletPage({
               : r,
           ),
         );
-        message.error('Research failed');
+        notifyError('Research failed');
       } finally {
         setResearching(false);
       }
@@ -94,67 +98,22 @@ export function WebSearchAppletPage({
   );
 
   return (
-    <Flexbox style={{ height: '100%', overflow: 'hidden' }}>
-      {/* Header */}
-      <Flexbox
-        horizontal
-        align="center"
-        gap={12}
-        style={{
-          padding: '12px 20px',
-          borderBottom: `1px solid ${token.colorBorderSecondary}`,
-          background: token.colorBgContainer,
-          flexShrink: 0,
-        }}
-      >
-        <div
-          onClick={onBack}
+    <UIProvider style={{ height: '100%' }}>
+      <Flex style={{ height: '100%', overflow: 'hidden' }}>
+        {/* Header */}
+        <Flex
+          direction="row"
+          align="center"
+          gap={12}
           style={{
-            width: 32,
-            height: 32,
-            borderRadius: 8,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            cursor: 'pointer',
-            color: token.colorTextSecondary,
-            transition: 'all 0.2s',
-          }}
-          onMouseEnter={(e) => {
-            e.currentTarget.style.background = token.colorFillSecondary;
-          }}
-          onMouseLeave={(e) => {
-            e.currentTarget.style.background = 'transparent';
-          }}
-        >
-          <ArrowLeft size={18} />
-        </div>
-        <div
-          style={{
-            width: 32,
-            height: 32,
-            borderRadius: 8,
-            background: 'linear-gradient(135deg, #0ea5e9, #2563eb)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
+            padding: '12px 20px',
+            borderBottom: '1px solid var(--pt-border)',
+            background: 'var(--pt-surface)',
             flexShrink: 0,
           }}
         >
-          <Globe size={18} color="#fff" />
-        </div>
-        <Flexbox flex={1}>
-          <Text strong style={{ fontSize: 14 }}>
-            Web Search Agent
-          </Text>
-          <Text type="secondary" style={{ fontSize: 11 }}>
-            Portal-based AI research with RAG
-          </Text>
-        </Flexbox>
-        {onPin && (
           <div
-            onClick={onPin}
-            title={pinned ? 'Unpin from sidebar' : 'Pin to sidebar'}
+            onClick={onBack}
             style={{
               width: 32,
               height: 32,
@@ -163,188 +122,234 @@ export function WebSearchAppletPage({
               alignItems: 'center',
               justifyContent: 'center',
               cursor: 'pointer',
-              color: pinned ? token.colorPrimary : token.colorTextQuaternary,
-              background: pinned ? token.colorPrimaryBg : 'transparent',
+              color: 'var(--pt-secondary)',
               transition: 'all 0.2s',
             }}
             onMouseEnter={(e) => {
-              if (!pinned) e.currentTarget.style.background = token.colorFillSecondary;
+              e.currentTarget.style.background = 'var(--pt-subtle)';
             }}
             onMouseLeave={(e) => {
-              if (!pinned) e.currentTarget.style.background = 'transparent';
+              e.currentTarget.style.background = 'transparent';
             }}
           >
-            <Pin size={16} />
+            <ArrowLeft size={18} />
           </div>
-        )}
-      </Flexbox>
-
-      {/* Results area */}
-      <Flexbox
-        flex={1}
-        style={{ overflow: 'auto', padding: '20px 24px' }}
-      >
-        {results.length === 0 && (
-          <Flexbox
-            align="center"
-            justify="center"
-            gap={16}
-            style={{ flex: 1, minHeight: 360 }}
+          <div
+            style={{
+              width: 32,
+              height: 32,
+              borderRadius: 8,
+              background: 'linear-gradient(135deg, var(--pt-accent), var(--pt-primary))',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              flexShrink: 0,
+            }}
           >
+            <Globe size={18} color="var(--pt-white)" />
+          </div>
+          <Flex flex={1}>
+            <Text strong style={{ fontSize: 14 }}>
+              Web Search Agent
+            </Text>
+            <Text tone="secondary" style={{ fontSize: 11 }}>
+              Portal-based AI research with RAG
+            </Text>
+          </Flex>
+          {onPin && (
             <div
+              onClick={onPin}
+              title={pinned ? 'Unpin from sidebar' : 'Pin to sidebar'}
               style={{
-                width: 64,
-                height: 64,
-                borderRadius: 18,
-                background: 'linear-gradient(135deg, #0ea5e9, #2563eb)',
+                width: 32,
+                height: 32,
+                borderRadius: 8,
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                boxShadow: '0 8px 28px rgba(14, 165, 233, 0.2)',
+                cursor: 'pointer',
+                color: pinned ? 'var(--pt-primary)' : 'var(--pt-muted)',
+                background: pinned ? 'var(--pt-primarySubtle)' : 'transparent',
+                transition: 'all 0.2s',
+              }}
+              onMouseEnter={(e) => {
+                if (!pinned) e.currentTarget.style.background = 'var(--pt-subtle)';
+              }}
+              onMouseLeave={(e) => {
+                if (!pinned) e.currentTarget.style.background = 'transparent';
               }}
             >
-              <Globe size={32} color="#fff" />
+              <Pin size={16} />
             </div>
-            <Flexbox align="center" gap={6}>
-              <Title level={4} style={{ margin: 0 }}>
-                Web Research Agent
-              </Title>
-              <Text
-                type="secondary"
-                style={{ fontSize: 13, textAlign: 'center', maxWidth: 440 }}
+          )}
+        </Flex>
+
+        {/* Results area */}
+        <Flex
+          flex={1}
+          style={{ overflow: 'auto', padding: '20px 24px' }}
+        >
+          {results.length === 0 && (
+            <Flex
+              align="center"
+              justify="center"
+              gap={16}
+              style={{ flex: 1, minHeight: 360 }}
+            >
+              <div
+                style={{
+                  width: 64,
+                  height: 64,
+                  borderRadius: 18,
+                  background: 'linear-gradient(135deg, var(--pt-accent), var(--pt-primary))',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  boxShadow: 'var(--pt-shadow-soft)',
+                }}
               >
-                Ask any question. I'll analyze your curated portal sites,
-                retrieve relevant articles, and synthesize insights with AI.
-                Configure your sites in Settings → Web Search.
-              </Text>
-            </Flexbox>
-            <Flexbox horizontal gap={8} wrap="wrap" justify="center" style={{ maxWidth: 520 }}>
-              {[
-                'Latest AI agent frameworks',
-                'Tech industry trends this week',
-                'Open source projects worth watching',
-              ].map((s) => (
-                <Tag
-                  key={s}
-                  onClick={() => handleResearch(s)}
-                  style={{
-                    cursor: 'pointer',
-                    padding: '5px 12px',
-                    borderRadius: 16,
-                    fontSize: 12,
-                    border: `1px solid ${token.colorBorderSecondary}`,
-                    background: token.colorBgContainer,
-                  }}
+                <Globe size={32} color="var(--pt-white)" />
+              </div>
+              <Flex align="center" gap={6}>
+                <Heading level={4} style={{ margin: 0 }}>
+                  Web Research Agent
+                </Heading>
+                <Text
+                  tone="secondary"
+                  style={{ fontSize: 13, textAlign: 'center', maxWidth: 440 }}
                 >
-                  <Search size={11} style={{ marginRight: 4, verticalAlign: -1 }} />
-                  {s}
-                </Tag>
-              ))}
-            </Flexbox>
-          </Flexbox>
-        )}
+                  Ask any question. I'll analyze your curated portal sites,
+                  retrieve relevant articles, and synthesize insights with AI.
+                  Configure your sites in Settings → Web Search.
+                </Text>
+              </Flex>
+              <Flex direction="row" gap={8} wrap="wrap" justify="center" style={{ maxWidth: 520 }}>
+                {[
+                  'Latest AI agent frameworks',
+                  'Tech industry trends this week',
+                  'Open source projects worth watching',
+                ].map((s) => (
+                  <Tag
+                    key={s}
+                    onClick={() => handleResearch(s)}
+                    style={{
+                      cursor: 'pointer',
+                      padding: '5px 12px',
+                      borderRadius: 16,
+                      fontSize: 12,
+                      border: '1px solid var(--pt-border)',
+                      background: 'var(--pt-surface)',
+                    }}
+                  >
+                    <Search size={11} style={{ marginRight: 4, verticalAlign: -1 }} />
+                    {s}
+                  </Tag>
+                ))}
+              </Flex>
+            </Flex>
+          )}
 
-        {results.map((result, idx) => (
-          <ResearchResultCard key={idx} result={result} />
-        ))}
-        <div ref={resultsEndRef} />
-      </Flexbox>
+          {results.map((result, idx) => (
+            <ResearchResultCard key={idx} result={result} />
+          ))}
+          <div ref={resultsEndRef} />
+        </Flex>
 
-      {/* Composer */}
-      <MessageComposer
-        onSend={handleResearch}
-        loading={researching}
-        placeholder="Ask anything — I'll search your portal sites and synthesize insights..."
-        autoFocus
-        footer={
-          <Text type="secondary" style={{ fontSize: 11 }}>
-            Powered by Web Search Agent — analyzes curated portal sites with RAG + LLM
-          </Text>
-        }
-      />
-    </Flexbox>
+        {/* Composer */}
+        <MessageComposer
+          onSend={handleResearch}
+          loading={researching}
+          placeholder="Ask anything — I'll search your portal sites and synthesize insights..."
+          autoFocus
+          footer={
+            <Text tone="secondary" style={{ fontSize: 11 }}>
+              Powered by Web Search Agent — analyzes curated portal sites with RAG + LLM
+            </Text>
+          }
+        />
+      </Flex>
+      <FeedbackHost channel={feedbackChannel} />
+    </UIProvider>
   );
 }
 
 function ResearchResultCard({ result }: { result: ResearchResult }) {
-  const { token } = theme.useToken();
-
   return (
-    <Flexbox gap={14} style={{ marginBottom: 28 }}>
+    <Flex gap={14} style={{ marginBottom: 28 }}>
       {/* Query */}
-      <Flexbox horizontal align="center" gap={10}>
+      <Flex direction="row" align="center" gap={10}>
         <div
           style={{
             width: 28,
             height: 28,
             borderRadius: 7,
-            background: token.colorFillSecondary,
+            background: 'var(--pt-subtle)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
             flexShrink: 0,
           }}
         >
-          <Search size={14} style={{ color: token.colorTextSecondary }} />
+          <Search size={14} style={{ color: 'var(--pt-secondary)' }} />
         </div>
         <Text strong style={{ fontSize: 14 }}>
           {result.query}
         </Text>
-      </Flexbox>
+      </Flex>
 
       {/* Loading */}
       {result.loading && (
-        <Flexbox
-          horizontal
+        <Flex
+          direction="row"
           align="center"
           gap={12}
           style={{
             padding: '16px 20px',
             borderRadius: 12,
-            background: `linear-gradient(135deg, ${token.colorPrimaryBg}, ${token.colorBgContainer})`,
-            border: `1px solid ${token.colorPrimaryBorderHover}`,
+            background: 'linear-gradient(135deg, var(--pt-primarySubtle), var(--pt-surface))',
+            border: '1px solid var(--pt-borderStrong)',
           }}
         >
           <Spin size="small" />
-          <Flexbox gap={2}>
-            <Text strong style={{ fontSize: 13, color: token.colorPrimary }}>
+          <Flex gap={2}>
+            <Text strong style={{ fontSize: 13, color: 'var(--pt-primary)' }}>
               Researching...
             </Text>
-            <Text type="secondary" style={{ fontSize: 12 }}>
+            <Text tone="secondary" style={{ fontSize: 12 }}>
               Retrieving from portal sites, analyzing content, synthesizing insights
             </Text>
-          </Flexbox>
-        </Flexbox>
+          </Flex>
+        </Flex>
       )}
 
       {/* Error */}
       {result.error && (
-        <Flexbox
+        <Flex
           style={{
             padding: '14px 18px',
             borderRadius: 12,
-            background: token.colorErrorBg,
-            border: `1px solid ${token.colorErrorBorder}`,
+            background: 'var(--pt-dangerSubtle)',
+            border: '1px solid var(--pt-danger)',
           }}
         >
-          <Text type="danger" style={{ fontSize: 13 }}>{result.error}</Text>
-        </Flexbox>
+          <Text tone="danger" style={{ fontSize: 13 }}>{result.error}</Text>
+        </Flex>
       )}
 
       {/* AI Answer */}
       {result.answer && (
-        <Flexbox
+        <Flex
           gap={10}
           style={{
             padding: '16px 20px',
             borderRadius: 12,
-            background: `linear-gradient(135deg, ${token.colorPrimaryBg}80, ${token.colorBgContainer})`,
-            border: `1px solid ${token.colorPrimaryBorderHover}`,
+            background: 'linear-gradient(135deg, var(--pt-primarySubtle), var(--pt-surface))',
+            border: '1px solid var(--pt-borderStrong)',
           }}
         >
-          <Flexbox horizontal align="center" gap={6}>
-            <Sparkles size={14} style={{ color: token.colorPrimary }} />
-            <Text strong style={{ fontSize: 13, color: token.colorPrimary }}>
+          <Flex direction="row" align="center" gap={6}>
+            <Sparkles size={14} style={{ color: 'var(--pt-primary)' }} />
+            <Text strong style={{ fontSize: 13, color: 'var(--pt-primary)' }}>
               AI Research Summary
             </Text>
             {result.answer.metadata?.model && (
@@ -352,24 +357,24 @@ function ResearchResultCard({ result }: { result: ResearchResult }) {
                 {result.answer.metadata.model}
               </Tag>
             )}
-          </Flexbox>
-          <Markdown>{result.answer.snippet}</Markdown>
-        </Flexbox>
+          </Flex>
+          <Markdown content={result.answer.snippet} />
+        </Flex>
       )}
 
       {/* Sources */}
       {result.sources.length > 0 && (
-        <Flexbox gap={6}>
-          <Flexbox horizontal align="center" gap={5}>
-            <Globe size={12} style={{ color: token.colorTextSecondary }} />
+        <Flex gap={6}>
+          <Flex direction="row" align="center" gap={5}>
+            <Globe size={12} style={{ color: 'var(--pt-secondary)' }} />
             <Text
-              type="secondary"
+              tone="secondary"
               style={{ fontSize: 11, fontWeight: 600, textTransform: 'uppercase', letterSpacing: 0.5 }}
             >
               Sources ({result.sources.length})
             </Text>
-          </Flexbox>
-          <Flexbox gap={4}>
+          </Flex>
+          <Flex gap={4}>
             {result.sources.map((source, i) => (
               <a
                 key={i}
@@ -378,47 +383,47 @@ function ResearchResultCard({ result }: { result: ResearchResult }) {
                 rel="noopener noreferrer"
                 style={{ textDecoration: 'none', color: 'inherit' }}
               >
-                <Flexbox
-                  horizontal
+                <Flex
+                  direction="row"
                   align="flex-start"
                   gap={10}
                   style={{
                     padding: '10px 14px',
                     borderRadius: 8,
-                    border: `1px solid ${token.colorBorderSecondary}`,
-                    background: token.colorBgContainer,
+                    border: '1px solid var(--pt-border)',
+                    background: 'var(--pt-surface)',
                     transition: 'all 0.15s',
                     cursor: 'pointer',
                   }}
                   onMouseEnter={(e) => {
-                    (e.currentTarget as HTMLElement).style.borderColor = token.colorPrimary;
+                    (e.currentTarget as HTMLElement).style.borderColor = 'var(--pt-primary)';
                   }}
                   onMouseLeave={(e) => {
-                    (e.currentTarget as HTMLElement).style.borderColor = token.colorBorderSecondary;
+                    (e.currentTarget as HTMLElement).style.borderColor = 'var(--pt-border)';
                   }}
                 >
-                  <Text style={{ fontSize: 11, color: token.colorTextQuaternary, fontWeight: 600, width: 18, textAlign: 'center', flexShrink: 0 }}>
+                  <Text style={{ fontSize: 11, color: 'var(--pt-muted)', fontWeight: 600, width: 18, textAlign: 'center', flexShrink: 0 }}>
                     {i + 1}
                   </Text>
-                  <Flexbox flex={1} style={{ minWidth: 0 }}>
-                    <Flexbox horizontal align="center" gap={4}>
-                      <Text strong style={{ fontSize: 13, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  <Flex flex={1} style={{ minWidth: 0 }}>
+                    <Flex direction="row" align="center" gap={4}>
+                      <Text strong truncate style={{ fontSize: 13 }}>
                         {source.title}
                       </Text>
-                      <ExternalLink size={11} style={{ color: token.colorTextQuaternary, flexShrink: 0 }} />
-                    </Flexbox>
+                      <ExternalLink size={11} style={{ color: 'var(--pt-muted)', flexShrink: 0 }} />
+                    </Flex>
                     {source.snippet && (
-                      <Text type="secondary" style={{ fontSize: 12, lineHeight: 1.5, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
+                      <Text tone="secondary" style={{ fontSize: 12, lineHeight: 1.5, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
                         {source.snippet}
                       </Text>
                     )}
-                  </Flexbox>
-                </Flexbox>
+                  </Flex>
+                </Flex>
               </a>
             ))}
-          </Flexbox>
-        </Flexbox>
+          </Flex>
+        </Flex>
       )}
-    </Flexbox>
+    </Flex>
   );
 }

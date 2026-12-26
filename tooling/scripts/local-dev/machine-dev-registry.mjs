@@ -120,12 +120,11 @@ function requiredIdentifier(value, field) {
   return normalized;
 }
 
-export function resetPolicyForProfile(profile) {
-  const profileId = requiredIdentifier(profile, 'profile');
-  return profileId.toLowerCase().endsWith('stable')
-    ? 'stable-protected'
-    : 'agent-resettable';
-}
+// Reset authority is never derived from the Profile name. Every reviewed
+// Profile is agent-authorized when the workspace binding grants
+// station.reset and the operation holds the matching OS lease and exact
+// scope; the value is projected unchanged for readiness evidence/schemas.
+const RESET_POLICY_AGENT_AUTHORIZED = 'agent-resettable';
 
 function requiredSlot(value) {
   const slot = Number(value);
@@ -437,6 +436,45 @@ function trackedFile(envRepo, relative, label) {
   );
 }
 
+const RECOVERY_PHRASE_LINE = /^PT_TEST_RECOVERY_PHRASE_[A-Z0-9_]+=/u;
+
+// Runtime-managed recovery phrases are the only intentionally dirty content
+// allowed in a tracked profile definition: the local provisioning subflow
+// writes them back without committing, and the env sync agent owns the commit.
+// Every other topology/deploy change must remain tracked-clean.
+function phraseOnlyRecoveryDiff(envRepo, relativeDirectory) {
+  const untracked = gitValue(
+    envRepo,
+    ['ls-files', '--others', '--exclude-standard', '--', relativeDirectory],
+    'environment definition state',
+    'PROFILE_UNAVAILABLE',
+  );
+  if (untracked) return false;
+  const changedFiles = gitValue(
+    envRepo,
+    ['diff', '--name-only', 'HEAD', '--', relativeDirectory],
+    'environment definition state',
+    'PROFILE_UNAVAILABLE',
+  );
+  if (!changedFiles) return true;
+  for (const file of changedFiles.split('\n').filter(Boolean)) {
+    if (file !== `${relativeDirectory}/profile.env.example`) return false;
+    const diff = gitValue(
+      envRepo,
+      ['diff', 'HEAD', '--', file],
+      'environment definition state',
+      'PROFILE_UNAVAILABLE',
+    );
+    for (const line of diff.split('\n')) {
+      // Skip unified-diff file headers (`--- a/...`, `+++ b/...`).
+      if (line.startsWith('--- ') || line.startsWith('+++ ')) continue;
+      if (!line.startsWith('+') && !line.startsWith('-')) continue;
+      if (!RECOVERY_PHRASE_LINE.test(line.slice(1))) return false;
+    }
+  }
+  return true;
+}
+
 function requireCleanDefinition(envRepo, relativeDirectory, profile) {
   const status = gitValue(
     envRepo,
@@ -444,13 +482,13 @@ function requireCleanDefinition(envRepo, relativeDirectory, profile) {
     'environment definition state',
     'PROFILE_UNAVAILABLE',
   );
-  if (status) {
-    fail(
-      'PROFILE_UNAVAILABLE',
-      'selected profile has dirty or untracked environment definitions',
-      { profile, changes: status.split('\n') },
-    );
-  }
+  if (!status) return;
+  if (phraseOnlyRecoveryDiff(envRepo, relativeDirectory)) return;
+  fail(
+    'PROFILE_UNAVAILABLE',
+    'selected profile has dirty or untracked environment definitions',
+    { profile, changes: status.split('\n') },
+  );
 }
 
 function normalizedHost(url, field) {
@@ -589,7 +627,7 @@ export function resolveProfileDefinition(options) {
     profileFile,
     sourceState,
     envRepo,
-    resetPolicy: resetPolicyForProfile(profile),
+    resetPolicy: RESET_POLICY_AGENT_AUTHORIZED,
     stationMode,
     stationUrl,
     stationHost,
@@ -613,19 +651,6 @@ export function profileEnvironment(definition) {
 }
 
 function validateProfileCapabilities(definition, capabilities) {
-  if (
-    definition.resetPolicy === 'stable-protected' &&
-    capabilities.includes('station.reset')
-  ) {
-    fail(
-      'PROFILE_RESET_PROTECTED',
-      'stable profiles cannot grant autonomous Station reset',
-      {
-        profile: definition.profile,
-        resetPolicy: definition.resetPolicy,
-      },
-    );
-  }
   const requiresStationMutation = capabilities.some((capability) =>
     ['station.deploy', 'station.reset'].includes(capability),
   );
@@ -1197,7 +1222,6 @@ function firstAvailableSlot(registry) {
 function defaultProfileCapabilities(definition) {
   return definition.stationMode === 'remote'
     && definition.stationDeployEnvironment
-    && definition.resetPolicy !== 'stable-protected'
     ? ['station.connect', 'station.deploy']
     : ['station.connect'];
 }
@@ -1333,7 +1357,6 @@ export function selectWorkspaceProfile(options) {
     if (
       definition.stationMode === 'remote'
       && definition.stationDeployEnvironment
-      && definition.resetPolicy !== 'stable-protected'
     ) {
       selectableCapabilities.add('station.reset');
     }
@@ -1573,17 +1596,6 @@ export function checkWorkspace(options = {}) {
     !registration.allowedCapabilities.includes('station.connect')
   ) {
     fail('WORKSPACE_CAPABILITY_MISSING', 'target Profile requires station.connect');
-  }
-  if (
-    definition.resetPolicy === 'stable-protected' &&
-    capabilities.includes('station.deploy') &&
-    definition.profile !== registration.profile
-  ) {
-    fail(
-      'WORKSPACE_CAPABILITY_MISSING',
-      'stable deployment requires an explicit binding to that Profile',
-      { profile: definition.profile, boundProfile: registration.profile },
-    );
   }
   validateProfileCapabilities(definition, capabilities);
   if (

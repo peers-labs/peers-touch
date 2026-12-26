@@ -261,4 +261,4 @@ Rules:
 - [ ] Are destructive actions visually scoped and not competing with primary actions?
 - [ ] Are borders/shadows used for boundary ownership, not decoration?
 - [ ] Does metadata use the shared type hierarchy?
-- [ ] Are LobeUI and antd defaults normalized into shared token roles?
+- [ ] Are all component defaults (peers-ui; no antd/LobeHub stack) normalized into shared token roles?

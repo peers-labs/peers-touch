@@ -6,6 +6,10 @@ business owner. Dashboard authenticates administrators with its own session
 and delegates through an Agent management port; actor JWTs never authorize
 shared resource mutations.
 
+Surface projections (Web / OpenAPI / CLI / optional Bot) and the first CLI
+implementation (`cmd/provider-cli`) are covered by
+[provider-surface-projections.md](./provider-surface-projections.md).
+
 ProviderService dispatches single model calls through its adapter registry.
 Complete CLI Agents execute through Agent Runtime with the same original
 configuration, ownership, grants and deadline checks. External contracts and the shared Channel/Provider

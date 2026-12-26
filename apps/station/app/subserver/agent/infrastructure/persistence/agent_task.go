@@ -25,8 +25,11 @@ type AgentTask struct {
 	Error               string     `gorm:"type:text"`
 	OwnerActorID        string     `gorm:"not null;type:text;index:idx_agent_tasks_owner;uniqueIndex:idx_agent_tasks_home_command,priority:1"`
 	CompletedAt         *time.Time `gorm:"type:timestamptz"`
-	CreatedAt           time.Time  `gorm:"not null;autoCreateTime;index:idx_agent_tasks_created_at"`
-	UpdatedAt           time.Time  `gorm:"not null;autoUpdateTime"`
+	// ArchivedAt is the soft-delete marker for the unified work rail. NULL
+	// means active; archiving never changes the execution Status. UTC written.
+	ArchivedAt *time.Time `gorm:"type:timestamp;index:idx_agent_tasks_archived_at"`
+	CreatedAt  time.Time  `gorm:"not null;autoCreateTime;index:idx_agent_tasks_created_at"`
+	UpdatedAt  time.Time  `gorm:"not null;autoUpdateTime"`
 }
 
 // TableName sets the table name.

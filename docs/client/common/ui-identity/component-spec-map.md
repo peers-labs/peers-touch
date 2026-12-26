@@ -56,7 +56,7 @@ Every filled component spec must declare, in one place:
    an explicit answer.
 6. **Accessibility** — role, keyboard interaction, focus owner, labels,
    reduced-motion behavior.
-7. **Library mapping** — LobeUI-first primitive; antd normalization required;
+7. **Library mapping** — peers-ui primitive only; extend `packages/ui` when missing;
    or Peers-owned component. Desktop/Mobile shell differences only.
 
 ## 3. Component inventory and fill status

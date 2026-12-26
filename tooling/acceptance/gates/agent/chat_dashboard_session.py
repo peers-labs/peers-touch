@@ -41,8 +41,11 @@ class ChatDashboardSession:
             "stationUrl": self.runner.station_url,
             "sourceCommit": self.runner.runtime_manifest["source"]["commit"],
             "sourceWorkspaceDigest": self.runner.runtime_manifest["source"].get("workspaceDigest", ""),
-            # Committed disposable Dashboard operator, not vendor credentials.
-            "username": "peers", "password": "peers",
+            # The Dashboard operator is the reviewed manifest actor. The mjs
+            # signs in over the actor plane and mints a D15 owner delegated
+            # token; the retired peers/peers local dashboard login is gone.
+            "actorEmail": getattr(self.runner, "email", ""),
+            "actorPassword": getattr(self.runner, "password", ""),
         })
 
     def call(self, action: str, payload: dict[str, Any] | None = None) -> Any:

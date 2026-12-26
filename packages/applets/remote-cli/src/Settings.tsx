@@ -1,39 +1,61 @@
 import { useState, useEffect, useCallback } from 'react';
-import { Flexbox } from 'react-layout-kit';
 import {
+  Flex,
   Button,
-  Input,
   Select,
-  InputNumber,
+  NumberField,
   Form,
-  Modal,
-  message,
+  FormField,
+  Dialog,
   Empty,
-  Typography,
   Popconfirm,
   Tag,
-  theme,
-} from 'antd';
+  Text,
+  PasswordField,
+  TextField,
+  TextArea,
+  useFormController,
+  useFormValue,
+  type FormController,
+} from '@peers-touch/ui';
 import { Plus, Trash2, Plug, Server } from 'lucide-react';
 import { api } from './api';
+import { notifyError, notifySuccess } from './feedback';
 import type { Connection } from './types';
 
-const { Text } = Typography;
+interface ConnectionFormValues {
+  name: string;
+  host: string;
+  port: number | null;
+  username: string;
+  auth_type: string;
+  secret: string;
+  key_path: string;
+}
 
-const AUTH_OPTIONS = [
+const AUTH_OPTIONS: { value: string; label: string }[] = [
   { value: 'password', label: 'Password' },
   { value: 'key', label: 'Private Key (inline)' },
   { value: 'key_file', label: 'Private Key File' },
   { value: 'agent', label: 'SSH Agent' },
 ];
 
+const defaults: ConnectionFormValues = {
+  name: '',
+  host: '',
+  port: 22,
+  username: '',
+  auth_type: 'password',
+  secret: '',
+  key_path: '',
+};
+
 export function RemoteCLISettings() {
   const [connections, setConnections] = useState<Connection[]>([]);
   const [modalOpen, setModalOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [testing, setTesting] = useState<string | null>(null);
-  const { token } = theme.useToken();
-  const [form] = Form.useForm();
+  const controller: FormController<ConnectionFormValues> = useFormController<ConnectionFormValues>(defaults);
 
   const loadConnections = useCallback(async () => {
     try {
@@ -48,11 +70,10 @@ export function RemoteCLISettings() {
     loadConnections();
   }, [loadConnections]);
 
-  const handleSave = useCallback(async () => {
-    try {
-      const values = await form.validateFields();
+  const handleSave = useCallback(
+    async (values: ConnectionFormValues) => {
       const action = editingId ? 'update-connection' : 'add-connection';
-      const params: Record<string, any> = {
+      const params: Record<string, unknown> = {
         name: values.name,
         host: values.host,
         port: values.port || 22,
@@ -64,25 +85,28 @@ export function RemoteCLISettings() {
       if (editingId) {
         params.id = editingId;
       }
-      await api.appletAction(action, params);
-      message.success(editingId ? 'Connection updated' : 'Connection added');
-      setModalOpen(false);
-      setEditingId(null);
-      form.resetFields();
-      loadConnections();
-    } catch (e: any) {
-      message.error(e.message);
-    }
-  }, [editingId, form, loadConnections]);
+      try {
+        await api.appletAction(action, params);
+        notifySuccess(editingId ? 'Connection updated' : 'Connection added');
+        setModalOpen(false);
+        setEditingId(null);
+        controller.reset(defaults);
+        loadConnections();
+      } catch (e: any) {
+        notifyError(e.message);
+      }
+    },
+    [editingId, controller, loadConnections],
+  );
 
   const handleDelete = useCallback(
     async (id: string) => {
       try {
         await api.appletAction('remove-connection', { id });
-        message.success('Connection removed');
+        notifySuccess('Connection removed');
         loadConnections();
       } catch (e: any) {
-        message.error(e.message);
+        notifyError(e.message);
       }
     },
     [loadConnections],
@@ -93,12 +117,12 @@ export function RemoteCLISettings() {
     try {
       const result = await api.appletAction<{ ok: boolean; error?: string }>('test-connection', { id });
       if (result.ok) {
-        message.success('Connection successful');
+        notifySuccess('Connection successful');
       } else {
-        message.error(`Connection failed: ${result.error}`);
+        notifyError(`Connection failed: ${result.error}`);
       }
     } catch (e: any) {
-      message.error(e.message);
+      notifyError(e.message);
     } finally {
       setTesting(null);
     }
@@ -107,7 +131,7 @@ export function RemoteCLISettings() {
   const openEdit = useCallback(
     (conn: Connection) => {
       setEditingId(conn.id);
-      form.setFieldsValue({
+      controller.reset({
         name: conn.name,
         host: conn.host,
         port: conn.port,
@@ -118,145 +142,174 @@ export function RemoteCLISettings() {
       });
       setModalOpen(true);
     },
-    [form],
+    [controller],
   );
 
   const openAdd = useCallback(() => {
     setEditingId(null);
-    form.resetFields();
-    form.setFieldsValue({ port: 22, auth_type: 'password' });
+    controller.reset(defaults);
     setModalOpen(true);
-  }, [form]);
+  }, [controller]);
 
-  const authType = Form.useWatch('auth_type', form);
+  const authType = useFormValue(controller, 'auth_type') as string | undefined;
 
   return (
-    <Flexbox gap={16}>
-      <Flexbox horizontal justify="space-between" align="center">
+    <Flex gap={16}>
+      <Flex direction="row" justify="space-between" align="center">
         <Text strong>SSH Connections</Text>
-        <Button icon={<Plus size={14} />} size="small" onClick={openAdd}>
+        <Button
+          actionId="remote-cli.settings.add"
+          density="compact"
+          leading={<Plus size={14} />}
+          onActivate={openAdd}
+        >
           Add Connection
         </Button>
-      </Flexbox>
+      </Flex>
 
       {connections.length === 0 ? (
-        <Empty
-          image={Empty.PRESENTED_IMAGE_SIMPLE}
-          description="No connections configured"
-        />
+        <Empty description="No connections configured" />
       ) : (
-        <Flexbox gap={8}>
+        <Flex gap={8}>
           {connections.map((conn) => (
-            <Flexbox
+            <Flex
               key={conn.id}
-              horizontal
+              direction="row"
               align="center"
               gap={10}
               style={{
                 padding: '10px 14px',
-                background: token.colorFillQuaternary,
-                borderRadius: 8,
+                background: 'var(--pt-subtle)',
+                borderRadius: 'var(--pt-radius-md)',
               }}
             >
-              <Server size={16} color={token.colorTextSecondary} />
-              <Flexbox style={{ flex: 1 }}>
+              <Server size={16} color="var(--pt-secondary)" />
+              <Flex style={{ flex: 1, minWidth: 0 }}>
                 <span style={{ fontWeight: 500, fontSize: 13 }}>{conn.name}</span>
-                <span style={{ fontSize: 11, color: token.colorTextDescription }}>
+                <Text tone="muted" style={{ fontSize: 11 }}>
                   {conn.username}@{conn.host}:{conn.port}
-                </span>
-              </Flexbox>
+                </Text>
+              </Flex>
               <Tag style={{ fontSize: 11 }}>{conn.auth_type}</Tag>
               <Button
-                size="small"
-                type="text"
-                loading={testing === conn.id}
-                icon={<Plug size={13} />}
-                onClick={() => handleTest(conn.id)}
+                actionId={`remote-cli.settings.test-${conn.id}`}
+                emphasis="quiet"
+                density="compact"
+                leading={<Plug size={13} />}
+                execution={testing === conn.id ? 'pending' : 'idle'}
+                onActivate={() => void handleTest(conn.id)}
               >
                 Test
               </Button>
-              <Button size="small" type="text" onClick={() => openEdit(conn)}>
+              <Button
+                actionId={`remote-cli.settings.edit-${conn.id}`}
+                emphasis="quiet"
+                density="compact"
+                onActivate={() => openEdit(conn)}
+              >
                 Edit
               </Button>
               <Popconfirm
+                actionId={`remote-cli.settings.delete-${conn.id}`}
                 title="Remove this connection?"
+                confirmLabel="Remove"
+                cancelLabel="Cancel"
                 onConfirm={() => handleDelete(conn.id)}
-                okText="Remove"
               >
-                <Button size="small" type="text" danger icon={<Trash2 size={13} />} />
+                <Button
+                  actionId={`remote-cli.settings.delete-button-${conn.id}`}
+                  emphasis="quiet"
+                  tone="danger"
+                  density="compact"
+                  leading={<Trash2 size={13} />}
+                  aria-label={`Remove ${conn.name}`}
+                />
               </Popconfirm>
-            </Flexbox>
+            </Flex>
           ))}
-        </Flexbox>
+        </Flex>
       )}
 
-      <Modal
-        title={editingId ? 'Edit Connection' : 'Add Connection'}
+      <Dialog
         open={modalOpen}
-        onOk={handleSave}
-        onCancel={() => {
+        title={editingId ? 'Edit Connection' : 'Add Connection'}
+        width={520}
+        onDismiss={() => {
           setModalOpen(false);
           setEditingId(null);
         }}
-        okText="Save"
-        destroyOnHidden
+        footer={
+          <>
+            <Button
+              actionId="remote-cli.settings.cancel"
+              emphasis="secondary"
+              onActivate={() => {
+                setModalOpen(false);
+                setEditingId(null);
+              }}
+            >
+              Cancel
+            </Button>
+            <Button
+              actionId="remote-cli.settings.save"
+              emphasis="primary"
+              onActivate={() => void controller.validate().then(handleSave).catch(() => undefined)}
+            >
+              Save
+            </Button>
+          </>
+        }
       >
-        <Form form={form} layout="vertical" style={{ marginTop: 16 }}>
-          <Form.Item name="name" label="Name">
-            <Input placeholder="My Server" />
-          </Form.Item>
-          <Flexbox horizontal gap={12}>
-            <Form.Item
+        <Form controller={controller}>
+          <FormField name="name" label="Name">
+            <TextField placeholder="My Server" />
+          </FormField>
+          <Flex direction="row" gap={12}>
+            <FormField
               name="host"
               label="Host"
-              rules={[{ required: true }]}
-              style={{ flex: 1 }}
+              rules={[{ required: true, message: 'Host is required' }]}
+              style={{ flex: 1, minWidth: 0 }}
             >
-              <Input placeholder="192.168.1.100" />
-            </Form.Item>
-            <Form.Item name="port" label="Port" style={{ width: 100 }}>
-              <InputNumber min={1} max={65535} placeholder="22" style={{ width: '100%' }} />
-            </Form.Item>
-          </Flexbox>
-          <Form.Item
-            name="username"
-            label="Username"
-            rules={[{ required: true }]}
-          >
-            <Input placeholder="root" />
-          </Form.Item>
-          <Form.Item name="auth_type" label="Auth Type">
+              <TextField placeholder="192.168.1.100" />
+            </FormField>
+            <FormField name="port" label="Port" style={{ width: 100 }}>
+              <NumberField min={1} max={65535} placeholder="22" />
+            </FormField>
+          </Flex>
+          <FormField name="username" label="Username" rules={[{ required: true, message: 'Username is required' }]}>
+            <TextField placeholder="root" />
+          </FormField>
+          <FormField name="auth_type" label="Auth Type">
             <Select options={AUTH_OPTIONS} />
-          </Form.Item>
+          </FormField>
           {(authType === 'password' || authType === 'key') && (
-            <Form.Item
+            <FormField
               name="secret"
               label={authType === 'password' ? 'Password' : 'Private Key'}
             >
               {authType === 'password' ? (
-                <Input.Password
-                  placeholder={editingId ? '(unchanged)' : 'Enter password'}
-                />
+                <PasswordField placeholder={editingId ? '(unchanged)' : 'Enter password'} />
               ) : (
-                <Input.TextArea
+                <TextArea
                   rows={4}
-                  placeholder="-----BEGIN OPENSSH PRIVATE KEY-----&#10;..."
+                  placeholder={'-----BEGIN OPENSSH PRIVATE KEY-----\n...'}
                 />
               )}
-            </Form.Item>
+            </FormField>
           )}
           {authType === 'key_file' && (
             <>
-              <Form.Item name="key_path" label="Key File Path" rules={[{ required: true }]}>
-                <Input placeholder="~/.ssh/id_rsa" />
-              </Form.Item>
-              <Form.Item name="secret" label="Passphrase (optional)">
-                <Input.Password placeholder="Key passphrase" />
-              </Form.Item>
+              <FormField name="key_path" label="Key File Path" rules={[{ required: true, message: 'Key path is required' }]}>
+                <TextField placeholder="~/.ssh/id_rsa" />
+              </FormField>
+              <FormField name="secret" label="Passphrase (optional)">
+                <PasswordField placeholder="Key passphrase" />
+              </FormField>
             </>
           )}
         </Form>
-      </Modal>
-    </Flexbox>
+      </Dialog>
+    </Flex>
   );
 }

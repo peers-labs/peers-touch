@@ -32,7 +32,7 @@ test('resolves runtime state under the machine Dev Control Plane', () => {
   assert.equal(workspaceIdForRoot(root), expectedWorkspaceId);
   assert.equal(machineDevRoot('/home/tester'), '/home/tester/.peers-touch/dev');
   assert.equal(
-    workspaceRuntimePath('atelier-controlled-gate', {
+    workspaceRuntimePath('controlled-gate', {
       home: '/home/tester',
       repoRoot: root,
     }),
@@ -40,12 +40,12 @@ test('resolves runtime state under the machine Dev Control Plane', () => {
       '/home/tester/.peers-touch/dev/workspaces',
       expectedWorkspaceId,
       'runtime',
-      'atelier-controlled-gate',
+      'controlled-gate',
     ),
   );
   assert.equal(
-    workspaceRuntimeRef('atelier-controlled-gate', root),
-    `~/.peers-touch/dev/workspaces/${expectedWorkspaceId}/runtime/atelier-controlled-gate`,
+    workspaceRuntimeRef('controlled-gate', root),
+    `~/.peers-touch/dev/workspaces/${expectedWorkspaceId}/runtime/controlled-gate`,
   );
   assert.equal(
     workspaceStatePath({ home: '/home/tester', repoRoot: root }),

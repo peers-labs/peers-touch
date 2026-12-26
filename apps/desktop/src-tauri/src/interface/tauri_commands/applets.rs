@@ -173,6 +173,19 @@ fn applet_context(
 }
 
 #[tauri::command]
+pub fn webview_eval_script(
+    app: tauri::AppHandle,
+    label: String,
+    script: String,
+) -> Result<(), String> {
+    use tauri::Manager;
+    let webview = app
+        .get_webview(&label)
+        .ok_or_else(|| format!("webview not found: {label}"))?;
+    webview.eval(script).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
 pub fn applets_product_window_launch_context(
     state: State<'_, Arc<AppState>>,
     window: Window,

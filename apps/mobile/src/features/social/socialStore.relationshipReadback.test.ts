@@ -17,6 +17,7 @@ const session: MobileAuthSession = {
 afterEach(() => {
   useSocialStore.setState({
     authSession: null,
+    currentUserPtid: null,
     socialGateway: null,
     momentsGateway: null,
     friendshipStatus: {},
@@ -26,6 +27,27 @@ afterEach(() => {
 });
 
 describe('Social relationship authoritative readback', () => {
+  it('does not request relationship status for the signed-in actor', async () => {
+    const gateway = relationshipGateway({
+      targetPtid: 'ptid:bob',
+      blocked: false,
+      following: false,
+    });
+    useSocialStore.setState({
+      authSession: session,
+      currentUserPtid: session.actorRef.ptid,
+      socialGateway: gateway,
+    });
+
+    await useSocialStore.getState().loadFriendshipStatus(' ptid:alice ');
+    expect(gateway.getFriendshipStatus).not.toHaveBeenCalled();
+    expect(useSocialStore.getState().friendshipStatus).toEqual({});
+
+    await useSocialStore.getState().loadFriendshipStatus('ptid:bob');
+    expect(gateway.getFriendshipStatus).toHaveBeenCalledExactlyOnceWith('ptid:bob');
+    expect(useSocialStore.getState().friendshipStatus['ptid:bob']?.targetPtid).toBe('ptid:bob');
+  });
+
   it('does not publish delayed conversation settings into a replacement session', async () => {
     let finish!: (value: unknown) => void;
     const response = new Promise(resolve => { finish = resolve; });

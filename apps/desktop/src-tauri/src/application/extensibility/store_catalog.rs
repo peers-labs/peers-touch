@@ -220,6 +220,7 @@ pub fn scan_tap_dir(
     walk_manifests(
         tap_dir,
         0,
+        tap_dir,
         source,
         revision,
         installed_by_id,
@@ -273,6 +274,7 @@ fn find_manifest_subdir(tap_dir: &Path, plugin_id: &str) -> Option<PathBuf> {
 fn walk_manifests(
     dir: &Path,
     depth: usize,
+    tap_root: &Path,
     source: &SourceRecord,
     revision: &str,
     installed_by_id: &HashMap<&str, &InstalledRecord>,
@@ -296,6 +298,7 @@ fn walk_manifests(
             walk_manifests(
                 &path,
                 depth + 1,
+                tap_root,
                 source,
                 revision,
                 installed_by_id,
@@ -304,7 +307,7 @@ fn walk_manifests(
             );
         } else if name == "plugin.json" {
             if let Some(value) =
-                manifest_to_entry(&path, source.id.as_str(), revision, installed_by_id)
+                manifest_to_entry(&path, tap_root, source.id.as_str(), revision, installed_by_id)
             {
                 if seen_ids.insert(value["id"].as_str().unwrap_or_default().to_string()) {
                     entries.push(value);
@@ -316,6 +319,7 @@ fn walk_manifests(
 
 fn manifest_to_entry(
     manifest_path: &Path,
+    tap_root: &Path,
     source_id: &str,
     revision: &str,
     installed_by_id: &HashMap<&str, &InstalledRecord>,
@@ -335,7 +339,7 @@ fn manifest_to_entry(
     let update_available =
         installed_record.is_some_and(|record| record.version != manifest.version);
 
-    Some(entry_to_store_json(
+    let mut entry = entry_to_store_json(
         &manifest.id,
         manifest.plugin_type.as_str(),
         &manifest.name,
@@ -346,7 +350,20 @@ fn manifest_to_entry(
         &permissions,
         installed,
         update_available,
-    ))
+    );
+    // Tap-relative manifest directory is the exact `pluginSubdir` the
+    // installer accepts, so shell market surfaces can install without
+    // re-discovering the layout.
+    if let Some(subdir) = manifest_path
+        .parent()
+        .and_then(|parent| parent.strip_prefix(tap_root).ok())
+    {
+        let subdir = subdir.to_string_lossy().replace(std::path::MAIN_SEPARATOR, "/");
+        if let Some(object) = entry.as_object_mut() {
+            object.insert("subdir".to_string(), Value::String(subdir));
+        }
+    }
+    Some(entry)
 }
 
 /// Project an installed record that no reachable tap advertised. Enrich the

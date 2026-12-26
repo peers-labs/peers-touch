@@ -242,7 +242,7 @@ export default function UserCard() { ... }
 
 ### UI 组件选择
 
-- **优先使用 LobeUI 组件库**，LobeUI 无法满足时再使用 antd 作为兜底
+- **唯一组件实现为 `@peers-touch/ui` 与 `@peers-touch/ui-composite`**；禁止引入 antd、`@ant-design/*`、`@lobehub/ui` 等外部组件库。能力缺失时先在 `packages/ui` 扩展 canonical primitive，业务层只做组合
 
 ### 状态管理
 
@@ -285,7 +285,7 @@ console.log('User logged in');
 import React, { useState } from 'react';
 
 // 2. 第三方库
-import { Button } from '@lobehub/ui';
+import { Button } from '@peers-touch/ui';
 import { create } from 'zustand';
 
 // 3. Kernel / 内核层
@@ -612,7 +612,7 @@ class Router {
 2. **No `any` Type** - 启用 strict 模式
 3. **No `console.log`** - 使用 logger 工具
 4. **No Raw Panic** - Tauri command 必须返回 `AppResult<T>`
-5. **LobeUI First** - 优先使用 LobeUI 组件
+5. **peers-ui First** - 仅使用 `@peers-touch/ui` / `@peers-touch/ui-composite` 组件，禁止 antd/LobeHub 残留
 
 ### Android (Kotlin)
 

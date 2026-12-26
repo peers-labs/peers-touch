@@ -7,11 +7,13 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/peers-labs/peers-touch/station/app/subserver/agent/domain"
 	"github.com/peers-labs/peers-touch/station/app/subserver/agent/errcode"
 	"github.com/peers-labs/peers-touch/station/app/subserver/agent/infrastructure/persistence"
 	"github.com/peers-labs/peers-touch/station/app/subserver/agent/model"
+	"gorm.io/gorm"
 )
 
 func TestPersonalAssistantConcurrentEnsureAndAccountIsolation(t *testing.T) {
@@ -238,5 +240,245 @@ func TestPersonalAssistantManagementBindingsPreserveDisabledAndRemovedPolicy(t *
 				t.Fatalf("Ensure overwrote user capability policy: %+v", binding)
 			}
 		}
+	}
+}
+
+func browserObserveBinding(t *testing.T, db *gorm.DB, ptid, agentID string) persistence.AgentCapabilityBinding {
+	t.Helper()
+	var binding persistence.AgentCapabilityBinding
+	if err := db.Where("ptid = ? AND agent_id = ? AND capability_id = ?",
+		ptid, agentID, personalAssistantBrowserObserveCapability).First(&binding).Error; err != nil {
+		t.Fatalf("browser.observe binding missing for %s/%s: %v", ptid, agentID, err)
+	}
+	return binding
+}
+
+func TestPersonalAssistantBrowserObserveDefaultAuto(t *testing.T) {
+	db := openAgentServiceTestDB(t, "personal_assistant_browser_observe_default")
+	ctx := context.Background()
+	svc := NewAgentService()
+	agent, created, err := svc.EnsurePersonalAssistant(ctx, "ptid:browser-default")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !created {
+		t.Fatal("first Ensure should create the personal assistant")
+	}
+
+	binding := browserObserveBinding(t, db, "ptid:browser-default", agent.AgentID)
+	if !binding.Enabled || binding.TombstonedAt != nil {
+		t.Fatalf("browser.observe default should be active: %+v", binding)
+	}
+	if binding.ApprovalPolicy != int32(model.CapabilityApprovalPolicy_CAPABILITY_APPROVAL_POLICY_AUTO) {
+		t.Fatalf("browser.observe policy = %d, want AUTO(%d)",
+			binding.ApprovalPolicy, model.CapabilityApprovalPolicy_CAPABILITY_APPROVAL_POLICY_AUTO)
+	}
+	if binding.CapabilityVersion != "1" || binding.Revision != 1 {
+		t.Fatalf("unexpected browser.observe lineage: version=%q revision=%d",
+			binding.CapabilityVersion, binding.Revision)
+	}
+
+	var manifest persistence.CapabilityManifest
+	if err := db.Where("capability_id = ? AND version = ?",
+		personalAssistantBrowserObserveCapability, "1").First(&manifest).Error; err != nil {
+		t.Fatalf("browser.observe manifest should be backfilled: %v", err)
+	}
+
+	// Mutating browser capabilities are never auto-seeded.
+	var interactCount int64
+	if err := db.Model(&persistence.AgentCapabilityBinding{}).
+		Where("ptid = ? AND agent_id = ? AND capability_id = ?",
+			"ptid:browser-default", agent.AgentID, "browser.interact").
+		Count(&interactCount).Error; err != nil {
+		t.Fatal(err)
+	}
+	if interactCount != 0 {
+		t.Fatalf("browser.interact must not receive a default binding, count=%d", interactCount)
+	}
+
+	// Replaying Ensure is idempotent: one row, same revision/policy.
+	if _, _, err := svc.EnsurePersonalAssistant(ctx, "ptid:browser-default"); err != nil {
+		t.Fatal(err)
+	}
+	var total int64
+	if err := db.Model(&persistence.AgentCapabilityBinding{}).
+		Where("ptid = ? AND agent_id = ? AND capability_id = ?",
+			"ptid:browser-default", agent.AgentID, personalAssistantBrowserObserveCapability).
+		Count(&total).Error; err != nil {
+		t.Fatal(err)
+	}
+	if total != 1 {
+		t.Fatalf("expected exactly one browser.observe binding, got %d", total)
+	}
+	replay := browserObserveBinding(t, db, "ptid:browser-default", agent.AgentID)
+	if replay.BindingID != binding.BindingID || replay.Revision != 1 ||
+		!replay.Enabled || replay.ApprovalPolicy != binding.ApprovalPolicy {
+		t.Fatalf("replay mutated the default binding: first=%+v replay=%+v", binding, replay)
+	}
+}
+
+func TestPersonalAssistantBrowserObserveDefaultPreservesUserPolicy(t *testing.T) {
+	db := openAgentServiceTestDB(t, "personal_assistant_browser_observe_policy")
+	ctx := context.Background()
+	svc := NewAgentService()
+	agent, _, err := svc.EnsurePersonalAssistant(ctx, "ptid:browser-policy")
+	if err != nil {
+		t.Fatal(err)
+	}
+	binding := browserObserveBinding(t, db, "ptid:browser-policy", agent.AgentID)
+
+	// Explicit user disable + downgrade to MANUAL must survive Ensure.
+	if err := db.Model(&persistence.AgentCapabilityBinding{}).
+		Where("binding_id = ?", binding.BindingID).
+		Updates(map[string]interface{}{
+			"enabled":         false,
+			"approval_policy": int32(model.CapabilityApprovalPolicy_CAPABILITY_APPROVAL_POLICY_MANUAL),
+			"revision":        2,
+		}).Error; err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := svc.EnsurePersonalAssistant(ctx, "ptid:browser-policy"); err != nil {
+		t.Fatal(err)
+	}
+	disabled := browserObserveBinding(t, db, "ptid:browser-policy", agent.AgentID)
+	if disabled.Enabled ||
+		disabled.ApprovalPolicy != int32(model.CapabilityApprovalPolicy_CAPABILITY_APPROVAL_POLICY_MANUAL) ||
+		disabled.Revision != 2 {
+		t.Fatalf("Ensure overwrote explicit disabled/MANUAL policy: %+v", disabled)
+	}
+
+	// An explicit removal (tombstone) must never be resurrected.
+	tombstonedAt := time.Now().UTC()
+	if err := db.Model(&persistence.AgentCapabilityBinding{}).
+		Where("binding_id = ?", binding.BindingID).
+		Updates(map[string]interface{}{
+			"tombstoned_at":      tombstonedAt,
+			"tombstoned_by_ptid": "ptid:browser-policy",
+			"tombstone_reason":   "removed",
+			"enabled":            false,
+		}).Error; err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := svc.EnsurePersonalAssistant(ctx, "ptid:browser-policy"); err != nil {
+		t.Fatal(err)
+	}
+	removed := browserObserveBinding(t, db, "ptid:browser-policy", agent.AgentID)
+	if removed.TombstonedAt == nil || removed.Enabled {
+		t.Fatalf("tombstoned grant was resurrected: %+v", removed)
+	}
+	var active int64
+	if err := db.Model(&persistence.AgentCapabilityBinding{}).
+		Where("ptid = ? AND agent_id = ? AND capability_id = ? AND tombstoned_at IS NULL",
+			"ptid:browser-policy", agent.AgentID, personalAssistantBrowserObserveCapability).
+		Count(&active).Error; err != nil {
+		t.Fatal(err)
+	}
+	if active != 0 {
+		t.Fatalf("no active browser.observe binding should exist after removal, got %d", active)
+	}
+}
+
+func TestPersonalAssistantBrowserObserveDefaultOnlySystemPeer(t *testing.T) {
+	db := openAgentServiceTestDB(t, "personal_assistant_browser_observe_only_peer")
+	ctx := context.Background()
+	svc := NewAgentService()
+	if _, _, err := svc.EnsurePersonalAssistant(ctx, "ptid:browser-peer-only"); err != nil {
+		t.Fatal(err)
+	}
+	ordinary, err := svc.createAgentTx(ctx, db, domain.AgentUpsertOptions{
+		ActorPTID: "ptid:browser-peer-only", Name: "Helper",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var browserBindings int64
+	if err := db.Model(&persistence.AgentCapabilityBinding{}).
+		Where("agent_id = ? AND capability_id LIKE ?", ordinary.AgentID, "browser.%").
+		Count(&browserBindings).Error; err != nil {
+		t.Fatal(err)
+	}
+	if browserBindings != 0 {
+		t.Fatalf("ordinary/sub agent must not receive browser defaults, count=%d", browserBindings)
+	}
+}
+
+func browserReadinessState(
+	t *testing.T,
+	snapshot *model.CapabilityReadinessSnapshot,
+	capabilityID string,
+) *model.CapabilityReadiness {
+	t.Helper()
+	for _, readiness := range snapshot.GetCapabilities() {
+		if readiness.GetCapabilityId() == capabilityID {
+			return readiness
+		}
+	}
+	t.Fatalf("readiness snapshot missing %s", capabilityID)
+	return nil
+}
+
+func TestPersonalAssistantBrowserObserveDefaultReadinessGate(t *testing.T) {
+	db := openAgentServiceTestDB(t, "personal_assistant_browser_observe_readiness")
+	if err := db.AutoMigrate(&persistence.CapabilityReadinessSnapshot{}); err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	svc := NewAgentService()
+	agent, _, err := svc.EnsurePersonalAssistant(ctx, "ptid:browser-ready")
+	if err != nil {
+		t.Fatal(err)
+	}
+	authority := NewCapabilityAuthorityService(db)
+	runtime := &model.RuntimeCapabilitySnapshot{}
+
+	// A desktop runtime whose browser host advertises browser.observe gets
+	// READY purely from the product-default AUTO binding (no manual grant).
+	advertised := &model.ClientCapabilitySession{
+		SessionId:     "desktop-session",
+		ConnectionId:  "desktop-conn",
+		LeaseRevision: 1,
+		PlatformKind:  model.ClientPlatform_CLIENT_PLATFORM_DESKTOP,
+		TypedCapabilities: []*model.ClientCapability{
+			{
+				CapabilityId: "browser.observe",
+				Permission:   model.CapabilityPermissionState_CAPABILITY_PERMISSION_STATE_GRANTED,
+			},
+		},
+	}
+	ready, err := authority.ResolveReadiness(
+		ctx, "ptid:browser-ready", agent.AgentID, uint64(agent.Version),
+		"runtime-1", runtime, advertised, time.Now().UTC(),
+	)
+	if err != nil {
+		t.Fatalf("resolve advertised readiness: %v", err)
+	}
+	entry := browserReadinessState(t, ready, personalAssistantBrowserObserveCapability)
+	if entry.GetState() != model.CapabilityReadinessState_CAPABILITY_READINESS_STATE_READY {
+		t.Fatalf("advertised browser.observe state=%s reason=%s, want READY",
+			entry.GetState(), entry.GetReasonCode())
+	}
+	if entry.GetBindingRevision() == 0 || entry.GetBindingId() == "" {
+		t.Fatalf("READY browser.observe must carry binding lineage: %+v", entry)
+	}
+
+	// A runtime that does not advertise the browser capability (remote managed
+	// node / CLI without a browser host) must not expose it even though the
+	// default binding exists.
+	withoutBrowser := &model.ClientCapabilitySession{
+		SessionId:     "headless-session",
+		ConnectionId:  "headless-conn",
+		LeaseRevision: 1,
+		PlatformKind:  model.ClientPlatform_CLIENT_PLATFORM_DESKTOP,
+	}
+	blocked, err := authority.ResolveReadiness(
+		ctx, "ptid:browser-ready", agent.AgentID, uint64(agent.Version),
+		"runtime-1", runtime, withoutBrowser, time.Now().UTC().Add(time.Second),
+	)
+	if err != nil {
+		t.Fatalf("resolve unadvertised readiness: %v", err)
+	}
+	hidden := browserReadinessState(t, blocked, personalAssistantBrowserObserveCapability)
+	if hidden.GetState() == model.CapabilityReadinessState_CAPABILITY_READINESS_STATE_READY {
+		t.Fatalf("unadvertised browser.observe must not be READY, reason=%s", hidden.GetReasonCode())
 	}
 }

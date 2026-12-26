@@ -1021,7 +1021,13 @@ class ToolRuntime implements RuntimeDescriptor {
     return next;
   }
 
-  submitDecision(toolCallId: string, approved: boolean, answer?: string, continueWithoutTool = false): Promise<AgentToolDecisionIntentResponse> {
+  submitDecision(
+    toolCallId: string,
+    approved: boolean,
+    answer?: string,
+    continueWithoutTool = false,
+    grantScope?: string,
+  ): Promise<AgentToolDecisionIntentResponse> {
     const generation = this.generation;
     const projection = this.state[toolCallId];
     if (!projection?.approvalId ||
@@ -1032,10 +1038,19 @@ class ToolRuntime implements RuntimeDescriptor {
       return Promise.reject(new Error(EXECUTOR_UNAVAILABLE_LOCALE_KEY));
     }
 
-    if (continueWithoutTool && (approved || answer !== undefined)) {
+    // Explicit recovery always means denial. A rejection reason rides the same
+    // `answer` field as an inline note for the model, so it is allowed together
+    // with `continueWithoutTool`; approval must never enter the recovery path.
+    if (continueWithoutTool && approved) {
       return Promise.reject(new Error('agent.toolDecisionInvalid'));
     }
-    const actionKey = JSON.stringify([toolCallId, projection.decisionRevision, approved, answer ?? '', continueWithoutTool]);
+    // Blank/whitespace reasons are equivalent to no reason: normalize the
+    // parameter so the field is omitted and plain rejections keep the legacy
+    // payload and canonical hash unchanged.
+    if (continueWithoutTool && answer !== undefined) {
+      answer = answer.trim() !== '' ? answer.trim() : undefined;
+    }
+    const actionKey = JSON.stringify([toolCallId, projection.decisionRevision, approved, answer ?? '', continueWithoutTool, grantScope ?? '']);
     const decisionId = projection.decisionId ||
       this.decisionIntentIds.get(actionKey) ||
       crypto.randomUUID();
@@ -1051,6 +1066,7 @@ class ToolRuntime implements RuntimeDescriptor {
       approved,
       idempotency_key: decisionId,
       ...(answer !== undefined ? { answer } : {}),
+      ...(grantScope ? { grant_scope: grantScope } : {}),
     };
     const request = (continueWithoutTool ? Promise.resolve().then(async () => {
       if (continueWithoutTool && !input.recovery) {
@@ -1240,9 +1256,30 @@ export const toolRuntime = new ToolRuntime();
 export const submitAgentToolDecision = (
   toolCallId: string,
   approved: boolean,
-): Promise<AgentToolDecisionIntentResponse> => toolRuntime.submitDecision(toolCallId, approved);
-export const continueAgentWithoutTool = (toolCallId: string): Promise<AgentToolDecisionIntentResponse> =>
+  answer?: string,
+  grantScope?: string,
+): Promise<AgentToolDecisionIntentResponse> =>
+  toolRuntime.submitDecision(toolCallId, approved, answer, false, grantScope);
+/**
+ * Plain denial that admits the existing continue-without-tool recovery with no
+ * user reason. Callers that collected a rejection reason must use
+ * {@link rejectAgentToolWithReason} so the two payloads stay distinguishable.
+ */
+export const continueAgentWithoutTool = (
+  toolCallId: string,
+): Promise<AgentToolDecisionIntentResponse> =>
   toolRuntime.submitDecision(toolCallId, false, undefined, true);
+
+/**
+ * Deny the tool and carry the user's reason through the same recovery command.
+ * Station persists the reason on the denied call and injects it into the
+ * recovery denial note the model receives; the reason is never a tool result.
+ */
+export const rejectAgentToolWithReason = (
+  toolCallId: string,
+  reason: string,
+): Promise<AgentToolDecisionIntentResponse> =>
+  toolRuntime.submitDecision(toolCallId, false, reason, true);
 export const reconnectAgentToolExecutor = (toolCallId: string): Promise<void> =>
   toolRuntime.reconnectExecutor(toolCallId);
 

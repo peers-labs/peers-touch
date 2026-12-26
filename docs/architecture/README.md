@@ -121,9 +121,8 @@ docs/architecture/
 
 - [Federated IM](../context/architecture/chat/federated-im/README.md) 已退出 active
   taxonomy；当前 Chat 真源是 Chat Lifecycle、Messaging Platform 与 API Governance。
-- [Federated Social Activity](./domains/social/federation/README.md)、
-  [Applet Runtime](./platform/applet-runtime/README.md) 和
-  [Atelier](./domains/applets/atelier/README.md) 仍是 draft。
+- [Federated Social Activity](./domains/social/federation/README.md) 和
+  [Applet Runtime](./platform/applet-runtime/README.md) 仍是 draft。
 - Note、Applet Catalog 与部分 Station operations 已有代码 owner，但缺少接受后的
   业务/平台架构集；缺口分别记录在最近的分类 README，不由相邻模块代管。
 - Frozen Plan Package 内容是历史不可变快照。目录迁移不改写其 source claims、

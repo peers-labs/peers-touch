@@ -1,4 +1,4 @@
--- Station-owned Project/Milestone state query index for Atelier projection.
+-- Station-owned Project/Milestone state query index for collaboration checkpoint projection.
 CREATE TABLE IF NOT EXISTS agent_project_states (
     project_id VARCHAR(64) PRIMARY KEY,
     task_id VARCHAR(36) NOT NULL,

@@ -95,6 +95,10 @@ export interface AgentCapabilityState extends RevalidationState {
   loadingCatalog: boolean;
   loadingKnowledgeDescriptors: boolean;
   loadingAgentIds: Record<string, true>;
+  // Agents whose first loadAgent settled (success or failure). Until the first
+  // settlement the composer shows "checking" instead of a transient unknown
+  // readiness block; a missing snapshot alone is not proof of failure.
+  loadedAgentIds: Record<string, true>;
   loadCatalog: (
     sourceKinds?: readonly CapabilitySourceKind[],
   ) => Promise<CapabilityManifest[]>;
@@ -183,6 +187,7 @@ export const useAgentCapabilityStore = createDesktopStore<AgentCapabilityState>(
     loadingCatalog: false,
     loadingKnowledgeDescriptors: false,
     loadingAgentIds: {},
+    loadedAgentIds: {},
     loading: false,
     error: null,
     lastLoadedAt: null,
@@ -420,6 +425,7 @@ export const useAgentCapabilityStore = createDesktopStore<AgentCapabilityState>(
             delete loadingAgentIds[agentId];
             return {
               loadingAgentIds,
+              loadedAgentIds: { ...state.loadedAgentIds, [agentId]: true },
               loading:
                 state.loadingCatalog
                 || state.loadingKnowledgeDescriptors
@@ -680,6 +686,7 @@ export const useAgentCapabilityStore = createDesktopStore<AgentCapabilityState>(
         loadingCatalog: false,
         loadingKnowledgeDescriptors: false,
         loadingAgentIds: {},
+        loadedAgentIds: {},
         loading: false,
         error: null,
         lastLoadedAt: null,

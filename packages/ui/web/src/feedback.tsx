@@ -51,9 +51,25 @@ export function Empty({ description = 'No items', icon, action, children, classN
 export interface SpinProps extends HTMLAttributes<HTMLDivElement> { label?: ReactNode; active?: boolean; size?: 'small' | 'normal' | 'large' }
 export function Spin({ label, active = true, children, size = 'normal', style, ...props }: SpinProps) {
   if (!active) return <>{children}</>;
+  // An empty trailing flex item would still receive the row gap, shifting a
+  // lone spinner off-center by half the gap inside fixed-size icon boxes.
   return <div {...props} role="status" aria-busy="true" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 'var(--pt-space-xs)', ...style }}>
     <span className="pt-spinner" style={{ width: size === 'small' ? 14 : size === 'large' ? 28 : 18, height: size === 'small' ? 14 : size === 'large' ? 28 : 18 }} />
-    {label}<span className="pt-loading-content">{children}</span>
+    {label}
+    {children != null ? <span className="pt-loading-content">{children}</span> : null}
+  </div>;
+}
+/**
+ * Compact in-flow progress for local data acquisition. It never occupies a
+ * centered block or stretches a content region; framework-level loading
+ * (boot, network reload, Station loss) uses the dedicated global surface.
+ */
+export function LoadingLine({ label, active = true, className = '', ...props }: SpinProps) {
+  if (!active) return null;
+  return <div {...props} role="status" aria-busy="true"
+    className={`pt-loading-line ${className}`.trim()}>
+    <span className="pt-spinner pt-loading-line__spinner" />
+    {label != null && <span className="pt-loading-line__label">{label}</span>}
   </div>;
 }
 export interface ProgressProps extends HTMLAttributes<HTMLDivElement> { value: number; maximum?: number; label?: string; showValue?: boolean; tone?: Tone }

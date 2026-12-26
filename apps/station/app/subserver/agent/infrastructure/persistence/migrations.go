@@ -82,6 +82,56 @@ func MigrateActorIdentityColumns(db *gorm.DB) error {
 	})
 }
 
+// MigrateToolGrantIdentityColumns widens identifier columns for deployments
+// where GORM created agent_tool_grants from historical varchar(64) models
+// before migration 021's TEXT definition was applied.
+func MigrateToolGrantIdentityColumns(db *gorm.DB) error {
+	if db == nil {
+		return fmt.Errorf("tool grant identity column migration requires database")
+	}
+	return db.Transaction(func(tx *gorm.DB) error {
+		if !tx.Migrator().HasTable("agent_tool_grants") {
+			return nil
+		}
+		for _, column := range []string{"actor_id", "device_id", "source_request_id", "batch_id"} {
+			if err := widenActorIdentityColumn(tx, "agent_tool_grants", column); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+// MigrateToolGrantWorkspaceRefColumns adds the folder identity column and its
+// lookup index for deployments created before migration 026. It is additive
+// and idempotent; GORM AutoMigrate covers fresh schemas, but explicit startup
+// migration keeps older Postgres/sqlite databases aligned without relying on
+// dialect-specific ADD COLUMN syntax.
+func MigrateToolGrantWorkspaceRefColumns(db *gorm.DB) error {
+	if db == nil {
+		return fmt.Errorf("tool grant workspace ref migration requires database")
+	}
+	return db.Transaction(func(tx *gorm.DB) error {
+		if !tx.Migrator().HasTable(&AgentToolGrant{}) {
+			return nil
+		}
+		if !tx.Migrator().HasColumn(&AgentToolGrant{}, "workspace_ref") {
+			if err := tx.Migrator().AddColumn(&AgentToolGrant{}, "WorkspaceRef"); err != nil {
+				return fmt.Errorf("add agent_tool_grants.workspace_ref: %w", err)
+			}
+		}
+		if !tx.Migrator().HasIndex(&AgentToolGrant{}, "idx_agent_tool_grants_actor_workspace") {
+			if err := tx.Migrator().CreateIndex(
+				&AgentToolGrant{},
+				"idx_agent_tool_grants_actor_workspace",
+			); err != nil {
+				return fmt.Errorf("create agent_tool_grants workspace index: %w", err)
+			}
+		}
+		return nil
+	})
+}
+
 func migrateActorIdentityValues(tx *gorm.DB, migration actorIdentityColumnMigration) error {
 	if !tx.Migrator().HasColumn(migration.table, migration.targetColumn) {
 		return nil
@@ -932,6 +982,7 @@ func migrateToolCallColumns(tx *gorm.DB) error {
 		"receipt_recovery_credential_id": "ReceiptRecoveryCredentialID",
 		"reconciliation_deadline":        "ReconciliationDeadline",
 		"conversation_id":                "ConversationID",
+		"denial_reason":                  "DenialReason",
 	} {
 		if tx.Migrator().HasColumn("agent_tool_calls", column) {
 			continue

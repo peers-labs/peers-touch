@@ -8,7 +8,8 @@
  * card; the chrome/actions live in ../identity/IdentityCard.
  */
 import type { ReactElement, ReactNode } from 'react';
-import { IdentityCard, IdentityTrigger, type IdentityMoment } from '@peers-touch/ui';
+
+import { IdentityCard, IdentityTrigger, IdentityMoment } from '@peers-touch/ui-composite';
 import { identityCopy } from '../identity/identity-copy';
 import type { Moment, Person } from './moments-data';
 import { MOMENT_SEEDS, VIEWER } from './moments-data';

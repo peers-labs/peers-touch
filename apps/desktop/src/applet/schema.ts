@@ -4,6 +4,7 @@ import {
   type AppletLoadMap,
   type TargetPlatform,
 } from './types'
+import { isAllowedWebSpaUrl } from './webSpaUrl'
 import { validateManifest } from '@peers-touch/applet-contract'
 
 // ── Index format ──
@@ -26,7 +27,8 @@ type ParseResult<T> = ParseSuccess<T> | ParseFailure
 // ── Validation helpers ──
 
 const TARGET_PLATFORMS = new Set<TargetPlatform>(['desktop', 'android', 'ios', 'harmony', 'web', 'standalone'])
-const DESKTOP_LOAD_TYPES = new Set(['lynx-web'])
+const DESKTOP_LOAD_TYPES = new Set(['lynx-web', 'web-spa'])
+const WEB_LOAD_TYPES = new Set(['lynx-web'])
 const MOBILE_LOAD_TYPES = new Set(['lynx-native'])
 const STANDALONE_LOAD_TYPES = new Set(['web-spa'])
 const SEMVER_PATTERN = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z-.]+)?(?:\+[0-9A-Za-z-.]+)?$/
@@ -75,13 +77,19 @@ function validateLoadMap(load: unknown, source: string): ParseResult<AppletLoadM
     if (!isRecord(load.desktop)) {
       issues.push(`${source}.load.desktop must be an object`)
     } else {
-      if (!DESKTOP_LOAD_TYPES.has(load.desktop.type as string)) {
-        issues.push(`${source}.load.desktop.type must be "lynx-web"`)
+      const desktopType = load.desktop.type as string
+      if (!DESKTOP_LOAD_TYPES.has(desktopType)) {
+        issues.push(`${source}.load.desktop.type must be "lynx-web" or "web-spa"`)
       }
       if (typeof load.desktop.entry !== 'string' || load.desktop.entry.trim().length === 0) {
         issues.push(`${source}.load.desktop.entry must be a non-empty string`)
       } else {
-        result.desktop = { type: 'lynx-web', entry: (load.desktop.entry as string).trim() }
+        const entry = (load.desktop.entry as string).trim()
+        if (desktopType === 'web-spa' && !isAllowedWebSpaUrl(entry)) {
+          issues.push(`${source}.load.desktop.entry must be an https URL or a trusted intranet http(s) URL`)
+        } else {
+          result.desktop = { type: desktopType as 'lynx-web' | 'web-spa', entry }
+        }
       }
     }
   }
@@ -135,7 +143,7 @@ function validateLoadMap(load: unknown, source: string): ParseResult<AppletLoadM
     if (!isRecord(load.web)) {
       issues.push(`${source}.load.web must be an object`)
     } else {
-      if (!DESKTOP_LOAD_TYPES.has(load.web.type as string)) {
+      if (!WEB_LOAD_TYPES.has(load.web.type as string)) {
         issues.push(`${source}.load.web.type must be "lynx-web"`)
       }
       if (typeof load.web.entry !== 'string' || load.web.entry.trim().length === 0) {

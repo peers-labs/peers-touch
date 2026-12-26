@@ -66,6 +66,15 @@ describe('Topic send model identity and submitted composer scope', () => {
     expect(stream.mock.calls[2][0]).toMatchObject({ provider: undefined, model: undefined });
   });
 
+  it('pins the first enabled catalog model when the account default is unset', () => {
+    const stream = transport();
+    useAgentStore.setState({ defaultProviderId: '', defaultModel: '' });
+
+    useChatStore.getState().sendMessage('fallback');
+
+    expect(stream.mock.calls[0][0]).toMatchObject({ provider: 'a', model: 'shared' });
+  });
+
   it('sends the selected immutable CLI reference without its display tuple', () => {
     const execution = { kind: 2, record_id: 'original-cli', model_id: '', target_id: 'default' };
     const stream = transport();

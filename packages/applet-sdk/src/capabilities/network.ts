@@ -35,6 +35,27 @@ export interface NetworkUploadResult<TBody = unknown> {
   body: TBody;
 }
 
+/**
+ * Binary multipart upload from a sandbox file (typically one returned by
+ * `file.pick`). The host reads the bytes and sends multipart/form-data, so the
+ * content is not UTF-8 re-encoded.
+ */
+export interface NetworkBinaryUploadOptions {
+  service: string;
+  path: string;
+  /** Sandbox-relative path of the file to upload. */
+  filePath: string;
+  /** OSS bucket id (maps to the multipart `bucket_id` field). */
+  bucketId: string;
+  visibility?: string;
+  chatSessionId?: string;
+  fileName?: string;
+  mimeType?: string;
+  timeoutMs?: number;
+}
+
+export type NetworkBinaryUploadResult<TBody = unknown> = NetworkUploadResult<TBody>;
+
 export interface NetworkDownloadOptions {
   service: string;
   path: string;
@@ -56,6 +77,7 @@ export interface NetworkDownloadResult<TBody = unknown> {
 export interface NetworkAPI {
   request<TBody = unknown>(options: NetworkRequestOptions): Promise<NetworkResponse<TBody>>;
   upload<TBody = unknown>(options: NetworkUploadOptions): Promise<NetworkUploadResult<TBody>>;
+  uploadBinary<TBody = unknown>(options: NetworkBinaryUploadOptions): Promise<NetworkBinaryUploadResult<TBody>>;
   download<TBody = unknown>(options: NetworkDownloadOptions): Promise<NetworkDownloadResult<TBody>>;
 }
 
@@ -66,6 +88,9 @@ export function createNetworkAPI(adapter: BridgeAdapter): NetworkAPI {
     },
     upload<TBody = unknown>(options: NetworkUploadOptions): Promise<NetworkUploadResult<TBody>> {
       return adapter.invoke('network.upload', options as unknown as Record<string, unknown>) as Promise<NetworkUploadResult<TBody>>;
+    },
+    uploadBinary<TBody = unknown>(options: NetworkBinaryUploadOptions): Promise<NetworkBinaryUploadResult<TBody>> {
+      return adapter.invoke('network.uploadBinary', options as unknown as Record<string, unknown>) as Promise<NetworkBinaryUploadResult<TBody>>;
     },
     download<TBody = unknown>(options: NetworkDownloadOptions): Promise<NetworkDownloadResult<TBody>> {
       return adapter.invoke('network.download', options as unknown as Record<string, unknown>) as Promise<NetworkDownloadResult<TBody>>;

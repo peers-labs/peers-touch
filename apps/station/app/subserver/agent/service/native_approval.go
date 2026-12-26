@@ -5,9 +5,11 @@ import (
 	"encoding/json"
 	"errors"
 	"strconv"
+	"strings"
 	"time"
 
 	runtimev1 "github.com/peers-labs/peers-touch/packages/sdk/go/runtime/v1"
+	"github.com/peers-labs/peers-touch/station/app/subserver/agent/domain/intervention"
 	"github.com/peers-labs/peers-touch/station/app/subserver/agent/infrastructure/persistence"
 	"github.com/peers-labs/peers-touch/station/app/subserver/agent/model"
 	"github.com/peers-labs/peers-touch/station/app/subserver/agent/service/cli"
@@ -51,6 +53,69 @@ func nativeApprovalTool(request cli.NativeApprovalRequest) (string, error) {
 	default:
 		return "", invalidToolRequest("native approval method is unsupported")
 	}
+}
+
+type nativeApprovalChange struct {
+	Path     string `json:"path"`
+	MovePath string `json:"move_path"`
+	NewPath  string `json:"newPath"`
+	OldPath  string `json:"oldPath"`
+}
+
+type nativeApprovalParams struct {
+	Command string `json:"command"`
+	Item    *struct {
+		Command string                 `json:"command"`
+		Changes []nativeApprovalChange `json:"changes"`
+	} `json:"item"`
+	Changes      []nativeApprovalChange `json:"changes"`
+	FileChanges  []nativeApprovalChange `json:"fileChanges"`
+	FileChanges2 []nativeApprovalChange `json:"file_changes"`
+}
+
+// nativeApprovalBlacklistRule applies the same authoritative safety classifier
+// as direct-model tools. The native request remains owned by its original CLI
+// runtime: this only refuses the proposal and never dispatches a Station tool
+// or creates another model call. Vendor cwd/root fields are intentionally not
+// used as a fence here; the original resource registry owns containment.
+func nativeApprovalBlacklistRule(request cli.NativeApprovalRequest, toolName string) string {
+	var params nativeApprovalParams
+	if json.Unmarshal(request.Params, &params) != nil {
+		return "invalid_native_approval_params"
+	}
+	switch toolName {
+	case "native_command":
+		command := strings.TrimSpace(params.Command)
+		if command == "" && params.Item != nil {
+			command = strings.TrimSpace(params.Item.Command)
+		}
+		if command == "" {
+			return ""
+		}
+		return intervention.DefaultBlacklistRule(intervention.Request{
+			Body: intervention.BodyShell, Command: command,
+		})
+	case "native_file_change":
+		changes := append([]nativeApprovalChange(nil), params.Changes...)
+		if params.Item != nil {
+			changes = append(changes, params.Item.Changes...)
+		}
+		changes = append(changes, params.FileChanges...)
+		changes = append(changes, params.FileChanges2...)
+		for _, change := range changes {
+			for _, path := range []string{change.Path, change.MovePath, change.NewPath, change.OldPath} {
+				if path == "" {
+					continue
+				}
+				if rule := intervention.DefaultBlacklistRule(intervention.Request{
+					Body: intervention.BodyWrite, Path: path,
+				}); rule != "" {
+					return rule
+				}
+			}
+		}
+	}
+	return ""
 }
 
 // Native permissions reuse ToolCall and SubmitDecision. They never enter a
@@ -100,6 +165,9 @@ func (s *TurnService) validateNativeApprovalAuthority(ctx context.Context, tx *g
 	if err != nil || name != call.ToolName || call.CapabilityID != "native.approval" ||
 		call.SchemaVersion != nativeApprovalSchema(request) {
 		return invalidToolRequest("native permission method or source changed")
+	}
+	if rule := nativeApprovalBlacklistRule(request, name); rule != "" {
+		return invalidToolRequest("native permission is blocked by security policy")
 	}
 	key, _ := cli.NativeRPCRequestIdentity(request.ID)
 	if call.ToolCallID != "native_approval_"+hashString(call.AttemptID + "\x00" + key)[:32] {
@@ -158,6 +226,12 @@ func (s *TurnService) dispatchExternalRuntimeApproval(ctx context.Context, origi
 	name, err := nativeApprovalTool(request)
 	if err != nil {
 		return false, err
+	}
+	if rule := nativeApprovalBlacklistRule(request, name); rule != "" {
+		// Return a business refusal to the same native RPC owner. The kernel
+		// classification is absolute and must not become another Station
+		// tool proposal or a human-rememberable grant.
+		return false, nil
 	}
 	config := *original
 	if err := s.validatePinnedRuntimeAuthority(ctx, &config); err != nil {

@@ -720,6 +720,23 @@ export async function rememberLoginAccount(
   await setSecureStorageValue(scopedAccountHistoryKey(session.stationPeerId), JSON.stringify(next));
 }
 
+export async function forgetRememberedLoginAccount(stationPeerId: string, email: string): Promise<void> {
+  const scope = stationPeerId.trim();
+  const address = email.trim().toLowerCase();
+  if (!scope || !address) return;
+
+  const current = await loadRememberedLoginAccounts(scope);
+  const retained = current.filter((account) => account.email.toLowerCase() !== address);
+  if (retained.length === current.length) return;
+
+  const key = scopedAccountHistoryKey(scope);
+  if (retained.length) {
+    await setSecureStorageValue(key, JSON.stringify(retained));
+  } else {
+    await removeSecureStorageValue(key);
+  }
+}
+
 function normalizeRememberedAccount(input: Partial<RememberedLoginAccount> | undefined): RememberedLoginAccount | null {
   if (!input) return null;
   const stationPeerId = String(input.stationPeerId ?? '').trim();

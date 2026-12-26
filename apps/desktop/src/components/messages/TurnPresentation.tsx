@@ -1,4 +1,5 @@
-import { TurnTranscript, type TurnTranscriptProps } from '@peers-touch/ui';
+
+import { TurnTranscript, TurnTranscriptProps } from '@peers-touch/ui-composite';
 
 interface TurnPresentationProps extends TurnTranscriptProps {
   turnId?: string;
@@ -8,6 +9,8 @@ interface TurnPresentationProps extends TurnTranscriptProps {
 
 export function TurnPresentation(props: TurnPresentationProps) {
   return <TurnTranscript recordLabel={props.recordLabel} duration={props.duration}
+    leading={props.leading}
+    className={props.className}
     process={props.process} status={props.status} intervention={props.intervention}
     revealProcessKey={props.revealProcessKey}
     children={props.children}

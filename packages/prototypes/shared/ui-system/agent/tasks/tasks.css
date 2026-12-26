@@ -185,6 +185,26 @@
   border-color: color-mix(in srgb, var(--pt-accent) 28%, var(--pt-border));
 }
 
+/* In-stream decision cards keep a readable measure instead of stretching the
+   full thread width (which left short choice rows adrift in a wide card). */
+.pa-task-stream .pa-task-q {
+  width: 100%;
+  max-width: 560px;
+}
+
+/* Resolved decision keeps its original question: quieter than the live prompt
+   but fully readable so the answer never loses its referent. */
+.pa-task-q__prompt--resolved {
+  font-weight: 600;
+  color: var(--pt-secondary);
+}
+.pa-task-q__context--resolved {
+  color: var(--pt-muted);
+}
+.pa-task-q__decision {
+  margin-top: 2px;
+}
+
 .pa-task-q__prompt {
   font-size: 13px;
   line-height: 1.5;
@@ -195,39 +215,125 @@
   line-height: 1.5;
 }
 
-.pa-task-q__choices {
-  gap: 7px;
+.pa-task-q__head {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
 }
 
-.pa-task-q__choice {
-  justify-content: flex-start;
-  text-align: left;
+.pa-task-q__choices {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+}
+
+/* Each choice is the real peers-ui Radio primitive (library
+   .pt-check-label + token-styled native input), composed into a full-width
+   selectable card. The native radio is the actual keyboard control. */
+.pa-task-q__choices .pt-check-label {
+  width: 100%;
+  min-height: 46px;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 10px 14px;
+  border-radius: var(--pt-radius-md, 12px);
+  border: 1px solid var(--pt-border);
+  background: var(--pt-surface);
+  cursor: pointer;
+  transition: border-color 0.16s ease, background 0.16s ease;
+}
+.pa-task-q__choices .pt-check-label:hover {
+  border-color: color-mix(in srgb, var(--pt-primary) 42%, var(--pt-border));
+  background: var(--pt-subtle);
+}
+.pa-task-q__choices .pt-check-label:has(input:checked) {
+  border-color: color-mix(in srgb, var(--pt-primary) 55%, var(--pt-border));
+  background: var(--pt-primarySubtle);
+}
+.pa-task-q__choices .pt-check-label:has(input:focus-visible) {
+  outline: 2px solid color-mix(in srgb, var(--pt-primary) 55%, transparent);
+  outline-offset: 2px;
+}
+.pa-task-q__choices .pt-check-label input[type='radio'] {
+  order: 3;
+  margin-left: auto;
+  width: 18px;
+  height: 18px;
+}
+.pa-task-q__choice-text {
+  order: 2;
+  flex: 1 1 auto;
+  min-width: 0;
+  line-height: 1.5;
   font-weight: 500;
 }
 
 .pa-task-q__key {
-  width: 18px;
-  height: 18px;
-  border-radius: 6px;
+  order: 1;
+  width: 24px;
+  height: 24px;
+  border-radius: 8px;
   border: 1px solid var(--pt-border);
+  background: var(--pt-subtle);
   display: inline-grid;
   place-items: center;
-  font-size: 10px;
-  color: var(--pt-muted);
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--pt-secondary);
   flex: 0 0 auto;
+  transition: color 0.16s ease, border-color 0.16s ease, background 0.16s ease;
+}
+.pa-task-q__choices .pt-check-label:hover .pa-task-q__key,
+.pa-task-q__choices .pt-check-label:has(input:checked) .pa-task-q__key {
+  color: var(--pt-primary);
+  border-color: color-mix(in srgb, var(--pt-primary) 38%, var(--pt-border));
+  background: var(--pt-primarySubtle);
+}
+@media (prefers-reduced-motion: reduce) {
+  .pa-task-q__choices .pt-check-label,
+  .pa-task-q__key { transition: none; }
 }
 
 .pa-task-q__free {
-  align-items: center;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  width: 100%;
+  margin-top: 2px;
 }
+.pa-task-q__input { width: 100%; }
+.pa-task-q__free-actions { justify-content: flex-end; }
 
+/* Add-other affordance: a deliberate dashed secondary row, not a raw button. */
 .pa-task-q__other {
-  align-self: flex-start;
-  padding-left: 0;
+  align-self: stretch;
+  width: 100%;
+  border-style: dashed;
+  border-color: var(--pt-borderStrong);
+  color: var(--pt-secondary);
+  background: transparent;
+  gap: 7px;
+}
+.pa-task-q__other:hover {
+  border-color: color-mix(in srgb, var(--pt-primary) 45%, var(--pt-border));
+  color: var(--pt-primary);
+  background: var(--pt-primarySubtle);
+}
+.pa-task-q__plus {
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1;
 }
 
 .pa-task-q__reminder {
   font-size: 11.5px;
+}
+
+.pa-task-q__resolved-icon {
+  display: inline-flex;
+  color: var(--pt-accent);
 }
 
 .pa-task-q__answered-label {

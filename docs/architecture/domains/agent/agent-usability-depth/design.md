@@ -55,7 +55,7 @@ Scheduled Tasks）的每一项配置都在同一条 Station 真相链上真实�
   execution（MCA-D19 系列）；不可变 Turn attribution。
 - 本设计**不新建第二套内核、第二套 truth 或第二套编排**，只在既有 owner 上
   补齐断点：执行能力面、队列产品面、产物面、设置面真实化。
-- 多 Agent 协作仍归 Atelier/Canvas，本轮只证明单 Agent 真正能完成工作。
+- 多 Agent 协作仍归 Canvas/统一协作工作流，本轮只证明单 Agent 真正能完成工作。
 
 ---
 
@@ -571,7 +571,7 @@ canonicalize 沙箱）。产物、脚本、素材都在该根内闭环；出根�
 | Workflow templates / Dynamic workflow | defer | 无 workflow 运行时与消费构造 |
 | Plugins / Hooks CRUD | defer | 无执行消费面（2026-10-24 已裁决） |
 | 进程 status/kill、PDF/二进制文件读取 | defer | 需要进程托管与解析器；filesystem.read 仅文本 |
-| 多 Agent team / canvas 协作扩展 | reject（本轮） | 归 Atelier；单 Agent 可用性是前置 |
+| 多 Agent team / canvas 协作扩展 | reject（本轮） | 归 Canvas 协作工作流；单 Agent 可用性是前置 |
 | Sidecar task models / 租户配置 / PAT/服务账号 | reject | 竞品内部基础设施 |
 | 假 Stats / 假 Diagnostics / 假可用率百分比 | reject | 无权威不展示；有 Station 权威的数据（渠道、check）除外 |
 | Global Prompt/Args/Env 全局注入 | reject（放置） | Prompt 在 Agent Profile；CLI profile 自身配置合法保留 |

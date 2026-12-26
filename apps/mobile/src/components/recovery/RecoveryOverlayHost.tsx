@@ -38,6 +38,7 @@ import {
   preflightActiveMessagingIdentityRecovery,
   recoverActiveMessagingIdentity,
 } from '../../runtimes/messagingRuntime';
+import { startMobileDeviceLink } from '../../runtimes/deviceLinkRuntime';
 
 import { ActorIdentityRecoveryOverlay } from './ActorIdentityRecoveryOverlay';
 import { DraftRestoreOverlay } from './DraftRestoreOverlay';
@@ -266,6 +267,7 @@ export function RecoveryOverlayHost({
               t={t}
               onRecover={recoverActorIdentity}
               onSwitchStation={onSwitchStation}
+              onLinkDevice={() => void startMobileDeviceLink()}
               backupAvailable={actorIdentityBackup.available}
               backupChecking={actorIdentityBackup.checking}
               backupCheckError={actorIdentityBackup.error}

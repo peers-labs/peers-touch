@@ -14,6 +14,7 @@ import { CommandMenu } from '../components/CommandMenu';
 import { SearchHost } from '../components/search/SearchHost';
 import { SearchReturnBar } from '../components/search/SearchReturnBar';
 import { LoginApprovalDialogHost } from '../components/shell/LoginApprovalDialogHost';
+import { StationConnectionChrome } from '../components/shell/StationConnectionChrome';
 import { useHashRouter } from '../hooks/useHashRouter';
 import { useNavigation } from '../hooks/useNavigation';
 import { useCommandMenuShortcut } from '../hooks/useCommandMenuShortcut';
@@ -24,6 +25,7 @@ import { markPhaseEnd, markPhaseStart } from '../kernel/boot';
 import { recordReactCommit, isReactCommitProfilingEnabled } from '../kernel/frontendRuntimeProfiler';
 import { registerKernelPages } from '../pages/registry';
 import { useNavigationBadgeStore } from '../store/navigationBadges';
+import { useAppletImmersive } from '../store/appletImmersive';
 import type { AppLifecycle } from '../types/navigation';
 
 interface ReadyViewProps {
@@ -38,6 +40,11 @@ export function ReadyView({ lifecycle: _lifecycle }: ReadyViewProps) {
   const navigation = useNavigation(router);
   const setChatSurfaceVisible = useNavigationBadgeStore((s) => s.setChatSurfaceVisible);
   const standaloneApplet = isStandaloneAppletShell() && router.page.startsWith('applet:');
+  const immersiveAppletId = useAppletImmersive((s) => s.appletId);
+  const immersiveActive = useAppletImmersive((s) => s.active);
+  const appletImmersive = immersiveActive
+    && immersiveAppletId !== null
+    && router.page === `applet:${immersiveAppletId}`;
 
   useCommandMenuShortcut();
 
@@ -77,6 +84,12 @@ export function ReadyView({ lifecycle: _lifecycle }: ReadyViewProps) {
   // the sole driver of the applet hide/show visibility axis.
   useEffect(() => {
     notifyActiveAppletPage(router.page);
+    // Applet pages are keep-alive, so leaving the route does not unmount the
+    // runtime. Clear shell immersion here so the rail always returns.
+    const immersiveId = useAppletImmersive.getState().appletId;
+    if (immersiveId && router.page !== `applet:${immersiveId}`) {
+      useAppletImmersive.getState().exit();
+    }
   }, [router.page]);
 
   useEffect(() => {
@@ -87,7 +100,7 @@ export function ReadyView({ lifecycle: _lifecycle }: ReadyViewProps) {
     return () => { unlisten?.(); };
   }, [navigation]);
 
-  const sideNav = standaloneApplet ? null : (
+  const sideNav = standaloneApplet || appletImmersive ? null : (
     <ShellCommitProfiler owner="shell:side-nav" surface="side-nav">
       <AppSideNav
         page={router.page}
@@ -137,6 +150,7 @@ export function ReadyView({ lifecycle: _lifecycle }: ReadyViewProps) {
         navigateToSettings={navigation.navigateToSettings}
       />
       <LoginApprovalDialogHost />
+      <StationConnectionChrome />
     </PageContextProvider>,
   );
 }

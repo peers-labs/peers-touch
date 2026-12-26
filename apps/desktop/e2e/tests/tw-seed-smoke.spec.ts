@@ -45,7 +45,7 @@ test('seed model produces a real completion through station', async ({ tauriPage
     await page.click('[data-login-submit]');
     await new Promise((f) => setTimeout(f, 1000));
   }
-  await page.click('[data-pt-primary-nav="agent"] [role="button"]');
+  await page.evaluate(() => { window.location.hash = '#/agent'; });
   // Start a fresh task so the conversation inherits the current seed default
   // rather than a stale per-conversation provider selection.
   await page.click('[data-pt-agent-session-start]').catch(() => undefined);
@@ -71,7 +71,7 @@ test('seed model produces a real completion through station', async ({ tauriPage
     const tick = () =>
       page
         .evaluate(
-          `(() => { const b=document.querySelector('[data-pt-agent-composer-send]'); return b && !b.disabled; })()`,
+          `(() => { const b=document.querySelector('[data-pt-agent-composer-send]'); return b && b.getAttribute('aria-disabled') !== 'true'; })()`,
         )
         .then((ok) =>
           ok

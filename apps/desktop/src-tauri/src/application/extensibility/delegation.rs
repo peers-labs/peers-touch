@@ -51,8 +51,72 @@ pub fn admin_scope_for_request(method: &str, path: &str) -> Option<&'static str>
             Some("admin.plugins.uninstall")
         }
         ("POST", "/api/v1/extensibility/revocations") => Some("admin.gateway.revoke"),
+        // The Lynx dashboard subserver reads every route under one read
+        // capability; the Station gates all of them with admin.dashboard.read.
+        ("GET", p) | ("HEAD", p) if p.starts_with(DASHBOARD_PREFIX) => {
+            Some("admin.dashboard.read")
+        }
+        // Dashboard write commands are classified by the same domain capability
+        // the Station enforces. Unknown write routes fail closed in the helper.
+        ("POST", p) | ("PUT", p) | ("PATCH", p) | ("DELETE", p)
+            if p.starts_with(DASHBOARD_PREFIX) =>
+        {
+            dashboard_write_scope(p)
+        }
         _ => None,
     }
+}
+
+/// Authoritative dashboard prefix shared with the Station hertz adapter.
+const DASHBOARD_PREFIX: &str = "/api/v1/extensibility/dashboard/";
+
+/// Map one dashboard POST/PUT/PATCH/DELETE path to its narrow Station
+/// capability. This mirrors the `authorizeAdmin(...)` call inside each
+/// `dashboard_*` handler in `server_handlers.go`, which is authoritative:
+///
+/// * Read-parity routes are POST with an id/body payload even though they only
+///   read state, and the Station gates them with `admin.dashboard.read`. They
+///   must be listed explicitly, because the domain prefix would otherwise
+///   over-mint the manage scope and the Station rejects the narrow token with
+///   `scope_denied`.
+/// * Actor repair has its own dedicated capability.
+/// * Genuine mutations map to their domain manage capability.
+///
+/// Every unmapped write defaults to fail-closed (`None`).
+fn dashboard_write_scope(path: &str) -> Option<&'static str> {
+    if path == format!("{}actors/repair", DASHBOARD_PREFIX) {
+        return Some("admin.dashboard.actor.repair");
+    }
+    // Relative suffixes under DASHBOARD_PREFIX for the Station read handlers
+    // mounted as POST in server_handlers.go.
+    const READ_PARITY_PATHS: &[&str] = &[
+        "ai/providers/get",
+        "ai/credentials/status",
+        "ai/models/list",
+        "ai/policy/get",
+        "ai/access/get",
+        "ai/provider-plugins/list",
+        "ai/provider-plugins/install-status",
+        "ai/install/status",
+        "federation/list",
+        "federation/stations",
+    ];
+    let relative = path.strip_prefix(DASHBOARD_PREFIX).unwrap_or(path);
+    if READ_PARITY_PATHS.contains(&relative) {
+        return Some("admin.dashboard.read");
+    }
+    const DOMAIN_SCOPES: &[(&str, &str)] = &[
+        ("/dashboard/ai/", "admin.dashboard.ai.manage"),
+        ("/dashboard/security/", "admin.dashboard.security.manage"),
+        ("/dashboard/oss/", "admin.dashboard.oss.manage"),
+        ("/dashboard/federation/", "admin.dashboard.federation.manage"),
+        ("/dashboard/access-gates/", "admin.dashboard.access_gate.manage"),
+        ("/dashboard/relay/", "admin.dashboard.relay.manage"),
+    ];
+    DOMAIN_SCOPES
+        .iter()
+        .find(|(segment, _)| path.contains(segment))
+        .map(|(_, scope)| *scope)
 }
 
 /// The stable installation identity shared with the Host→Station registration
@@ -357,6 +421,77 @@ mod tests {
             admin_scope_for_request("POST", "/api/v1/extensibility/revocations"),
             Some("admin.gateway.revoke")
         );
+        // Lynx dashboard reads share the narrow read scope; writes stay
+        // unmapped until their per-domain manage scopes are enumerated.
+        assert_eq!(
+            admin_scope_for_request(
+                "GET",
+                "/api/v1/extensibility/dashboard/overview/stats"
+            ),
+            Some("admin.dashboard.read")
+        );
+        assert_eq!(
+            admin_scope_for_request(
+                "GET",
+                "/api/v1/extensibility/dashboard/oss/buckets/"
+            ),
+            Some("admin.dashboard.read")
+        );
+        // Every dashboard write domain maps to its Station manage capability.
+        assert_eq!(
+            admin_scope_for_request(
+                "POST",
+                "/api/v1/extensibility/dashboard/actors/repair"
+            ),
+            Some("admin.dashboard.actor.repair")
+        );
+        assert_eq!(
+            admin_scope_for_request(
+                "POST",
+                "/api/v1/extensibility/dashboard/ai/providers/create"
+            ),
+            Some("admin.dashboard.ai.manage")
+        );
+        assert_eq!(
+            admin_scope_for_request(
+                "POST",
+                "/api/v1/extensibility/dashboard/security/owners/add"
+            ),
+            Some("admin.dashboard.security.manage")
+        );
+        assert_eq!(
+            admin_scope_for_request(
+                "POST",
+                "/api/v1/extensibility/dashboard/oss/buckets/create"
+            ),
+            Some("admin.dashboard.oss.manage")
+        );
+        assert_eq!(
+            admin_scope_for_request(
+                "POST",
+                "/api/v1/extensibility/dashboard/federation/join"
+            ),
+            Some("admin.dashboard.federation.manage")
+        );
+        assert_eq!(
+            admin_scope_for_request(
+                "POST",
+                "/api/v1/extensibility/dashboard/access-gates/invite-codes/create"
+            ),
+            Some("admin.dashboard.access_gate.manage")
+        );
+        assert_eq!(
+            admin_scope_for_request(
+                "POST",
+                "/api/v1/extensibility/dashboard/relay/attachments/retry"
+            ),
+            Some("admin.dashboard.relay.manage")
+        );
+        // Unknown dashboard write routes stay fail-closed.
+        assert_eq!(
+            admin_scope_for_request("POST", "/api/v1/extensibility/dashboard/unknown/action"),
+            None
+        );
         // Unknown method/path and non-admin routes fail closed.
         assert_eq!(
             admin_scope_for_request("DELETE", "/api/v1/extensibility/plugins"),
@@ -364,6 +499,47 @@ mod tests {
         );
         assert_eq!(admin_scope_for_request("GET", "/api/v1/extensibility/other"), None);
         assert_eq!(admin_scope_for_request("GET", "/v1/notes"), None);
+    }
+
+    #[test]
+    fn post_read_parity_routes_mint_read_scope_not_domain_manage() {
+        // These POST routes only read state and are gated by
+        // capDashboardRead on the Station (dashboard_ai.go /
+        // dashboard_ai_plugin.go / dashboard_ai_install.go /
+        // dashboard_federation.go). Minting the manage scope makes the
+        // Station reject the narrow token with scope_denied.
+        for path in [
+            "/api/v1/extensibility/dashboard/ai/providers/get",
+            "/api/v1/extensibility/dashboard/ai/credentials/status",
+            "/api/v1/extensibility/dashboard/ai/models/list",
+            "/api/v1/extensibility/dashboard/ai/policy/get",
+            "/api/v1/extensibility/dashboard/ai/access/get",
+            "/api/v1/extensibility/dashboard/ai/provider-plugins/list",
+            "/api/v1/extensibility/dashboard/ai/provider-plugins/install-status",
+            "/api/v1/extensibility/dashboard/ai/install/status",
+            "/api/v1/extensibility/dashboard/federation/list",
+            "/api/v1/extensibility/dashboard/federation/stations",
+        ] {
+            assert_eq!(
+                admin_scope_for_request("POST", path),
+                Some("admin.dashboard.read"),
+                "expected read scope for {path}"
+            );
+        }
+
+        // Discover actively queries the upstream provider and stays manage.
+        assert_eq!(
+            admin_scope_for_request(
+                "POST",
+                "/api/v1/extensibility/dashboard/ai/models/discover"
+            ),
+            Some("admin.dashboard.ai.manage")
+        );
+        // Access set is a mutation and stays manage.
+        assert_eq!(
+            admin_scope_for_request("POST", "/api/v1/extensibility/dashboard/ai/access/set"),
+            Some("admin.dashboard.ai.manage")
+        );
     }
 
     #[test]

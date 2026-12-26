@@ -93,14 +93,9 @@ def _reviewed_profile(profile: str) -> dict[str, str]:
             recovery="Repair the assigned Profile through the Machine Dev registry owner.",
         )
     target = json.loads(completed.stdout)
-    if target["resetPolicy"] != "agent-resettable":
-        raise _blocked(
-            reason=f"PROFILE_RESET_PROTECTED: Chat fixture Profile {profile!r}",
-            resource=f"service-profile:{profile}",
-            expected={"resetPolicy": "agent-resettable"},
-            observed={"profile": profile, "resetPolicy": target["resetPolicy"]},
-            recovery="Bind an assigned Agent-resettable Profile; stable targets cannot be reset.",
-        )
+    # Reset authority is enforced by the station.reset binding capability and
+    # the exact-scope lease, not by the Profile name; the registry owner above
+    # already validates the reviewed Profile and topology.
     return target
 
 

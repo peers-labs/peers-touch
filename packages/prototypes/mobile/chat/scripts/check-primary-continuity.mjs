@@ -3,7 +3,7 @@
  * Run with `make run-prototype` (defaults to port 3200).
  */
 import assert from 'node:assert/strict';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -62,7 +62,7 @@ function assertFrames(frames) {
 }
 
 async function toolbar(page) {
-  return page.locator('.ma-primary-toolbar').evaluate(el => {
+  return page.locator('[data-module-header]').evaluate(el => {
     const relative = node => {
       const { x, y, width, height } = node.getBoundingClientRect();
       const { x: left, y: top } = el.closest('.ma-root').getBoundingClientRect();
@@ -70,12 +70,35 @@ async function toolbar(page) {
     };
     return {
       rail: relative(el),
-      scopeHeight: el.querySelector('.ma-primary-scope').getBoundingClientRect().height,
-      actions: [...el.querySelectorAll(':scope > button')].map(button => [
+      scopeHeight: el.querySelector('.pt-segmented').getBoundingClientRect().height,
+      actions: [...el.querySelectorAll('.pt-subbar-trailing > button')].map(button => [
         relative(button), button.dataset.emphasis, getComputedStyle(button).borderRadius,
       ]),
     };
   });
+}
+
+async function assertSearch(module, open, cancel) {
+  const header = module.locator('[data-module-header]');
+  const body = module.locator('[data-module-body]');
+  assert.equal(await header.count(), 1);
+  assert.equal(await body.count(), 1);
+  const before = await header.boundingBox();
+  const bodyBefore = await body.boundingBox();
+  const trigger = header.locator(`[data-action-id="${open}"]`);
+  const field = header.locator('[data-module-search] input');
+  await trigger.tap();
+  await field.fill('no-such-result');
+  assert.equal(await header.locator('.pt-segmented').count(), 0);
+  assert.deepEqual(await header.boundingBox(), before);
+  assert.deepEqual(await body.boundingBox(), bodyBefore);
+  await field.press('Escape');
+  assert.equal(await trigger.evaluate(node => node === document.activeElement), true);
+  await trigger.tap();
+  assert.equal(await field.inputValue(), '');
+  await header.locator(`[data-action-id="${cancel}"]`).tap();
+  assert.equal(await field.count(), 0);
+  assert.deepEqual(await header.boundingBox(), before);
 }
 
 async function cover(el) {
@@ -86,22 +109,65 @@ async function cover(el) {
       const { x, y, width, height } = node.getBoundingClientRect();
       return [x, y, width, height, getComputedStyle(node).borderRadius];
     };
-    const ring = getComputedStyle(avatar);
+    const ring = getComputedStyle(avatar.firstElementChild);
+    const cr = el.getBoundingClientRect();
     const ar = avatar.getBoundingClientRect();
-    const edge = el.getBoundingClientRect().bottom;
+    const edge = cr.bottom;
     const status = el.closest('.ma-root').querySelector('.ma-statusbar').getBoundingClientRect();
-    const name = el.closest('.ma-hero').querySelector('[data-hero-name]').getBoundingClientRect();
+    const name = el.closest('[data-me-profile]').querySelector('[data-hero-name]').getBoundingClientRect();
     return {
       bounds: bounds(el), outline: frame ? bounds(frame) : null,
       outlineStyle: frame ? getComputedStyle(frame).borderBottomStyle : null,
-      image: getComputedStyle(el).backgroundImage !== 'none',
+      image: Boolean(el.querySelector(':scope > img')),
       statusTop: status.top,
-      nameGap: edge - name.bottom,
+      statusHeight: status.height,
+      nameGap: name.top - edge,
+      nameAfterAvatar: name.left >= ar.right,
+      avatarInset: ar.left - cr.left,
       avatarSplit: [edge - ar.top, ar.bottom - edge],
       avatarInFront: avatar.contains(document.elementFromPoint(ar.left + ar.width / 2, edge - 1)),
-      ring: [ring.outlineStyle, ring.outlineWidth, ring.outlineColor],
+      ring: ring.boxShadow,
     };
   });
+}
+
+async function pickProfileImage(page, profile, field, file) {
+  const target = field === 'header' ? 'cover' : 'avatar';
+  await profile.locator(`[data-hero-${target}]`).press('Enter');
+  const edit = profile.locator(`[data-action-id="settings.profile.change-${field}"]`);
+  const { width, height } = await edit.boundingBox();
+  assert.deepEqual([width, height], [44, 44]);
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), edit.tap()]);
+  assert.equal(await chooser.element().getAttribute('data-profile-image-input'), field);
+  await chooser.setFiles(file);
+}
+
+async function assertProfileImages(profile, empty, { header, avatar }) {
+  const slot = profile.locator('[data-hero-cover]');
+  for (const [image, expected] of [
+    [slot.locator(':scope > img'), header],
+    [profile.locator('[data-hero-avatar] img'), avatar],
+  ]) {
+    if (expected === undefined) {
+      assert.equal(await image.count(), 0, 'unselected slot stays empty');
+      continue;
+    }
+    await image.waitFor();
+    const source = await image.evaluate(async el => {
+      await el.decode();
+      return el.currentSrc;
+    });
+    assert.match(source, /^data:image\/[^;]+;base64,/);
+    assert.equal(source.slice(source.indexOf(',') + 1), expected, 'slot retains the selected image bytes');
+  }
+  const actual = await cover(slot);
+  assert.deepEqual(actual, {
+    ...empty,
+    image: header !== undefined,
+    outline: header === undefined ? empty.outline : null,
+    outlineStyle: header === undefined ? empty.outlineStyle : null,
+  }, 'image selection preserves resting identity geometry');
+  return actual;
 }
 
 try {
@@ -115,17 +181,27 @@ try {
   await page.getByRole('button', { name: '全屏预览', exact: true }).click();
   await shot(frame, '01-messages');
   const chats = await toolbar(active(frame, 'chats'));
+  await assertSearch(active(frame, 'chats'), 'ma.rail-search', 'ma.rail-search-close');
   await tab(frame, '动态').tap();
   assert.deepEqual(await toolbar(active(frame, 'moments')), chats, 'rail dimensions and action presentation match');
   assert.equal(chats.rail[3], 52);
   assert.deepEqual(chats.actions.map(([box]) => box.slice(2)), [[44, 44], [44, 44]]);
   await shot(frame, '02-moments');
+  await assertSearch(active(frame, 'moments'), 'ma.subbar-search', 'ma.subbar-search-close');
+  await tab(frame, 'Agent').tap();
+  assert.deepEqual(await toolbar(active(frame, 'agent')), chats, 'Agent uses the same fixed header');
+  await shot(frame, '02b-agent');
+  await assertSearch(active(frame, 'agent'), 'agent.search', 'agent.search.cancel');
+  await tab(frame, '动态').tap();
   const feed = active(frame, 'moments').locator('.ma-moments-scroll');
+  const feedHeader = active(frame, 'moments').locator('[data-module-header]');
+  const headerPosition = await feedHeader.boundingBox();
   const position = await feed.evaluate(el => { el.scrollTop = 280; return el.scrollTop; });
   assert.ok(position > 0);
+  assert.deepEqual(await feedHeader.boundingBox(), headerPosition, 'only the content scrolls');
   await tab(frame, '我的').tap();
   const primary = active(frame, 'settings');
-  assert.equal(await primary.locator('.ma-primary-toolbar').count(), 0, 'Me has no placeholder toolbar');
+  assert.equal(await primary.locator('[data-mobile-scoped-module]').count(), 0, 'Me does not use a scoped module layout');
   await shot(frame, '03-me-empty');
   await page.getByRole('button', { name: '退出全屏预览', exact: true }).click();
   await tab(frame, '动态').tap();
@@ -160,28 +236,59 @@ try {
   const empty = await cover(slot);
   assert.deepEqual(empty.outline, empty.bounds);
   assert.equal(empty.outlineStyle, 'dashed');
-  assert.ok(Math.abs(empty.bounds[3] - Math.min(248, Math.max(174, empty.bounds[2] / 2))) <= 1);
+  assert.ok(Math.abs(empty.bounds[3] - (196 + empty.statusHeight)) <= 1);
   assert.equal(empty.bounds[1], empty.statusTop);
-  assert.ok(empty.nameGap >= 8);
+  assert.ok(empty.nameGap >= 0);
+  assert.equal(empty.nameAfterAvatar, true);
+  assert.equal(empty.avatarInset, 20);
   assert.deepEqual(empty.avatarSplit, [34, 34]);
   assert.equal(empty.avatarInFront, true);
-  assert.deepEqual(empty.ring, ['solid', '2px', 'rgb(255, 255, 255)']);
+  assert.match(empty.ring, /0px 0px 0px 2px/);
   assert.equal(empty.image, false);
-  const asset = resolve(repo, process.env.PROTOTYPE_COVER_FILE ?? 'packages/prototypes/mobile/chat/src/assets/logo.png');
-  await slot.locator('input[type=file]').setInputFiles(asset);
-  await primary.locator('[data-cover-image]').waitFor();
-  const uploaded = await cover(slot);
-  assert.equal(uploaded.image, true);
-  assert.equal(uploaded.outline, null);
-  assert.deepEqual(uploaded.bounds, empty.bounds);
-  assert.deepEqual(uploaded.avatarSplit, empty.avatarSplit);
-  assert.equal(uploaded.avatarInFront, true);
-  assert.deepEqual(uploaded.ring, empty.ring);
+  assert.equal(await primary.locator('[data-action-id^="settings.profile.change-"]').count(), 0,
+    'edit actions do not compete with resting identity');
+  await assertProfileImages(primary, empty, {});
+
+  const coverFile = resolve(repo, process.env.PROTOTYPE_COVER_FILE ?? 'packages/prototypes/mobile/chat/src/assets/logo.png');
+  const avatarFile = {
+    name: 'avatar.svg',
+    mimeType: 'image/svg+xml',
+    buffer: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24"><circle cx="12" cy="12" r="10" fill="#2f6a50"/></svg>'),
+  };
+  const header = (await readFile(coverFile)).toString('base64');
+  const avatar = avatarFile.buffer.toString('base64');
+  assert.notEqual(header, avatar, 'cover and avatar fixtures must be distinguishable');
+
+  await pickProfileImage(page, primary, 'header', coverFile);
+  const uploaded = await assertProfileImages(primary, empty, { header });
+  await pickProfileImage(page, primary, 'avatar', avatarFile);
+  await assertProfileImages(primary, empty, { header, avatar });
   await page.getByRole('button', { name: '全屏预览', exact: true }).click();
   await shot(frame, '04-me-uploaded-sample');
   assert.deepEqual(errors, []);
-  report.portal = { toolbar: chats, sampledFrames: frames.length, gestureFrames: gestureFrames.length, retainedScroll: position, empty, uploaded };
   await page.close();
+
+  // A fresh Portal session exercises avatar-first without a test-only image reset.
+  const avatarPage = await browser.newPage({ viewport: { width: 554, height: 1280 }, hasTouch: true, reducedMotion: 'reduce' });
+  const avatarErrors = [];
+  avatarPage.on('pageerror', error => avatarErrors.push(error.message));
+  await avatarPage.goto(portal, { waitUntil: 'networkidle' });
+  const avatarFrame = avatarPage.getByRole('region', { name: 'Mobile device preview' });
+  await tab(avatarFrame, '我的').tap();
+  const avatarPrimary = active(avatarFrame, 'settings');
+  const avatarFirstEmpty = await cover(avatarPrimary.locator('[data-hero-cover]'));
+  await assertProfileImages(avatarPrimary, avatarFirstEmpty, {});
+  await pickProfileImage(avatarPage, avatarPrimary, 'avatar', avatarFile);
+  await assertProfileImages(avatarPrimary, avatarFirstEmpty, { avatar });
+  await pickProfileImage(avatarPage, avatarPrimary, 'header', coverFile);
+  await assertProfileImages(avatarPrimary, avatarFirstEmpty, { header, avatar });
+  assert.deepEqual(avatarErrors, []);
+  await avatarPage.close();
+  report.portal = {
+    toolbar: chats, sampledFrames: frames.length, gestureFrames: gestureFrames.length,
+    retainedScroll: position, empty, uploaded,
+    profileImageStates: ['empty', 'cover-only', 'avatar-only', 'both'],
+  };
 
   const coverUrl = new URL(portal);
   coverUrl.searchParams.set('scenario', 'me-cover');
@@ -217,7 +324,9 @@ try {
   assert.deepEqual((await cover(photo)).bounds, home.bounds, 'release returns to the resting geometry');
 
   assert.ok(await scrollPage.evaluate(el => el.scrollHeight > el.clientHeight), 'ordinary-scroll probe must overflow');
-  await scrollPage.evaluate(el => { el.scrollTop = 220; });
+  await scrollPage.evaluate(el => {
+    el.scrollTop = el.querySelector('[data-hero-cover]').getBoundingClientRect().height + 40;
+  });
   await pullPage.waitForFunction(() => document.querySelector('.ma-me').hasAttribute('data-cover-scrolled'));
   const scrolled = await scrollPage.evaluate(el => el.scrollTop);
   await gestureInput('touchStart', [{ ...start, y: start.y + 66 }]);

@@ -248,10 +248,8 @@ Use canonical Local Dev / Acceptance entrypoints. Runtime admission requires:
 - reviewed Profile and required capability;
 - exact normalized target or reset scope;
 - current prepared Git source identity;
-- stable Profile protection;
 - tracked-clean topology;
 - OS-held lease and post-lock revalidation;
-- explicit capability binding for user-directed stable deploy/restart;
 - separately governed authority for collaboration delivery operations.
 
 Task declarations, OWNER, PlanMount, resource-plan receipts, Hook receipts, and
@@ -266,25 +264,27 @@ A conflicting overwrite has one concrete impact, one force/decline decision
 and post-lock revalidation; it never authorizes another operation or bypasses
 an OS-held lock.
 
-An existing reviewed non-stable Profile authorizes selection, registration,
-runtime provisioning, deploy, restart, and exact-scope reset. A worktree-local
-Profile may be created with `make profile-init`. Remote topology must remain
-tracked source and may not be invented from ambient hosts or credentials.
+An existing reviewed Profile (including a `stable` suffix) authorizes selection,
+registration, runtime provisioning, deploy, restart, and exact-scope reset when
+the workspace binding grants the capability and the task allocated/bound that
+Profile. A worktree-local Profile may be created with `make profile-init`.
+Remote topology must remain tracked source and may not be invented from ambient
+hosts or credentials.
 Profile-authorized source sync may update a namespaced ref in the internal
 deployment transport repository. That is not a collaboration push or delivery
 publication.
 
 For development and test Profiles, this authority is complete:
 
-- a non-stable Profile plus the matching workspace capability is sufficient
-  authorization for fixture, account, device, PreKey, cache, database, and
-  product-state reset within an exact reviewed scope;
+- a reviewed Profile (including `stable`) plus the matching workspace capability
+  is sufficient authorization for fixture, account, device, PreKey, cache,
+  database, and product-state reset within an exact reviewed scope;
 - the Agent must execute the canonical reset owner without asking again;
 - Plan tasks, task progress, declarations, authorization refs, and receipts
   may be required as generated audit inputs, but the Agent creates or updates
   them automatically and must never treat them as additional human permission;
-- only stable protection, a missing capability, an unknown target/scope, or a
-  real external side effect may require user input.
+- a missing capability, an unknown target/scope, topology creation or change,
+  or a real external side effect may require user input;
 
 For compilation cache maintenance, apply `docs/global/workflow.md` section
 “编译缓存与开发环境清理” through `pt-debug-space-clean`. Clean verified
@@ -352,8 +352,9 @@ task-owned resources are `released` or explicitly `retained`.
   for ordinary work.
 - Treat Hook as a shell sandbox or permission owner.
 - Infer authorization from Plan existence, task state, or test success.
-- Ask for confirmation before resetting an exact non-stable development/test
-  Profile scope already granted by the workspace capability.
+- Ask for confirmation before resetting an exact reviewed-Profile scope
+  already granted by the workspace capability and lease, regardless of the
+  Profile name.
 - Ask again for current-worktree rebuildable compilation cache cleanup, or
   stop the development run after authorized cache/data maintenance.
 - Use stale builds, another worktree, mocks, or arbitrary PASS files as current

@@ -56,18 +56,8 @@
   "packages/prototypes/shared/ui-system/settings/sections/NetworkSections.tsx": {
     "button": 3
   },
-  "packages/prototypes/desktop/applets/atelier/src/Page.tsx": {
-    "button": 2
-  },
-  "packages/prototypes/desktop/applets/atelier/src/preview.tsx": {
-    "button": 2
-  },
   "packages/prototypes/desktop/features/applet-lifecycle/src/AppletLifecyclePrototype.tsx": {
     "button": 9,
-    "input": 2
-  },
-  "packages/prototypes/desktop/features/applet-workspace/src/AppletWorkspacePrototype.tsx": {
-    "button": 18,
     "input": 2
   },
   "packages/prototypes/desktop/features/call/src/CallPrototype.tsx": {

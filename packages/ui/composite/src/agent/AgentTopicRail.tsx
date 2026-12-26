@@ -53,6 +53,14 @@ export interface AgentTopicRailProps {
   selectedTopicId: string | null;
   collapsed: boolean;
   fullWidth?: boolean;
+  /**
+   * Fill a flex-column parent (`flex: 1 1 auto; width: 100%`) while keeping the
+   * bottom collapse dock and its reserved padding. Use when the rail is the
+   * direct flex child of a navigation body but the collapse control stays
+   * inside the rail. `fullWidth` is the Drawer contract: it fills and hides
+   * the dock because the Drawer owns dismissal.
+   */
+  fill?: boolean;
   /** Hide the create/search tiles because an external unified header owns them. */
   hideCreateAndSearch?: boolean;
   onToggle: () => void;
@@ -107,7 +115,8 @@ function groupByDate(topics: readonly TopicRecord[], t: Translate): DateGroup[] 
 }
 
 export function AgentTopicRail({
-  topicCount, topics, selectedTopicId, collapsed, fullWidth = false, hideCreateAndSearch = false, onToggle,
+  topicCount, topics, selectedTopicId, collapsed, fullWidth = false, fill = false,
+  hideCreateAndSearch = false, onToggle,
   onSelect, onNewTopic, onRename, onPin, onDelete, t, comparePlacement,
   syncingLabel, errorLabel, onRetry,
 }: AgentTopicRailProps) {
@@ -288,8 +297,8 @@ export function AgentTopicRail({
   return (
     <Flex
       direction="column"
-      className={`ptc-agent-topic-rail pa-topics${fullWidth ? ' ptc-agent-topic-rail--embedded' : ''}`}
-      width={fullWidth ? undefined : 238}
+      className={`ptc-agent-topic-rail pa-topics${fullWidth ? ' ptc-agent-topic-rail--embedded' : ''}${fill ? ' ptc-agent-topic-rail--fill' : ''}`}
+      width={fullWidth || fill ? undefined : 238}
       style={fullWidth ? { flex: 1, width: '100%' } : undefined}
       aria-label={t('agent.topic.title')}
       data-pt-topic-rail="expanded"

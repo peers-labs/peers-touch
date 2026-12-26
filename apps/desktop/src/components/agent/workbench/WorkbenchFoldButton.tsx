@@ -7,7 +7,7 @@ import { useWorkbenchTabsStore } from '../../../store/workbenchTabs';
 // hidden the floating rail is the only way back; there is no fold button in
 // the conversation header.
 //
-// Migrated from a raw lucide <button> + antd theme token to a peers-ui
+// Migrated from a raw lucide <button> + legacy theme token to a peers-ui
 // IconButton. The store action, i18n label and data-* contract are unchanged;
 // only the view primitive and its hand-rolled styling are replaced.
 export function WorkbenchFoldButton({ blockSize = 28 }: { blockSize?: number }) {

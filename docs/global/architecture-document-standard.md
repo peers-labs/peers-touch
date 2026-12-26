@@ -512,14 +512,14 @@ lifecycle 状态。
 
 | 维度 | 约定 |
 |------|------|
-| 技术栈 | React + Vite + `@lobehub/ui`(LobeUI) 优先 → antd 兜底 + `react-layout-kit` + `lucide-react` + CSS |
+| 技术栈 | React + Vite + `@peers-touch/ui` / `@peers-touch/ui-composite` + `lucide-react` + CSS（antd / `@lobehub/ui` 已禁止，见原型总账 §6） |
 | 运行方式 | `pnpm dev` 起 Vite，浏览器访问 `localhost`；纯前端、可用 mock 数据 |
 | 真源参考 | `global/coding-guide/desktop/page-component.md`（桌面页面/组件栈） |
 
 硬约束：
 
 - **原型不绑定最终运行时，不碰 Lynx / applet 容器 / SDK**：原型只为展示形态。即使功能终态是 applet（Lynx）或 Desktop 页面，原型也只用上表的 web 栈画界面，**不要**为了"贴近运行时"把原型做成 ReactLynx 工程或 applet 容器——那既重又偏离"快速展示终态"的初衷。web 原型可以自由用 DOM、`iframe`、`localStorage` 等浏览器能力。
-- **禁止重复造基础件**：原型复用项目已有的桌面组件体系（LobeUI / antd 组件），不得每个需求各搭一套基础库。
+- **禁止重复造基础件**：原型复用项目已有的 `@peers-touch/ui` / `@peers-touch/ui-composite` 组件体系；缺能力先在 `packages/ui` 扩展，不得每个需求各搭一套基础库，也不得引入 antd / LobeHub 等外部组件栈。
 - **源码集中在统一原型工作区**：所有界面原型工程集中放在
   `packages/prototypes/<site>/<area-or-id>/`（纳入 pnpm workspace），其中一级
   `<site>` 只允许 `desktop`、`mobile`、`dashboard`、`control`、`shared`；`shared`

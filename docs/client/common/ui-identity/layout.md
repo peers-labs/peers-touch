@@ -1,7 +1,7 @@
 ---
 status: active
 owner: Client Platform Team
-updated: 2026-12-11
+updated: 2026-12-24
 review-cadence: quarterly
 next-review: 2027-03-11
 related:
@@ -108,6 +108,54 @@ Rules:
 - If a CTA is visually heavy, surrounding controls must support that hierarchy.
 - Do not place a black filled button beside soft white tabs unless the theme defines that as the global primary style.
 
+### 4.1 Module Gantry Symmetry
+
+The desktop hierarchy is **App shell → global SideNav → Module Gantry
+（模块门架，一个模块可有一个或多个/多层）→ module content**. The gantry is the
+frame that carries a module's scope tabs, optional in-place search and
+extension actions. It is framework chrome, not the module's business toolbar.
+
+- **One frame contract.** Every gantry at the same hierarchy uses the same
+  frame component and tokens for height, block/inline insets, background,
+  hairline, radius and narrow-width collapse. Business pages MUST NOT
+  re-implement the frame with page-private subbar/header classes or override
+  its padding, background or height.
+- **Slots are injected, never built in.** The gantry owns geometry and
+  axes; the module injects `tabs` (any count, each with label/icon/count),
+  `search` (present or absent with its own copy) and `actions` (any number of
+  extension buttons). An absent search or action leaves the structural slot;
+  adding or removing buttons must not move the tab axis, resize the frame or
+  reflow the content.
+- **Multiple gantries share the contract.** A module may stack a primary and
+  a secondary gantry (for example a scope switch plus a Recent/Hot switch).
+  Every instance uses the same gantry contract at its declared hierarchy,
+  not a second bespoke bar with different insets.
+- **Canonical owner.** Every desktop module gantry is `ModuleGantry` in
+  `@peers-touch/ui-composite` (`packages/ui/composite/src/frame/ModuleGantry.tsx`)
+  with the `bar` and `rail` presets; it composes the base `SubBar` layout atom
+  and `Segmented` from `@peers-touch/ui`. Mobile uses `MobileScopedModuleLayout`.
+  Extend these slots and contracts; do not add parallel frame components or
+  page-local gantry skins. See
+  [component-architecture.md](./component-architecture.md) and
+  [component-deletions.md](./component-deletions.md).
+- **Symmetry evidence.** At a fixed viewport the gantry box and tab-island
+  metrics for the same hierarchy must match across modules within 1 CSS
+  pixel; only injected content and action counts may differ. Verify
+  wide/narrow, zero vs many tabs, search on/off and mixed action counts,
+  including transition frames. A page-private gantry skin or asymmetric
+  insets is a defect unless a named content/platform reason is recorded.
+
+Concrete counterexample (2026-12-24 audit): Settings
+(`.sc-settings__subbar`) and the Chat rail (`.sc-rail-header` /
+`.sc-rail-tabs`) re-implemented the gantry frame with their own padding and
+geometry instead of `SubBar`/`ScopeBar`; the same compact `Segmented` looked
+like a different frame because the outer boxes diverged. This rule forbids
+that split; the inner `Segmented` being shared does not satisfy gantry
+symmetry. The 2026-12-24 `ModuleGantry` cut removed `ScopeBar`,
+`MomentScopeBar` and `CatalogRailHeader` and migrated all five bars to it
+(see [component-deletions.md](./component-deletions.md)); residual page class
+names are surface hooks, not frame geometry.
+
 ## 5. Surface Boundaries
 
 Surface boundaries should express semantic grouping.
@@ -149,6 +197,14 @@ Mobile must not:
 - Copy desktop popover density when it hurts touch usability.
 - Hide trust or audience state below fold when it affects posting or interaction.
 - Let keyboard, composer, or bottom navigation cover primary content.
+
+Choose a Mobile module layout by interaction, not by navigation placement.
+Modules with a scope switch, in-place search and a scrolling content area
+use `MobileScopedModuleLayout` from `@peers-touch/ui-composite`. The layout
+keeps its controls outside the scroll viewport; modules supply scope, actions
+and content without rebuilding those controls. Profile's immersive header
+and pushed detail pages keep their own layout roles. Other reusable module
+layouts belong alongside this component in `mobile-module-layouts/`.
 
 ## 8. Covered UX Dimensions
 
@@ -200,6 +256,7 @@ painted until the drag ends and the idle delay elapses.
 
 - [ ] Can I draw the content rail and action rail before looking at component code?
 - [ ] Are page title, tabs, CTA, composer, and feed aligned by one system?
+- [ ] Is every module top bar the shared Module Gantry frame with injected tabs/search/actions (no page-private subbar skin, arbitrary action counts without axis shift) ([§4.1](#41-module-gantry-symmetry))?
 - [ ] Does opening detail/comments preserve a continuous surface?
 - [ ] Are gutters intentional and proportionate?
 - [ ] Are floating layers bounded to the source surface?

@@ -1,6 +1,7 @@
 import { useState, type ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
-import { IdentityTrigger, type IdentityCardCopy } from '@peers-touch/ui';
+
+import { IdentityTrigger, IdentityCardCopy } from '@peers-touch/ui-composite';
 import { useScopedFeedback } from '../../hooks/useAppFeedback';
 import { useActorIdentity } from '../common/useActorIdentity';
 import { UserSquareAvatar } from '../common/UserSquareAvatar';

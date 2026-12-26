@@ -15,7 +15,7 @@
 > **2026-11-13 评论操作修订**：评论与嵌套回复的可见反应入口改为表情及已确认计数，
 > 不再显示独立的 `Like` / `赞` 文字按钮；无反应只显示 `👍`。动作的无障碍名称、
 > 已选状态和恢复语义保留。评论操作在悬停和选中时保持透明、紧凑。
-> `packages/ui/web/src/moment-comments.tsx` / `moments.css` 是原型和 Desktop 的共同展示 Owner；
+> `packages/ui/composite/src/moments/moment-comments.tsx` / `moments.css` 是原型和 Desktop 的共同展示 Owner；
 > 原型删除重复的 `.pt-*` 外观覆写，消费共享评论、反应、输入框与圈子控件样式。
 
 ## 1. 产品边界

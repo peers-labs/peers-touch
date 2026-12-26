@@ -1,15 +1,13 @@
-import type { ReactNode } from 'react';
-import { theme } from 'antd';
-import { Flexbox } from 'react-layout-kit';
-import { ActionIcon } from '@lobehub/ui';
+import type { CSSProperties, ReactNode } from 'react';
+import { Button, Flex } from '@peers-touch/ui';
 import { ArrowUp, ChevronDown, Image as ImageIcon, Slash, Square } from 'lucide-react';
 
 const COMPOSER_COLORS = {
-  border: '#d1d1d1',
-  borderSoft: '#ececec',
-  primaryDisabled: '#d8d3fb',
-  textTertiary: '#9b9b9b',
-  toolButtonShadow: '0 1px 4px rgba(15,23,42,0.04)',
+  border: 'var(--pt-borderStrong)',
+  borderSoft: 'var(--pt-border)',
+  primaryDisabled: 'var(--pt-primarySubtle)',
+  textTertiary: 'var(--pt-muted)',
+  toolButtonShadow: 'var(--pt-shadow-rest)',
 } as const;
 
 export interface PromptComposerProps {
@@ -43,7 +41,6 @@ export function PromptComposer({
   sendDisabled = !value,
   density = 'comfortable',
 }: PromptComposerProps) {
-  const { token } = theme.useToken();
   const compact = density === 'compact';
   const resolvedMinHeight = minHeight ?? (compact ? 92 : 124);
   const toolSize = compact ? 28 : 38;
@@ -51,13 +48,14 @@ export function PromptComposer({
   const iconSize = compact ? 13 : 17;
   const sendIconSize = compact ? 16 : 20;
   const modelControl = modelNode ?? (
-    <button
-      type="button"
+    <Button
+      actionId="prompt-composer.model"
+      aria-label="Select model"
       style={{
         height: compact ? 28 : 34,
         border: 0,
         background: 'transparent',
-        color: token.colorTextSecondary,
+        color: 'var(--pt-secondary)',
         display: 'inline-flex',
         alignItems: 'center',
         gap: compact ? 3 : 5,
@@ -70,8 +68,37 @@ export function PromptComposer({
     >
       <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', lineHeight: 1 }}>{modelLabel}</span>
       <ChevronDown size={compact ? 12 : 14} color={COMPOSER_COLORS.textTertiary} style={{ flexShrink: 0 }} />
-    </button>
+    </Button>
   );
+
+  const toolButtonStyle: CSSProperties = {
+    width: toolSize,
+    height: toolSize,
+    borderRadius: toolSize <= 28 ? 8 : 10,
+    border: `1px solid ${COMPOSER_COLORS.borderSoft}`,
+    background: 'var(--pt-surface)',
+    color: 'var(--pt-text)',
+    boxShadow: COMPOSER_COLORS.toolButtonShadow,
+    display: 'inline-flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 0,
+    cursor: 'pointer',
+  };
+
+  const sendButtonStyle: CSSProperties = {
+    width: sendSize,
+    height: sendSize,
+    borderRadius: compact ? 10 : 12,
+    border: 0,
+    display: 'inline-flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 0,
+    background: isStreaming ? 'var(--pt-danger)' : sendDisabled ? COMPOSER_COLORS.primaryDisabled : 'var(--pt-primary)',
+    color: isStreaming ? 'var(--pt-onPrimary)' : sendDisabled ? COMPOSER_COLORS.textTertiary : 'var(--pt-onPrimary)',
+    cursor: sendDisabled && !isStreaming ? 'default' : 'pointer',
+  };
 
   return (
     <section
@@ -81,7 +108,7 @@ export function PromptComposer({
         margin: '0 auto',
         border: `1px solid ${COMPOSER_COLORS.border}`,
         borderRadius: compact ? 18 : 22,
-        background: '#ffffff',
+        background: 'var(--pt-surface)',
         boxSizing: 'border-box',
         padding: compact ? '12px 14px 10px' : '18px 18px 14px',
         display: 'flex',
@@ -118,7 +145,7 @@ export function PromptComposer({
           border: 0,
           outline: 'none',
           resize: 'none',
-          color: token.colorText,
+          color: 'var(--pt-text)',
           fontSize: compact ? 14 : 16,
           lineHeight: 1.5,
           fontFamily: 'inherit',
@@ -128,33 +155,15 @@ export function PromptComposer({
         }}
       />
 
-      <Flexbox horizontal align="center" gap={compact ? 8 : 16}>
-        <Flexbox horizontal align="center" gap={compact ? 8 : 10}>
-          <ActionIcon
-            icon={Slash}
-            title="Slash commands"
-            size={{ blockSize: toolSize, size: iconSize }}
-            style={{
-              borderRadius: toolSize <= 28 ? 8 : 10,
-              border: `1px solid ${COMPOSER_COLORS.borderSoft}`,
-              background: '#ffffff',
-              color: token.colorText,
-              boxShadow: COMPOSER_COLORS.toolButtonShadow,
-            }}
-          />
-          <ActionIcon
-            icon={ImageIcon}
-            title="Add image"
-            size={{ blockSize: toolSize, size: iconSize }}
-            style={{
-              borderRadius: toolSize <= 28 ? 8 : 10,
-              border: `1px solid ${COMPOSER_COLORS.borderSoft}`,
-              background: '#ffffff',
-              color: token.colorText,
-              boxShadow: COMPOSER_COLORS.toolButtonShadow,
-            }}
-          />
-        </Flexbox>
+      <Flex direction="row" align="center" gap={compact ? 8 : 16}>
+        <Flex direction="row" align="center" gap={compact ? 8 : 10}>
+          <Button actionId="prompt-composer.slash" label="Slash commands" style={toolButtonStyle}>
+            <Slash size={iconSize} />
+          </Button>
+          <Button actionId="prompt-composer.image" label="Add image" style={toolButtonStyle}>
+            <ImageIcon size={iconSize} />
+          </Button>
+        </Flex>
 
         <div style={{ flex: 1, minWidth: compact ? 8 : 20 }} />
 
@@ -162,39 +171,27 @@ export function PromptComposer({
           {modelControl}
         </div>
 
-        <Flexbox horizontal align="center" gap={compact ? 8 : 18} justify="flex-end">
+        <Flex direction="row" align="center" gap={compact ? 8 : 18} justify="flex-end">
           {trailingTools}
           {isStreaming ? (
-            <ActionIcon
-              icon={Square}
-              title="Stop"
-              onClick={onStop}
-              size={{ blockSize: sendSize, size: sendIconSize }}
-              style={{
-                borderRadius: compact ? 10 : 12,
-                background: token.colorError,
-                color: '#ffffff',
-              }}
-            />
+            <Button actionId="prompt-composer.stop" label="Stop" onActivate={onStop} style={sendButtonStyle}>
+              <Square size={sendIconSize} />
+            </Button>
           ) : (
-            <ActionIcon
-              icon={ArrowUp}
-              title="Send"
-              onClick={() => {
+            <Button
+              actionId="prompt-composer.send"
+              label="Send"
+              onActivate={() => {
                 if (!sendDisabled) onSend?.();
               }}
-              size={{ blockSize: sendSize, size: sendIconSize }}
-              disabled={sendDisabled}
-              style={{
-                borderRadius: compact ? 10 : 12,
-                background: sendDisabled ? COMPOSER_COLORS.primaryDisabled : token.colorPrimary,
-                color: sendDisabled ? COMPOSER_COLORS.textTertiary : '#ffffff',
-                cursor: sendDisabled ? 'default' : 'pointer',
-              }}
-            />
+              availability={sendDisabled ? { kind: 'disabled', reason: 'Enter a message to send' } : undefined}
+              style={sendButtonStyle}
+            >
+              <ArrowUp size={sendIconSize} />
+            </Button>
           )}
-        </Flexbox>
-      </Flexbox>
+        </Flex>
+      </Flex>
     </section>
   );
 }

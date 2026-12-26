@@ -137,98 +137,6 @@
   text-align: center;
 }
 
-/* ---- selectable rows ------------------------------------------------- */
-
-.pa-row-wrap {
-  position: relative;
-  display: flex;
-  align-items: center;
-}
-
-.pa-row-wrap .pa-row {
-  flex: 1;
-  min-width: 0;
-}
-
-.pa-row-wrap .pa-row__menu {
-  flex: 0 0 auto;
-  opacity: 0;
-  transition: opacity var(--pt-motion-fast) ease;
-}
-
-.pa-row-wrap:hover .pa-row__menu,
-.pa-row-wrap:focus-within .pa-row__menu {
-  opacity: 1;
-}
-
-/* The row overflow menu only carries two short actions; tighten it to hug
-   its content instead of the library's generic 180px menu min-width. Scoped
-   to this surface so other menus keep the shared spec. */
-.pa-row-menu {
-  min-width: 150px;
-}
-
-.pa-row-menu__item {
-  padding-inline: var(--pt-space-sm);
-}
-
-.pa-row {
-  display: flex;
-  align-items: center;
-  gap: var(--pt-space-sm);
-  width: 100%;
-  padding: var(--pt-space-xs) var(--pt-space-sm);
-  border-radius: var(--pt-radius-md);
-  color: var(--pt-text);
-  text-align: left;
-}
-
-.pa-row:hover {
-  background: var(--pt-subtle);
-}
-
-.pa-row[data-selected] {
-  background: var(--pt-primarySubtle);
-}
-
-.pa-row:focus-visible {
-  outline: 2px solid var(--pt-focus);
-  outline-offset: -2px;
-}
-
-.pa-row__text {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  flex: 1;
-  gap: 2px;
-}
-
-.pa-row__title,
-.pa-row__desc,
-.pa-row__meta {
-  display: block;
-}
-
-.pa-row__desc,
-.pa-row__meta {
-  font-size: 12px;
-}
-
-.pa-row--topic {
-  padding-left: var(--pt-space-xs);
-}
-
-.pa-row__glyph {
-  color: var(--pt-muted);
-  flex: 0 0 auto;
-}
-
-.pa-row__pin {
-  color: var(--pt-muted);
-  flex: 0 0 auto;
-}
-
 .pa-compact-row {
   width: 40px;
   max-width: 40px;
@@ -259,6 +167,18 @@
   min-width: 0;
   min-height: 0;
   background: var(--pt-surface);
+}
+
+/* In-place profile/detail swap: the chat keep-alive wrapper and the detail
+   wrapper both fill the conversation column; the chat is hidden (not unmounted)
+   while the detail surface is active. */
+.pa-conversation__keep,
+.pa-conversation__detail {
+  min-height: 0;
+}
+.pa-conversation__keep > * {
+  flex: 1 1 auto;
+  min-height: 0;
 }
 
 .pa-conversation__underlay {
@@ -911,9 +831,6 @@
   height: 64px;
 }
 
-.pa-profile__tab-panel {
-  padding-top: var(--pt-space-md);
-}
 
 /* Identity document editors. */
 .pa-profile-identity__grid {
@@ -1293,6 +1210,24 @@
   position: relative;
 }
 
+/* Reading-pane header: the current topic name is the orientation anchor and
+   must match the rail selection; the examples entry is a quiet action. */
+.pa-conversation__header {
+  flex: 0 0 auto;
+  gap: 12px;
+  padding: 10px 20px 6px;
+}
+.pa-conversation__title {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 15px;
+  line-height: 1.4;
+  color: var(--pt-text);
+}
+.pa-conversation__examples {
+  flex: 0 0 auto;
+}
+
 .pa-conversation-reading {
   /* The floating WorkbenchRail is pinned to the right edge; reserve its strip
      on the row so the message scroll area sits beside it instead of sliding
@@ -1388,6 +1323,22 @@
   gap: var(--pt-space-sm);
 }
 
+/* ContentReel is the assistant message header: bounded by the reading column,
+   never wider than the message, with internal scroll for long process. */
+.pa-reel-wrap {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--pt-space-xs);
+}
+.pa-process-reel {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+}
+
 .pa-msg__text {
   white-space: pre-wrap;
   word-break: break-word;
@@ -1396,6 +1347,30 @@
 
 .pa-msg__markdown {
   min-width: 0;
+}
+
+/* Streaming caret attached to the last rendered block while a turn is live. */
+.pa-msg__markdown.is-streaming > :last-child::after {
+  content: '';
+  display: inline-block;
+  width: 7px;
+  height: 1.05em;
+  margin-left: 2px;
+  vertical-align: -0.16em;
+  border-radius: 1px;
+  background: var(--pt-primary);
+  animation: pa-stream-caret-blink 1s steps(1, end) infinite;
+}
+
+@keyframes pa-stream-caret-blink {
+  0%, 49% { opacity: 1; }
+  50%, 100% { opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pa-msg__markdown.is-streaming > :last-child::after {
+    animation: none;
+  }
 }
 
 .pa-msg__pending {
@@ -1605,6 +1580,26 @@
   flex-direction: column;
   gap: 0;
 }
+
+/* Hierarchy axis: the shared inline Collapsible pulls its heading into a
+   -22px gutter (calc(-14px - space-xs)). Inside the flat assistant turn that
+   pushed tool chevrons 22px LEFT of the ThinkingView chevron, breaking the
+   step axis. Reset it so thinking + every tool share one chevron/label axis.
+   Scoped to the prototype message; the production composite is untouched. */
+.pa-msg--assistant .pa-msg__tools .pt-collapsible[data-appearance="inline"] > .pt-collapsible-heading {
+  margin-inline-start: 0;
+  width: 100%;
+}
+.pa-msg--assistant .pa-msg__tools .pt-collapsible[data-appearance="inline"] > .pt-collapsible-panel {
+  padding-inline-start: 0;
+}
+
+/* NOTE: the former local override of `.pt-turn-transcript__process`
+   (14px indent + guide rail) was removed: the app layer must not restyle a
+   protected TurnTranscript internal class (ui-surface-authority
+   UI_SURFACE_LOCAL_STYLE) and the extra nesting conflicted with the flattening
+   direction. Process-group depth will be designed inside the composite
+   UnifiedWorkRail/Turn material during VC1b, not as a prototype override. */
 
 .pa-tool__read-head { min-width: 0; white-space: nowrap; }
 .pa-tool__read-path { min-width: 0; flex: 1; }
@@ -1889,6 +1884,7 @@
 
 /* ── Stage-A unified work tree rail ─────────────────────────────────────── */
 .pa-nav-rail {
+  position: relative;
   flex: 0 0 auto;
   width: 238px;
   height: 100%;
@@ -1899,6 +1895,44 @@
 .pa-nav-rail--full {
   width: 100%;
   flex: 1 1 auto;
+}
+/* Shared ResizeHandle skin for the agent work rail — same handle/contract
+   as the chat first-level module, pine accent for the north-star theme. */
+.pa-nav-rail-resizer {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: -5px;
+  width: 10px;
+  z-index: 6;
+  cursor: col-resize;
+  touch-action: none;
+}
+.pa-nav-rail-resizer-line {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 1px;
+  transform: translateX(-0.5px);
+  background: var(--pt-border);
+  opacity: 0;
+  transition: opacity 140ms ease;
+}
+.pa-nav-rail-resizer:hover .pa-nav-rail-resizer-line,
+.pa-nav-rail-resizer[data-keyboard-focus='true'] .pa-nav-rail-resizer-line,
+.pa-nav-rail-resizer[data-dragging='true'] .pa-nav-rail-resizer-line {
+  opacity: 1;
+  background: var(--pt-primary, #2f6a50);
+}
+.pa-nav-rail-resizer:focus,
+.pa-nav-rail-resizer:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+.pa-nav-rail-resizer[data-available='false'] {
+  visibility: hidden;
+  pointer-events: none;
 }
 /* Mirrors the established ChatRail 消息/联系人 header: compact segmented
    tabs flex to fill, search/add are quiet ghost tiles on the same row. */
@@ -1948,10 +1982,6 @@
   display: flex;
   flex-direction: column;
 }
-.pa-nav-rail__body > .ptc-agent-topic-rail {
-  flex: 1 1 auto;
-  width: 100%;
-}
 
 .pa-work-tree {
   position: relative;
@@ -1980,90 +2010,299 @@
   letter-spacing: 0.02em;
 }
 
-.pa-wt-label {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
+/* Agent picker trigger inside the new-task dialog. */
+.pa-agent-select {
   width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border: 1px solid var(--pt-border);
+  border-radius: 10px;
+  background: var(--pt-surface, #fff);
+  color: var(--pt-text);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  text-align: left;
 }
-.pa-wt-stack {
+.pa-agent-select:hover { border-color: var(--pt-border-strong, var(--pt-muted)); }
+.pa-agent-select:focus-visible { outline: 2px solid var(--pt-focus, var(--pt-accent, #2f6a50)); outline-offset: 1px; }
+.pa-agent-select__value { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pa-agent-select__chevron { flex: 0 0 auto; color: var(--pt-muted); }
+
+/* Shared overflow menu for the work-tree agent/task rows; hug its short
+   actions instead of the library generic 180px minimum. */
+.pa-row-menu {
+  min-width: 150px;
+}
+
+/* ===== Unified compact task rows (v1.5): name only; meta in hover card ===== */
+.pa-task-list .pa-work-tree__scroll { padding: 2px 4px 8px; }
+.pa-task-tree.pt-tree { display: flex; flex-direction: column; gap: 1px; }
+.pa-task-tree .pt-tree__row { min-height: 30px; padding: 0 4px; gap: 4px; border-radius: 8px; }
+/* Flat rows have no children: drop the reserved 16px chevron indent. */
+.pa-task-tree .pt-tree__chevron:empty { display: none; }
+.pa-task-tree .pt-tree__label { display: flex; align-items: center; min-width: 0; overflow: visible; }
+.pt-tooltip-trigger.pa-task-row-trigger { display: flex; align-items: center; flex: 1 1 auto; min-width: 0; width: 100%; }
+.pa-task-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  padding: 3px 4px;
+  border-radius: 8px;
+}
+.pa-task-row__title {
   flex: 1 1 auto;
   min-width: 0;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--pt-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pa-task-row.is-done .pa-task-row__title { color: var(--pt-muted); text-decoration: line-through; }
+.pa-task-row__menu-slot { flex: 0 0 auto; display: inline-flex; align-items: center; }
+.pa-task-row__menu { opacity: 0; transition: opacity var(--pt-motion-fast, 120ms) ease; }
+.pa-task-row:hover .pa-task-row__menu,
+.pa-task-row:focus-within .pa-task-row__menu { opacity: 1; }
+
+/* ===== Unified work-item rows (conversations + tasks, v1.9) ===== */
+.pa-wi-row {
   display: flex;
-  flex-direction: column;
-  gap: 1px;
-}
-.pa-wt-text {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.pa-wt-dir {
-  display: inline-flex;
   align-items: center;
-  gap: 3px;
+  gap: 7px;
+  width: 100%;
   min-width: 0;
-  font-size: 10.5px;
-  line-height: 1.3;
-  color: var(--pt-muted);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  padding: 3px 6px;
+  border-radius: 8px;
+  cursor: pointer;
 }
-.pa-wt-dir .pt-icon { flex: 0 0 auto; color: var(--pt-accent, #2f6a50); }
-.pa-wt-label.is-done .pa-wt-text {
-  color: var(--pt-muted);
-  text-decoration: line-through;
-}
-.pa-wt-check {
+.pa-wi-row:hover { background: var(--pt-subtle); }
+.pa-wi-row.is-selected { background: color-mix(in srgb, var(--pt-accent, #2f6a50) 12%, transparent); }
+.pa-wi-row.is-manage { cursor: default; }
+.pa-wi-lead {
   flex: 0 0 auto;
-  width: 15px;
-  height: 15px;
-  padding: 0;
+  width: 14px;
+  height: 14px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border: 1.5px solid var(--pt-border-strong, var(--pt-muted));
-  border-radius: 5px;
-  background: transparent;
-  color: #fff;
-  cursor: pointer;
-  transition: background-color 120ms ease, border-color 120ms ease;
 }
-.pa-wt-check:hover {
-  border-color: var(--pt-accent, #2f6a50);
+.pa-wi-dot { width: 7px; height: 7px; border-radius: 50%; }
+.pa-wi-dot--blocked { background: #d97706; }
+.pa-wi-dot--waiting { background: #2563eb; }
+.pa-wi-dot--done { background: var(--pt-success, #2f6a50); }
+.pa-wi-main { flex: 1 1 auto; min-width: 0; display: flex; }
+.pa-wi-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--pt-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
-.pa-wt-check.is-done {
-  background: var(--pt-accent, #2f6a50);
-  border-color: var(--pt-accent, #2f6a50);
-}
-.pa-wt-glyph {
+.pa-wi-row.is-done .pa-wi-title { color: var(--pt-muted); text-decoration: line-through; }
+.pa-wi-menu-slot { flex: 0 0 auto; display: inline-flex; align-items: center; }
+.pa-wi-row .pa-task-row__menu { opacity: 0; transition: opacity var(--pt-motion-fast, 120ms) ease; }
+.pa-wi-row:hover .pa-task-row__menu,
+.pa-wi-row:focus-within .pa-task-row__menu,
+.pa-wi-row:has([aria-expanded='true']) .pa-task-row__menu { opacity: 1; }
+/* Manage mode uses the material Checkbox; this only places its slot. */
+.pa-wi-check-slot {
   flex: 0 0 auto;
-  color: var(--pt-muted);
+  width: 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
-.pa-wt-metric {
-  flex: 0 0 auto;
-  font-size: 11px;
-  line-height: 1;
-  color: var(--pt-muted);
-  font-variant-numeric: tabular-nums;
-}
-.pa-wt-metric[data-tone='active'] { color: var(--pt-accent, #2f6a50); font-weight: 600; }
-.pa-wt-metric[data-tone='done'] { color: var(--pt-success, #2f6a50); }
 
-.pa-wt-dot {
+/* Explicit manage-mode bottom action bar (the "next step" for selection). */
+.pa-manage-bar {
   flex: 0 0 auto;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--pt-muted);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px 10px;
+  border-top: 1px solid var(--pt-border, rgba(0,0,0,.08));
+  background: var(--pt-surface, transparent);
+  position: relative;
+  z-index: 2;
 }
-.pa-wt-dot--active { background: var(--pt-accent, #2f6a50); }
-.pa-wt-dot--done { background: var(--pt-success, #2f6a50); }
-.pa-wt-dot--blocked { background: var(--pt-danger, #c0564b); }
-.pa-wt-dot--waiting { background: var(--pt-warning, #c98a2b); }
+.pa-manage-bar__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.pa-manage-bar__actions {
+  display: flex;
+  gap: 6px;
+}
+.pa-manage-bar__actions .pt-button { flex: 1 1 0; min-width: 0; }
+.pa-manage-bar__count { font-size: 12px; color: var(--pt-muted); white-space: nowrap; }
+.pa-nav-tile.is-active { color: var(--pt-accent, #2f6a50); }
+
+/* Hover floating card (portal tooltip, restyled as a raised card). */
+.pt-tooltip.pa-task-hovercard {
+  width: 252px;
+  max-width: 264px;
+  padding: 10px 12px;
+  background: var(--pt-surface, #fff);
+  color: var(--pt-text);
+  border: 1px solid var(--pt-border);
+  border-radius: 12px;
+  box-shadow: 0 14px 34px rgba(24, 34, 29, 0.18), 0 2px 8px rgba(24, 34, 29, 0.08);
+  pointer-events: none;
+}
+.pa-task-card { display: flex; flex-direction: column; gap: 7px; }
+.pa-task-card__title {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.45;
+  color: var(--pt-text);
+}
+.pa-task-card__row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--pt-text-secondary, var(--pt-muted));
+}
+.pa-task-card__agent { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pa-task-card__row--ws { align-items: flex-start; }
+.pa-task-card__ws-icon { flex: 0 0 auto; margin-top: 2px; color: var(--pt-accent, #2f6a50); }
+.pa-task-card__ws { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.pa-task-card__ws-name {
+  color: var(--pt-text);
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pa-task-card__ws-path {
+  font-size: 10.5px;
+  line-height: 1.35;
+  color: var(--pt-muted);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pa-task-card__foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 1px;
+  padding-top: 7px;
+  border-top: 1px solid var(--pt-border);
+  font-size: 11px;
+}
+.pa-task-card__status { font-weight: 600; color: var(--pt-muted); white-space: nowrap; }
+.pa-task-card__status[data-tone='active'] { color: var(--pt-accent, #2f6a50); }
+.pa-task-card__status[data-tone='blocked'] { color: var(--pt-warning, #b7791f); }
+.pa-task-card__status[data-tone='done'] { color: var(--pt-success, #2f6a50); }
+.pa-task-card__progress {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--pt-accent, #2f6a50);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.pa-task-card__bar { width: 46px; height: 4px; border-radius: 2px; background: var(--pt-subtle); overflow: hidden; }
+.pa-task-card__bar > span { display: block; height: 100%; border-radius: 2px; background: var(--pt-accent, #2f6a50); }
+.pa-task-card__updated { margin-left: auto; color: var(--pt-muted); white-space: nowrap; }
+
+/* ===== Agents perspective: clean agent roots with task leaves ===== */
+.pa-agent-list .pa-work-tree__scroll { padding: 2px 4px 8px; }
+.pa-agent-tree.pt-tree { display: flex; flex-direction: column; gap: 1px; }
+.pa-agent-tree .pt-tree__row { min-height: 32px; padding: 0 4px; gap: 4px; border-radius: 8px; }
+.pa-agent-tree .pt-tree__label { display: flex; align-items: center; min-width: 0; overflow: visible; }
+/* Tighten nested task leaves under an agent root. */
+.pa-agent-tree .pt-tree__group .pt-tree__row { min-height: 30px; }
+.pa-agent-node {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+  padding: 3px 2px;
+  border-radius: 8px;
+}
+.pa-agent-node .pt-avatar { flex: 0 0 auto; }
+/* Name hugs its count badge; the action column is pushed to the right edge.
+   The name may shrink/ellipsize but never grows into a canyon. */
+.pa-agent-node__name {
+  flex: 0 1 auto;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--pt-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+button.pa-agent-node__name-btn {
+  display: block;
+  width: auto;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
+}
+button.pa-agent-node__name-btn:hover { color: var(--pt-accent, #2f6a50); }
+.pa-agent-node__count {
+  flex: 0 0 auto;
+  min-width: 18px;
+  height: 16px;
+  padding: 0 5px;
+  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  color: var(--pt-muted);
+  background: var(--pt-subtle);
+}
+/* Fixed right action column: pin / chat / menu each own the same slot, so the
+   column's right edge and every control align across agent rows. */
+.pa-agent-node__actions {
+  margin-left: auto;
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 0;
+}
+.pa-agent-node__pin-btn,
+.pa-agent-node__chat,
+.pa-agent-node__menu { opacity: 0; transition: opacity var(--pt-motion-fast, 120ms) ease; }
+.pa-agent-node__pin-btn.is-pinned,
+.pa-agent-node__pin-btn--fixed { opacity: 1; }
+/* Pinned state is a pine glyph color, not a filled button: the slot geometry
+   stays identical to the quiet chat/menu icons. */
+.pa-agent-node .pa-agent-node__pin-btn.is-pinned { color: var(--pt-accent, #2f6a50); }
+.pa-agent-node .pa-agent-node__pin-btn--fixed { color: var(--pt-muted); }
+/* Pin reveal uses the app-owned row class only, so no new .pt-* override. */
+.pa-agent-node:hover .pa-agent-node__pin-btn,
+.pa-agent-node:focus-within .pa-agent-node__pin-btn { opacity: 1; }
+.pt-tree__row:hover .pa-agent-node__chat,
+.pt-tree__row:hover .pa-agent-node__menu,
+.pa-agent-node:focus-within .pa-agent-node__chat,
+.pa-agent-node:focus-within .pa-agent-node__menu { opacity: 1; }
+/* Keep the overflow menu reachable once it (or its popover) is active. */
+.pa-agent-node__actions:has([aria-expanded='true']) .pa-agent-node__menu { opacity: 1; }
 
 .pa-wt-empty {
   margin: var(--pt-space-md) var(--pt-space-sm);

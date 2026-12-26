@@ -75,10 +75,6 @@ export function FileDock({ state, onChange, onSourceFeedback }: {
   };
 
   const setExpanded = (value: readonly string[]) => onChange({ ...state, expanded: value });
-  const toggleDir = (path: string) => {
-    setExpanded(expanded.includes(path) ? expanded.filter(id => id !== path) : [...expanded, path]);
-  };
-
   const openFile = (path: string) => onChange({ ...state, openedPath: path });
 
   const toTreeNode = (node: FileNode): TreeNode => {
@@ -87,6 +83,7 @@ export function FileDock({ state, onChange, onSourceFeedback }: {
     return {
       id: node.path,
       label: node.name,
+      expandable: node.isDir,
       icon: (
         <Icon
           iconId={node.isDir ? (isOpen ? 'folder-open' : 'folder') : 'file-text'}
@@ -103,17 +100,11 @@ export function FileDock({ state, onChange, onSourceFeedback }: {
         : node.status
           ? <Tag tone={STATUS_TONE[node.status]} className="pa-wb-file__status">{node.status}</Tag>
           : null,
-      children: node.children?.map(toTreeNode),
+      children: isOpen ? node.children?.map(toTreeNode) : undefined,
     };
   };
 
   const treeNodes = useMemo(() => SEED_FILE_TREE.map(toTreeNode), [expandedSet]);
-
-  const handleSelect = (path: string) => {
-    const node = findNode(SEED_FILE_TREE, path);
-    if (node?.isDir) toggleDir(path);
-    else openFile(path);
-  };
 
   return (
     <div className="pa-wb-dock pa-wb-file" data-pt-wb-file
@@ -180,8 +171,8 @@ export function FileDock({ state, onChange, onSourceFeedback }: {
           {view === 'tree' ? (
             <ScrollArea className="pa-wb-file__scroll" data-pt-wb-tree>
               <Tree label={t('agent.wb.file.viewTree')} nodes={treeNodes}
-                expanded={expanded} selectedId={state.openedPath ?? undefined}
-                onExpandedChange={setExpanded} onSelect={handleSelect} />
+                expanded={expanded} expandOnActivate selectedId={state.openedPath ?? undefined}
+                onExpandedChange={setExpanded} onSelect={openFile} />
             </ScrollArea>
           ) : (
             <ScrollArea className="pa-wb-file__scroll" data-pt-wb-changes>
@@ -203,15 +194,4 @@ export function FileDock({ state, onChange, onSourceFeedback }: {
       </div>
     </div>
   );
-}
-
-function findNode(nodes: readonly FileNode[], path: string): FileNode | null {
-  for (const node of nodes) {
-    if (node.path === path) return node;
-    if (node.children) {
-      const hit = findNode(node.children, path);
-      if (hit) return hit;
-    }
-  }
-  return null;
 }

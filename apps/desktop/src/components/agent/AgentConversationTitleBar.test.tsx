@@ -2,7 +2,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ReactNode } from 'react';
+import { UIProvider } from '@peers-touch/ui';
 
 const mocks = vi.hoisted(() => ({
   renameTopic: vi.fn(async () => undefined),
@@ -43,36 +43,33 @@ vi.mock('../../store/agentTopics', async () => {
 });
 vi.mock('../../i18n', () => ({ resolveI18nValue: (value: string) => value }));
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
-vi.mock('antd', () => ({
-  Tooltip: ({ children }: { children: ReactNode }) => <>{children}</>,
-}));
-vi.mock('@lobehub/ui', () => ({
-  toast: { error: vi.fn() },
-  ActionIcon: (props: Record<string, unknown>) => (
-    <button type="button" {...props}>{String(props['aria-label'] ?? 'menu')}</button>
-  ),
-  // Render menu items inline so wiring is deterministic without portal timing.
-  Dropdown: ({ menu, children }: { menu: { items?: Array<Record<string, unknown>> }; children: ReactNode }) => (
-    <div>
-      {children}
-      {menu.items?.map(item => (
-        <button
-          key={String(item.key)}
-          type="button"
-          disabled={Boolean(item.disabled)}
-          data-menu-key={String(item.key)}
-          onClick={() => (item.onClick as () => void)?.()}
-        >
-          {item.label as ReactNode}
-        </button>
-      ))}
-    </div>
-  ),
+vi.mock('../shell/WindowDragRegion', () => ({
+  WindowDragRegion: ({ children }: { children: React.ReactNode }) => <>{children}</>,
 }));
 
 import { AgentConversationTitleBar } from './AgentConversationTitleBar';
 import { useAgentTopicStore } from '../../store/agentTopics';
 import { useChatStore } from '../../store/chat';
+
+if (!window.matchMedia) {
+  window.matchMedia = ((query: string) => ({
+    matches: false,
+    media: query,
+    onchange: null,
+    addListener: () => undefined,
+    removeListener: () => undefined,
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+    dispatchEvent: () => false,
+  })) as typeof window.matchMedia;
+}
+if (!globalThis.ResizeObserver) {
+  globalThis.ResizeObserver = class {
+    observe(): void {}
+    unobserve(): void {}
+    disconnect(): void {}
+  } as unknown as typeof ResizeObserver;
+}
 
 let host: HTMLDivElement;
 let root: Root;
@@ -93,8 +90,26 @@ afterEach(async () => {
 
 function renderBar() {
   return act(async () => {
-    root.render(<AgentConversationTitleBar leftInset={8} rightInset={72} />);
+    root.render(
+      <UIProvider>
+        <AgentConversationTitleBar leftInset={8} rightInset={72} />
+      </UIProvider>,
+    );
   });
+}
+
+async function openMenu() {
+  await act(async () => {
+    host.querySelector<HTMLButtonElement>('[data-pt-agent-topic-menu]')!.click();
+  });
+  await act(async () => {
+    // Overlay mounts in a layout effect; flush before querying.
+    await Promise.resolve();
+  });
+}
+
+function menuAction(action: 'rename' | 'pin') {
+  return host.querySelector<HTMLButtonElement>(`[data-pt-topic-menu-action="${action}"]`)?.closest('button') ?? null;
 }
 
 describe('AgentConversationTitleBar', () => {
@@ -110,8 +125,9 @@ describe('AgentConversationTitleBar', () => {
 
   it('commits inline rename to the same topic key the sidebar uses', async () => {
     await renderBar();
+    await openMenu();
     await act(async () => {
-      host.querySelector<HTMLButtonElement>('[data-menu-key="rename"]')!.click();
+      menuAction('rename')!.click();
     });
     const input = host.querySelector<HTMLInputElement>('[data-pt-agent-title-rename-input]')!;
     expect(input).not.toBeNull();
@@ -130,8 +146,9 @@ describe('AgentConversationTitleBar', () => {
 
   it('pins and unpins through the real topic store with state-driven labels', async () => {
     await renderBar();
+    await openMenu();
     await act(async () => {
-      host.querySelector<HTMLButtonElement>('[data-menu-key="pin"]')!.click();
+      menuAction('pin')!.click();
     });
     expect(mocks.pinTopic).toHaveBeenCalledWith('topic-1', true);
 
@@ -146,7 +163,8 @@ describe('AgentConversationTitleBar', () => {
         },
       });
     });
-    const pinItem = host.querySelector<HTMLButtonElement>('[data-menu-key="pin"]')!;
+    await openMenu();
+    const pinItem = menuAction('pin')!;
     expect(pinItem.textContent).toContain('agent.sidebar.menu.unpin');
     expect(host.querySelector('.pt-agent-titlebar__pin')).not.toBeNull();
 
@@ -160,12 +178,21 @@ describe('AgentConversationTitleBar', () => {
     await act(async () => {
       useAgentTopicStore.setState({ topicsByAgentId: {} });
       useChatStore.setState({ currentSessionKey: 'social-session' });
-      root.render(<AgentConversationTitleBar leftInset={8} rightInset={72} />);
+      root.render(
+        <UIProvider>
+          <AgentConversationTitleBar leftInset={8} rightInset={72} />
+        </UIProvider>,
+      );
     });
-    const renameItem = host.querySelector<HTMLButtonElement>('[data-menu-key="rename"]')!;
-    const pinItem = host.querySelector<HTMLButtonElement>('[data-menu-key="pin"]')!;
-    expect(renameItem.disabled).toBe(true);
-    expect(pinItem.disabled).toBe(true);
+    await openMenu();
+    const renameItem = menuAction('rename')!;
+    const pinItem = menuAction('pin')!;
+    expect(renameItem.getAttribute('aria-disabled')).toBe('true');
+    expect(pinItem.getAttribute('aria-disabled')).toBe('true');
+
+    await act(async () => {
+      renameItem.click();
+    });
     expect(host.querySelector('[data-pt-agent-title-rename-input]')).toBeNull();
   });
 });

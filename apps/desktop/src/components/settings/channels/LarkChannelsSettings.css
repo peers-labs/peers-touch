@@ -1095,7 +1095,7 @@
   padding: 8px 2px;
 }
 
-/* Full-width peers-ui primary button (replaces antd block prop). */
+/* Full-width peers-ui primary button. */
 .pt-channel-block-button.pt-button {
   width: 100%;
   justify-content: center;

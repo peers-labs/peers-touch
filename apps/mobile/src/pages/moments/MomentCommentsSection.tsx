@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Icon, IconButton, MomentCommentRow, TextField } from '@peers-touch/ui';
+import { Button, Icon, IconButton, TextField } from '@peers-touch/ui';
+import { MomentCommentRow } from '@peers-touch/ui-composite';
 
 import { notifySuccess } from '../../app/feedback/mobileFeedback';
 import { useMobileI18n } from '../../app/mobileI18n';

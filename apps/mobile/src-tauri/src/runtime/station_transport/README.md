@@ -4,6 +4,10 @@ Native transport resolves the current Station origin and bearer credentials
 from the original OAuth secure-storage owner. Web callers supply public session
 identity and a fixed operation, never an origin, path or bearer token.
 
+`moments_timeline` translates the client’s protobuf enum ordinals to enum names
+in the Station GET query. The Station query binder does not interpret decimal
+strings as enum values; a request for Explore can otherwise return the Home feed.
+
 `capability.rs` is a native-only adapter for the original Agent capability
 control plane. Command proofs use the shared original signer and Messaging's
 enrolled device key. Responses are bounded and validate the exact Mobile

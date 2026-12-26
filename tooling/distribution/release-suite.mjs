@@ -247,17 +247,14 @@ async function requestJSON(url, options = {}) {
 }
 
 async function dashboardToken(origin, root) {
-  const values = readEnvironment(root);
-  const result = await requestJSON(`${origin}/dashboard/api/auth/login`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      username: values.PEERS_DASHBOARD_USERNAME,
-      password: values.PEERS_DASHBOARD_PASSWORD,
-    }),
-  });
-  requireFact(typeof result.token === 'string' && result.token.split('.').length === 3, 'RD_DASHBOARD_LOGIN_FAILED');
-  return result.token;
+  // The dashboard-local username/password plane is retired. The release E2E
+  // must supply an owner actor JWT through PT_DASHBOARD_TOKEN (minted by the
+  // canonical Access client after the first authenticated actor claims owner
+  // via /api/v1/extensibility/gateway/owners/bootstrap). `root` is retained for
+  // call-site compatibility; no installer dashboard credential is read.
+  const injected = (process.env.PT_DASHBOARD_TOKEN || process.env.DASHBOARD_TOKEN || '').trim();
+  requireFact(injected.split('.').length === 3, 'RD_DASHBOARD_TOKEN_REQUIRED');
+  return injected;
 }
 
 async function actorByUsername(origin, token, username) {

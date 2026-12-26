@@ -26,13 +26,17 @@ describe('TurnTranscript duration disclosure', () => {
     return container.querySelector('.pt-turn-transcript')!;
   }
 
+  function trigger(node: Element) {
+    return node.querySelector('.pt-turn-transcript__trigger') as HTMLButtonElement;
+  }
+
   it('shows working duration beside the chevron and keeps the record name only as aria-label', () => {
     const node = render(
       <TurnTranscript recordLabel="Turn 记录" duration="工作 5 分 2 秒" process={<div>过程</div>}>
         <p>最终回答</p>
       </TurnTranscript>,
     );
-    const summary = node.querySelector('.pt-turn-transcript__trigger') as HTMLElement;
+    const summary = trigger(node);
     expect(summary.getAttribute('aria-label')).toBe('Turn 记录');
     expect(summary.textContent).toContain('工作 5 分 2 秒');
     expect(summary.textContent).not.toContain('Turn 记录');
@@ -41,15 +45,20 @@ describe('TurnTranscript duration disclosure', () => {
     expect(node.querySelector('[data-turn-answer]')?.textContent).toContain('最终回答');
   });
 
-  it('keeps the divider record mounted while folded, with the process hidden but retained', () => {
+  it('keeps the divider record mounted while folded, with the process retained but inert', () => {
     const node = render(
       <TurnTranscript recordLabel="Turn record" duration="Worked for 12s" process={<div>诊断</div>}>
         <p>answer</p>
       </TurnTranscript>,
     );
-    const record = node.querySelector('.pt-turn-transcript__record') as HTMLDetailsElement;
-    expect(record.open).toBe(false);
-    expect(record.querySelector('[data-turn-process]')?.textContent).toContain('诊断');
+    const record = node.querySelector('.pt-turn-transcript__record') as HTMLElement;
+    expect(record.classList.contains('is-collapsed')).toBe(true);
+    expect(record.classList.contains('is-open')).toBe(false);
+    expect(trigger(node).getAttribute('aria-expanded')).toBe('false');
+    const process = record.querySelector('[data-turn-process]') as HTMLElement;
+    expect(process.textContent).toContain('诊断');
+    // Folded content is removed from the a11y tree / tab order like closed details.
+    expect(process.hasAttribute('inert')).toBe(true);
     expect(node.querySelector('[data-turn-answer]')?.textContent).toContain('answer');
   });
 
@@ -60,21 +69,31 @@ describe('TurnTranscript duration disclosure', () => {
       </TurnTranscript>,
     );
     expect(node.querySelector('.pt-turn-transcript__duration')).toBeNull();
-    const summary = node.querySelector('.pt-turn-transcript__trigger') as HTMLElement;
+    const summary = trigger(node);
     expect(summary.getAttribute('aria-label')).toBe('Turn record');
+    expect(summary.getAttribute('aria-expanded')).toBe('false');
   });
 
-  it('discloses the process on click and keeps the answer mounted', () => {
+  it('discloses the process on click, animates the grid track and keeps the answer mounted', () => {
     const node = render(
       <TurnTranscript recordLabel="Turn record" duration="Worked for 3s" process={<div>工具过程</div>}>
         <p>最终回答</p>
       </TurnTranscript>,
     );
-    const record = node.querySelector('.pt-turn-transcript__record') as HTMLDetailsElement;
-    act(() => (node.querySelector('summary') as HTMLElement).click());
-    expect(record.open).toBe(true);
-    expect(record.querySelector('[data-turn-process]')?.textContent).toContain('工具过程');
+    const record = node.querySelector('.pt-turn-transcript__record') as HTMLElement;
+    const button = trigger(node);
+    act(() => button.click());
+    expect(button.getAttribute('aria-expanded')).toBe('true');
+    expect(record.classList.contains('is-open')).toBe(true);
+    expect(record.classList.contains('is-collapsed')).toBe(false);
+    const process = record.querySelector('[data-turn-process]') as HTMLElement;
+    expect(process.hasAttribute('inert')).toBe(false);
+    expect(process.textContent).toContain('工具过程');
     expect(node.querySelector('[data-turn-answer]')?.textContent).toContain('最终回答');
+    // Collapsing again restores the folded/inert contract.
+    act(() => button.click());
+    expect(button.getAttribute('aria-expanded')).toBe('false');
+    expect(record.querySelector('[data-turn-process]')?.hasAttribute('inert')).toBe(true);
   });
 
   it('reveals a new navigation once and still lets the reader collapse it', () => {
@@ -84,19 +103,16 @@ describe('TurnTranscript duration disclosure', () => {
       </TurnTranscript>,
     );
     const node = paint();
-    const record = node.querySelector('details')!;
-    expect(record.open).toBe(false);
+    const button = trigger(node);
+    expect(button.getAttribute('aria-expanded')).toBe('false');
     paint('original-message:1');
-    expect(record.open).toBe(true);
-    act(() => {
-      (node.querySelector('summary') as HTMLElement).click();
-      record.dispatchEvent(new Event('toggle'));
-    });
-    expect(record.open).toBe(false);
+    expect(trigger(node).getAttribute('aria-expanded')).toBe('true');
+    act(() => trigger(node).click());
+    expect(trigger(node).getAttribute('aria-expanded')).toBe('false');
     paint('original-message:1');
-    expect(record.open).toBe(false);
+    expect(trigger(node).getAttribute('aria-expanded')).toBe('false');
     paint('original-message:2');
-    expect(record.open).toBe(true);
+    expect(trigger(node).getAttribute('aria-expanded')).toBe('true');
     expect(node.querySelector('[data-turn-answer]')?.textContent).toBe('原回答');
   });
 });

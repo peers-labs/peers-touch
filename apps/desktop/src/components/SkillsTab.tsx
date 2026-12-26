@@ -16,7 +16,7 @@ import {
   Progress,
   Segmented,
   Select,
-  Spin,
+  LoadingLine,
   Switch,
   Tag,
   Text,
@@ -305,7 +305,7 @@ function MarketTab({ onInstalled }: { onInstalled: () => void }) {
         />
       </Flex>
 
-      {loading && markets.length === 0 && <Flex align="center" justify="center" style={{ padding: 48 }}><Spin active /></Flex>}
+      {loading && markets.length === 0 && <LoadingLine />}
 
       <div className="sc-skill-market-grid">
         {markets.map((m) => (
@@ -681,7 +681,7 @@ function MarketBrowserDialog({
             style={{ fontSize: 12 }}
           />
 
-          {loading && <Flex align="center" justify="center" style={{ padding: 40 }}><Spin active /></Flex>}
+          {loading && <LoadingLine />}
 
           {!loading && skills.length === 0 && (
             <Empty icon={<Icon iconId="blocks" size={32} />} description={t('provider.skills.market.noSkills')} />
@@ -876,7 +876,7 @@ function MarketSkillDetailModal({
         />
 
         {loading ? (
-          <Flex align="center" justify="center" style={{ padding: 40 }}><Spin active /></Flex>
+          <LoadingLine />
         ) : activeTab === 'overview' ? (
           <MarketSkillOverview detail={detail} />
         ) : (
@@ -890,7 +890,7 @@ function MarketSkillDetailModal({
 function MarketSkillOverview({ detail }: { detail: MarketSkillDetail | null }) {
   const { t } = useTranslation('provider');
   if (!detail) {
-    return <Flex align="center" justify="center" style={{ padding: 48 }}><Spin active /></Flex>;
+    return <LoadingLine />;
   }
 
   const sections = parseSkillProtocol(detail.content);
@@ -945,7 +945,7 @@ function MarketSkillOverview({ detail }: { detail: MarketSkillDetail | null }) {
 
 function MarketSkillContent({ detail }: { detail: MarketSkillDetail | null }) {
   if (!detail) {
-    return <Flex align="center" justify="center" style={{ padding: 48 }}><Spin active /></Flex>;
+    return <LoadingLine />;
   }
 
   return (

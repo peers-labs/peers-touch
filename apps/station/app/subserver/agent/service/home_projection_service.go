@@ -30,7 +30,7 @@ type homeReadinessGetter interface {
 }
 
 type homeTaskLister interface {
-	ListTasks(context.Context, string, string) ([]*persistence.AgentTask, error)
+	ListTasks(context.Context, string, string, bool) ([]*persistence.AgentTask, error)
 }
 
 type HomeProjectionService struct {
@@ -188,7 +188,7 @@ func (s *HomeProjectionService) Get(
 	}
 
 	if s.tasks != nil {
-		tasks, taskErr := s.tasks.ListTasks(ctx, ptid, "")
+		tasks, taskErr := s.tasks.ListTasks(ctx, ptid, "", false)
 		if taskErr != nil {
 			projection.Freshness = model.HomeProjectionFreshness_HOME_PROJECTION_FRESHNESS_PARTIAL
 			projection.SliceErrors = append(projection.SliceErrors, &model.HomeSliceError{

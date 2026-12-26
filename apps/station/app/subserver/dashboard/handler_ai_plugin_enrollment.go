@@ -47,10 +47,10 @@ func (h *dashboardHandler) revokeEnrollmentToken(ctx context.Context, req *model
 
 func (h *dashboardHandler) auditEnrollment(ctx context.Context, action, detail string) {
 	claims := getClaims(ctx)
-	if claims == nil || h.sub.authSvc == nil {
+	if claims == nil || h.sub.auditSvc == nil {
 		return
 	}
-	h.sub.authSvc.RecordAudit(ctx, claims.AdminID, claims.Username, action, "provider_plugin",
+	h.sub.auditSvc.RecordAudit(ctx, claims.AdminID, claims.Username, action, "provider_plugin",
 		detail, getClientIP(ctx), getUserAgent(ctx))
 }
 

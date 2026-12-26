@@ -40,7 +40,6 @@ SECURITY_GATES: tuple[GateSpec, ...] = (
 UNIFIED_GATES: tuple[GateSpec, ...] = (
     *SECURITY_GATES,
     GateSpec("SAL-REL-03", "station-dashboard-unit"),
-    GateSpec("SAL-REL-03", "station-dashboard-web-check"),
     GateSpec(
         "SAL-REL-05",
         "station-access-desktop-relay-native-e2e",

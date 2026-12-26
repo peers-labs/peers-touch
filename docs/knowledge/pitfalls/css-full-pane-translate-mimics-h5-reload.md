@@ -12,7 +12,7 @@ owns:
   - apps/desktop/src/pages/SocialChatPage.tsx
   - packages/ui/web/src/drawer-assembly.ts
   - packages/ui/web/src/use-drawer-assembly.ts
-  - packages/ui/web/src/drawer-resizer.tsx
+  - packages/ui/web/src/resize-handle.tsx
   - tooling/acceptance/gates/chat/drawer_layout.py
 related:
   - docs/client/common/ui-identity/craft-quality.md

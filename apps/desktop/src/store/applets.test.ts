@@ -11,6 +11,7 @@ const manager = vi.hoisted(() => ({
 
 const desktopApi = vi.hoisted(() => ({
   appletStoreInstall: vi.fn<() => Promise<unknown>>(),
+  appletStoreUninstall: vi.fn<() => Promise<unknown>>(),
   appletStoreListCatalog: vi.fn<() => Promise<{ items: unknown[]; stationUnavailable?: boolean; stationError?: string }>>(),
   appletStoreListInstalled: vi.fn<() => Promise<{ states: unknown[]; stationUnavailable?: boolean; stationError?: string }>>(),
 }));
@@ -54,24 +55,18 @@ const manifest: AppletInfo = {
   path: '/tmp/peers-touch-test/product-shell-applet',
 };
 
-const atelierManifest: AppletInfo = {
-  ...manifest,
-  id: 'peers.atelier',
-  name: 'Atelier',
-  description: 'Personal Agent workbench',
-  path: '/applets-dist/peers.atelier',
-};
-
 describe('applets runtime store', () => {
   beforeEach(async () => {
     vi.resetModules();
     vi.restoreAllMocks();
+    vi.clearAllMocks();
     manager.scanApplets.mockResolvedValue([manifest]);
     manager.getLoadedApplets.mockReturnValue([]);
     manager.getDiagnostics.mockReturnValue([]);
     manager.loadApplet.mockResolvedValue(manifest);
     manager.unloadApplet.mockResolvedValue();
     desktopApi.appletStoreInstall.mockResolvedValue({});
+    desktopApi.appletStoreUninstall.mockResolvedValue({});
     desktopApi.appletStoreListCatalog.mockResolvedValue({ items: [] });
     desktopApi.appletStoreListInstalled.mockResolvedValue({ states: [] });
 
@@ -142,25 +137,28 @@ describe('applets runtime store', () => {
     ]);
   });
 
-  it('shows bundled Atelier as an installed official applet', async () => {
-    manager.scanApplets.mockResolvedValue([atelierManifest]);
+  it('uninstalls station applets through the store command and refreshes', async () => {
     const { useAppletsStore } = await import('./applets');
     useAppletsStore.setState({
-      applets: [],
+      applets: [{ manifest, status: 'installed', source: 'station' }],
       catalogApplets: [],
-      localDevInstalledAppletIds: [],
-      loading: true,
     });
 
-    await useAppletsStore.getState().refresh();
+    await useAppletsStore.getState().uninstallApplet(manifest.id);
 
-    expect(useAppletsStore.getState().applets).toEqual([
-      expect.objectContaining({
-        manifest: atelierManifest,
-        source: 'bundled-official',
-        status: 'installed',
-      }),
-    ]);
-    expect(useAppletsStore.getState().catalogApplets).toEqual([]);
+    expect(desktopApi.appletStoreUninstall).toHaveBeenCalledWith(manifest.id);
+    expect(manager.scanApplets).toHaveBeenCalled();
+  });
+
+  it('does not call the store uninstall for shell-bundled applets', async () => {
+    const { useAppletsStore } = await import('./applets');
+    useAppletsStore.setState({
+      applets: [{ manifest, status: 'installed', source: 'bundled-official' }],
+      catalogApplets: [],
+    });
+
+    await useAppletsStore.getState().uninstallApplet(manifest.id);
+
+    expect(desktopApi.appletStoreUninstall).not.toHaveBeenCalled();
   });
 });

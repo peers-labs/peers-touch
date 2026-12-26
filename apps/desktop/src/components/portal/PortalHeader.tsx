@@ -1,7 +1,5 @@
-import { Flexbox } from 'react-layout-kit';
-import { ActionIcon } from '@lobehub/ui';
-import { ChevronLeft, X, FolderOpen, Activity, Bot } from 'lucide-react';
-import { theme } from 'antd';
+import { FolderOpen, Activity, Bot } from 'lucide-react';
+import { IconButton, Text, Flex} from '@peers-touch/ui';
 import { useTranslation } from 'react-i18next';
 
 import { usePortalStore, type PortalView } from '../../store/portal';
@@ -39,7 +37,6 @@ function isWorkingView(view: PortalView | null): WorkingTab | null {
 }
 
 export function PortalHeader({ activeView, artifactsOnly }: PortalHeaderProps) {
-  const { token } = theme.useToken();
   const { t } = useTranslation('agent');
   const currentSessionKey = useChatStore((s) => s.currentSessionKey);
   const selectedAgent = useAgentStore((s) => s.selectedAgent);
@@ -69,94 +66,104 @@ export function PortalHeader({ activeView, artifactsOnly }: PortalHeaderProps) {
   ];
 
   return (
-    <WindowDragRegion><Flexbox
+    <WindowDragRegion><Flex
       style={{
-        borderBottom: `1px solid ${token.colorBorderSecondary}`,
+        borderBottom: '1px solid var(--pt-border)',
         flexShrink: 0,
       }}
     >
       {/* Title row */}
-      <Flexbox
-        horizontal
+      <Flex
+        direction="row"
         align="center"
         justify="space-between"
         style={{ height: 44, padding: '0 12px' }}
       >
-        <Flexbox horizontal align="center" gap={6} style={{ flex: 1, minWidth: 0 }}>
+        <Flex direction="row" align="center" gap={6} style={{ flex: 1, minWidth: 0 }}>
           {artifactsOnly && activeView?.type === 'artifactDetail' && (
-            <ActionIcon
+            <IconButton
+              actionId="portal.artifacts-list"
+              iconId="folder-open"
+              label={t('agent.portal.artifacts')}
+              emphasis="quiet"
+              density="compact"
               data-pt-agent-artifacts-list
-              aria-label={t('agent.portal.artifacts')}
-              icon={FolderOpen}
-              size="small"
-              title={t('agent.portal.artifacts')}
-              onClick={() => usePortalStore.getState().openArtifacts()}
+              onActivate={() => usePortalStore.getState().openArtifacts()}
             />
           )}
           {canGoBack && (
-            <ActionIcon
+            <IconButton
+              actionId="portal.back"
+              iconId="chevron-left"
+              label={t('agent.portal.back')}
+              emphasis="quiet"
+              density="compact"
               data-pt-agent-portal-back
-              aria-label={t('agent.portal.back')}
-              icon={ChevronLeft}
-              size="small"
-              title={t('agent.portal.back')}
-              onClick={() => usePortalStore.getState().goBack()}
+              onActivate={() => usePortalStore.getState().goBack()}
             />
           )}
-          <span
+          <Text
+            truncate
             style={{
-              color: token.colorText,
+              color: 'var(--pt-text)',
               fontSize: 14,
               fontWeight: 500,
-              overflow: 'hidden',
-              textOverflow: 'ellipsis',
-              whiteSpace: 'nowrap',
             }}
           >
             {viewTitle(activeView, t)}
-          </span>
-        </Flexbox>
-        <ActionIcon
-          data-pt-agent-portal-close
-          aria-label={t('agent.portal.close')}
-          icon={X}
-          size="small"
-          title={t('agent.portal.close')}
-          onClick={() => usePortalStore.getState().close()}
+          </Text>
+        </Flex>
+        <IconButton
+          actionId="portal.collapse"
+          iconId="panel-right-close"
+          label={t('agent.portal.collapse')}
+          emphasis="quiet"
+          density="compact"
+          data-pt-agent-portal-collapse
+          onActivate={() => usePortalStore.getState().collapse()}
         />
-      </Flexbox>
+        <IconButton
+          actionId="portal.close"
+          iconId="close"
+          label={t('agent.portal.close')}
+          emphasis="quiet"
+          density="compact"
+          data-pt-agent-portal-close
+          onActivate={() => usePortalStore.getState().close()}
+        />
+      </Flex>
 
       {/* Working tabs navigation — visible when portal is in working mode or always as quick-access */}
-      {!artifactsOnly && <WindowDragRegion mode="none"><Flexbox
-        horizontal
+      {!artifactsOnly && <WindowDragRegion mode="none"><Flex
+        direction="row"
         align="center"
         gap={2}
         style={{ padding: '0 8px 8px' }}
       >
         {tabItems.map(({ key, icon: Icon, label }) => (
-          <Flexbox
+          <Flex
             data-pt-agent-portal-tab={key}
             key={key}
-            horizontal
+            direction="row"
             align="center"
             gap={4}
             onClick={() => handleTabClick(key)}
             style={{
               padding: '4px 10px',
-              borderRadius: token.borderRadiusSM,
+              borderRadius: 'var(--pt-radius-sm)',
               cursor: 'pointer',
               fontSize: 12,
-              color: currentWorkingTab === key ? token.colorPrimary : token.colorTextSecondary,
-              background: currentWorkingTab === key ? token.colorPrimaryBg : 'transparent',
+              color: currentWorkingTab === key ? 'var(--pt-primary)' : 'var(--pt-secondary)',
+              background: currentWorkingTab === key ? 'var(--pt-primarySubtle)' : 'transparent',
               fontWeight: currentWorkingTab === key ? 500 : 400,
               transition: 'all 0.2s',
             }}
           >
             <Icon size={13} />
             <span>{label}</span>
-          </Flexbox>
+          </Flex>
         ))}
-      </Flexbox></WindowDragRegion>}
-    </Flexbox></WindowDragRegion>
+      </Flex></WindowDragRegion>}
+    </Flex></WindowDragRegion>
   );
 }

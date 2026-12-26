@@ -2068,7 +2068,7 @@ const foundationInvalidResourceReferenceScenarios =
 interface FoundationPermissionDeniedScenario {
   agentName: string;
   conversationId: string;
-  priorSurface: 'chat' | 'profile' | 'atelier';
+  priorSurface: 'chat' | 'profile';
   turnId: string;
 }
 
@@ -2112,7 +2112,7 @@ interface McpLifecycleDevelopmentState {
   assistantContentHash: string;
   expectedAssistantResponse: string;
   priorSelection: string;
-  priorSurface: 'chat' | 'profile' | 'atelier';
+  priorSurface: 'chat' | 'profile';
   operationIds: Record<string, string>;
 }
 
@@ -2188,7 +2188,7 @@ interface EvaluationDevelopmentState {
   cancelledRunId: string;
   childRunId: string;
   priorSelection: string;
-  priorSurface: 'chat' | 'profile' | 'atelier';
+  priorSurface: 'chat' | 'profile';
 }
 
 interface EvaluationDevelopmentInput {
@@ -2217,7 +2217,7 @@ interface EvaluationScenarioState {
   readinessSnapshotId: string;
   scenarioHandle: string;
   priorSelection: string;
-  priorSurface: 'chat' | 'profile' | 'atelier';
+  priorSurface: 'chat' | 'profile';
 }
 
 interface EvaluationScenarioInput {
@@ -24863,7 +24863,7 @@ async function runMcpUnavailableScenario(
   await waitFor(
     () => Boolean(
       useMCPStore.getState().error
-      && document.querySelector<HTMLElement>('.ant-alert')
+      && document.querySelector<HTMLElement>('.pt-alert')
         ?.getClientRects().length,
     ),
     'Secondary MCP unavailable receiver',
@@ -24871,7 +24871,7 @@ async function runMcpUnavailableScenario(
   );
   const after = activity();
   const afterHash = await sha256Hex(stableJson(after));
-  const alert = document.querySelector<HTMLElement>('.ant-alert');
+  const alert = document.querySelector<HTMLElement>('.pt-alert');
   const actorPtid = authenticatedFoundationActorPtid();
   const actorIdentityHash = await sha256Hex(actorPtid);
   const readinessSnapshotId = await sha256Hex(stableJson({
@@ -24929,7 +24929,7 @@ async function runMcpUnavailableScenario(
       'receiver-dom': {
         scenarioId: input.cell,
         cellId: input.cell,
-        selector: '.ant-alert',
+        selector: '.pt-alert',
         locale: input.locale,
         textHash: await sha256Hex(alert?.textContent?.trim() ?? ''),
         expectedVisible: true,
@@ -26715,7 +26715,7 @@ async function selectEvaluationOption(
     throw new Error(`agent.acceptance.evaluationControlMissing:${selector}`);
   }
   const trigger =
-    control.querySelector<HTMLElement>('.ant-select-selector') ?? control;
+    control.querySelector<HTMLElement>('.pt-select-trigger') ?? control;
   for (const eventName of ['mousedown', 'mouseup', 'click']) {
     trigger.dispatchEvent(new MouseEvent(eventName, {
       bubbles: true,
@@ -26723,7 +26723,7 @@ async function selectEvaluationOption(
       view: window,
     }));
   }
-  const optionSelector = '[role="option"],.ant-select-item-option';
+  const optionSelector = '[role="option"],.pt-select-option';
   await waitFor(
     () => Array.from(
       document.querySelectorAll<HTMLElement>(optionSelector),
@@ -30785,7 +30785,7 @@ interface CapabilityBindingCandidateFixture {
   providerId: string;
   modelId: string;
   priorSelection: string;
-  priorSurface: 'chat' | 'profile' | 'atelier';
+  priorSurface: 'chat' | 'profile';
 }
 
 async function prepareCapabilityBindingCandidate(
@@ -31609,7 +31609,7 @@ async function runMarketplaceCatalogDevelopmentJourney(
       'Marketplace package detail drawer',
       30_000,
     );
-    document.querySelector<HTMLButtonElement>('.ant-drawer-close')?.click();
+    document.querySelector<HTMLButtonElement>('[data-action-id="drawer.close"]')?.click();
     await waitFor(
       () => !document.querySelector<HTMLElement>(
         '[data-testid="marketplace-package-detail"]',
@@ -31621,14 +31621,14 @@ async function runMarketplaceCatalogDevelopmentJourney(
       `[data-testid="marketplace-install-${agentPackage.identifier}"]`,
     )?.click();
     await waitFor(
-      () => Boolean(document.querySelector('.ant-modal-confirm')),
+      () => Boolean(document.querySelector('.pt-dialog')),
       'high-risk package confirmation',
       10_000,
     );
     const riskConfirmationText =
-      document.querySelector<HTMLElement>('.ant-modal-confirm')?.innerText || '';
+      document.querySelector<HTMLElement>('.pt-dialog')?.innerText || '';
     document.querySelectorAll<HTMLButtonElement>(
-      '.ant-modal-confirm .ant-modal-confirm-btns button',
+      '.pt-dialog-footer button',
     )[0]?.click();
 
     let unacknowledgedRiskRejected = false;
@@ -32310,7 +32310,7 @@ async function cleanupCliProviderPrimaryJourney(input: {
   agentId: string;
   conversationId: string;
   priorSelection: string;
-  priorSurface: 'chat' | 'profile' | 'atelier';
+  priorSurface: 'chat' | 'profile';
 }): Promise<Record<string, unknown>> {
   cliTurnObservers.get(input.conversationId)?.unsubscribe();
   cliTurnObservers.delete(input.conversationId);
@@ -32420,7 +32420,7 @@ interface ExternalRuntimeLifecycleFixture {
   agentId: string;
   agentName: string;
   priorSelection: string;
-  priorSurface: 'chat' | 'profile' | 'atelier';
+  priorSurface: 'chat' | 'profile';
   primaryConversationId: string;
   secondaryConversationId: string;
   primarySessionId: string;
@@ -33546,7 +33546,7 @@ export function installAcceptanceHarness(): void {
       agentId: string;
       conversationId: string;
       priorSelection: string;
-      priorSurface: 'chat' | 'profile' | 'atelier';
+      priorSurface: 'chat' | 'profile';
     }) {
       return cleanupCliProviderPrimaryJourney(input);
     },

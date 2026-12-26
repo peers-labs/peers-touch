@@ -1,7 +1,7 @@
 ---
 status: active
 owner: Client Platform Team
-updated: 2026-11-07
+updated: 2026-12-24
 review-cadence: quarterly
 next-review: 2027-01-27
 related:
@@ -35,7 +35,7 @@ The goal is to catch "functionally correct but visually assembled" UI before it 
   [north-star-frame.md](../../../architecture/platform/client/ui-system/prototype/north-star-frame.md).
 - [ ] Pine `#2f6a50` appears only on identity/current-location and connection
   points; it never fills canvas/cards or doubles as the success color.
-- [ ] The screen does not feel like mixed LobeUI, antd, and one-off CSS defaults.
+- [ ] The screen does not feel like mixed component-library and one-off CSS defaults; all controls are peers-ui.
 - [ ] Primary content reads before metadata and chrome.
 - [ ] Federation/trust state is visible where it affects interpretation or action.
 - [ ] Trust facts are placed by decision distance per
@@ -75,6 +75,14 @@ The goal is to catch "functionally correct but visually assembled" UI before it 
   repeated rows share content/metadata/action axes, and mixed action counts
   or state transitions do not move them. Any purposeful asymmetry has a
   content/platform reason ([layout.md §3.1](./layout.md#31-symmetry-and-repeated-row-tracks)).
+- [ ] **Module gantry symmetry:** every desktop module top frame uses the
+  shared `ModuleGantry` (`bar`/`rail` presets; mobile uses
+  `MobileScopedModuleLayout`); tabs/search/actions are injected by the module,
+  any action count keeps the tab axis and frame geometry stable, and no
+  page-private subbar/header skin re-implements the frame. Same-hierarchy
+  gantry boxes match across modules within 1 CSS pixel
+  ([layout.md §4.1](./layout.md#41-module-gantry-symmetry),
+  [component-architecture.md](./component-architecture.md)).
 - [ ] Floating layers are anchored and do not cover primary content unexpectedly.
 - [ ] **Transient popovers behave correctly**: only one menu/picker open at a time; it opens away from the item it acts on (flip only when space is lacking); clicking outside, pressing Escape, scrolling the source list, or switching context dismisses it. A popover that stays open over unrelated content is a defect.
 

@@ -6,7 +6,8 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { Settings } from 'lucide-react';
 import ts from 'typescript';
 import { describe, expect, it, vi } from 'vitest';
-import { Button, MomentScopeBar, UIProvider } from '@peers-touch/ui';
+import { Button, UIProvider } from '@peers-touch/ui';
+import { ModuleGantry } from '@peers-touch/ui-composite';
 import { bootSurfaceHtml } from '../../../../../packages/ui/composite/src/auth/bootSurface';
 
 vi.mock('react-i18next', () => ({
@@ -103,7 +104,8 @@ describe('Desktop window chrome composition', () => {
       ['.sc-settings__subbar'],
       ['[data-settings-group="general"]', '[data-settings-group="ai"] svg',
         '[data-settings-section="account"]', '[data-settings-fixture-panel="account"]']);
-    expect(html).toContain('class="sc-settings__subbar" data-tauri-drag-region="deep"');
+    const settingsSubbarTag = html.match(/<div[^>]*sc-settings__subbar[^>]*>/)?.[0] ?? '';
+    expect(settingsSubbarTag).toContain('data-tauri-drag-region="deep"');
     expect(html.match(/data-tauri-drag-region/g)).toHaveLength(1);
     expect(html).toMatch(/class="[^"]*\bsc-settings__scroll\b[^"]*"/);
   });
@@ -113,11 +115,14 @@ describe('Desktop window chrome composition', () => {
       <PageHeader title="Files" subtitle="Host header" actions={<Button actionId="header-back">Back</Button>} />
     ), ['h4', '[data-tauri-drag-region="deep"]'], ['button', '[data-tauri-drag-region="false"]']);
     expect(html).toContain('data-tauri-drag-region="false"');
-    fixture('moments', <WindowDragRegion><MomentScopeBar
-      value="feed" options={[{ value: 'feed', label: 'Feed' }, { value: 'circles', label: 'Circles' }]}
-      onChange={() => undefined} query="" onQueryChange={() => undefined}
-      copy={{ scope: 'Scope', search: 'Search', action: 'Compose' }}
-      actionId="compose" onAction={() => undefined}
+    fixture('moments', <WindowDragRegion><ModuleGantry
+      className="sk-moments-subbar"
+      scopeIsland
+      value="feed"
+      tabs={[{ value: 'feed', label: 'Feed' }, { value: 'circles', label: 'Circles' }]}
+      onChange={() => undefined}
+      search={{ query: '', onQueryChange: () => undefined, placeholder: 'Search', label: 'Search' }}
+      actions={<Button actionId="compose" emphasis="quiet" density="compact" onActivate={() => undefined}>+</Button>}
     /></WindowDragRegion>, ['.sk-moments-subbar'], ['button', 'input', '.sk-scope-wrap', '.sk-scope-wrap svg']);
     const portal = fixture('portal', <PortalHeader activeView={{ type: 'workingFiles', sessionKey: 'topic' }} />,
       ['[data-tauri-drag-region="deep"]'], ['[data-pt-agent-portal-tab="files"]', '[data-pt-agent-portal-tab="files"] svg', '[data-pt-agent-portal-close]']);
@@ -200,7 +205,7 @@ describe('Desktop window chrome composition', () => {
     }
     expect(checkedHeaders).toBeGreaterThanOrEqual(6);
     const repoRoot = fileURLToPath(new URL('../../../../../', import.meta.url));
-    for (const path of ['packages/ui/web/src/moment-scope-bar.tsx', 'apps/desktop/src-tauri/Cargo.lock',
+    for (const path of ['packages/ui/composite/src/frame/ModuleGantry.tsx', 'apps/desktop/src-tauri/Cargo.lock',
       'packages/ui/composite/src/auth/bootSurface.ts']) {
       sources[path] = createHash('sha256').update(readFileSync(`${repoRoot}/${path}`)).digest('hex');
     }

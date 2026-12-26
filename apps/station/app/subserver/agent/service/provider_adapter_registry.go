@@ -22,6 +22,36 @@ type providerInvocation struct {
 	apiKey          string
 	thinkingMode    string
 	maxOutputTokens int
+	httpClient      *http.Client
+}
+
+// ProviderCallOption customizes a provider HTTP call. Production dispatch
+// uses it to attach a per-provider mTLS client; tests keep the default.
+type ProviderCallOption func(*providerCallOptions)
+
+type providerCallOptions struct {
+	httpClient *http.Client
+}
+
+// WithProviderHTTPClient supplies the client built from the provider's stored
+// TLS credential. Pass nil to keep the service default client.
+func WithProviderHTTPClient(client *http.Client) ProviderCallOption {
+	return func(o *providerCallOptions) {
+		if client != nil {
+			o.httpClient = client
+		}
+	}
+}
+
+func (s *ProviderService) resolveProviderHTTPClient(opts ...ProviderCallOption) *http.Client {
+	options := providerCallOptions{}
+	for _, opt := range opts {
+		opt(&options)
+	}
+	if options.httpClient != nil {
+		return options.httpClient
+	}
+	return s.httpClient
 }
 
 type providerAdapter struct {
@@ -46,11 +76,11 @@ func init() {
 
 func newProviderAdapterRegistry() *providerAdapterRegistry {
 	r := &providerAdapterRegistry{adapters: make(map[string]providerAdapter)}
-	r.adapters["openai"] = providerAdapter{kind: providerTypeOpenAI, runtimeKind: "http", receiptMedia: true, call: callOpenAIAdapter}
+	r.adapters["openai"] = providerAdapter{kind: providerTypeOpenAI, runtimeKind: "http", receiptMedia: true, call: callOpenAIAdapter, listModels: listOpenAIModels}
 	r.adapters["openai-compatible"] = r.adapters["openai"]
 	r.adapters["anthropic"] = providerAdapter{kind: providerTypeAnthropic, runtimeKind: "http", call: callAnthropicAdapter}
 	r.adapters["gemini"] = providerAdapter{kind: "gemini", runtimeKind: "http", receiptMedia: true, call: callGeminiAdapter}
-	r.adapters["ollama"] = providerAdapter{kind: providerTypeOllama, runtimeKind: "http", call: callOllamaAdapter}
+	r.adapters["ollama"] = providerAdapter{kind: providerTypeOllama, runtimeKind: "http", call: callOllamaAdapter, listModels: listOllamaModels}
 	return r
 }
 
@@ -86,9 +116,9 @@ func callOpenAIAdapter(ctx context.Context, s *ProviderService, in providerInvoc
 			http.StatusBadGateway, "provider base_url is empty for openai-compatible provider", nil)
 	}
 	req := in.request
-	return s.callOpenAI(ctx, in.baseURL, in.apiKey, in.model, req.SystemPrompt,
+	return s.callOpenAIWithClient(ctx, in.baseURL, in.apiKey, in.model, req.SystemPrompt,
 		req.Messages, req.Attachments, req.Effort, req.ThinkingMode, in.maxOutputTokens,
-		req.Tools, req.DeltaSink, req.ToolObservations)
+		req.Tools, req.DeltaSink, req.ToolObservations, in.httpClient)
 }
 func callAnthropicAdapter(ctx context.Context, s *ProviderService, in providerInvocation) (*ProviderCallResponse, error) {
 	if in.baseURL == "" {
@@ -104,7 +134,8 @@ func callAnthropicAdapter(ctx context.Context, s *ProviderService, in providerIn
 		}
 	}
 	return s.callAnthropic(ctx, in.baseURL, in.apiKey, in.model, req.SystemPrompt,
-		req.Messages, req.Tools, req.Attachments, cached, in.maxOutputTokens, req.DeltaSink)
+		req.Messages, req.Tools, req.Attachments, cached, in.maxOutputTokens, req.DeltaSink,
+		WithProviderHTTPClient(in.httpClient))
 }
 func callGeminiAdapter(ctx context.Context, s *ProviderService, in providerInvocation) (*ProviderCallResponse, error) {
 	// Google exposes an OpenAI-compatible API under /v1beta/openai.
@@ -138,5 +169,6 @@ func callOllamaAdapter(ctx context.Context, s *ProviderService, in providerInvoc
 	}
 	req := in.request
 	return s.callOllama(ctx, in.baseURL, in.model, req.SystemPrompt, req.Messages,
-		req.Attachments, req.ThinkingMode, in.maxOutputTokens, req.Tools, req.DeltaSink)
+		req.Attachments, req.ThinkingMode, in.maxOutputTokens, req.Tools, req.DeltaSink,
+		WithProviderHTTPClient(in.httpClient))
 }

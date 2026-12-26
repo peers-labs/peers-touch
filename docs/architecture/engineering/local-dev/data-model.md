@@ -111,7 +111,9 @@ target. No registry or lease-metadata schema version is added.
 ```ts
 interface ProfileDefinition {
   name: string;
-  resetPolicy: 'stable-protected' | 'agent-resettable';
+  // Uniform evidence projection since LDCP-D28; reset authority comes from
+  // the binding capability, lease, and exact scope, not from this field.
+  resetPolicy: 'agent-resettable';
   stationMode: 'local' | 'compose' | 'remote';
   stationUrl: string;
   stationDeployEnvironment?: string;
@@ -127,15 +129,12 @@ interface ProfileDefinition {
 }
 ```
 
-`resetPolicy` is not stored in the profile. The reader first requires the
-profile directory name and `PT_DEV_PROFILE` to match exactly, then applies
-`lowercase(profileId).endsWith("stable")`:
-
-- `stable-protected`: autonomous `station.reset` is denied with
-  `PROFILE_RESET_PROTECTED`;
-- `agent-resettable`: the Agent may choose reset without human involvement
-  when the workspace capability, exact scope, current source identity, remote
-  topology, and OS lease all match.
+`resetPolicy` is not stored in the profile and is never derived from the name.
+The reader requires the profile directory name and `PT_DEV_PROFILE` to match
+exactly and projects the uniform `agent-resettable` value for every reviewed
+Profile, including IDs ending in `stable`. Reset authority is decided by the
+workspace `station.reset` capability, exact scope, current source identity,
+remote topology, and OS lease; a Profile suffix neither grants nor denies it.
 
 The derived policy is projected into status but is not copied into
 `WorkspaceRecord`. No environment variable, Station mode, or legacy cache may
@@ -173,14 +172,11 @@ Rules:
   action; discovery never writes a `WorkspaceBinding`.
 - Slot is allocated independently of profile.
 - `station.connect` does not imply deploy or reset.
-- A reviewed non-stable remote Profile receives `station.deploy` on canonical
-  first selection and may use it without another Plan or chat grant.
-- A stable Profile receives only `station.connect` by default. A user-directed
-  explicit capability binding may add `station.deploy`; reset remains
-  forbidden.
-- `station.reset` may be added by the Agent for an `agent-resettable` Profile.
-  It still requires an exact command scope and OS-held lease.
-- `station.reset` cannot be added for a `stable-protected` Profile.
+- A reviewed remote Profile with a deploy environment receives
+  `station.deploy` on canonical first selection and may use it without another
+  Plan or chat grant, including for a `stable` suffix.
+- `station.reset` may be added by the Agent for any reviewed Profile. It still
+  requires an exact command scope and OS-held lease.
 - Missing capability is `WORKSPACE_CAPABILITY_MISSING`, not an authorization
   request.
 
@@ -332,8 +328,8 @@ workspaces attempt to run local clients on the same slot.
 ## 9. Runtime Admission Boundary
 
 Runtime admission reads the authoritative workspace binding, reviewed Profile,
-normalized target, current Git source, stable protection, operation-specific
-authorization, and OS-held lease. Optional task records, Plans, and Hook
+normalized target, current Git source, operation-specific
+capability/scope authorization, and OS-held lease. Optional task records, Plans, and Hook
 context neither grant nor block acquisition. Live leases and process
 observation determine actual resource possession. Secrets and raw handles are
 invalid in registry and lease metadata.
@@ -529,8 +525,8 @@ Concrete capability spellings and serialized fields are implementation work;
 consumers may not mint their own permission taxonomy.
 
 Simulator overwrite/reset/delete requires exact instance identity and the
-affected original data scopes. A non-stable Profile never converts another
-Profile's content into silently disposable state. Shared credentials/keychain
+affected original data scopes. A Profile never converts another Profile's
+content into silently disposable state. Shared credentials/keychain
 and databases must not be claimed isolated merely because uninstall succeeded.
 
 ### 12.5 Operation-Specific Overwrite Decision

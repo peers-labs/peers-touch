@@ -1,6 +1,7 @@
 /** Data slots for the existing MomentCard; recorded reads do not invent writes. */
 import { Bot, MessageCircle } from 'lucide-react';
-import { ActionGroup, Avatar, Button, MomentAuthor, MomentCommentRow, MomentTrustMeta } from '@peers-touch/ui';
+import { ActionGroup, Avatar, Button } from '@peers-touch/ui';
+import { MomentAuthor, MomentCommentRow, MomentTrustMeta } from '@peers-touch/ui-composite';
 import { REACTION_BY_KIND, type ReactionKind } from './moments-data';
 import type { Acquired, SocialDisplay, SocialProjection } from '../search/search-replay-social.types';
 

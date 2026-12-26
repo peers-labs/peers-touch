@@ -250,7 +250,7 @@ authority and the fallback for platform-specific coverage.
 |---|---|
 | `appium.py` | W3C transport, session capabilities, context switching |
 | `simulator_e2e.py` | Simulator callback/restart/fail-closed assertions |
-| `simulator_layout_accessibility_e2e.py` | W9-B current iPhone 17 launch-surface layout, locale, keyboard, AX, DOM, and cleanup assertions |
+| `simulator_layout_accessibility_e2e.py` | W9-B iOS Simulator launch-surface layout, locale, keyboard, AX, DOM, and cleanup assertions |
 | `native_build.py` | Shared source-bound iOS Simulator build validation for cross-plan release Gates |
 | `native_e2e.py` | Physical-device provider and product journeys |
 | `mobile_simulator.py` | Dual-iOS simulator/build/Appium resource lifecycle |
@@ -356,7 +356,9 @@ authoritative Station proof snapshots. They do not affect required completion.
 
 `mobile-ios-simulator-layout-accessibility-e2e` uses the dedicated
 `mobile-ios-layout-simulator` environment. It builds one embedded iOS
-application and installs it on one iOS 26.5 iPhone 17 Simulator cell.
+application and installs it on an explicitly selected, Profile-eligible iOS
+Simulator. The Gate does not pin an OS version or device model; the result
+records the observed device name and iOS version.
 
 The cell captures English portrait, keyboard-open portrait, Chinese portrait,
 and Chinese landscape evidence. The Gate rejects clipped leaf text, unlabeled
@@ -438,7 +440,7 @@ are not a substitute for this two-client proof.
 
 The W9-B Gate uses
 `tooling/acceptance/environments/mobile-ios-layout-simulator.yaml`, shares the
-base iOS build and XCUITest pins, runs the current iPhone 17 cell, emits the
+base iOS build and XCUITest settings, runs the selected iOS Simulator, emits the
 canonical `acceptance-gate-evidence-report`, and
 releases sessions and Provisioner resources in reverse acquisition order.
 
@@ -521,8 +523,9 @@ failure, W4 persistence, and W5 event-ingress reconciliation remain outside
 this Gate.
 
 The Settings Gate uses the same parent-owned bindings sequentially: the primary
-iOS client writes Profile, Notification, and device settings; the peer iOS
-client then authenticates as the same actor and proves owner readback while its
+iOS client writes Profile, Notification, and device settings, then checks that
+a blank Moments composer preselects the saved Profile visibility. The peer iOS
+client authenticates as the same actor and proves owner readback while its
 device settings remain unchanged. Cleanup restores every mutated owner without
 hiding a primary journey failure.
 

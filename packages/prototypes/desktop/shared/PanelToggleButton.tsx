@@ -1,4 +1,3 @@
-import { theme } from 'antd';
 import {
   PanelLeftClose,
   PanelLeftOpen,
@@ -7,8 +6,8 @@ import {
 } from 'lucide-react';
 import type { CSSProperties } from 'react';
 
-const TOGGLE_HOVER_BG = '#f3f1fb';
-const TOGGLE_COLOR = '#595959';
+const TOGGLE_HOVER_BG = 'var(--pt-subtle)';
+const TOGGLE_COLOR = 'var(--pt-secondary)';
 
 const DOCK: Record<'left' | 'right', CSSProperties> = {
   left: {
@@ -40,7 +39,6 @@ export function PanelToggleButton({
   title?: string;
   onClick: () => void;
 }) {
-  const { token } = theme.useToken();
   const Icon =
     side === 'left'
       ? open ? PanelLeftClose : PanelLeftOpen
@@ -67,7 +65,7 @@ export function PanelToggleButton({
       }}
       onMouseEnter={(event) => {
         event.currentTarget.style.background = TOGGLE_HOVER_BG;
-        event.currentTarget.style.color = token.colorPrimary;
+        event.currentTarget.style.color = 'var(--pt-accent)';
       }}
       onMouseLeave={(event) => {
         event.currentTarget.style.background = 'transparent';

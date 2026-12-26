@@ -281,7 +281,12 @@ type SubmitToolApprovalDecisionRequest struct {
 	// Required only when approving the ask_user clarification tool.
 	Answer string `protobuf:"bytes,8,opt,name=answer,proto3" json:"answer,omitempty"`
 	// Explicit rejection and continuation admission; absent means ordinary denial.
-	Recovery      *ToolApprovalRecoveryIntent `protobuf:"bytes,9,opt,name=recovery,proto3" json:"recovery,omitempty"`
+	Recovery *ToolApprovalRecoveryIntent `protobuf:"bytes,9,opt,name=recovery,proto3" json:"recovery,omitempty"`
+	// Remember scope for an allow decision: "ONCE" (default/legacy), "SESSION",
+	// or "WORKSPACE". Only SESSION/WORKSPACE create a durable grant; an empty or
+	// unknown value normalizes to ONCE. Additive field; old clients omit it and
+	// the payload hash stays unchanged unless a non-default scope is present.
+	GrantScope    string `protobuf:"bytes,10,opt,name=grant_scope,json=grantScope,proto3" json:"grant_scope,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -377,6 +382,13 @@ func (x *SubmitToolApprovalDecisionRequest) GetRecovery() *ToolApprovalRecoveryI
 		return x.Recovery
 	}
 	return nil
+}
+
+func (x *SubmitToolApprovalDecisionRequest) GetGrantScope() string {
+	if x != nil {
+		return x.GrantScope
+	}
+	return ""
 }
 
 type ToolApprovalRecoveryIntent struct {
@@ -663,6 +675,326 @@ func (x *SubmitToolApprovalDecisionResponse) GetRecovery() *ToolApprovalRecovery
 	return nil
 }
 
+// Authenticated listing of the caller's remembered tool grants. Actor is
+// derived from coreauth; device_id isolates the device-bound ledger rows.
+// The response never carries root, prefix, fingerprint or the raw opaque
+// resource_ref: resource_label is a short non-reversible display token.
+type ListToolGrantsRequest struct {
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	DeviceId string                 `protobuf:"bytes,1,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
+	// Empty means all conversations for the actor+device. When set, SESSION
+	// rows are restricted to that conversation while unbound WORKSPACE rows
+	// remain visible (same binding rule as grant admission).
+	ConversationId string `protobuf:"bytes,2,opt,name=conversation_id,json=conversationId,proto3" json:"conversation_id,omitempty"`
+	// When true, only active, unexpired grants are returned. False includes
+	// revoked/expired rows for management/audit views.
+	ActiveOnly    bool `protobuf:"varint,3,opt,name=active_only,json=activeOnly,proto3" json:"active_only,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListToolGrantsRequest) Reset() {
+	*x = ListToolGrantsRequest{}
+	mi := &file_domain_agent_agent_config_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListToolGrantsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListToolGrantsRequest) ProtoMessage() {}
+
+func (x *ListToolGrantsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_domain_agent_agent_config_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListToolGrantsRequest.ProtoReflect.Descriptor instead.
+func (*ListToolGrantsRequest) Descriptor() ([]byte, []int) {
+	return file_domain_agent_agent_config_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *ListToolGrantsRequest) GetDeviceId() string {
+	if x != nil {
+		return x.DeviceId
+	}
+	return ""
+}
+
+func (x *ListToolGrantsRequest) GetConversationId() string {
+	if x != nil {
+		return x.ConversationId
+	}
+	return ""
+}
+
+func (x *ListToolGrantsRequest) GetActiveOnly() bool {
+	if x != nil {
+		return x.ActiveOnly
+	}
+	return false
+}
+
+type AgentToolGrantInfo struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Id    string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	// "SESSION" or "WORKSPACE" (legacy ONCE rows are never persisted).
+	Scope string `protobuf:"bytes,2,opt,name=scope,proto3" json:"scope,omitempty"`
+	// Tool/capability identifier, e.g. "filesystem.write" or "local_shell_exec".
+	Capability string `protobuf:"bytes,3,opt,name=capability,proto3" json:"capability,omitempty"`
+	// Short path-free display label derived from the opaque resource identity
+	// or a row-derived token; never the raw resource_ref/root/prefix.
+	ResourceLabel string `protobuf:"bytes,4,opt,name=resource_label,json=resourceLabel,proto3" json:"resource_label,omitempty"`
+	// True when the grant is bound to a specific conversation (SESSION).
+	ConversationBound bool `protobuf:"varint,5,opt,name=conversation_bound,json=conversationBound,proto3" json:"conversation_bound,omitempty"`
+	// Unix seconds; 0 when the grant has no expiry.
+	CreatedAtUnix int64 `protobuf:"varint,6,opt,name=created_at_unix,json=createdAtUnix,proto3" json:"created_at_unix,omitempty"`
+	// Unix seconds; 0 when the grant never expires.
+	ExpiresAtUnix int64 `protobuf:"varint,7,opt,name=expires_at_unix,json=expiresAtUnix,proto3" json:"expires_at_unix,omitempty"`
+	// "active" or "revoked".
+	Status        string `protobuf:"bytes,8,opt,name=status,proto3" json:"status,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AgentToolGrantInfo) Reset() {
+	*x = AgentToolGrantInfo{}
+	mi := &file_domain_agent_agent_config_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AgentToolGrantInfo) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AgentToolGrantInfo) ProtoMessage() {}
+
+func (x *AgentToolGrantInfo) ProtoReflect() protoreflect.Message {
+	mi := &file_domain_agent_agent_config_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AgentToolGrantInfo.ProtoReflect.Descriptor instead.
+func (*AgentToolGrantInfo) Descriptor() ([]byte, []int) {
+	return file_domain_agent_agent_config_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *AgentToolGrantInfo) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *AgentToolGrantInfo) GetScope() string {
+	if x != nil {
+		return x.Scope
+	}
+	return ""
+}
+
+func (x *AgentToolGrantInfo) GetCapability() string {
+	if x != nil {
+		return x.Capability
+	}
+	return ""
+}
+
+func (x *AgentToolGrantInfo) GetResourceLabel() string {
+	if x != nil {
+		return x.ResourceLabel
+	}
+	return ""
+}
+
+func (x *AgentToolGrantInfo) GetConversationBound() bool {
+	if x != nil {
+		return x.ConversationBound
+	}
+	return false
+}
+
+func (x *AgentToolGrantInfo) GetCreatedAtUnix() int64 {
+	if x != nil {
+		return x.CreatedAtUnix
+	}
+	return 0
+}
+
+func (x *AgentToolGrantInfo) GetExpiresAtUnix() int64 {
+	if x != nil {
+		return x.ExpiresAtUnix
+	}
+	return 0
+}
+
+func (x *AgentToolGrantInfo) GetStatus() string {
+	if x != nil {
+		return x.Status
+	}
+	return ""
+}
+
+type ListToolGrantsResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Grants        []*AgentToolGrantInfo  `protobuf:"bytes,1,rep,name=grants,proto3" json:"grants,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListToolGrantsResponse) Reset() {
+	*x = ListToolGrantsResponse{}
+	mi := &file_domain_agent_agent_config_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListToolGrantsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListToolGrantsResponse) ProtoMessage() {}
+
+func (x *ListToolGrantsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_domain_agent_agent_config_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListToolGrantsResponse.ProtoReflect.Descriptor instead.
+func (*ListToolGrantsResponse) Descriptor() ([]byte, []int) {
+	return file_domain_agent_agent_config_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *ListToolGrantsResponse) GetGrants() []*AgentToolGrantInfo {
+	if x != nil {
+		return x.Grants
+	}
+	return nil
+}
+
+type RevokeToolGrantRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	GrantId       string                 `protobuf:"bytes,1,opt,name=grant_id,json=grantId,proto3" json:"grant_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RevokeToolGrantRequest) Reset() {
+	*x = RevokeToolGrantRequest{}
+	mi := &file_domain_agent_agent_config_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RevokeToolGrantRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RevokeToolGrantRequest) ProtoMessage() {}
+
+func (x *RevokeToolGrantRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_domain_agent_agent_config_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RevokeToolGrantRequest.ProtoReflect.Descriptor instead.
+func (*RevokeToolGrantRequest) Descriptor() ([]byte, []int) {
+	return file_domain_agent_agent_config_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *RevokeToolGrantRequest) GetGrantId() string {
+	if x != nil {
+		return x.GrantId
+	}
+	return ""
+}
+
+type RevokeToolGrantResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// True only when this call transitioned the row active -> revoked.
+	// Revoking an already-revoked grant owned by the actor is idempotent:
+	// it returns ok with revoked=false; a foreign or unknown id is not found.
+	Revoked       bool   `protobuf:"varint,1,opt,name=revoked,proto3" json:"revoked,omitempty"`
+	GrantId       string `protobuf:"bytes,2,opt,name=grant_id,json=grantId,proto3" json:"grant_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RevokeToolGrantResponse) Reset() {
+	*x = RevokeToolGrantResponse{}
+	mi := &file_domain_agent_agent_config_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RevokeToolGrantResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RevokeToolGrantResponse) ProtoMessage() {}
+
+func (x *RevokeToolGrantResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_domain_agent_agent_config_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RevokeToolGrantResponse.ProtoReflect.Descriptor instead.
+func (*RevokeToolGrantResponse) Descriptor() ([]byte, []int) {
+	return file_domain_agent_agent_config_proto_rawDescGZIP(), []int{12}
+}
+
+func (x *RevokeToolGrantResponse) GetRevoked() bool {
+	if x != nil {
+		return x.Revoked
+	}
+	return false
+}
+
+func (x *RevokeToolGrantResponse) GetGrantId() string {
+	if x != nil {
+		return x.GrantId
+	}
+	return ""
+}
+
 var File_domain_agent_agent_config_proto protoreflect.FileDescriptor
 
 const file_domain_agent_agent_config_proto_rawDesc = "" +
@@ -678,7 +1010,7 @@ const file_domain_agent_agent_config_proto_rawDesc = "" +
 	"\vprovider_id\x18\x01 \x01(\tR\n" +
 	"providerId\">\n" +
 	"\x17GetHiddenModelsResponse\x12#\n" +
-	"\rhidden_models\x18\x01 \x03(\tR\fhiddenModels\"\x88\x03\n" +
+	"\rhidden_models\x18\x01 \x03(\tR\fhiddenModels\"\xa9\x03\n" +
 	"!SubmitToolApprovalDecisionRequest\x12\x1f\n" +
 	"\vapproval_id\x18\x01 \x01(\tR\n" +
 	"approvalId\x12 \n" +
@@ -691,7 +1023,10 @@ const file_domain_agent_agent_config_proto_rawDesc = "" +
 	"\x0fidempotency_key\x18\x06 \x01(\tR\x0eidempotencyKey\x12!\n" +
 	"\fpayload_hash\x18\a \x01(\tR\vpayloadHash\x12\x16\n" +
 	"\x06answer\x18\b \x01(\tR\x06answer\x12R\n" +
-	"\brecovery\x18\t \x01(\v26.peers_touch.model.agent.v1.ToolApprovalRecoveryIntentR\brecovery\"\xce\x01\n" +
+	"\brecovery\x18\t \x01(\v26.peers_touch.model.agent.v1.ToolApprovalRecoveryIntentR\brecovery\x12\x1f\n" +
+	"\vgrant_scope\x18\n" +
+	" \x01(\tR\n" +
+	"grantScope\"\xce\x01\n" +
 	"\x1aToolApprovalRecoveryIntent\x12'\n" +
 	"\x0fconversation_id\x18\x01 \x01(\tR\x0econversationId\x12\x17\n" +
 	"\aturn_id\x18\x02 \x01(\tR\x06turnId\x12*\n" +
@@ -722,7 +1057,30 @@ const file_domain_agent_agent_config_proto_rawDesc = "" +
 	"error_code\x18\t \x01(\x0e29.peers_touch.model.agent.v1.ToolApprovalDecisionErrorCodeR\terrorCode\x12M\n" +
 	"\routcome_error\x18\n" +
 	" \x01(\v2(.peers_touch.model.agent.v1.ErrorPayloadR\foutcomeError\x12[\n" +
-	"\brecovery\x18\v \x01(\v2?.peers_touch.model.agent.v1.ToolApprovalRecoveryAcknowledgementR\brecovery*\x9d\x03\n" +
+	"\brecovery\x18\v \x01(\v2?.peers_touch.model.agent.v1.ToolApprovalRecoveryAcknowledgementR\brecovery\"~\n" +
+	"\x15ListToolGrantsRequest\x12\x1b\n" +
+	"\tdevice_id\x18\x01 \x01(\tR\bdeviceId\x12'\n" +
+	"\x0fconversation_id\x18\x02 \x01(\tR\x0econversationId\x12\x1f\n" +
+	"\vactive_only\x18\x03 \x01(\bR\n" +
+	"activeOnly\"\x98\x02\n" +
+	"\x12AgentToolGrantInfo\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x14\n" +
+	"\x05scope\x18\x02 \x01(\tR\x05scope\x12\x1e\n" +
+	"\n" +
+	"capability\x18\x03 \x01(\tR\n" +
+	"capability\x12%\n" +
+	"\x0eresource_label\x18\x04 \x01(\tR\rresourceLabel\x12-\n" +
+	"\x12conversation_bound\x18\x05 \x01(\bR\x11conversationBound\x12&\n" +
+	"\x0fcreated_at_unix\x18\x06 \x01(\x03R\rcreatedAtUnix\x12&\n" +
+	"\x0fexpires_at_unix\x18\a \x01(\x03R\rexpiresAtUnix\x12\x16\n" +
+	"\x06status\x18\b \x01(\tR\x06status\"`\n" +
+	"\x16ListToolGrantsResponse\x12F\n" +
+	"\x06grants\x18\x01 \x03(\v2..peers_touch.model.agent.v1.AgentToolGrantInfoR\x06grants\"3\n" +
+	"\x16RevokeToolGrantRequest\x12\x19\n" +
+	"\bgrant_id\x18\x01 \x01(\tR\agrantId\"N\n" +
+	"\x17RevokeToolGrantResponse\x12\x18\n" +
+	"\arevoked\x18\x01 \x01(\bR\arevoked\x12\x19\n" +
+	"\bgrant_id\x18\x02 \x01(\tR\agrantId*\x9d\x03\n" +
 	"\x1dToolApprovalDecisionErrorCode\x121\n" +
 	"-TOOL_APPROVAL_DECISION_ERROR_CODE_UNSPECIFIED\x10\x00\x124\n" +
 	"0TOOL_APPROVAL_DECISION_ERROR_CODE_STALE_REVISION\x10\x01\x12:\n" +
@@ -745,7 +1103,7 @@ func file_domain_agent_agent_config_proto_rawDescGZIP() []byte {
 }
 
 var file_domain_agent_agent_config_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_domain_agent_agent_config_proto_msgTypes = make([]protoimpl.MessageInfo, 8)
+var file_domain_agent_agent_config_proto_msgTypes = make([]protoimpl.MessageInfo, 13)
 var file_domain_agent_agent_config_proto_goTypes = []any{
 	(ToolApprovalDecisionErrorCode)(0),          // 0: peers_touch.model.agent.v1.ToolApprovalDecisionErrorCode
 	(*HideModelRequest)(nil),                    // 1: peers_touch.model.agent.v1.HideModelRequest
@@ -756,18 +1114,24 @@ var file_domain_agent_agent_config_proto_goTypes = []any{
 	(*ToolApprovalRecoveryIntent)(nil),          // 6: peers_touch.model.agent.v1.ToolApprovalRecoveryIntent
 	(*ToolApprovalRecoveryAcknowledgement)(nil), // 7: peers_touch.model.agent.v1.ToolApprovalRecoveryAcknowledgement
 	(*SubmitToolApprovalDecisionResponse)(nil),  // 8: peers_touch.model.agent.v1.SubmitToolApprovalDecisionResponse
-	(*ErrorPayload)(nil),                        // 9: peers_touch.model.agent.v1.ErrorPayload
+	(*ListToolGrantsRequest)(nil),               // 9: peers_touch.model.agent.v1.ListToolGrantsRequest
+	(*AgentToolGrantInfo)(nil),                  // 10: peers_touch.model.agent.v1.AgentToolGrantInfo
+	(*ListToolGrantsResponse)(nil),              // 11: peers_touch.model.agent.v1.ListToolGrantsResponse
+	(*RevokeToolGrantRequest)(nil),              // 12: peers_touch.model.agent.v1.RevokeToolGrantRequest
+	(*RevokeToolGrantResponse)(nil),             // 13: peers_touch.model.agent.v1.RevokeToolGrantResponse
+	(*ErrorPayload)(nil),                        // 14: peers_touch.model.agent.v1.ErrorPayload
 }
 var file_domain_agent_agent_config_proto_depIdxs = []int32{
-	6, // 0: peers_touch.model.agent.v1.SubmitToolApprovalDecisionRequest.recovery:type_name -> peers_touch.model.agent.v1.ToolApprovalRecoveryIntent
-	0, // 1: peers_touch.model.agent.v1.SubmitToolApprovalDecisionResponse.error_code:type_name -> peers_touch.model.agent.v1.ToolApprovalDecisionErrorCode
-	9, // 2: peers_touch.model.agent.v1.SubmitToolApprovalDecisionResponse.outcome_error:type_name -> peers_touch.model.agent.v1.ErrorPayload
-	7, // 3: peers_touch.model.agent.v1.SubmitToolApprovalDecisionResponse.recovery:type_name -> peers_touch.model.agent.v1.ToolApprovalRecoveryAcknowledgement
-	4, // [4:4] is the sub-list for method output_type
-	4, // [4:4] is the sub-list for method input_type
-	4, // [4:4] is the sub-list for extension type_name
-	4, // [4:4] is the sub-list for extension extendee
-	0, // [0:4] is the sub-list for field type_name
+	6,  // 0: peers_touch.model.agent.v1.SubmitToolApprovalDecisionRequest.recovery:type_name -> peers_touch.model.agent.v1.ToolApprovalRecoveryIntent
+	0,  // 1: peers_touch.model.agent.v1.SubmitToolApprovalDecisionResponse.error_code:type_name -> peers_touch.model.agent.v1.ToolApprovalDecisionErrorCode
+	14, // 2: peers_touch.model.agent.v1.SubmitToolApprovalDecisionResponse.outcome_error:type_name -> peers_touch.model.agent.v1.ErrorPayload
+	7,  // 3: peers_touch.model.agent.v1.SubmitToolApprovalDecisionResponse.recovery:type_name -> peers_touch.model.agent.v1.ToolApprovalRecoveryAcknowledgement
+	10, // 4: peers_touch.model.agent.v1.ListToolGrantsResponse.grants:type_name -> peers_touch.model.agent.v1.AgentToolGrantInfo
+	5,  // [5:5] is the sub-list for method output_type
+	5,  // [5:5] is the sub-list for method input_type
+	5,  // [5:5] is the sub-list for extension type_name
+	5,  // [5:5] is the sub-list for extension extendee
+	0,  // [0:5] is the sub-list for field type_name
 }
 
 func init() { file_domain_agent_agent_config_proto_init() }
@@ -782,7 +1146,7 @@ func file_domain_agent_agent_config_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_domain_agent_agent_config_proto_rawDesc), len(file_domain_agent_agent_config_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   8,
+			NumMessages:   13,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

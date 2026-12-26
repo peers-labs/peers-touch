@@ -5,7 +5,7 @@ import { tokenVariables } from '../../../../../packages/ui/tokens/src/index';
 
 const page = readFileSync(new URL('../../pages/SocialChatPage.tsx', import.meta.url), 'utf8');
 const css = readFileSync(new URL('../../ui/chat.css', import.meta.url), 'utf8');
-const resizer = readFileSync(new URL('../../../../../packages/ui/web/src/drawer-resizer.tsx', import.meta.url), 'utf8');
+const resizer = readFileSync(new URL('../../../../../packages/ui/web/src/resize-handle.tsx', import.meta.url), 'utf8');
 const prototype = readFileSync(new URL('../../../../../packages/prototypes/shared/ui-system/chat/ChatFeature.tsx', import.meta.url), 'utf8');
 const prototypeCss = readFileSync(new URL('../../../../../packages/prototypes/shared/ui-system/chat/chat.css', import.meta.url), 'utf8');
 
@@ -152,7 +152,7 @@ describe('native host admission', () => {
       expect(catalogue).not.toContain('assembly.leaf');
     }
     const availability = resizer.slice(resizer.indexOf('const available'), resizer.indexOf('useLayoutEffect', resizer.indexOf('const available')));
-    expect(availability).toContain('assembly.pose.catalogInteractive');
+    expect(availability).toContain('interactive');
     expect(availability).not.toContain('assembly.leaf');
   });
 
@@ -183,7 +183,7 @@ describe('native host admission', () => {
     expect(resizerBlock).toContain("data-keyboard-focus='true'] .sc-chat-rail-resizer__line");
     expect(resizerBlock).not.toContain(':focus-visible .sc-chat-rail-resizer__line');
     expect(resizerBlock).not.toMatch(/box-shadow:[^;]*inset/);
-    expect(resizerBlock).toContain(".sc-chat-rail-resizer[data-chat-rail-resize]:focus-visible");
+    expect(resizerBlock).toContain(".sc-chat-rail-resizer:focus-visible");
     expect(prototypeCss).toContain("data-keyboard-focus='true'] .sk-chat-rail-resizer-line");
     expect(prototypeCss).not.toContain(':focus-visible .sk-chat-rail-resizer-line');
     // The shared component distinguishes pointer-silent focus from keyboard

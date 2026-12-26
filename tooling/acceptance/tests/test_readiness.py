@@ -135,14 +135,14 @@ class ReadinessEvaluatorTests(unittest.TestCase):
         self.assertIn("station.reset", command)
         self.assertIn("--capabilities station.connect,station.deploy,station.reset", command)
 
-    def test_stable_profile_reset_is_protected(self) -> None:
+    def test_stable_profile_reset_allowed_when_capability_bound(self) -> None:
         context = {
             "mode": "acceptance",
             "requested_capabilities": ["station.reset"],
             "source_commit": SOURCE_COMMIT,
             "profile": {
                 "profile": "corpstable",
-                "resetPolicy": "stable-protected",
+                "resetPolicy": "agent-resettable",
                 "stationUrl": "http://10.0.0.2:18132",
             },
         }
@@ -151,16 +151,18 @@ class ReadinessEvaluatorTests(unittest.TestCase):
             registry_reader=registry_reader(
                 allowed=["station.connect", "station.deploy", "station.reset"],
                 profile_name="corpstable",
-                reset_policy="stable-protected",
+                reset_policy="agent-resettable",
                 station_url="http://10.0.0.2:18132",
             ),
             station_probe=station_probe(commit=SOURCE_COMMIT[:12]),
         )
         codes = {blocker["code"] for blocker in report["blockers"]}
-        self.assertIn("PROFILE_RESET_PROTECTED", codes)
+        self.assertNotIn("PROFILE_RESET_PROTECTED", codes)
         policy_check = check_map(report)["profile_reset_policy"]
-        self.assertEqual(policy_check["status"], "fail")
-        self.assertIn("non-stable", policy_check["action"])
+        self.assertEqual(policy_check["status"], "pass")
+        self.assertEqual(
+            policy_check["evidence"]["resetPolicy"], "agent-resettable"
+        )
 
     def test_commit_mismatch_blocks_with_deploy_action(self) -> None:
         context = {

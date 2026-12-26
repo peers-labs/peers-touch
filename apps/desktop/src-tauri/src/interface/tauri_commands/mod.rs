@@ -60,6 +60,7 @@ pub mod skills_market;
 pub mod social;
 pub mod station;
 pub mod system;
+pub mod tool_grant;
 pub mod tools;
 
 use crate::contracts::StubPayload;

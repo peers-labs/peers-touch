@@ -88,4 +88,5 @@ run-prototype:
 	echo "  worktree: $$worktree"; \
 	echo "  port:     $$port"; \
 	if [ "$$worktree_mode" = "1" ]; then echo "  mode:     worktree parallel"; else echo "  mode:     exclusive"; fi; \
+	node tooling/scripts/prototype/prepare-applet-assets.mjs; \
 	VITE_PROTOTYPE_BRANCH="$$branch" VITE_PROTOTYPE_WORKTREE_PATH="$$worktree" VITE_PROTOTYPE_PORT="$$port" pnpm --filter @peers-touch/prototype-portal run dev --port "$$port"

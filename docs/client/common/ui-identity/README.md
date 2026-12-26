@@ -101,7 +101,7 @@ Each module may define:
 
 Current module contracts:
 
-- [Agent](./modules/agent/README.md) — Chat, Atelier, and Atelier-owned orchestration shell, panel, identity, and responsive behavior.
+- [Agent](./modules/agent/README.md) — Chat shell, panel, identity, and responsive behavior.
 - [Social](./modules/social/README.md) — Human Social feed, detail, composer, reaction, comments, and moderation states.
 - [Auth](./modules/auth/README.md) — Sign-in, account selection, PIN, re-auth, and the federated mesh backdrop as ambient education.
 
@@ -118,10 +118,11 @@ Patterns are reusable surface contracts across modules:
 
 ## 7. Implementation Rules
 
-- Use `@peers-touch/ui` primitives first for Desktop UI.
-- Use antd only when no peers-ui primitive exists yet and the control is
-  visually normalized into the north-star identity; the file belongs on the
-  migration list until then.
+- Use `@peers-touch/ui` / `@peers-touch/ui-composite` primitives as the only
+  Desktop UI implementation; antd, `@lobehub/ui` and `antd-style` are removed
+  and guarded by `tooling/scripts/review/antd-residue-guard.mjs`.
+- When no peer primitive exists, extend `packages/ui` once (variant/prop plus
+  tests); do not fork a page-local copy or reintroduce another component stack.
 - Do not mix component-library defaults directly on one surface.
 - Do not define raw visual values in page code when a token or shared component rule exists.
 - The shared overlay host inherits the current UIProvider theme. A page must not
@@ -155,7 +156,7 @@ Before editing client UI:
 - [ ] Read `frontend-component-tree.md` and check whether the surface has a row in `frontend-component-tree-registry.md`.
 - [ ] Identify the page's content bounds, action bounds, and trust-state bounds.
 - [ ] Identify the surface's alive category, runtime/store owner, and hidden-render risk.
-- [ ] Confirm LobeUI-first implementation or document why antd is required.
+- [ ] Confirm peers-ui-only implementation; extend `packages/ui` if a primitive is missing (no antd/LobeHub).
 - [ ] Validate normal, loading, disabled, empty, error, overflow, and narrow-window states.
 - [ ] Validate material keyboard, touch, assistive-technology,
   localization-expansion, reduced-motion, and performance paths.

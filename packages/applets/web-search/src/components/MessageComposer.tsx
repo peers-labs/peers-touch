@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { Button, Input, theme } from 'antd';
+import { Button, TextArea } from '@peers-touch/ui';
 import { SendHorizontal } from 'lucide-react';
 
 interface MessageComposerProps {
@@ -19,7 +19,6 @@ export function MessageComposer({
   autoFocus = false,
   footer,
 }: MessageComposerProps) {
-  const { token } = theme.useToken();
   const [text, setText] = useState('');
 
   const handleSend = useCallback(async () => {
@@ -29,29 +28,34 @@ export function MessageComposer({
     await onSend(next);
   }, [disabled, loading, onSend, text]);
 
+  const blocked = disabled || !text.trim();
+
   return (
-    <div style={{ borderTop: `1px solid ${token.colorBorderSecondary}`, padding: '10px 12px' }}>
+    <div style={{ borderTop: '1px solid var(--pt-border)', padding: '10px 12px' }}>
       <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end' }}>
-        <Input.TextArea
+        <TextArea
           value={text}
-          onChange={(e) => setText(e.target.value)}
+          onValueChange={setText}
           placeholder={placeholder}
-          autoSize={{ minRows: 1, maxRows: 5 }}
+          autoGrow
+          minimumRows={1}
+          maximumRows={5}
           autoFocus={autoFocus}
           disabled={disabled}
-          onPressEnter={(e) => {
-            if (!e.shiftKey) {
-              e.preventDefault();
+          onEnter={(event) => {
+            if (!event.shiftKey) {
+              event.preventDefault();
               void handleSend();
             }
           }}
         />
         <Button
-          type="primary"
-          icon={<SendHorizontal size={14} />}
-          loading={loading}
-          disabled={disabled || !text.trim()}
-          onClick={() => void handleSend()}
+          actionId="composer.send"
+          emphasis="primary"
+          leading={<SendHorizontal size={14} />}
+          execution={loading ? 'pending' : 'idle'}
+          availability={blocked ? { kind: 'disabled', reason: 'Enter a message to send' } : undefined}
+          onActivate={() => void handleSend()}
         >
           Send
         </Button>

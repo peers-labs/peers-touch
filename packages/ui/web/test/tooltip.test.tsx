@@ -161,3 +161,122 @@ describe('Tooltip accessible description', () => {
     expect(focus).toHaveBeenCalled();
   });
 });
+
+describe('Tooltip rail hover-card placement', () => {
+  let container: HTMLDivElement;
+  let portal: HTMLDivElement;
+  let root: Root;
+  let host: NonNullable<ContextType<typeof OverlayContext>>;
+  let rectSpy: ReturnType<typeof vi.spyOn>;
+  let offsetWidthGetter: PropertyDescriptor | undefined;
+  let offsetHeightGetter: PropertyDescriptor | undefined;
+  let clientWidthGetter: PropertyDescriptor | undefined;
+  let clientHeightGetter: PropertyDescriptor | undefined;
+
+  beforeEach(() => {
+    container = document.createElement('div');
+    portal = document.createElement('div');
+    document.body.append(container, portal);
+    root = createRoot(container);
+    globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+    vi.stubGlobal('ResizeObserver', class {
+      observe() {}
+      disconnect() {}
+    });
+    host = {
+      element: portal,
+      register: () => () => {},
+      isTop: () => true,
+      restoreFocus: () => {},
+      focusOrigin: () => null,
+    };
+    rectSpy = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect');
+    offsetWidthGetter = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetWidth');
+    offsetHeightGetter = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetHeight');
+    clientWidthGetter = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientWidth');
+    clientHeightGetter = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientHeight');
+    Object.defineProperty(HTMLElement.prototype, 'offsetWidth', {
+      configurable: true,
+      get(this: HTMLElement) {
+        return this.classList.contains('pt-tooltip') ? 252 : 0;
+      },
+    });
+    Object.defineProperty(HTMLElement.prototype, 'offsetHeight', {
+      configurable: true,
+      get(this: HTMLElement) {
+        return this.classList.contains('pt-tooltip') ? 120 : 0;
+      },
+    });
+    Object.defineProperty(HTMLElement.prototype, 'clientWidth', {
+      configurable: true,
+      get(this: HTMLElement) {
+        return this.classList.contains('rail-clip') ? 238 : 0;
+      },
+    });
+    Object.defineProperty(HTMLElement.prototype, 'clientHeight', {
+      configurable: true,
+      get(this: HTMLElement) {
+        return this.classList.contains('rail-clip') ? 675 : 0;
+      },
+    });
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+    portal.remove();
+    rectSpy.mockRestore();
+    if (offsetWidthGetter) Object.defineProperty(HTMLElement.prototype, 'offsetWidth', offsetWidthGetter);
+    if (offsetHeightGetter) Object.defineProperty(HTMLElement.prototype, 'offsetHeight', offsetHeightGetter);
+    if (clientWidthGetter) Object.defineProperty(HTMLElement.prototype, 'clientWidth', clientWidthGetter);
+    if (clientHeightGetter) Object.defineProperty(HTMLElement.prototype, 'clientHeight', clientHeightGetter);
+    vi.unstubAllGlobals();
+    delete globalThis.IS_REACT_ACT_ENVIRONMENT;
+  });
+
+  function renderCard(anchorTop: number, escapeClip: boolean, crossAlign: 'start' | 'end' | 'auto') {
+    const row = { left: 60, right: 298, top: anchorTop, bottom: anchorTop + 40, width: 238, height: 40 };
+    const clipRect = { left: 60, right: 298, top: 85, bottom: 760, width: 238, height: 675 };
+    rectSpy.mockImplementation(function (this: HTMLElement) {
+      if (this.classList.contains('pa-task-row-trigger')) return new DOMRect(row.left, row.top, row.width, row.height);
+      if (this.classList.contains('rail-clip')) return new DOMRect(clipRect.left, clipRect.top, clipRect.width, clipRect.height);
+      return new DOMRect(0, 0, 0, 0);
+    });
+    act(() => root.render(
+      <OverlayContext.Provider value={host}>
+        <div className="rail-clip" style={{ overflowX: 'hidden', overflowY: 'hidden', padding: 0 }}>
+          <Tooltip
+            open
+            className="pa-task-row-trigger"
+            placement="right"
+            gap={10}
+            crossAlign={crossAlign}
+            escapeClip={escapeClip}
+            label={<span>card</span>}
+            contentClassName="pa-task-hovercard"
+          >
+            <button>row</button>
+          </Tooltip>
+        </div>
+      </OverlayContext.Provider>,
+    ));
+    return portal.querySelector<HTMLElement>('[role="tooltip"]')!;
+  }
+
+  it('clamps inside the rail clip frame by default and overlaps the trigger', () => {
+    const tooltip = renderCard(120, false, 'start');
+    expect(parseFloat(tooltip.style.left)).toBe(70);
+  });
+
+  it('escapes the rail clip frame and sits to the right of the row', () => {
+    const tooltip = renderCard(120, true, 'start');
+    expect(parseFloat(tooltip.style.left)).toBe(308);
+    expect(parseFloat(tooltip.style.top)).toBe(120);
+  });
+
+  it('bottom-aligns with the row when the card would overflow below', () => {
+    const tooltip = renderCard(700, true, 'auto');
+    // Row bottom 740 - card height 120 = 620 (start alignment 700 overflows).
+    expect(parseFloat(tooltip.style.top)).toBe(620);
+  });
+});

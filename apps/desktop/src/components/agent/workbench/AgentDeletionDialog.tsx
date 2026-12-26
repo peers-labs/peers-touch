@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Alert, Button, Modal, Spin } from 'antd';
+import { Alert, Button, Dialog, Spin } from '@peers-touch/ui';
 import { useTranslation } from 'react-i18next';
 import type { AgentDeletionImpact, PreviewAgentDeletionResponse } from '../../../gen/proto/domain/agent/agent_pb';
 import { api, type Agent } from '../../../services/desktop_api';
@@ -79,22 +79,54 @@ export function AgentDeletionDialog({ agent, onClose, onDelete }: Props) {
     ))}</ul>
   );
 
+  const blocked = !preview || preview.blockers.length > 0;
+
   return (
-    <Modal
+    <Dialog
       open
-      centered
       width={640}
       title={t('agent.chat.deleteConfirm.title')}
-      onCancel={() => { if (!busy) onClose(); }}
-      onOk={() => void confirm()}
-      okText={t('agent.chat.menu.delete')}
-      confirmLoading={busy}
-      okButtonProps={{ danger: true, disabled: !preview || preview.blockers.length > 0, 'data-pt-agent-delete-confirm': agent.id }}
+      onDismiss={() => { if (!busy) onClose(); }}
+      footer={
+        <>
+          <Button
+            actionId="agent.delete.cancel"
+            emphasis="secondary"
+            onActivate={() => { if (!busy) onClose(); }}
+          >
+            {t('common.action.cancel', { ns: 'common' })}
+          </Button>
+          <Button
+            actionId={`agent.delete.confirm.${agent.id}`}
+            emphasis="primary"
+            tone="danger"
+            execution={busy ? 'pending' : 'idle'}
+            availability={blocked
+              ? {
+                  kind: 'disabled',
+                  reason: preview?.blockers.length
+                    ? t('agent.chat.deleteImpact.resolve')
+                    : t('agent.chat.deleteImpact.refresh'),
+                }
+              : undefined}
+            data-pt-agent-delete-confirm={agent.id}
+            onActivate={() => void confirm()}
+          >
+            {t('agent.chat.menu.delete')}
+          </Button>
+        </>
+      }
     >
       <div data-pt-agent-delete-impact={agent.id} style={{ maxHeight: '60vh', overflowY: 'auto' }}>
         <p>{t('agent.chat.deleteConfirm.content', { name: agent.title || agent.name })}</p>
-        {error && <Alert type="error" showIcon title={<span data-pt-agent-delete-error>{error}</span>} />}
-        {changes.length > 0 && <Alert type="warning" showIcon title={t('agent.chat.deleteImpact.changed')} description={<ul>{changes.map((change) => <li key={change}>{change}</li>)}</ul>} />}
+        {error && <Alert tone="danger" title={<span data-pt-agent-delete-error>{error}</span>} />}
+        {changes.length > 0 && (
+          <Alert
+            tone="warning"
+            title={t('agent.chat.deleteImpact.changed')}
+            description={<ul>{changes.map((change) => <li key={change}>{change}</li>)}</ul>}
+          />
+        )}
         {!preview ? <Spin /> : (
           <>
             {preview.blockers.length > 0 && (
@@ -110,8 +142,15 @@ export function AgentDeletionDialog({ agent, onClose, onDelete }: Props) {
             {preview.pendingSessionIds.length > 0 && <p data-pt-agent-delete-pending>{t('agent.chat.deleteImpact.pending')}: {preview.pendingSessionIds.join(', ')}</p>}
           </>
         )}
-        <Button onClick={() => void refresh()} disabled={busy}>{t('agent.chat.deleteImpact.refresh')}</Button>
+        <Button
+          actionId="agent.delete.refresh"
+          density="compact"
+          execution={busy ? 'pending' : 'idle'}
+          onActivate={() => void refresh()}
+        >
+          {t('agent.chat.deleteImpact.refresh')}
+        </Button>
       </div>
-    </Modal>
+    </Dialog>
   );
 }

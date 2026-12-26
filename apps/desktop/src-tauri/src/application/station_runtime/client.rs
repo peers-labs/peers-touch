@@ -1243,6 +1243,34 @@ impl StationClient {
         )
     }
 
+    /// Binary multipart upload against the active Station origin. Used by applet
+    /// file uploads so picked bytes never pass through a UTF-8 JSON string.
+    pub fn post_multipart_response(
+        &self,
+        path: &str,
+        token: &str,
+        fields: Vec<(String, String)>,
+        file_field: &str,
+        file_name: &str,
+        content_type: &str,
+        bytes: Vec<u8>,
+    ) -> Result<JsonHttpResponse, StationClientError> {
+        let base_url = self
+            .active_endpoint_origin()
+            .ok_or_else(|| network_error("no active Station origin"))?;
+        external_multipart_response(
+            &base_url,
+            path,
+            token,
+            fields,
+            file_field,
+            file_name,
+            content_type,
+            bytes,
+            &self.tls_policy,
+        )
+    }
+
     pub fn request_proto<Req, Resp>(
         &self,
         method: Method,
@@ -2059,6 +2087,51 @@ fn external_json_response(
         status,
         headers,
         body: decode_json_or_text(&bytes),
+    })
+}
+
+/// Binary multipart POST mirroring [`external_json_response`]'s client/TLS
+/// construction but carrying raw file bytes instead of a JSON body.
+fn external_multipart_response(
+    base_url: &str,
+    path: &str,
+    token: &str,
+    fields: Vec<(String, String)>,
+    file_field: &str,
+    file_name: &str,
+    content_type: &str,
+    bytes: Vec<u8>,
+    tls_policy: &StationTlsPolicy,
+) -> Result<JsonHttpResponse, StationClientError> {
+    use reqwest::blocking::multipart::{Form, Part};
+
+    let url = format!("{}{}", base_url.trim_end_matches('/'), path);
+    let client = build_station_http_client(INTERACTIVE_REQUEST_TIMEOUT, tls_policy)?;
+    let mut form = Form::new();
+    for (name, value) in fields {
+        form = form.text(name, value);
+    }
+    let safe_file_name = file_name.replace(['"', '\r', '\n', '/', '\\'], "_");
+    let part = Part::bytes(bytes)
+        .file_name(safe_file_name)
+        .mime_str(content_type)
+        .map_err(header_error)?;
+    form = form.part(file_field.to_string(), part);
+
+    let response = client
+        .post(url)
+        .bearer_auth(token)
+        .header("Accept", "application/json")
+        .multipart(form)
+        .send()
+        .map_err(network_error)?;
+    let status = response.status().as_u16();
+    let headers = headers_to_json(response.headers());
+    let body_bytes = response.bytes().map_err(network_error)?;
+    Ok(JsonHttpResponse {
+        status,
+        headers,
+        body: decode_json_or_text(&body_bytes),
     })
 }
 
@@ -3069,5 +3142,35 @@ mod tests {
         .expect_err("safe read body failure");
 
         assert!(matches!(error.kind, StationClientErrorKind::Decode));
+    }
+
+    #[test]
+    #[ignore = "live OSS multipart check; set PEERS_LIVE_BASE, PEERS_LIVE_DELEGATED_TOKEN, PEERS_LIVE_BUCKET_ID"]
+    fn live_station_multipart_upload_accepts_bytes() {
+        let base = std::env::var("PEERS_LIVE_BASE").expect("PEERS_LIVE_BASE required");
+        let token =
+            std::env::var("PEERS_LIVE_DELEGATED_TOKEN").expect("PEERS_LIVE_DELEGATED_TOKEN required");
+        let bucket = std::env::var("PEERS_LIVE_BUCKET_ID").expect("PEERS_LIVE_BUCKET_ID required");
+        let chunk = b"PEERS-DESKTOP-RUST-LIVE-CHECK\n";
+        let bytes = chunk.repeat(32);
+        let expected_size = bytes.len() as u64;
+        let response = external_multipart_response(
+            &base,
+            "/api/v1/extensibility/dashboard/oss/upload",
+            &token,
+            vec![
+                ("bucket_id".to_string(), bucket),
+                ("visibility".to_string(), "private".to_string()),
+            ],
+            "file",
+            "desktop-rust-live.bin",
+            "application/octet-stream",
+            bytes,
+            &StationTlsPolicy::SystemRoots,
+        )
+        .expect("live multipart upload");
+        assert_eq!(response.status, 200, "status body={}", response.body);
+        assert_eq!(response.body.get("allowed").and_then(Value::as_bool), Some(true));
+        assert_eq!(response.body["data"]["size"].as_u64(), Some(expected_size));
     }
 }

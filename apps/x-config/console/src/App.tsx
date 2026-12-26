@@ -1,28 +1,30 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Button, ThemeProvider } from "@lobehub/ui";
 import {
   Alert,
+  Button,
   Checkbox,
-  ConfigProvider,
-  Input,
-  Modal,
+  Dialog,
+  FeedbackHost,
+  Icon,
   Select,
   Spin,
   Tag,
-  theme,
-} from "antd";
+  TextArea,
+  TextField,
+  UIProvider,
+  createFeedbackChannel,
+  type Availability,
+} from "@peers-touch/ui";
 import {
   Check,
   FileDiff,
   History,
   LogOut,
-  Moon,
   Plus,
   Radio,
   RefreshCw,
   Server,
   ShieldCheck,
-  Sun,
   Upload,
   X,
 } from "lucide-react";
@@ -45,8 +47,16 @@ import "./style.css";
 const platformOptions = ["macos", "windows", "linux", "ios", "android"];
 const architectureOptions = ["arm64", "x86_64", "universal"];
 
+// The console owns one window feedback channel; its host renders inside the
+// peers-ui overlay host (toasts/confirm dialogs) rather than a static message
+// singleton.
+const feedbackChannel = createFeedbackChannel();
+
+function disabledAvailability(reason: string): Availability {
+  return { kind: "disabled", reason };
+}
+
 export function App() {
-  const [dark, setDark] = useState(false);
   const [session, setSession] = useState<Session | null | undefined>(undefined);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [catalog, setCatalog] = useState<Catalog>(emptyCatalog);
@@ -302,31 +312,17 @@ export function App() {
     setSession(null);
   }
 
-  if (session === undefined || (session !== null && !dataReady)) {
-    return <div className="xcfg-loading"><Spin /></div>;
-  }
+  const loading = session === undefined || (session !== null && !dataReady);
 
   return (
-    <ThemeProvider
-      themeMode={dark ? "dark" : "light"}
-      theme={{ token: { motion: false, colorPrimary: dark ? "#a89cf2" : "#6b5bd6" } }}
-      enableGlobalStyle={false}
-    >
-      <ConfigProvider theme={{
-        algorithm: dark ? theme.darkAlgorithm : theme.defaultAlgorithm,
-        token: {
-          colorPrimary: dark ? "#a89cf2" : "#6b5bd6",
-          borderRadius: 8,
-          controlHeight: 32,
-          fontSize: 14,
-          motion: false,
-        },
-      }}>
-        <div className={`x-config-console ${dark ? "dark" : ""}`} data-state={sourceState}>
+    <UIProvider theme="light">
+      <FeedbackHost channel={feedbackChannel} />
+      {loading ? (
+        <div className="xcfg-loading"><Spin /></div>
+      ) : (
+        <div className="x-config-console" data-state={sourceState}>
           <Header
-            dark={dark}
             signedIn={!!session}
-            onTheme={() => setDark(!dark)}
             onLogout={() => void logout()}
           />
           {!session ? (
@@ -334,9 +330,13 @@ export function App() {
               <ShieldCheck size={32} />
               <h1>{messages.signInTitle}</h1>
               <p>{messages.signInBody}</p>
-              <Button type="primary" onClick={() => {
-                window.location.assign("/api/admin/auth/start");
-              }}>{messages.signIn}</Button>
+              <Button
+                actionId="auth.sign-in"
+                emphasis="primary"
+                onActivate={() => {
+                  window.location.assign("/api/admin/auth/start");
+                }}
+              >{messages.signIn}</Button>
             </main>
           ) : (
             <>
@@ -364,14 +364,16 @@ export function App() {
                         </div>
                         <div className="xcfg-heading-actions">
                           <Button
-                            icon={<Plus size={16} />}
-                            disabled={busy}
-                            onClick={() => setEditor(newEndpoint())}
+                            actionId="endpoint.add"
+                            leading={<Plus size={16} />}
+                            execution={busy ? "pending" : "idle"}
+                            onActivate={() => setEditor(newEndpoint())}
                           >{messages.addEndpoint}</Button>
                           <Button
-                            icon={<Upload size={16} />}
-                            disabled={busy}
-                            onClick={() => setEditor(newRelease())}
+                            actionId="release.add"
+                            leading={<Upload size={16} />}
+                            execution={busy ? "pending" : "idle"}
+                            onActivate={() => setEditor(newRelease())}
                           >{messages.addRelease}</Button>
                         </div>
                       </div>
@@ -385,12 +387,14 @@ export function App() {
                             >{value === "all" ? messages.filterAll : value === "endpoint" ? messages.filterEndpoint : messages.filterRelease}</button>
                           ))}
                         </div>
-                        <Input
+                        <TextField
+                          frameClassName="xcfg-search"
                           aria-label={messages.searchLabel}
                           placeholder={messages.searchPlaceholder}
                           value={query}
+                          clearable
+                          onClear={() => setQuery("")}
                           onChange={(event) => setQuery(event.target.value)}
-                          allowClear
                         />
                       </div>
                       <section className="xcfg-list">
@@ -430,22 +434,32 @@ export function App() {
                         <span>{unsavedDiff.length ? messages.unsavedChanges(unsavedDiff.length) : messages.noChanges}</span>
                         <div>
                           <Button
-                            disabled={busy || !unsavedDiff.length}
-                            onClick={() => void saveDraft()}
+                            actionId="draft.save"
+                            execution={busy ? "pending" : "idle"}
+                            availability={
+                              !busy && !unsavedDiff.length
+                                ? disabledAvailability(messages.noChanges)
+                                : undefined
+                            }
+                            onActivate={() => void saveDraft()}
                           >{messages.save}</Button>
                           <Button
-                            icon={<Check size={16} />}
-                            disabled={busy}
-                            onClick={() => void validate()}
+                            actionId="catalog.validate"
+                            leading={<Check size={16} />}
+                            execution={busy ? "pending" : "idle"}
+                            onActivate={() => void validate()}
                           >{messages.validate}</Button>
                           <Button
-                            type="primary"
-                            icon={<FileDiff size={16} />}
-                            disabled={
-                              busy ||
-                              sourceState === "stale"
+                            actionId="review.open"
+                            emphasis="primary"
+                            leading={<FileDiff size={16} />}
+                            execution={busy ? "pending" : "idle"}
+                            availability={
+                              !busy && sourceState === "stale"
+                                ? disabledAvailability(messages.statusStale)
+                                : undefined
                             }
-                            onClick={() => {
+                            onActivate={() => {
                               setReviewOpen(true);
                               void validate();
                             }}
@@ -486,15 +500,13 @@ export function App() {
             onSubmit={() => void publish()}
           />
         </div>
-      </ConfigProvider>
-    </ThemeProvider>
+      )}
+    </UIProvider>
   );
 }
 
 function Header(props: {
-  dark: boolean;
   signedIn: boolean;
-  onTheme: () => void;
   onLogout: () => void;
 }) {
   return <header className="xcfg-header">
@@ -504,13 +516,12 @@ function Header(props: {
     </div>
     <div className="xcfg-header-actions">
       <Tag>stable</Tag>
-      <Button
-        aria-label={props.dark ? messages.themeLight : messages.themeDark}
-        onClick={props.onTheme}
-        icon={props.dark ? <Sun size={16} /> : <Moon size={16} />}
-      />
       {props.signedIn && (
-        <Button icon={<LogOut size={16} />} onClick={props.onLogout}>{messages.logout}</Button>
+        <Button
+          actionId="auth.logout"
+          leading={<LogOut size={16} />}
+          onActivate={props.onLogout}
+        >{messages.logout}</Button>
       )}
     </div>
   </header>;
@@ -554,29 +565,37 @@ function StateAlerts(props: {
   busy: boolean;
   onReload: () => void;
 }) {
-  return <>
+  return <div className="xcfg-alerts">
     {props.state === "stale" && (
       <Alert
-        type="warning"
-        showIcon
-        message={messages.historyUnavailable}
+        tone="warning"
+        title={messages.historyUnavailable}
         description={messages.historyUnavailableBody}
       />
     )}
     {props.notice === "failed" && (
-      <Alert type="error" showIcon message={messages.operationFailed} description={messages.operationFailedBody} />
+      <Alert tone="danger" title={messages.operationFailed} description={messages.operationFailedBody} />
     )}
     {props.notice === "conflict" && (
-      <Alert type="warning" showIcon message={messages.sourceConflict} action={<Button disabled={props.busy} onClick={props.onReload}>{messages.reloadSource}</Button>} />
+      <Alert
+        tone="warning"
+        title={messages.sourceConflict}
+        action={
+          <Button
+            actionId="source.reload"
+            execution={props.busy ? "pending" : "idle"}
+            onActivate={props.onReload}
+          >{messages.reloadSource}</Button>
+        }
+      />
     )}
     {props.state === "published" && (
-      <Alert type="success" showIcon message={messages.publishedReadback} />
+      <Alert tone="success" icon={<Icon iconId="check" size={16} />} title={messages.publishedReadback} />
     )}
     {!!props.findings.length && (
       <Alert
-        type="error"
-        showIcon
-        message={messages.validationFailed(props.findings.length)}
+        tone="danger"
+        title={messages.validationFailed(props.findings.length)}
         description={<ul>{props.findings.map((finding, index) => (
           <li key={`${finding.field}-${finding.code}-${index}`}>
             <code>{finding.field || "catalog"}</code> · {finding.message} · {finding.owner}
@@ -584,7 +603,7 @@ function StateAlerts(props: {
         ))}</ul>}
       />
     )}
-  </>;
+  </div>;
 }
 
 function EndpointRow(props: { value: CatalogEndpoint; onEdit: () => void }) {
@@ -593,13 +612,13 @@ function EndpointRow(props: { value: CatalogEndpoint; onEdit: () => void }) {
     <div className="xcfg-entry-content">
       <div className="xcfg-entry-title">
         <strong>{props.value.display_name}</strong>
-        <Tag>{props.value.kind === "relay" ? messages.relay : messages.directStation}</Tag>
+        <Tag className="xcfg-kind-tag">{props.value.kind === "relay" ? messages.relay : messages.directStation}</Tag>
       </div>
       <code>{props.value.seed_id}</code>
       <span>{props.value.regions.join(" · ") || messages.regionsUnset}</span>
     </div>
     <div className="xcfg-entry-trust"><ShieldCheck size={14} /><span>{messages.trustImported}</span></div>
-    <div className="xcfg-entry-actions"><Button onClick={props.onEdit}>{messages.edit}</Button></div>
+    <div className="xcfg-entry-actions"><Button actionId="endpoint.edit" onActivate={props.onEdit}>{messages.edit}</Button></div>
   </article>;
 }
 
@@ -607,12 +626,12 @@ function ReleaseRow(props: { value: CatalogRelease; onEdit: () => void }) {
   return <article className="xcfg-entry">
     <div className="xcfg-entry-icon"><Upload size={19} /></div>
     <div className="xcfg-entry-content">
-      <div className="xcfg-entry-title"><strong>{props.value.release_id}</strong><Tag>{messages.releaseConfig}</Tag></div>
+      <div className="xcfg-entry-title"><strong>{props.value.release_id}</strong><Tag className="xcfg-kind-tag">{messages.releaseConfig}</Tag></div>
       <code>{props.value.manifest_url}</code>
       <span>{props.value.version} · {props.value.platform}/{props.value.architecture}</span>
     </div>
     <div className="xcfg-entry-trust"><ShieldCheck size={14} /><span>{messages.releaseSigned}</span></div>
-    <div className="xcfg-entry-actions"><Button onClick={props.onEdit}>{messages.edit}</Button></div>
+    <div className="xcfg-entry-actions"><Button actionId="release.edit" onActivate={props.onEdit}>{messages.edit}</Button></div>
   </article>;
 }
 
@@ -626,7 +645,7 @@ function HistoryView(props: {
   return <>
     <div className="xcfg-page-heading">
       <div><h1>{messages.history}</h1><p>{messages.historyDescription}</p></div>
-      <Button icon={<RefreshCw size={16} />} onClick={props.onBack}>{messages.back}</Button>
+      <Button actionId="history.back" leading={<RefreshCw size={16} />} onActivate={props.onBack}>{messages.back}</Button>
     </div>
     <section className="xcfg-list">
       {!props.publications.length ? <div className="xcfg-empty"><History size={26} /><strong>{messages.noPublications}</strong></div> :
@@ -635,7 +654,16 @@ function HistoryView(props: {
             <strong>{publication.source_revision.slice(0, 9)}</strong>
             <span>{messages.publicationStatePublished}</span>
             <span>{new Date(publication.published_at).toLocaleString()}</span>
-            <Button disabled={props.busy || props.stale} onClick={() => props.onRestore(publication.source_revision)}>{messages.restore}</Button>
+            <Button
+              actionId="publication.restore"
+              execution={props.busy ? "pending" : "idle"}
+              availability={
+                !props.busy && props.stale
+                  ? disabledAvailability(messages.statusStale)
+                  : undefined
+              }
+              onActivate={() => props.onRestore(publication.source_revision)}
+            >{messages.restore}</Button>
           </article>
         ))}
     </section>
@@ -650,43 +678,50 @@ function EditorModal(props: {
   onSave: () => void;
 }) {
   const { editor } = props;
-  return <Modal
+  return <Dialog
     title={editor?.index === -1 ? messages.editorAdd : messages.editorEdit}
     open={!!editor}
-    onCancel={props.onCancel}
+    onDismiss={() => props.onCancel()}
     footer={null}
-    destroyOnHidden
   >
     {editor?.type === "endpoint" && (
       <div className="xcfg-editor">
-        <label>{messages.type}<Select value={editor.value.kind} onChange={(kind) => props.onChange({
-          ...editor, value: { ...editor.value, kind },
-        })} options={[
-          { value: "relay", label: messages.relay },
-          { value: "direct_station", label: messages.directStation },
-        ]} /></label>
-        <label>{messages.seedId}<Input value={editor.value.seed_id} onChange={(event) => props.onChange({
+        <label>{messages.type}<Select
+          aria-label={messages.type}
+          value={editor.value.kind}
+          onValueChange={(kind) => {
+            if (typeof kind !== "string") return;
+            props.onChange({
+              ...editor, value: { ...editor.value, kind: kind as CatalogEndpoint["kind"] },
+            });
+          }}
+          options={[
+            { value: "relay", label: messages.relay },
+            { value: "direct_station", label: messages.directStation },
+          ]}
+        /></label>
+        <label>{messages.seedId}<TextField value={editor.value.seed_id} onChange={(event) => props.onChange({
           ...editor, value: { ...editor.value, seed_id: event.target.value },
         })} /></label>
-        <label>{messages.displayName}<Input value={editor.value.display_name} onChange={(event) => props.onChange({
+        <label>{messages.displayName}<TextField value={editor.value.display_name} onChange={(event) => props.onChange({
           ...editor, value: { ...editor.value, display_name: event.target.value },
         })} /></label>
-        <label>{messages.connectionMaterial}<Input.TextArea rows={5} value={editor.value.connection_material_base64} onChange={(event) => props.onChange({
+        <label>{messages.connectionMaterial}<TextArea rows={5} value={editor.value.connection_material_base64} onChange={(event) => props.onChange({
           ...editor, value: { ...editor.value, connection_material_base64: event.target.value },
         })} /></label>
         {editor.value.kind === "direct_station" && (
-          <label>{messages.stationConsent}<Input.TextArea rows={4} value={editor.value.station_advertisement_base64 ?? ""} onChange={(event) => props.onChange({
+          <label>{messages.stationConsent}<TextArea rows={4} value={editor.value.station_advertisement_base64 ?? ""} onChange={(event) => props.onChange({
             ...editor, value: { ...editor.value, station_advertisement_base64: event.target.value },
           })} /></label>
         )}
-        <label>{messages.regions}<Input value={editor.value.regions.join(", ")} onChange={(event) => props.onChange({
+        <label>{messages.regions}<TextField value={editor.value.regions.join(", ")} onChange={(event) => props.onChange({
           ...editor,
           value: {
             ...editor.value,
             regions: event.target.value.split(",").map((value) => value.trim()).filter(Boolean).sort(),
           },
         })} /></label>
-        <label>{messages.availableUntil}<Input value={editor.value.available_until ?? ""} placeholder="2026-10-19T00:00:00Z" onChange={(event) => props.onChange({
+        <label>{messages.availableUntil}<TextField value={editor.value.available_until ?? ""} placeholder="2026-10-19T00:00:00Z" onChange={(event) => props.onChange({
           ...editor, value: { ...editor.value, available_until: event.target.value },
         })} /></label>
         <EditorFooter {...props} />
@@ -694,44 +729,60 @@ function EditorModal(props: {
     )}
     {editor?.type === "release" && (
       <div className="xcfg-editor">
-        <label>{messages.releaseId}<Input value={editor.value.release_id} onChange={(event) => props.onChange({
+        <label>{messages.releaseId}<TextField value={editor.value.release_id} onChange={(event) => props.onChange({
           ...editor, value: { ...editor.value, release_id: event.target.value },
         })} /></label>
         <div className="xcfg-form-grid">
-          <label>{messages.platform}<Select value={editor.value.platform} options={platformOptions.map((value) => ({ value }))} onChange={(platform) => props.onChange({
-            ...editor, value: { ...editor.value, platform },
-          })} /></label>
-          <label>{messages.architecture}<Select value={editor.value.architecture} options={architectureOptions.map((value) => ({ value }))} onChange={(architecture) => props.onChange({
-            ...editor, value: { ...editor.value, architecture },
-          })} /></label>
+          <label>{messages.platform}<Select
+            aria-label={messages.platform}
+            value={editor.value.platform}
+            options={platformOptions.map((value) => ({ value, label: value }))}
+            onValueChange={(platform) => {
+              if (typeof platform !== "string") return;
+              props.onChange({
+                ...editor, value: { ...editor.value, platform: platform as CatalogRelease["platform"] },
+              });
+            }}
+          /></label>
+          <label>{messages.architecture}<Select
+            aria-label={messages.architecture}
+            value={editor.value.architecture}
+            options={architectureOptions.map((value) => ({ value, label: value }))}
+            onValueChange={(architecture) => {
+              if (typeof architecture !== "string") return;
+              props.onChange({
+                ...editor, value: { ...editor.value, architecture: architecture as CatalogRelease["architecture"] },
+              });
+            }}
+          /></label>
         </div>
         <div className="xcfg-form-grid">
-          <label>{messages.version}<Input value={editor.value.version} onChange={(event) => props.onChange({
+          <label>{messages.version}<TextField value={editor.value.version} onChange={(event) => props.onChange({
             ...editor, value: { ...editor.value, version: event.target.value },
           })} /></label>
-          <label>{messages.minimumVersion}<Input value={editor.value.minimum_supported_version} onChange={(event) => props.onChange({
+          <label>{messages.minimumVersion}<TextField value={editor.value.minimum_supported_version} onChange={(event) => props.onChange({
             ...editor, value: { ...editor.value, minimum_supported_version: event.target.value },
           })} /></label>
         </div>
-        <label>{messages.manifestUrl}<Input value={editor.value.manifest_url} onChange={(event) => props.onChange({
+        <label>{messages.manifestUrl}<TextField value={editor.value.manifest_url} onChange={(event) => props.onChange({
           ...editor, value: { ...editor.value, manifest_url: event.target.value },
         })} /></label>
-        <label>{messages.manifestSha256}<Input value={editor.value.manifest_sha256} onChange={(event) => props.onChange({
+        <label>{messages.manifestSha256}<TextField value={editor.value.manifest_sha256} onChange={(event) => props.onChange({
           ...editor, value: { ...editor.value, manifest_sha256: event.target.value },
         })} /></label>
-        <label>{messages.releaseSigningKeyId}<Input value={editor.value.release_signing_key_id} onChange={(event) => props.onChange({
+        <label>{messages.releaseSigningKeyId}<TextField value={editor.value.release_signing_key_id} onChange={(event) => props.onChange({
           ...editor, value: { ...editor.value, release_signing_key_id: event.target.value },
         })} /></label>
-        <label>{messages.releaseNotesUrl}<Input value={editor.value.release_notes_url} onChange={(event) => props.onChange({
+        <label>{messages.releaseNotesUrl}<TextField value={editor.value.release_notes_url} onChange={(event) => props.onChange({
           ...editor, value: { ...editor.value, release_notes_url: event.target.value },
         })} /></label>
-        <label>{messages.publishedAt}<Input value={editor.value.published_at} placeholder="2026-10-18T00:00:00Z" onChange={(event) => props.onChange({
+        <label>{messages.publishedAt}<TextField value={editor.value.published_at} placeholder="2026-10-18T00:00:00Z" onChange={(event) => props.onChange({
           ...editor, value: { ...editor.value, published_at: event.target.value },
         })} /></label>
         <EditorFooter {...props} />
       </div>
     )}
-  </Modal>;
+  </Dialog>;
 }
 
 function EditorFooter(props: {
@@ -741,9 +792,11 @@ function EditorFooter(props: {
   onSave: () => void;
 }) {
   return <div className="xcfg-editor-footer">
-    {props.editor && props.editor.index >= 0 && <Button danger onClick={props.onDelete}>{messages.delete}</Button>}
-    <Button onClick={props.onCancel}>{messages.cancel}</Button>
-    <Button type="primary" onClick={props.onSave}>{messages.save}</Button>
+    {props.editor && props.editor.index >= 0 && (
+      <Button actionId="editor.delete" tone="danger" onActivate={props.onDelete}>{messages.delete}</Button>
+    )}
+    <Button actionId="editor.cancel" onActivate={props.onCancel}>{messages.cancel}</Button>
+    <Button actionId="editor.save" emphasis="primary" onActivate={props.onSave}>{messages.save}</Button>
   </div>;
 }
 
@@ -759,7 +812,15 @@ function ReviewModal(props: {
   onClose: () => void;
   onSubmit: () => void;
 }) {
-  return <Modal title={messages.reviewTitle} open={props.open} onCancel={props.onClose} footer={null} destroyOnHidden>
+  const nothingToPublish = !props.diff.length && !props.initial && !props.renewal;
+  const blocked = nothingToPublish || !props.acknowledged || !!props.findings.length;
+  const blockedReason = props.findings.length
+    ? messages.fixValidation
+    : !props.acknowledged
+      ? messages.exactDiff
+      : messages.noUnsavedChanges;
+
+  return <Dialog title={messages.reviewTitle} open={props.open} onDismiss={() => props.onClose()} footer={null}>
     <div className="xcfg-diff">
       {props.diff.length ? props.diff.map((item) => (
         <div className="xcfg-diff-item" key={item.id}>
@@ -767,8 +828,8 @@ function ReviewModal(props: {
           <span>{item.kind === "added" ? messages.diffAdded : item.kind === "modified" ? messages.diffModified : messages.diffRemoved}</span>
         </div>
       )) : <Alert
-        type="info"
-        message={
+        tone="info"
+        title={
           props.initial
             ? messages.initialPublication
             : props.renewal
@@ -777,28 +838,37 @@ function ReviewModal(props: {
         }
       />}
       {props.findings.length ? (
-        <Alert type="error" showIcon message={messages.fixValidation} />
+        <Alert tone="danger" title={messages.fixValidation} />
       ) : (
-        <Alert type="info" showIcon message={messages.publishReady} description={messages.publishBoundary} />
+        <Alert
+          tone="info"
+          icon={<Icon iconId="info" size={16} />}
+          title={messages.publishReady}
+          description={messages.publishBoundary}
+        />
       )}
-      <Checkbox checked={props.acknowledged} onChange={(event) => props.onAcknowledged(event.target.checked)}>
+      <Checkbox
+        checked={props.acknowledged}
+        onCheckedChange={props.onAcknowledged}
+      >
         {messages.exactDiff}
       </Checkbox>
       <div className="xcfg-editor-footer">
-        <Button onClick={props.onClose} icon={<X size={15} />}>{messages.returnEdit}</Button>
+        <Button actionId="review.return-edit" leading={<X size={15} />} onActivate={props.onClose}>{messages.returnEdit}</Button>
         <Button
-          type="primary"
-          disabled={
-            (!props.diff.length && !props.initial && !props.renewal) ||
-            !props.acknowledged ||
-            !!props.findings.length ||
-            props.busy
+          actionId="review.submit"
+          emphasis="primary"
+          execution={props.busy ? "pending" : "idle"}
+          availability={
+            !props.busy && blocked
+              ? disabledAvailability(blockedReason)
+              : undefined
           }
-          onClick={props.onSubmit}
+          onActivate={props.onSubmit}
         >{messages.submit}</Button>
       </div>
     </div>
-  </Modal>;
+  </Dialog>;
 }
 
 function newEndpoint(): EditableItem {

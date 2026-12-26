@@ -1,7 +1,13 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import readline from 'node:readline';
+import { execFile } from 'node:child_process';
 import { createRequire } from 'node:module';
+import { promisify } from 'node:util';
+
+const execFileAsync = promisify(execFile);
 
 const root = fs.realpathSync(new URL('../../../../', import.meta.url));
 const require = createRequire(`${root}/apps/desktop/package.json`);
@@ -11,6 +17,164 @@ const t = key => key.split('.').reduce((value, part) => value[part], labels);
 let browser, page, stationUrl, token, actionStep, failedResponse, deadlineMs;
 const ownedCLIProfiles = new Set();
 
+// D15 gateway identity for the API-backed fixture transport. The operator is
+// an owner PTID (actor login -> host install -> delegated token); the legacy
+// peers/peers local dashboard login was removed with the legacy dashboard SPA.
+const GATEWAY_INSTALLATION = 'peers.dashboard@acceptance-gate';
+const GATEWAY_SCOPES = [
+  'admin.overview.read',
+  'admin.plugins.read',
+  'admin.plugins.install',
+  'admin.plugins.uninstall',
+  'admin.gateway.revoke',
+  'admin.dashboard.read',
+  'admin.dashboard.actor.repair',
+  'admin.dashboard.relay.manage',
+  'admin.dashboard.access_gate.manage',
+  'admin.dashboard.security.manage',
+  'admin.dashboard.federation.manage',
+  'admin.dashboard.ai.manage',
+  'admin.dashboard.oss.manage',
+];
+const gateway = { actorJWT: '', token: '', expiresAt: 0 };
+
+// Legacy /dashboard/api/ai/<route> -> D15 gateway route. The gateway returns
+// {allowed,data:<proto response>}; api() unwraps data so Python callers keep
+// reading provider/access/policy/status/models exactly as before.
+const AI_ROUTE_MAP = {
+  'provider/list': { path: '/api/v1/extensibility/dashboard/ai/providers', method: 'GET', list: true },
+  'provider/get': { path: '/api/v1/extensibility/dashboard/ai/providers/get' },
+  'provider/create': { path: '/api/v1/extensibility/dashboard/ai/providers/create' },
+  'provider/update': { path: '/api/v1/extensibility/dashboard/ai/providers/update' },
+  'provider/delete': { path: '/api/v1/extensibility/dashboard/ai/providers/delete' },
+  'credential/set': { path: '/api/v1/extensibility/dashboard/ai/credentials/set' },
+  'credential/delete': { path: '/api/v1/extensibility/dashboard/ai/credentials/delete' },
+  'credential/status': { path: '/api/v1/extensibility/dashboard/ai/credentials/status' },
+  'model/list': { path: '/api/v1/extensibility/dashboard/ai/models/list' },
+  'model/create': { path: '/api/v1/extensibility/dashboard/ai/models/create' },
+  'model/update': { path: '/api/v1/extensibility/dashboard/ai/models/update' },
+  'policy/get': { path: '/api/v1/extensibility/dashboard/ai/policy/get' },
+  'policy/set': { path: '/api/v1/extensibility/dashboard/ai/policy/set' },
+  'access/get': { path: '/api/v1/extensibility/dashboard/ai/access/get' },
+  'access/set': { path: '/api/v1/extensibility/dashboard/ai/access/set' },
+};
+
+function decodeJwtExpiry(jwt) {
+  try {
+    const payload = jwt.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+    return JSON.parse(Buffer.from(payload, 'base64').toString('utf8')).exp || 0;
+  } catch {
+    return 0;
+  }
+}
+
+async function gatewayRequest(routePath, { method = 'POST', body, bearer } = {}) {
+  const response = await fetch(`${stationUrl}${routePath}`, {
+    method,
+    headers: {
+      'Content-Type': 'application/json',
+      ...(bearer ? { Authorization: `Bearer ${bearer}` } : {}),
+    },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const text = await response.text();
+  let json = null;
+  try {
+    json = text ? JSON.parse(text) : null;
+  } catch {
+    json = null;
+  }
+  return { status: response.status, json, text: text.slice(0, 400) };
+}
+
+async function ensureAccessClient() {
+  const binary = path.join(os.tmpdir(), 'pt-dashboard-gate-access-client');
+  await execFileAsync('go', ['build', '-o', binary, './tests/access_client'], {
+    cwd: path.join(root, 'apps/station/app'),
+    env: { ...process.env, GOTOOLCHAIN: 'auto' },
+    timeout: 240000,
+    maxBuffer: 8 * 1024 * 1024,
+  });
+  return binary;
+}
+
+async function actorLogin(email, password) {
+  const binary = await ensureAccessClient();
+  const { stdout } = await execFileAsync(binary, [], {
+    cwd: path.join(root, 'apps/station/app'),
+    env: {
+      ...process.env,
+      PT_ACCESS_CLIENT_STATION: stationUrl,
+      PT_ACCESS_CLIENT_EMAIL: email,
+      PT_ACCESS_CLIENT_PASSWORD: password,
+    },
+    timeout: 60000,
+    maxBuffer: 8 * 1024 * 1024,
+  });
+  const session = JSON.parse(stdout);
+  assert(session.token && session.ptid, 'actor login returned no token/ptid');
+  return session;
+}
+
+async function refreshGatewayToken() {
+  const result = await gatewayRequest('/api/v1/extensibility/gateway/tokens', {
+    bearer: gateway.actorJWT,
+    body: {
+      pluginId: 'peers.dashboard',
+      pluginVersion: '0.1.0',
+      installationId: GATEWAY_INSTALLATION,
+      scopes: GATEWAY_SCOPES,
+      ttlSeconds: 900,
+    },
+  });
+  assert(
+    result.status === 200 && result.json?.token,
+    `gateway mint failed HTTP ${result.status}: ${result.text}`,
+  );
+  gateway.token = result.json.token;
+  gateway.expiresAt = decodeJwtExpiry(gateway.token);
+}
+
+async function ensureGatewayToken() {
+  if (!gateway.token || gateway.expiresAt * 1000 - Date.now() < 60000) {
+    await refreshGatewayToken();
+  }
+}
+
+async function provisionGatewayOperator(actor) {
+  gateway.actorJWT = actor.token;
+  // Claim first-owner when the roster is empty; on a seeded station this is a
+  // no-op and the catalog seed remains authoritative.
+  await gatewayRequest('/api/v1/extensibility/gateway/owners/bootstrap', {
+    bearer: actor.token,
+    body: {},
+  }).catch(() => undefined);
+  const policy = {
+    pluginId: 'peers.dashboard',
+    pluginVersion: '0.1.0',
+    installationId: GATEWAY_INSTALLATION,
+    trust: 0,
+    capabilities: Object.fromEntries(GATEWAY_SCOPES.map(scope => [scope, true])),
+    capabilityRoles: Object.fromEntries(GATEWAY_SCOPES.map(scope => [scope, 'owner'])),
+    install: {
+      exists: true,
+      enabled: true,
+      consent: true,
+      installationId: GATEWAY_INSTALLATION,
+    },
+  };
+  const installed = await gatewayRequest('/api/v1/extensibility/host/plugins/install', {
+    bearer: actor.token,
+    body: policy,
+  });
+  assert(
+    installed.status === 200 && installed.json?.allowed,
+    `host plugin install failed HTTP ${installed.status}: ${installed.text}`,
+  );
+  await refreshGatewayToken();
+  token = gateway.token;
+}
+
 function remainingTimeout() {
   const remaining = deadlineMs - Date.now();
   assert(remaining > 0, 'Dashboard request deadline expired');
@@ -18,11 +182,29 @@ function remainingTimeout() {
 }
 
 async function api(route, body = {}) {
-  const response = await page.request.post(`${stationUrl}/dashboard/api/ai/${route}`, {
-    headers: { Authorization: `Bearer ${token}` }, data: body, timeout: remainingTimeout(),
+  const mapping = AI_ROUTE_MAP[route];
+  assert(mapping, `Unmapped dashboard AI route ${route}`);
+  await ensureGatewayToken();
+  const call = bearer => gatewayRequest(mapping.path, {
+    method: mapping.method || 'POST',
+    body: mapping.method === 'GET' ? undefined : body,
+    bearer,
   });
-  assert(response.ok(), `Dashboard ${route} returned ${response.status()}`);
-  return response.json();
+  let result = await call(gateway.token);
+  if (result.status === 401) {
+    await refreshGatewayToken();
+    result = await call(gateway.token);
+  }
+  assert(
+    result.status >= 200 && result.status < 300 && result.json?.allowed !== false,
+    `Dashboard ${route} returned ${result.status}: ${result.text}`,
+  );
+  if (mapping.list) {
+    return { providers: result.json.items ?? [] };
+  }
+  // Gateway wraps the legacy proto response in {allowed,data}; return data so
+  // existing callers read provider/access/policy/status/models unchanged.
+  return result.json.data ?? {};
 }
 async function mutation(route, operation) {
   actionStep = route;
@@ -322,15 +504,16 @@ try {
           assert(version.build_workspace_digest === payload.sourceWorkspaceDigest,
             'Dashboard live workspace source differs');
         }
-        await page.goto(`${stationUrl}/dashboard/`);
-        await page.getByLabel('Username', { exact: true }).fill(payload.username);
-        await page.getByLabel('Password', { exact: true }).fill(payload.password);
-        const loggedIn = page.waitForResponse(r => r.url().endsWith('/auth/login') && r.ok());
-        await page.getByRole('button', { name: 'Sign In', exact: true }).click();
-        token = (await (await loggedIn).json()).token;
-        await page.goto(`${stationUrl}/dashboard/#/ai`);
-        await page.getByRole('heading', { name: t('ai.title'), exact: true }).waitFor();
-        value = { sourceCommit: version.build_commit };
+        // Identity is provided by peers-touch: the manifest actor signs in over
+        // the canonical actor plane, then an owner delegated token is minted
+        // through the D15 gateway. The peers/peers local dashboard login and
+        // the legacy dashboard SPA no longer exist.
+        const actorEmail = payload.actorEmail || payload.username;
+        const actorPassword = payload.actorPassword || payload.password;
+        assert(actorEmail && actorPassword, 'Dashboard start requires an actor email/password');
+        const actor = await actorLogin(actorEmail, actorPassword);
+        await provisionGatewayOperator(actor);
+        value = { sourceCommit: version.build_commit, actorPTID: actor.ptid, gatewayInstallation: GATEWAY_INSTALLATION };
       } else if (action === 'api') value = await api(payload.route, payload.body);
       else if (action === 'configuration') value = await configure();
       else if (action === 'create-direct') value = await createDirect(payload);

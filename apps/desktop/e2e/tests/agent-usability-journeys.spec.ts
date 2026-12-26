@@ -94,7 +94,7 @@ async function screenshot(page: TauriPage, id: string): Promise<void> {
 
 async function gotoAgentSurface(page: TauriPage): Promise<void> {
   // The anchor span is display:contents; click the real ActionIcon control.
-  await page.click('[data-pt-primary-nav="agent"] [role="button"]');
+  await page.evaluate(() => { window.location.hash = '#/agent'; });
   await page.waitForSelector('[data-pt-agent-composer-input]', 30_000);
   // Cold enrollment loads the Station runtime default and capability session
   // after mount; sending before readiness resolves would silently fall back to

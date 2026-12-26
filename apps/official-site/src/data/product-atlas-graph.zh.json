@@ -53,15 +53,15 @@
     }
   ],
   "totals": {
-    "nodes": 780,
-    "edges": 901,
+    "nodes": 779,
+    "edges": 900,
     "orphans": 70,
     "byKind": {
       "app": 5,
       "domain": 13,
       "capability": 131,
-      "feature": 137,
-      "gate": 256,
+      "feature": 138,
+      "gate": 254,
       "surface": 78,
       "action": 9,
       "module": 25,
@@ -72,8 +72,8 @@
     },
     "byTaxonomyClass": {
       "structure": 30,
-      "capability": 368,
-      "verification": 256,
+      "capability": 369,
+      "verification": 254,
       "intent": 119
     },
     "projectedJourneys": 3,
@@ -204,14 +204,14 @@
       "kind": "taxonomyClass",
       "classId": "capability",
       "order": 3,
-      "memberCount": 368,
+      "memberCount": 369,
       "name": {
         "en": "Capability & Experience",
         "zh": "产品能力与体验"
       },
       "summary": {
-        "en": "368 materials in this role class",
-        "zh": "本类 368 个物料"
+        "en": "369 materials in this role class",
+        "zh": "本类 369 个物料"
       }
     },
     {
@@ -236,14 +236,14 @@
       "kind": "taxonomyClass",
       "classId": "verification",
       "order": 5,
-      "memberCount": 256,
+      "memberCount": 254,
       "name": {
         "en": "Verification & Evidence",
         "zh": "验证与证据"
       },
       "summary": {
-        "en": "256 materials in this role class",
-        "zh": "本类 256 个物料"
+        "en": "254 materials in this role class",
+        "zh": "本类 254 个物料"
       }
     },
     {
@@ -383,11 +383,64 @@
       ],
       "releaseState": "active",
       "counts": {
-        "capabilities": 23,
-        "features": 28,
-        "gates": 52,
+        "capabilities": 24,
+        "features": 30,
+        "gates": 53,
         "requirements": 30
       }
+    },
+    {
+      "key": "capability:chat-details-panel-boundary",
+      "id": "chat-details-panel-boundary",
+      "kind": "capability",
+      "name": {
+        "en": "Chat Details Panel Boundary",
+        "zh": "Chat Details Panel Boundary"
+      },
+      "summary": {
+        "en": "",
+        "zh": ""
+      },
+      "taxonomyClass": "capability",
+      "counts": {
+        "features": 1,
+        "gates": 1
+      }
+    },
+    {
+      "key": "feature:chat-details-panel-boundary",
+      "id": "chat-details-panel-boundary",
+      "kind": "feature",
+      "name": {
+        "en": "Chat Details Panel Boundary",
+        "zh": "Chat Details Panel Boundary"
+      },
+      "summary": {
+        "en": "",
+        "zh": ""
+      },
+      "taxonomyClass": "capability",
+      "releaseState": "active",
+      "counts": {
+        "gates": 1,
+        "requirements": 5
+      }
+    },
+    {
+      "key": "gate:chat-native-single-station-two-client-e2e",
+      "id": "chat-native-single-station-two-client-e2e",
+      "kind": "gate",
+      "name": {
+        "en": "Chat Native Single Station Two Client E2e",
+        "zh": "Chat Native Single Station Two Client E2e"
+      },
+      "summary": {
+        "en": "Run two isolated embedded-WebDriver Tauri clients on one Station and prove a no-federation Local Direct with bidirectional plaintext, DELIVERED receipt visibility, Local scope persistence, and full-height Details divider geometry and screenshot pixels after open/reopen.",
+        "zh": "Run two isolated embedded-WebDriver Tauri clients on one Station and prove a no-federation Local Direct with bidirectional plaintext, DELIVERED receipt visibility, Local scope persistence, and full-height Details divider geometry and screenshot pixels after open/reopen."
+      },
+      "taxonomyClass": "verification",
+      "tier": "env-evidence",
+      "runtimeCell": "desktop-macos-native"
     },
     {
       "key": "capability:chat-proto-service-contract",
@@ -1327,8 +1380,8 @@
         "zh": "Chat Lifecycle Direct E2e"
       },
       "summary": {
-        "en": "Run two isolated exact-source Native Desktop clients from one canonical worktree through bidirectional Direct messaging, live transcript updates, per-conversation unread state, restart-stable previews, paged history, message-identity-preserving retry, authoritative Station identity and presence, immediate local background preview with durable persistence, canonical local message search, and irreversible current-device conversation clearing.",
-        "zh": "Run two isolated exact-source Native Desktop clients from one canonical worktree through bidirectional Direct messaging, live transcript updates, per-conversation unread state, restart-stable previews, paged history, message-identity-preserving retry, authoritative Station identity and presence, immediate local background preview with durable persistence, canonical local message search, and irreversible current-device conversation clearing."
+        "en": "Run two isolated exact-source Native Desktop clients from one canonical worktree through bidirectional Direct messaging, live transcript updates, per-conversation unread state, restart-stable previews, paged history, message-identity-preserving retry, authoritative Station identity and presence, immediate local background preview with durable persistence, canonical local message search, irreversible current-device conversation clearing, and full-height Details divider geometry and screenshot pixels after open/reopen.",
+        "zh": "Run two isolated exact-source Native Desktop clients from one canonical worktree through bidirectional Direct messaging, live transcript updates, per-conversation unread state, restart-stable previews, paged history, message-identity-preserving retry, authoritative Station identity and presence, immediate local background preview with durable persistence, canonical local message search, irreversible current-device conversation clearing, and full-height Details divider geometry and screenshot pixels after open/reopen."
       },
       "taxonomyClass": "verification",
       "tier": "env-evidence",
@@ -1359,8 +1412,8 @@
         "zh": "Chat Native Group Mls E2e"
       },
       "summary": {
-        "en": "Run three source-bound Native clients and prove same-name PTID identity metadata, avatar parity, visible Create Group selection, three-device MLS projection/send/restart/remove, and typed unavailable-member inline retry.",
-        "zh": "Run three source-bound Native clients and prove same-name PTID identity metadata, avatar parity, visible Create Group selection, three-device MLS projection/send/restart/remove, and typed unavailable-member inline retry."
+        "en": "Run three source-bound Native clients and prove same-name PTID identity metadata, avatar parity, visible Create Group selection, three-device MLS projection/send/restart/remove, typed unavailable-member inline retry, and full-height Group Details divider geometry and screenshot pixels after open/reopen.",
+        "zh": "Run three source-bound Native clients and prove same-name PTID identity metadata, avatar parity, visible Create Group selection, three-device MLS projection/send/restart/remove, typed unavailable-member inline retry, and full-height Group Details divider geometry and screenshot pixels after open/reopen."
       },
       "taxonomyClass": "verification",
       "tier": "env-evidence",
@@ -1698,7 +1751,7 @@
       },
       "taxonomyClass": "capability",
       "counts": {
-        "features": 1,
+        "features": 2,
         "gates": 5
       }
     },
@@ -1722,7 +1775,7 @@
       ],
       "releaseState": "active",
       "counts": {
-        "gates": 5
+        "gates": 4
       }
     },
     {
@@ -1788,6 +1841,29 @@
       "taxonomyClass": "verification",
       "tier": "env-evidence",
       "runtimeCell": "desktop-macos-native"
+    },
+    {
+      "key": "feature:chat-mixed-client-same-station",
+      "id": "chat-mixed-client-same-station",
+      "kind": "feature",
+      "name": {
+        "en": "Chat Mixed Client Same Station",
+        "zh": "Chat Mixed Client Same Station"
+      },
+      "summary": {
+        "en": "",
+        "zh": ""
+      },
+      "taxonomyClass": "capability",
+      "platforms": [
+        "desktop",
+        "mobile",
+        "ios"
+      ],
+      "releaseState": "active",
+      "counts": {
+        "gates": 1
+      }
     },
     {
       "key": "gate:chat-lifecycle-mixed-client-same-station-e2e",
@@ -2111,7 +2187,7 @@
       },
       "taxonomyClass": "verification",
       "tier": "env-evidence",
-      "runtimeCell": null
+      "runtimeCell": "desktop-macos-native"
     },
     {
       "key": "gate:chat-storage-contract",
@@ -2294,7 +2370,7 @@
       },
       "taxonomyClass": "verification",
       "tier": "env-evidence",
-      "runtimeCell": null
+      "runtimeCell": "desktop-macos-native"
     },
     {
       "key": "capability:chat-storage-conversation-clear",
@@ -2422,7 +2498,7 @@
       },
       "taxonomyClass": "verification",
       "tier": "env-evidence",
-      "runtimeCell": null
+      "runtimeCell": "desktop-macos-native"
     },
     {
       "key": "gate:chat-storage-mobile-batch-clear-e2e",
@@ -2897,9 +2973,9 @@
       ],
       "releaseState": "active",
       "counts": {
-        "capabilities": 43,
-        "features": 46,
-        "gates": 73,
+        "capabilities": 42,
+        "features": 45,
+        "gates": 72,
         "requirements": 38
       }
     },
@@ -5575,62 +5651,6 @@
       "runtimeCell": null
     },
     {
-      "key": "capability:agent-atelier-workspace",
-      "id": "agent-atelier-workspace",
-      "kind": "capability",
-      "name": {
-        "en": "Agent Atelier Workspace",
-        "zh": "Agent Atelier Workspace"
-      },
-      "summary": {
-        "en": "",
-        "zh": ""
-      },
-      "taxonomyClass": "capability",
-      "counts": {
-        "features": 1,
-        "gates": 1
-      }
-    },
-    {
-      "key": "feature:agent-atelier-workspace",
-      "id": "agent-atelier-workspace",
-      "kind": "feature",
-      "name": {
-        "en": "Agent Atelier Workspace",
-        "zh": "Agent Atelier Workspace"
-      },
-      "summary": {
-        "en": "Atelier workspace panel in Desktop shows active project with task progress and artifacts.",
-        "zh": "Atelier workspace panel in Desktop shows active project with task progress and artifacts."
-      },
-      "taxonomyClass": "capability",
-      "platforms": [
-        "desktop",
-        "station"
-      ],
-      "releaseState": "active",
-      "counts": {
-        "gates": 1
-      }
-    },
-    {
-      "key": "gate:agent-atelier-e2e",
-      "id": "agent-atelier-e2e",
-      "kind": "gate",
-      "name": {
-        "en": "Agent Atelier E2e",
-        "zh": "Agent Atelier E2e"
-      },
-      "summary": {
-        "en": "Atelier workspace: create, artifact management, collaboration.",
-        "zh": "Atelier workspace: create, artifact management, collaboration."
-      },
-      "taxonomyClass": "verification",
-      "tier": "env-evidence",
-      "runtimeCell": null
-    },
-    {
       "key": "capability:agent-offline-queue-recovery",
       "id": "agent-offline-queue-recovery",
       "kind": "capability",
@@ -7222,8 +7242,8 @@
         "zh": "Mobile Ios Simulator Layout Accessibility E2e"
       },
       "summary": {
-        "en": "Prove the current iPhone 17 Simulator launch-surface layout, keyboard avoidance, localization, accessible naming, orientation, and cleanup.",
-        "zh": "Prove the current iPhone 17 Simulator launch-surface layout, keyboard avoidance, localization, accessible naming, orientation, and cleanup."
+        "en": "Prove launch-surface layout, keyboard avoidance, localization, accessible naming, orientation, and cleanup on the selected iOS Simulator.",
+        "zh": "Prove launch-surface layout, keyboard avoidance, localization, accessible naming, orientation, and cleanup on the selected iOS Simulator."
       },
       "taxonomyClass": "verification",
       "tier": "env-evidence",
@@ -8304,7 +8324,7 @@
       },
       "taxonomyClass": "verification",
       "tier": "env-evidence",
-      "runtimeCell": null
+      "runtimeCell": "desktop-macos-native"
     },
     {
       "key": "gate:station-access-federation-boundary-e2e",
@@ -9200,7 +9220,7 @@
       "counts": {
         "capabilities": 2,
         "features": 2,
-        "gates": 2,
+        "gates": 1,
         "requirements": 0
       }
     },
@@ -9219,7 +9239,7 @@
       "taxonomyClass": "capability",
       "counts": {
         "features": 1,
-        "gates": 2
+        "gates": 1
       }
     },
     {
@@ -9231,8 +9251,8 @@
         "zh": "Station Dashboard Auth"
       },
       "summary": {
-        "en": "Dashboard login page is part of the typed web bundle.",
-        "zh": "Dashboard login page is part of the typed web bundle."
+        "en": "The peers.dashboard login page is verified by the applet repository's own check, test and parity verifier.",
+        "zh": "The peers.dashboard login page is verified by the applet repository's own check, test and parity verifier."
       },
       "taxonomyClass": "capability",
       "platforms": [
@@ -9240,7 +9260,7 @@
       ],
       "releaseState": "active",
       "counts": {
-        "gates": 2
+        "gates": 1
       }
     },
     {
@@ -9254,22 +9274,6 @@
       "summary": {
         "en": "Run Station Dashboard package tests.",
         "zh": "Run Station Dashboard package tests."
-      },
-      "taxonomyClass": "verification",
-      "tier": "ci-cheap",
-      "runtimeCell": null
-    },
-    {
-      "key": "gate:station-dashboard-web-check",
-      "id": "station-dashboard-web-check",
-      "kind": "gate",
-      "name": {
-        "en": "Station Dashboard Web Check",
-        "zh": "Station Dashboard Web Check"
-      },
-      "summary": {
-        "en": "Run Station Dashboard web TypeScript checks.",
-        "zh": "Run Station Dashboard web TypeScript checks."
       },
       "taxonomyClass": "verification",
       "tier": "ci-cheap",
@@ -9290,7 +9294,7 @@
       "taxonomyClass": "capability",
       "counts": {
         "features": 1,
-        "gates": 2
+        "gates": 1
       }
     },
     {
@@ -9302,8 +9306,8 @@
         "zh": "Station Dashboard Operations"
       },
       "summary": {
-        "en": "Dashboard layout and core pages are included in the typed web bundle.",
-        "zh": "Dashboard layout and core pages are included in the typed web bundle."
+        "en": "The peers.dashboard applet pages are verified by the applet repository's own check, test and parity verifier.",
+        "zh": "The peers.dashboard applet pages are verified by the applet repository's own check, test and parity verifier."
       },
       "taxonomyClass": "capability",
       "platforms": [
@@ -9311,7 +9315,7 @@
       ],
       "releaseState": "active",
       "counts": {
-        "gates": 2
+        "gates": 1
       }
     },
     {
@@ -11876,20 +11880,6 @@
       "domain": "chat"
     },
     {
-      "key": "gate:chat-native-single-station-two-client-e2e",
-      "id": "chat-native-single-station-two-client-e2e",
-      "kind": "gate",
-      "name": {
-        "en": "Chat Native Single Station Two Client E2e",
-        "zh": "Chat Native Single Station Two Client E2e"
-      },
-      "summary": {
-        "en": "Run two isolated embedded-WebDriver Tauri clients on one Station and prove a no-federation Local Direct with bidirectional plaintext, DELIVERED receipt visibility, and Local scope persistence.",
-        "zh": "Run two isolated embedded-WebDriver Tauri clients on one Station and prove a no-federation Local Direct with bidirectional plaintext, DELIVERED receipt visibility, and Local scope persistence."
-      },
-      "taxonomyClass": "verification"
-    },
-    {
       "key": "requirement:requirement.chat.macos-gate-assertion-completeness",
       "id": "requirement.chat.macos-gate-assertion-completeness",
       "kind": "requirement",
@@ -14115,6 +14105,21 @@
   "edges": [
     {
       "from": "domain:chat",
+      "to": "capability:chat-details-panel-boundary",
+      "type": "contains"
+    },
+    {
+      "from": "capability:chat-details-panel-boundary",
+      "to": "feature:chat-details-panel-boundary",
+      "type": "contains"
+    },
+    {
+      "from": "feature:chat-details-panel-boundary",
+      "to": "gate:chat-native-single-station-two-client-e2e",
+      "type": "verifiedBy"
+    },
+    {
+      "from": "domain:chat",
       "to": "capability:chat-proto-service-contract",
       "type": "contains"
     },
@@ -14674,7 +14679,12 @@
       "type": "verifiedBy"
     },
     {
-      "from": "feature:chat-mixed-client-convergence",
+      "from": "capability:chat-mixed-client-convergence",
+      "to": "feature:chat-mixed-client-same-station",
+      "type": "contains"
+    },
+    {
+      "from": "feature:chat-mixed-client-same-station",
       "to": "gate:chat-lifecycle-mixed-client-same-station-e2e",
       "type": "verifiedBy"
     },
@@ -15840,21 +15850,6 @@
     },
     {
       "from": "domain:agent",
-      "to": "capability:agent-atelier-workspace",
-      "type": "contains"
-    },
-    {
-      "from": "capability:agent-atelier-workspace",
-      "to": "feature:agent-atelier-workspace",
-      "type": "contains"
-    },
-    {
-      "from": "feature:agent-atelier-workspace",
-      "to": "gate:agent-atelier-e2e",
-      "type": "verifiedBy"
-    },
-    {
-      "from": "domain:agent",
       "to": "capability:agent-offline-queue-recovery",
       "type": "contains"
     },
@@ -16939,11 +16934,6 @@
       "type": "verifiedBy"
     },
     {
-      "from": "feature:station-dashboard-auth",
-      "to": "gate:station-dashboard-web-check",
-      "type": "verifiedBy"
-    },
-    {
       "from": "domain:station-dashboard",
       "to": "capability:station-dashboard-operator-surface",
       "type": "contains"
@@ -16956,11 +16946,6 @@
     {
       "from": "feature:station-dashboard-operations",
       "to": "gate:station-dashboard-unit",
-      "type": "verifiedBy"
-    },
-    {
-      "from": "feature:station-dashboard-operations",
-      "to": "gate:station-dashboard-web-check",
       "type": "verifiedBy"
     },
     {

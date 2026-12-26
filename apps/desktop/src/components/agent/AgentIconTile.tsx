@@ -1,29 +1,19 @@
-import { theme } from 'antd';
-import {
-  AlertTriangle,
-  Bot,
-  BrainCircuit,
-  Code2,
-  FileText,
-  Search,
-  type LucideIcon,
-} from 'lucide-react';
+import { Bot } from 'lucide-react';
+import { Avatar } from '@peers-touch/ui';
 import type { Agent } from '../../services/desktop_api';
 
 export type AgentIconSource = Partial<Pick<Agent, 'title' | 'name' | 'description' | 'tags' | 'avatar'>>;
 
-export function getAgentIcon(agent?: AgentIconSource | null): LucideIcon {
-  const source = [agent?.title, agent?.name, agent?.description, agent?.tags].join(' ').toLowerCase();
-  if (/risk|review|verify|validate|test|风险|评审|验证|测试/.test(source)) return AlertTriangle;
-  if (/code|build|implement|dev|实现|代码|开发/.test(source)) return Code2;
-  if (/research|search|source|资料|研究|检索/.test(source)) return Search;
-  if (/summary|report|write|doc|总结|报告|文档/.test(source)) return FileText;
-  if (/architect|design|plan|架构|设计|规划/.test(source)) return BrainCircuit;
-  return Bot;
-}
+const IMAGE_AVATAR_RE = /^(data:image\/(?:png|jpeg|webp|gif);base64,|https?:\/\/)/i;
 
-const EMOJI_RE = /^[\p{Emoji_Presentation}\p{Extended_Pictographic}]/u;
-
+/**
+ * Production adapter for the shared identity Avatar — the same primitive,
+ * geometry and initial rule as the user tile and the prototype AgentMark.
+ * Named agents paint their first initial; the canonical avatar may be an
+ * image, an emoji, or a short glyph (e.g. 小派's "P"). An identity-less agent
+ * keeps the neutral Bot mark instead of guessing a letter. Selection and
+ * subtle list density stay caller-owned tone via supported Avatar props.
+ */
 export function AgentIconTile({
   agent,
   size,
@@ -37,41 +27,28 @@ export function AgentIconTile({
   subtle?: boolean;
   onClick?: () => void;
 }) {
-  const { token } = theme.useToken();
-  const emoji = agent?.avatar && EMOJI_RE.test(agent.avatar) ? agent.avatar : null;
-  const image = agent?.avatar && /^(data:image\/(?:png|jpeg|webp|gif);base64,|https?:\/\/)/i.test(agent.avatar)
-    ? agent.avatar
-    : null;
-  const Icon = getAgentIcon(agent);
-  const color = selected ? token.colorPrimary : token.colorTextSecondary;
+  const name = agent?.title?.trim() || agent?.name?.trim() || '';
+  const avatarValue = agent?.avatar?.trim() ?? '';
+  const isImage = Boolean(avatarValue && IMAGE_AVATAR_RE.test(avatarValue));
+  const glyph = avatarValue && !isImage ? avatarValue : undefined;
+  const background = subtle ? 'transparent' : selected ? 'var(--pt-primarySubtle)' : undefined;
 
   return (
-    <span
+    <Avatar
+      name={name}
+      size={size}
+      background={background}
+      data-identity="agent"
       role={onClick ? 'button' : undefined}
+      tabIndex={onClick ? 0 : undefined}
+      aria-label={name || undefined}
       onClick={onClick}
-      style={{
-        width: size,
-        height: size,
-        borderRadius: Math.max(8, Math.round(size * 0.3)),
-        background: selected ? token.colorPrimaryBg : subtle ? 'transparent' : token.colorFillQuaternary,
-        color,
-        display: 'inline-flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        flexShrink: 0,
-        cursor: onClick ? 'pointer' : undefined,
-        fontSize: Math.max(14, Math.round(size * 0.5)),
-        lineHeight: 1,
-        overflow: 'hidden',
-      }}
+      style={{ fontSize: Math.max(10, Math.round(size * 0.42)) }}
+      fallback={!name && !glyph && !isImage
+        ? <Bot size={Math.max(10, Math.round(size * 0.5))} />
+        : undefined}
     >
-      {image ? (
-        <img
-          src={image}
-          alt={agent?.title || agent?.name || ''}
-          style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-        />
-      ) : emoji || <Icon size={Math.max(14, Math.round(size * 0.5))} />}
-    </span>
+      {glyph}
+    </Avatar>
   );
 }

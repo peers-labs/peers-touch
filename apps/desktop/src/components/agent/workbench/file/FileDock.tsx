@@ -3,7 +3,6 @@ import {
   ChevronRight,
   File as FileIcon,
   Folder,
-  FolderOpen,
   RefreshCw,
   ArrowLeft,
   FolderTree,
@@ -14,7 +13,6 @@ import {
   Image as ImageIcon,
   Files,
 } from 'lucide-react';
-import { theme } from 'antd';
 import { useTranslation } from 'react-i18next';
 
 import { useWorkbenchTabsStore } from '../../../../store/workbenchTabs';
@@ -34,33 +32,20 @@ import {
 } from './conversationFiles';
 import { openTurnArtifact } from '../../../messages/TurnArtifactBar';
 import { MessageArtifactPreviewDialog } from '../../../messages/MessageArtifactPreviewDialog';
-import { ScrollArea } from '@peers-touch/ui';
+import { Icon, ScrollArea, Tag, Tree, type TreeNode } from '@peers-touch/ui';
 
 const EMPTY_TURN_ARTIFACTS: readonly ChatFileArtifact[] = [];
 
-function statusColor(status: string, token: ReturnType<typeof theme.useToken>['token']): string {
-  if (status === '??' || status === 'A') return token.colorSuccess;
-  if (status === 'M') return token.colorWarning;
-  if (status === 'D') return token.colorError;
-  if (status.startsWith('R') || status.startsWith('C')) return token.colorInfo;
-  return token.colorTextTertiary;
+function changeTone(status: string) {
+  if (status === '??' || status === 'A') return 'success';
+  if (status === 'M') return 'warning';
+  if (status === 'D') return 'danger';
+  if (status.startsWith('R') || status.startsWith('C')) return 'info';
+  return 'neutral';
 }
 
-function ChangeBadge({ status, token }: { status: string; token: ReturnType<typeof theme.useToken>['token'] }) {
-  return (
-    <span
-      style={{
-        width: 26,
-        flexShrink: 0,
-        fontFamily: 'monospace',
-        fontSize: 11,
-        fontWeight: 600,
-        color: statusColor(status, token),
-      }}
-    >
-      {status || '·'}
-    </span>
-  );
+function ChangeBadge({ status }: { status: string }) {
+  return <Tag tone={changeTone(status)}>{status || '·'}</Tag>;
 }
 
 // Aggregate git status of all changed files *inside* a directory (any depth).
@@ -79,125 +64,48 @@ function directoryChangeSummary(
   };
 }
 
-function TreeRow({
-  entry,
-  depth,
-  token,
-  onOpenFile,
-}: {
-  entry: AgentWorkspaceEntry;
-  depth: number;
-  token: ReturnType<typeof theme.useToken>['token'];
-  onOpenFile: (path: string) => void;
-}) {
-  const expanded = useWorkspaceFsStore((s) => s.expanded.includes(entry.relativePath));
-  const children = useWorkspaceFsStore((s) => s.dirsByPath[entry.relativePath]);
-  const loadingChildren = useWorkspaceFsStore((s) => s.loadingDirs[entry.relativePath]);
+function WorkspaceFileTree({ onOpenFile }: { onOpenFile: (path: string) => void }) {
+  const { t } = useTranslation('chat');
+  const dirsByPath = useWorkspaceFsStore((s) => s.dirsByPath);
+  const loadingDirs = useWorkspaceFsStore((s) => s.loadingDirs);
+  const expanded = useWorkspaceFsStore((s) => s.expanded);
   const changes = useWorkspaceFsStore((s) => s.changes);
   const toggleDir = useWorkspaceFsStore((s) => s.toggleDir);
-  const status = changeStatusOf(changes, entry.relativePath);
-  const dirSummary = entry.isDir ? directoryChangeSummary(changes, entry.relativePath) : null;
-  const dirColor = dirSummary
-    ? (dirSummary.kind === 'untracked' ? token.colorSuccess : token.colorWarning)
-    : token.colorText;
-  const folderIconColor = dirSummary
-    ? (dirSummary.kind === 'untracked' ? token.colorSuccess : token.colorWarning)
-    : token.colorTextSecondary;
+  const expandedPaths = useMemo(() => new Set(expanded), [expanded]);
+  const toNode = (entry: AgentWorkspaceEntry): TreeNode => {
+    const path = entry.relativePath;
+    const isOpen = expandedPaths.has(path);
+    const children = dirsByPath[path];
+    const summary = entry.isDir ? directoryChangeSummary(changes, path) : null;
+    const status = entry.isDir ? '' : changeStatusOf(changes, path);
+    const loading = isOpen && loadingDirs[path] && !children;
+    return {
+      id: path,
+      label: entry.name,
+      expandable: entry.isDir,
+      icon: <Icon iconId={entry.isDir ? (isOpen ? 'folder-open' : 'folder') : 'file-text'} size={14} />,
+      trailing: (loading || summary || status) ? (
+        <>
+          {loading && <Tag role="status">{t('chat.workbench.file.loading')}</Tag>}
+          {summary && <Tag tone={summary.kind === 'untracked' ? 'success' : 'warning'}
+            data-pt-workspace-dir-change-count={path}>{summary.count}</Tag>}
+          {status && <ChangeBadge status={status} />}
+        </>
+      ) : undefined,
+      children: entry.isDir && isOpen ? children?.map(toNode) : undefined,
+    };
+  };
 
   return (
-    <div>
-      <button
-        type="button"
-        data-pt-workspace-tree-item={entry.relativePath}
-        data-pt-workspace-tree-dir={entry.isDir ? 'true' : 'false'}
-        onClick={() => (entry.isDir ? void toggleDir(entry.relativePath) : onOpenFile(entry.relativePath))}
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: 4,
-          width: '100%',
-          border: 'none',
-          background: 'transparent',
-          borderRadius: 6,
-          padding: '3px 6px 3px 4px',
-          paddingLeft: 4 + depth * 14,
-          cursor: 'pointer',
-          color: token.colorText,
-          textAlign: 'left',
-          fontSize: 12,
-          lineHeight: 1.4,
-        }}
-        onMouseEnter={(event) => {
-          event.currentTarget.style.background = token.colorFillQuaternary;
-        }}
-        onMouseLeave={(event) => {
-          event.currentTarget.style.background = 'transparent';
-        }}
-      >
-        <span
-          style={{
-            width: 14,
-            flexShrink: 0,
-            display: 'inline-flex',
-            justifyContent: 'center',
-            color: token.colorTextTertiary,
-            transform: expanded ? 'rotate(90deg)' : 'none',
-            transition: 'transform 100ms',
-          }}
-        >
-          {entry.isDir ? <ChevronRight size={12} /> : null}
-        </span>
-        <span style={{ width: 16, flexShrink: 0, display: 'inline-flex', color: entry.isDir ? folderIconColor : token.colorTextSecondary }}>
-          {entry.isDir
-            ? (expanded ? <FolderOpen size={14} /> : <Folder size={14} />)
-            : <FileIcon size={14} />}
-        </span>
-        <span
-          style={{
-            flex: 1,
-            minWidth: 0,
-            overflow: 'hidden',
-            textOverflow: 'ellipsis',
-            whiteSpace: 'nowrap',
-            color: dirColor,
-            fontWeight: dirSummary ? 500 : 400,
-          }}
-        >
-          {entry.name}
-        </span>
-        {entry.isDir && dirSummary && (
-          <span
-            data-pt-workspace-dir-change-count={entry.relativePath}
-            style={{
-              flexShrink: 0,
-              minWidth: 18,
-              padding: '0 5px',
-              borderRadius: 9,
-              fontSize: 10,
-              lineHeight: '15px',
-              fontWeight: 600,
-              color: dirSummary.kind === 'untracked' ? token.colorSuccess : token.colorWarning,
-              background: dirSummary.kind === 'untracked' ? token.colorSuccessBg : token.colorWarningBg,
-            }}
-          >
-            {dirSummary.count}
-          </span>
-        )}
-        {!entry.isDir && status && <ChangeBadge status={status} token={token} />}
-      </button>
-      {entry.isDir && expanded && (
-        <div data-pt-workspace-tree-children={entry.relativePath}>
-          {loadingChildren && !children && (
-            <div style={{ paddingLeft: 4 + (depth + 1) * 14, fontSize: 11, color: token.colorTextQuaternary }}>
-              …
-            </div>
-          )}
-          {(children ?? []).map((child) => (
-            <TreeRow key={child.relativePath} entry={child} depth={depth + 1} token={token} onOpenFile={onOpenFile} />
-          ))}
-        </div>
-      )}
-    </div>
+    <Tree
+      data-pt-workspace-tree
+      label={t('chat.workbench.file.viewTree')}
+      nodes={(dirsByPath[ROOT_DIR_KEY] ?? []).map(toNode)}
+      expanded={expanded}
+      expandOnActivate
+      onExpandedChange={(_, path) => void toggleDir(path)}
+      onSelect={onOpenFile}
+    />
   );
 }
 
@@ -257,7 +165,6 @@ function ConversationFileRow({
 }
 
 export function FileDock() {
-  const { token } = theme.useToken();
   const { t } = useTranslation('chat');
   const active = useWorkbenchTabsStore((s) => s.active === 'file');
 
@@ -352,7 +259,7 @@ export function FileDock() {
             alignItems: 'center',
             gap: 6,
             padding: '6px 8px',
-            borderBottom: `1px solid ${token.colorBorderSecondary}`,
+            borderBottom: '1px solid var(--pt-border)',
           }}
         >
           <button
@@ -366,7 +273,7 @@ export function FileDock() {
               width: 26,
               height: 26,
               borderRadius: 6,
-              color: token.colorTextSecondary,
+              color: 'var(--pt-secondary)',
               cursor: 'pointer',
               display: 'inline-flex',
               alignItems: 'center',
@@ -391,7 +298,7 @@ export function FileDock() {
         </div>
         <ScrollArea scrollbarVisibility="activity" style={{ flex: 1, minHeight: 0 }}>
           {opened.binary ? (
-            <div style={{ padding: 24, fontSize: 12, color: token.colorTextTertiary }}>
+            <div style={{ padding: 24, fontSize: 12, color: 'var(--pt-muted)' }}>
               {t('chat.workbench.file.binary')}
             </div>
           ) : (
@@ -415,10 +322,10 @@ export function FileDock() {
           alignItems: 'center',
           gap: 6,
           padding: '6px 10px',
-          borderBottom: `1px solid ${token.colorBorderSecondary}`,
+          borderBottom: '1px solid var(--pt-border)',
         }}
       >
-        <Folder size={14} color={token.colorTextSecondary} />
+        <Folder size={14} color="var(--pt-secondary)" />
         <span style={{ flex: 1, minWidth: 0, fontSize: 12, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
           {rootName || 'workspace'}
         </span>
@@ -434,7 +341,7 @@ export function FileDock() {
             width: 26,
             height: 26,
             borderRadius: 6,
-            color: token.colorTextSecondary,
+            color: 'var(--pt-secondary)',
             cursor: 'pointer',
             display: 'inline-flex',
             alignItems: 'center',
@@ -456,7 +363,7 @@ export function FileDock() {
           display: 'flex',
           padding: '4px 6px 0',
           gap: 2,
-          borderBottom: `1px solid ${token.colorBorderSecondary}`,
+          borderBottom: '1px solid var(--pt-border)',
         }}
       >
         {([
@@ -479,7 +386,7 @@ export function FileDock() {
                 justifyContent: 'center',
                 gap: 5,
                 border: 'none',
-                borderBottom: selected ? `2px solid ${token.colorPrimary}` : '2px solid transparent',
+                borderBottom: selected ? '2px solid var(--pt-primary)' : '2px solid transparent',
                 marginBottom: -1,
                 background: 'transparent',
                 padding: '6px 8px',
@@ -487,7 +394,7 @@ export function FileDock() {
                 cursor: 'pointer',
                 fontSize: 12,
                 fontWeight: selected ? 600 : 400,
-                color: selected ? token.colorText : token.colorTextSecondary,
+                color: selected ? 'var(--pt-text)' : 'var(--pt-secondary)',
               }}
             >
               {sub.icon}
@@ -501,8 +408,8 @@ export function FileDock() {
                     fontSize: 10,
                     lineHeight: '16px',
                     fontWeight: 600,
-                    color: selected ? token.colorPrimary : token.colorTextTertiary,
-                    background: token.colorFillSecondary,
+                    color: selected ? 'var(--pt-primary)' : 'var(--pt-muted)',
+                    background: 'var(--pt-subtle)',
                   }}
                 >
                   {changes.length}
@@ -536,7 +443,7 @@ export function FileDock() {
         )}
 
         {loading && !rootEntries && (
-          <div style={{ padding: 16, fontSize: 12, color: token.colorTextTertiary }}>
+          <div style={{ padding: 16, fontSize: 12, color: 'var(--pt-muted)' }}>
             {t('chat.workbench.file.loading')}
           </div>
         )}
@@ -544,7 +451,7 @@ export function FileDock() {
         {view === 'changes' && (
           <div data-pt-workspace-file-changes>
             {changes.length === 0 ? (
-              <div style={{ padding: 16, fontSize: 12, color: token.colorTextTertiary }}>
+              <div style={{ padding: 16, fontSize: 12, color: 'var(--pt-muted)' }}>
                 {t('chat.workbench.file.noChanges')}
               </div>
             ) : (
@@ -568,13 +475,13 @@ export function FileDock() {
                     textAlign: 'left',
                   }}
                   onMouseEnter={(event) => {
-                    event.currentTarget.style.background = token.colorFillQuaternary;
+                    event.currentTarget.style.background = 'var(--pt-subtle)';
                   }}
                   onMouseLeave={(event) => {
                     event.currentTarget.style.background = 'transparent';
                   }}
                 >
-                  <ChangeBadge status={change.status.trim()} token={token} />
+                  <ChangeBadge status={change.status.trim()} />
                   <span
                     style={{
                       flex: 1,
@@ -583,7 +490,7 @@ export function FileDock() {
                       overflow: 'hidden',
                       textOverflow: 'ellipsis',
                       whiteSpace: 'nowrap',
-                      color: token.colorText,
+                      color: 'var(--pt-text)',
                     }}
                   >
                     {change.path}
@@ -596,11 +503,7 @@ export function FileDock() {
 
         {view === 'tree' && (
           <>
-            <div data-pt-workspace-tree>
-              {(rootEntries ?? []).map((entry) => (
-                <TreeRow key={entry.relativePath} entry={entry} depth={0} token={token} onOpenFile={(path) => void openFile(path)} />
-              ))}
-            </div>
+            <WorkspaceFileTree onOpenFile={(path) => void openFile(path)} />
             {!rootEntries && errorKind === 'remoteSandbox' && (
               <div className="sc-file-dock-note" data-pt-workspace-file-remote>
                 {t('chat.workbench.file.remoteSandbox')}
@@ -612,7 +515,7 @@ export function FileDock() {
               </div>
             )}
             {loaded && !loading && !errorKind && rootEntries && rootEntries.length === 0 && (
-              <div style={{ padding: 16, fontSize: 12, color: token.colorTextTertiary }}>
+              <div style={{ padding: 16, fontSize: 12, color: 'var(--pt-muted)' }}>
                 {t('chat.workbench.file.empty')}
               </div>
             )}

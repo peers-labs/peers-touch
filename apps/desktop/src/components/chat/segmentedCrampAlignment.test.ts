@@ -29,8 +29,14 @@ const prototypeRailSource = readFileSync(
   new URL('../../../../../packages/prototypes/shared/ui-system/chat/ChatRail.tsx', import.meta.url),
   'utf8',
 );
-const prototypeChatStyles = readFileSync(
-  new URL('../../../../../packages/prototypes/shared/ui-system/chat/chat.css', import.meta.url),
+// Every module rail is unified onto ModuleGantry; the flex-spring wrapper is
+// the composite-owned `.pt-catalog-rail-tabs`.
+const catalogHeaderSource = readFileSync(
+  new URL('../../../../../packages/ui/composite/src/frame/ModuleGantry.tsx', import.meta.url),
+  'utf8',
+);
+const catalogHeaderStyles = readFileSync(
+  new URL('../../../../../packages/ui/composite/src/frame/module-gantry.css', import.meta.url),
   'utf8',
 );
 
@@ -96,16 +102,19 @@ describe('Segmented icon-only cramp behavior (shared base component)', () => {
     expect(iconOnlyHostRule).toContain('width:max-content');
   });
 
-  it('keeps the flex spring on a wrapper div, not on the Segmented host (prototype parity)', () => {
-    // Root-cause contract: the north-star ChatRail splits two roles into two
-    // nodes — .sk-rail-tabs is the flex spring that anchors search/new to the
-    // right, and the Segmented inside is a pure tile control. Promoting both
-    // onto one host made icon-only either stretch a dead pill or drag the
-    // action tiles left. Production must keep the same split.
-    expect(prototypeRailSource).toMatch(/<div className="sk-rail-tabs">/);
-    expect(prototypeChatStyles).toMatch(/\.sk-rail-tabs\s*\{\s*flex: 1 1 auto; min-width: 0;\s*\}/);
-    expect(railSource).toMatch(/<div className="sc-rail-tabs">/);
-    expect(chatStyles).toMatch(/\.sc-rail-tabs\s*\{\s*flex: 1 1 auto; min-width: 0;\s*\}/);
+  it('keeps the flex spring on a wrapper div owned by ModuleGantry, not on the Segmented host', () => {
+    // Root-cause contract: the rail splits two roles into two nodes — the
+    // tabs wrapper is the flex spring that anchors search/new to the right,
+    // and the Segmented inside is a pure tile control. Both the prototype
+    // ChatRail and the production ChatSessionList get that split from the
+    // shared ModuleGantry (`.pt-catalog-rail-tabs`). Promoting both roles onto
+    // one host made icon-only stretch a dead pill or drag the action tiles.
+    expect(prototypeRailSource).toContain('ModuleGantry');
+    expect(railSource).toContain('ModuleGantry');
+    expect(catalogHeaderSource).toMatch(/<div className="pt-catalog-rail-tabs">/);
+    expect(catalogHeaderStyles).toMatch(
+      /\.pt-catalog-rail-tabs\s*\{\s*flex: 1 1 auto;\s*min-width: 0;\s*\}/,
+    );
     // The control itself must not carry the spring: only the wrapper absorbs
     // the free space, so the icon island can hug content without moving the
     // right-side actions.
@@ -179,7 +188,9 @@ describe('Segmented icon-only cramp behavior (shared base component)', () => {
       northstarStyles.indexOf('.sc-settings__body'),
     );
     expect(settingsBlock).toMatch(/\.sc-settings\s*\{[^}]*\bmin-width\s*:\s*0/);
-    expect(settingsBlock).toMatch(/\.sc-settings__subbar\s*\{[^}]*\bmin-width\s*:\s*0/);
+    // The subbar box is the canonical ModuleGantry/SubBar `.pt-subbar` owner;
+    // the page hook class no longer re-declares its min-width.
+    expect(uiStyles).toMatch(/\.pt-subbar\s*\{[^}]*\bmin-width\s*:\s*0/);
     // flex:0 0 auto refused to yield; the island must be allowed to shrink.
     expect(settingsBlock).not.toMatch(/\.sc-settings__groups\s*\{[^}]*flex\s*:\s*0\s+0\s+auto/);
     expect(settingsBlock).toMatch(/\.sc-settings__groups\s*\{[^}]*\bmin-width\s*:\s*0/);

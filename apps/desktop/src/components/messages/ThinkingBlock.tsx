@@ -1,14 +1,7 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Text } from '@peers-touch/ui';
 
-const STREAMING_PHRASE_KEYS = [
-  'chat.tray.phrase.connecting',
-  'chat.tray.phrase.thinking',
-  'chat.tray.phrase.crunching',
-  'chat.tray.phrase.drafting',
-  'chat.tray.phrase.polishing',
-] as const;
+import { ThinkingView } from '@peers-touch/ui-composite';
 
 function formatElapsed(ms: number): string {
   const totalSeconds = Math.floor(ms / 1000);
@@ -17,22 +10,25 @@ function formatElapsed(ms: number): string {
   return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
 }
 
-interface ThinkingIndicatorProps {
-  // Operation run state of the owning turn. The running indicator is the only
-  // progress surface for the current turn: no detached composer-adjacent tray
-  // exists, so stage phrase and elapsed time live inside the assistant row.
+export interface TurnThinkingProps {
+  /** Raw streamed reasoning text (used for the live latest line / full trace). */
+  thinking?: string | null;
+  /** False while the turn is actively streaming reasoning. */
+  done?: boolean;
+  /** Operation run state; reconnecting states swap the live label. */
   runState?: string;
   startedAt?: number | null;
 }
 
 /**
- * In-turn running indicator (pulsing dots, stage phrase, elapsed timer) shown
- * while the assistant owns an active turn, including after partial output.
+ * Desktop host adapter for the promoted shared ThinkingView. It owns the
+ * host-specific live clock and reconnect wording; the visual structure (spinner
+ * + latest line while live, single disclosure when done) is the shared
+ * prototype promotion, so there is no second thinking rendering.
  */
-export function ThinkingIndicator({ runState, startedAt }: ThinkingIndicatorProps) {
+export function TurnThinking({ thinking, done = false, runState, startedAt }: TurnThinkingProps) {
   const { t } = useTranslation('chat');
   const [now, setNow] = useState(() => Date.now());
-  const [phraseIndex, setPhraseIndex] = useState(0);
 
   const isReconnecting = runState === 'reconciling'
     || runState === 'connection_lost'
@@ -41,36 +37,27 @@ export function ThinkingIndicator({ runState, startedAt }: ThinkingIndicatorProp
     || runState === 'recovery_failed';
 
   useEffect(() => {
+    if (done || !startedAt) return undefined;
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
-    const phraseTimer = isReconnecting
-      ? undefined
-      : window.setInterval(() => setPhraseIndex((prev) => prev + 1), 4000);
-    return () => {
-      window.clearInterval(timer);
-      if (phraseTimer) window.clearInterval(phraseTimer);
-    };
-  }, [isReconnecting]);
+    return () => window.clearInterval(timer);
+  }, [done, startedAt]);
 
-  const phrase = isReconnecting
-    ? t('chat.tray.reconciling')
-    : t(STREAMING_PHRASE_KEYS[phraseIndex % STREAMING_PHRASE_KEYS.length]);
-  const elapsed = useMemo(() => {
-    if (!startedAt) return null;
-    return formatElapsed(Math.max(0, now - startedAt));
-  }, [now, startedAt]);
+  const elapsed = startedAt && !done
+    ? formatElapsed(Math.max(0, now - startedAt))
+    : null;
+
+  // Completed turns without any reasoning text have nothing to disclose.
+  if (done && !thinking) return null;
 
   return (
-    <div
-      className="sc-thinking-indicator"
-      data-reconnecting={isReconnecting ? 'true' : undefined}
-    >
-      <span className="sc-thinking-indicator__dot" style={{ animationDelay: '0s' }} />
-      <span className="sc-thinking-indicator__dot" style={{ animationDelay: '0.2s' }} />
-      <span className="sc-thinking-indicator__dot" style={{ animationDelay: '0.4s' }} />
-      <Text tone="secondary" shimmer={!isReconnecting} className="sc-thinking-indicator__phrase">{phrase}</Text>
-      {elapsed && (
-        <span className="sc-thinking-indicator__elapsed">{elapsed}</span>
-      )}
-    </div>
+    <ThinkingView
+      thinking={thinking}
+      done={done}
+      liveLabel={isReconnecting ? t('chat.tray.reconciling') : t('chat.thinking.title')}
+      thinkingLabel={t('chat.message.thinking.title')}
+      trailing={elapsed
+        ? <span className="sc-turn-thinking__elapsed" aria-hidden>{elapsed}</span>
+        : undefined}
+    />
   );
 }

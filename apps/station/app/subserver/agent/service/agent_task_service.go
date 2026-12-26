@@ -211,7 +211,10 @@ func (s *AgentTaskService) CreateTask(ctx context.Context, ownerActorID, title, 
 	return row, nil
 }
 
-func (s *AgentTaskService) ListTasks(ctx context.Context, ownerActorID, agentID string) ([]*persistence.AgentTask, error) {
+// ListTasks returns the owner's tasks. An empty agentID means every owned
+// agent. Archived tasks are excluded unless includeArchived is set (the
+// archive manager needs the soft-hidden set).
+func (s *AgentTaskService) ListTasks(ctx context.Context, ownerActorID, agentID string, includeArchived bool) ([]*persistence.AgentTask, error) {
 	db, err := s.getDB(ctx)
 	if err != nil {
 		return nil, err
@@ -219,6 +222,9 @@ func (s *AgentTaskService) ListTasks(ctx context.Context, ownerActorID, agentID 
 	query := db.WithContext(ctx).Where("owner_actor_id = ?", ownerActorID)
 	if strings.TrimSpace(agentID) != "" {
 		query = query.Where("agent_id = ?", agentID)
+	}
+	if !includeArchived {
+		query = query.Where("archived_at IS NULL")
 	}
 	var rows []persistence.AgentTask
 	if err := query.Order("created_at DESC").Find(&rows).Error; err != nil {
@@ -229,6 +235,59 @@ func (s *AgentTaskService) ListTasks(ctx context.Context, ownerActorID, agentID 
 		out[i] = &rows[i]
 	}
 	return out, nil
+}
+
+// ArchiveTask soft-hides a task from the active rail without changing its
+// execution status. Archiving an already-archived task is idempotent.
+func (s *AgentTaskService) ArchiveTask(ctx context.Context, ownerActorID, id string) (*persistence.AgentTask, error) {
+	db, err := s.getDB(ctx)
+	if err != nil {
+		return nil, err
+	}
+	id = strings.TrimSpace(id)
+	if id == "" {
+		return nil, errcode.New(errcode.AgentInvalidRequest, http.StatusBadRequest, "id is required", nil)
+	}
+	row, err := s.loadOwned(ctx, db, ownerActorID, id)
+	if err != nil {
+		return nil, err
+	}
+	if row.ArchivedAt == nil {
+		now := time.Now().UTC()
+		if err := db.WithContext(ctx).Model(row).Updates(map[string]interface{}{
+			"archived_at": &now,
+			"updated_at":  now,
+		}).Error; err != nil {
+			return nil, errcode.New(errcode.AgentInternal, http.StatusInternalServerError, "failed to archive task", err)
+		}
+	}
+	return s.loadOwned(ctx, db, ownerActorID, id)
+}
+
+// RestoreTask clears the soft-delete marker so the task re-enters the active
+// rail. Restoring an active task is idempotent.
+func (s *AgentTaskService) RestoreTask(ctx context.Context, ownerActorID, id string) (*persistence.AgentTask, error) {
+	db, err := s.getDB(ctx)
+	if err != nil {
+		return nil, err
+	}
+	id = strings.TrimSpace(id)
+	if id == "" {
+		return nil, errcode.New(errcode.AgentInvalidRequest, http.StatusBadRequest, "id is required", nil)
+	}
+	row, err := s.loadOwned(ctx, db, ownerActorID, id)
+	if err != nil {
+		return nil, err
+	}
+	if row.ArchivedAt != nil {
+		if err := db.WithContext(ctx).Model(row).Updates(map[string]interface{}{
+			"archived_at": nil,
+			"updated_at":  time.Now().UTC(),
+		}).Error; err != nil {
+			return nil, errcode.New(errcode.AgentInternal, http.StatusInternalServerError, "failed to restore task", err)
+		}
+	}
+	return s.loadOwned(ctx, db, ownerActorID, id)
 }
 
 func (s *AgentTaskService) loadOwned(ctx context.Context, db *gorm.DB, ownerActorID, id string) (*persistence.AgentTask, error) {

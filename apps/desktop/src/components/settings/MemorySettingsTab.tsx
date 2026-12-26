@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, Button, Icon, Spin, Tag, Text, Tooltip } from '@peers-touch/ui';
+import { Alert, Button, Icon, LoadingLine, Tag, Text, Tooltip } from '@peers-touch/ui';
 import { RefreshCw, Zap } from 'lucide-react';
 import { api } from '../../services/desktop_api';
 import {
@@ -68,7 +68,7 @@ export function MemorySettingsTab() {
   if (loading) {
     return (
       <SettingsContainer tier="standard">
-        <div className="sc-memory-loading"><Spin /></div>
+        <LoadingLine />
       </SettingsContainer>
     );
   }

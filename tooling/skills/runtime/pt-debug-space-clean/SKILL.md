@@ -176,8 +176,8 @@ original build lock through deletion; never remove a live `.cargo-lock`.
 - Never delete Acceptance evidence without an owner retention manifest.
 - Never delete `.local` wholesale, workspace bindings, secrets, unrelated
   databases, Docker volumes or TRAE product state. Development/test data reset
-  uses the exact reviewed non-stable Profile capability and canonical reset
-  owner; an existing grant requires no renewed prompt.
+  uses the exact reviewed Profile capability and canonical reset owner; an
+  existing grant requires no renewed prompt.
 - Global Go, Cargo, pnpm, Xcode, and simulator caches are report-only unless a
   dedicated owner-specific cleanup rule authorizes them.
 
@@ -221,4 +221,5 @@ Never:
 - claim candidate bytes equal actual reclaimed bytes;
 - delete files merely because they are old.
 - stop authorized development to ask again for current-worktree compilation
-  cache cleanup or exact-scope non-stable development data reset.
+  cache cleanup or exact-scope reviewed-Profile data reset already granted by
+  the binding capability and lease.

@@ -12,7 +12,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file domain/agent/agent_config.proto.
  */
 export const file_domain_agent_agent_config: GenFile = /*@__PURE__*/
-  fileDesc("Ch9kb21haW4vYWdlbnQvYWdlbnRfY29uZmlnLnByb3RvEhpwZWVyc190b3VjaC5tb2RlbC5hZ2VudC52MSI5ChBIaWRlTW9kZWxSZXF1ZXN0EhMKC3Byb3ZpZGVyX2lkGAEgASgJEhAKCG1vZGVsX2lkGAIgASgJIh8KEUhpZGVNb2RlbFJlc3BvbnNlEgoKAm9rGAEgASgIIi0KFkdldEhpZGRlbk1vZGVsc1JlcXVlc3QSEwoLcHJvdmlkZXJfaWQYASABKAkiMAoXR2V0SGlkZGVuTW9kZWxzUmVzcG9uc2USFQoNaGlkZGVuX21vZGVscxgBIAMoCSKZAgohU3VibWl0VG9vbEFwcHJvdmFsRGVjaXNpb25SZXF1ZXN0EhMKC2FwcHJvdmFsX2lkGAEgASgJEhQKDHRvb2xfY2FsbF9pZBgCIAEoCRITCgtkZWNpc2lvbl9pZBgDIAEoCRIZChFleHBlY3RlZF9yZXZpc2lvbhgEIAEoBBIQCghhcHByb3ZlZBgFIAEoCBIXCg9pZGVtcG90ZW5jeV9rZXkYBiABKAkSFAoMcGF5bG9hZF9oYXNoGAcgASgJEg4KBmFuc3dlchgIIAEoCRJICghyZWNvdmVyeRgJIAEoCzI2LnBlZXJzX3RvdWNoLm1vZGVsLmFnZW50LnYxLlRvb2xBcHByb3ZhbFJlY292ZXJ5SW50ZW50IogBChpUb29sQXBwcm92YWxSZWNvdmVyeUludGVudBIXCg9jb252ZXJzYXRpb25faWQYASABKAkSDwoHdHVybl9pZBgCIAEoCRIZChFzb3VyY2VfYXR0ZW1wdF9pZBgDIAEoCRIlCh1leHBlY3RlZF9jb252ZXJzYXRpb25fdmVyc2lvbhgEIAEoBCLHAQojVG9vbEFwcHJvdmFsUmVjb3ZlcnlBY2tub3dsZWRnZW1lbnQSFwoPY29udmVyc2F0aW9uX2lkGAEgASgJEg8KB3R1cm5faWQYAiABKAkSGQoRc291cmNlX2F0dGVtcHRfaWQYAyABKAkSEgoKYXR0ZW1wdF9pZBgEIAEoCRIXCg9jb250aW51YXRpb25faWQYBSABKAkSHAoUY29udmVyc2F0aW9uX3ZlcnNpb24YBiABKAQSEAoIYWdlbnRfaWQYByABKAkitQMKIlN1Ym1pdFRvb2xBcHByb3ZhbERlY2lzaW9uUmVzcG9uc2USEAoIYWNjZXB0ZWQYASABKAgSGQoRZGVjaXNpb25fcmV2aXNpb24YAiABKAQSEwoLYXBwcm92YWxfaWQYAyABKAkSFAoMdG9vbF9jYWxsX2lkGAQgASgJEhMKC2RlY2lzaW9uX2lkGAUgASgJEhAKCGFwcHJvdmVkGAYgASgIEhcKD2lkZW1wb3RlbmN5X2tleRgHIAEoCRIUCgxwYXlsb2FkX2hhc2gYCCABKAkSTQoKZXJyb3JfY29kZRgJIAEoDjI5LnBlZXJzX3RvdWNoLm1vZGVsLmFnZW50LnYxLlRvb2xBcHByb3ZhbERlY2lzaW9uRXJyb3JDb2RlEj8KDW91dGNvbWVfZXJyb3IYCiABKAsyKC5wZWVyc190b3VjaC5tb2RlbC5hZ2VudC52MS5FcnJvclBheWxvYWQSUQoIcmVjb3ZlcnkYCyABKAsyPy5wZWVyc190b3VjaC5tb2RlbC5hZ2VudC52MS5Ub29sQXBwcm92YWxSZWNvdmVyeUFja25vd2xlZGdlbWVudCqdAwodVG9vbEFwcHJvdmFsRGVjaXNpb25FcnJvckNvZGUSMQotVE9PTF9BUFBST1ZBTF9ERUNJU0lPTl9FUlJPUl9DT0RFX1VOU1BFQ0lGSUVEEAASNAowVE9PTF9BUFBST1ZBTF9ERUNJU0lPTl9FUlJPUl9DT0RFX1NUQUxFX1JFVklTSU9OEAESOgo2VE9PTF9BUFBST1ZBTF9ERUNJU0lPTl9FUlJPUl9DT0RFX0lERU1QT1RFTkNZX0NPTkZMSUNUEAISLQopVE9PTF9BUFBST1ZBTF9ERUNJU0lPTl9FUlJPUl9DT0RFX0VYUElSRUQQAxIvCitUT09MX0FQUFJPVkFMX0RFQ0lTSU9OX0VSUk9SX0NPREVfTk9UX0ZPVU5EEAQSOgo2VE9PTF9BUFBST1ZBTF9ERUNJU0lPTl9FUlJPUl9DT0RFX0VYRUNVVE9SX1VOQVZBSUxBQkxFEAUSOwo3VE9PTF9BUFBST1ZBTF9ERUNJU0lPTl9FUlJPUl9DT0RFX0NPTk5FQ1RPUl9VTkFWQUlMQUJMRRAGQktaSWdpdGh1Yi5jb20vcGVlcnMtbGFicy9wZWVycy10b3VjaC9zdGF0aW9uL2FwcC9zdWJzZXJ2ZXIvYWdlbnQvbW9kZWw7bW9kZWxiBnByb3RvMw", [file_domain_agent_turn_stream]);
+  fileDesc("Ch9kb21haW4vYWdlbnQvYWdlbnRfY29uZmlnLnByb3RvEhpwZWVyc190b3VjaC5tb2RlbC5hZ2VudC52MSI5ChBIaWRlTW9kZWxSZXF1ZXN0EhMKC3Byb3ZpZGVyX2lkGAEgASgJEhAKCG1vZGVsX2lkGAIgASgJIh8KEUhpZGVNb2RlbFJlc3BvbnNlEgoKAm9rGAEgASgIIi0KFkdldEhpZGRlbk1vZGVsc1JlcXVlc3QSEwoLcHJvdmlkZXJfaWQYASABKAkiMAoXR2V0SGlkZGVuTW9kZWxzUmVzcG9uc2USFQoNaGlkZGVuX21vZGVscxgBIAMoCSKuAgohU3VibWl0VG9vbEFwcHJvdmFsRGVjaXNpb25SZXF1ZXN0EhMKC2FwcHJvdmFsX2lkGAEgASgJEhQKDHRvb2xfY2FsbF9pZBgCIAEoCRITCgtkZWNpc2lvbl9pZBgDIAEoCRIZChFleHBlY3RlZF9yZXZpc2lvbhgEIAEoBBIQCghhcHByb3ZlZBgFIAEoCBIXCg9pZGVtcG90ZW5jeV9rZXkYBiABKAkSFAoMcGF5bG9hZF9oYXNoGAcgASgJEg4KBmFuc3dlchgIIAEoCRJICghyZWNvdmVyeRgJIAEoCzI2LnBlZXJzX3RvdWNoLm1vZGVsLmFnZW50LnYxLlRvb2xBcHByb3ZhbFJlY292ZXJ5SW50ZW50EhMKC2dyYW50X3Njb3BlGAogASgJIogBChpUb29sQXBwcm92YWxSZWNvdmVyeUludGVudBIXCg9jb252ZXJzYXRpb25faWQYASABKAkSDwoHdHVybl9pZBgCIAEoCRIZChFzb3VyY2VfYXR0ZW1wdF9pZBgDIAEoCRIlCh1leHBlY3RlZF9jb252ZXJzYXRpb25fdmVyc2lvbhgEIAEoBCLHAQojVG9vbEFwcHJvdmFsUmVjb3ZlcnlBY2tub3dsZWRnZW1lbnQSFwoPY29udmVyc2F0aW9uX2lkGAEgASgJEg8KB3R1cm5faWQYAiABKAkSGQoRc291cmNlX2F0dGVtcHRfaWQYAyABKAkSEgoKYXR0ZW1wdF9pZBgEIAEoCRIXCg9jb250aW51YXRpb25faWQYBSABKAkSHAoUY29udmVyc2F0aW9uX3ZlcnNpb24YBiABKAQSEAoIYWdlbnRfaWQYByABKAkitQMKIlN1Ym1pdFRvb2xBcHByb3ZhbERlY2lzaW9uUmVzcG9uc2USEAoIYWNjZXB0ZWQYASABKAgSGQoRZGVjaXNpb25fcmV2aXNpb24YAiABKAQSEwoLYXBwcm92YWxfaWQYAyABKAkSFAoMdG9vbF9jYWxsX2lkGAQgASgJEhMKC2RlY2lzaW9uX2lkGAUgASgJEhAKCGFwcHJvdmVkGAYgASgIEhcKD2lkZW1wb3RlbmN5X2tleRgHIAEoCRIUCgxwYXlsb2FkX2hhc2gYCCABKAkSTQoKZXJyb3JfY29kZRgJIAEoDjI5LnBlZXJzX3RvdWNoLm1vZGVsLmFnZW50LnYxLlRvb2xBcHByb3ZhbERlY2lzaW9uRXJyb3JDb2RlEj8KDW91dGNvbWVfZXJyb3IYCiABKAsyKC5wZWVyc190b3VjaC5tb2RlbC5hZ2VudC52MS5FcnJvclBheWxvYWQSUQoIcmVjb3ZlcnkYCyABKAsyPy5wZWVyc190b3VjaC5tb2RlbC5hZ2VudC52MS5Ub29sQXBwcm92YWxSZWNvdmVyeUFja25vd2xlZGdlbWVudCJYChVMaXN0VG9vbEdyYW50c1JlcXVlc3QSEQoJZGV2aWNlX2lkGAEgASgJEhcKD2NvbnZlcnNhdGlvbl9pZBgCIAEoCRITCgthY3RpdmVfb25seRgDIAEoCCK5AQoSQWdlbnRUb29sR3JhbnRJbmZvEgoKAmlkGAEgASgJEg0KBXNjb3BlGAIgASgJEhIKCmNhcGFiaWxpdHkYAyABKAkSFgoOcmVzb3VyY2VfbGFiZWwYBCABKAkSGgoSY29udmVyc2F0aW9uX2JvdW5kGAUgASgIEhcKD2NyZWF0ZWRfYXRfdW5peBgGIAEoAxIXCg9leHBpcmVzX2F0X3VuaXgYByABKAMSDgoGc3RhdHVzGAggASgJIlgKFkxpc3RUb29sR3JhbnRzUmVzcG9uc2USPgoGZ3JhbnRzGAEgAygLMi4ucGVlcnNfdG91Y2gubW9kZWwuYWdlbnQudjEuQWdlbnRUb29sR3JhbnRJbmZvIioKFlJldm9rZVRvb2xHcmFudFJlcXVlc3QSEAoIZ3JhbnRfaWQYASABKAkiPAoXUmV2b2tlVG9vbEdyYW50UmVzcG9uc2USDwoHcmV2b2tlZBgBIAEoCBIQCghncmFudF9pZBgCIAEoCSqdAwodVG9vbEFwcHJvdmFsRGVjaXNpb25FcnJvckNvZGUSMQotVE9PTF9BUFBST1ZBTF9ERUNJU0lPTl9FUlJPUl9DT0RFX1VOU1BFQ0lGSUVEEAASNAowVE9PTF9BUFBST1ZBTF9ERUNJU0lPTl9FUlJPUl9DT0RFX1NUQUxFX1JFVklTSU9OEAESOgo2VE9PTF9BUFBST1ZBTF9ERUNJU0lPTl9FUlJPUl9DT0RFX0lERU1QT1RFTkNZX0NPTkZMSUNUEAISLQopVE9PTF9BUFBST1ZBTF9ERUNJU0lPTl9FUlJPUl9DT0RFX0VYUElSRUQQAxIvCitUT09MX0FQUFJPVkFMX0RFQ0lTSU9OX0VSUk9SX0NPREVfTk9UX0ZPVU5EEAQSOgo2VE9PTF9BUFBST1ZBTF9ERUNJU0lPTl9FUlJPUl9DT0RFX0VYRUNVVE9SX1VOQVZBSUxBQkxFEAUSOwo3VE9PTF9BUFBST1ZBTF9ERUNJU0lPTl9FUlJPUl9DT0RFX0NPTk5FQ1RPUl9VTkFWQUlMQUJMRRAGQktaSWdpdGh1Yi5jb20vcGVlcnMtbGFicy9wZWVycy10b3VjaC9zdGF0aW9uL2FwcC9zdWJzZXJ2ZXIvYWdlbnQvbW9kZWw7bW9kZWxiBnByb3RvMw", [file_domain_agent_turn_stream]);
 
 /**
  * Provider model visibility preferences.
@@ -144,6 +144,16 @@ export type SubmitToolApprovalDecisionRequest = Message<"peers_touch.model.agent
    * @generated from field: peers_touch.model.agent.v1.ToolApprovalRecoveryIntent recovery = 9;
    */
   recovery?: ToolApprovalRecoveryIntent | undefined;
+
+  /**
+   * Remember scope for an allow decision: "ONCE" (default/legacy), "SESSION",
+   * or "WORKSPACE". Only SESSION/WORKSPACE create a durable grant; an empty or
+   * unknown value normalizes to ONCE. Additive field; old clients omit it and
+   * the payload hash stays unchanged unless a non-default scope is present.
+   *
+   * @generated from field: string grant_scope = 10;
+   */
+  grantScope: string;
 };
 
 /**
@@ -298,6 +308,172 @@ export type SubmitToolApprovalDecisionResponse = Message<"peers_touch.model.agen
  */
 export const SubmitToolApprovalDecisionResponseSchema: GenMessage<SubmitToolApprovalDecisionResponse> = /*@__PURE__*/
   messageDesc(file_domain_agent_agent_config, 7);
+
+/**
+ * Authenticated listing of the caller's remembered tool grants. Actor is
+ * derived from coreauth; device_id isolates the device-bound ledger rows.
+ * The response never carries root, prefix, fingerprint or the raw opaque
+ * resource_ref: resource_label is a short non-reversible display token.
+ *
+ * @generated from message peers_touch.model.agent.v1.ListToolGrantsRequest
+ */
+export type ListToolGrantsRequest = Message<"peers_touch.model.agent.v1.ListToolGrantsRequest"> & {
+  /**
+   * @generated from field: string device_id = 1;
+   */
+  deviceId: string;
+
+  /**
+   * Empty means all conversations for the actor+device. When set, SESSION
+   * rows are restricted to that conversation while unbound WORKSPACE rows
+   * remain visible (same binding rule as grant admission).
+   *
+   * @generated from field: string conversation_id = 2;
+   */
+  conversationId: string;
+
+  /**
+   * When true, only active, unexpired grants are returned. False includes
+   * revoked/expired rows for management/audit views.
+   *
+   * @generated from field: bool active_only = 3;
+   */
+  activeOnly: boolean;
+};
+
+/**
+ * Describes the message peers_touch.model.agent.v1.ListToolGrantsRequest.
+ * Use `create(ListToolGrantsRequestSchema)` to create a new message.
+ */
+export const ListToolGrantsRequestSchema: GenMessage<ListToolGrantsRequest> = /*@__PURE__*/
+  messageDesc(file_domain_agent_agent_config, 8);
+
+/**
+ * @generated from message peers_touch.model.agent.v1.AgentToolGrantInfo
+ */
+export type AgentToolGrantInfo = Message<"peers_touch.model.agent.v1.AgentToolGrantInfo"> & {
+  /**
+   * @generated from field: string id = 1;
+   */
+  id: string;
+
+  /**
+   * "SESSION" or "WORKSPACE" (legacy ONCE rows are never persisted).
+   *
+   * @generated from field: string scope = 2;
+   */
+  scope: string;
+
+  /**
+   * Tool/capability identifier, e.g. "filesystem.write" or "local_shell_exec".
+   *
+   * @generated from field: string capability = 3;
+   */
+  capability: string;
+
+  /**
+   * Short path-free display label derived from the opaque resource identity
+   * or a row-derived token; never the raw resource_ref/root/prefix.
+   *
+   * @generated from field: string resource_label = 4;
+   */
+  resourceLabel: string;
+
+  /**
+   * True when the grant is bound to a specific conversation (SESSION).
+   *
+   * @generated from field: bool conversation_bound = 5;
+   */
+  conversationBound: boolean;
+
+  /**
+   * Unix seconds; 0 when the grant has no expiry.
+   *
+   * @generated from field: int64 created_at_unix = 6;
+   */
+  createdAtUnix: bigint;
+
+  /**
+   * Unix seconds; 0 when the grant never expires.
+   *
+   * @generated from field: int64 expires_at_unix = 7;
+   */
+  expiresAtUnix: bigint;
+
+  /**
+   * "active" or "revoked".
+   *
+   * @generated from field: string status = 8;
+   */
+  status: string;
+};
+
+/**
+ * Describes the message peers_touch.model.agent.v1.AgentToolGrantInfo.
+ * Use `create(AgentToolGrantInfoSchema)` to create a new message.
+ */
+export const AgentToolGrantInfoSchema: GenMessage<AgentToolGrantInfo> = /*@__PURE__*/
+  messageDesc(file_domain_agent_agent_config, 9);
+
+/**
+ * @generated from message peers_touch.model.agent.v1.ListToolGrantsResponse
+ */
+export type ListToolGrantsResponse = Message<"peers_touch.model.agent.v1.ListToolGrantsResponse"> & {
+  /**
+   * @generated from field: repeated peers_touch.model.agent.v1.AgentToolGrantInfo grants = 1;
+   */
+  grants: AgentToolGrantInfo[];
+};
+
+/**
+ * Describes the message peers_touch.model.agent.v1.ListToolGrantsResponse.
+ * Use `create(ListToolGrantsResponseSchema)` to create a new message.
+ */
+export const ListToolGrantsResponseSchema: GenMessage<ListToolGrantsResponse> = /*@__PURE__*/
+  messageDesc(file_domain_agent_agent_config, 10);
+
+/**
+ * @generated from message peers_touch.model.agent.v1.RevokeToolGrantRequest
+ */
+export type RevokeToolGrantRequest = Message<"peers_touch.model.agent.v1.RevokeToolGrantRequest"> & {
+  /**
+   * @generated from field: string grant_id = 1;
+   */
+  grantId: string;
+};
+
+/**
+ * Describes the message peers_touch.model.agent.v1.RevokeToolGrantRequest.
+ * Use `create(RevokeToolGrantRequestSchema)` to create a new message.
+ */
+export const RevokeToolGrantRequestSchema: GenMessage<RevokeToolGrantRequest> = /*@__PURE__*/
+  messageDesc(file_domain_agent_agent_config, 11);
+
+/**
+ * @generated from message peers_touch.model.agent.v1.RevokeToolGrantResponse
+ */
+export type RevokeToolGrantResponse = Message<"peers_touch.model.agent.v1.RevokeToolGrantResponse"> & {
+  /**
+   * True only when this call transitioned the row active -> revoked.
+   * Revoking an already-revoked grant owned by the actor is idempotent:
+   * it returns ok with revoked=false; a foreign or unknown id is not found.
+   *
+   * @generated from field: bool revoked = 1;
+   */
+  revoked: boolean;
+
+  /**
+   * @generated from field: string grant_id = 2;
+   */
+  grantId: string;
+};
+
+/**
+ * Describes the message peers_touch.model.agent.v1.RevokeToolGrantResponse.
+ * Use `create(RevokeToolGrantResponseSchema)` to create a new message.
+ */
+export const RevokeToolGrantResponseSchema: GenMessage<RevokeToolGrantResponse> = /*@__PURE__*/
+  messageDesc(file_domain_agent_agent_config, 12);
 
 /**
  * @generated from enum peers_touch.model.agent.v1.ToolApprovalDecisionErrorCode

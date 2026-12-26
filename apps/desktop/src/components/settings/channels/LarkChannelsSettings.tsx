@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
-import { AgentAvatar, BrandMark, Button, Dialog, Empty, Flex, IconButton, ListRow, ListSection, Select, Spin, Tag, Text, TextArea } from '@peers-touch/ui';
+import { AgentAvatar, BrandMark, Button, Dialog, Empty, Flex, IconButton, ListRow, ListSection, LoadingLine, Select, Tag, Text, TextArea } from '@peers-touch/ui';
 import {
   ArrowLeft,
   ArrowRight,
@@ -115,7 +115,7 @@ function Collection({
       }
     >
       {loading && bindings.length === 0 ? (
-        <Empty description={<Spin label={t('channels.v2.loading')} />} />
+        <LoadingLine label={t('channels.v2.loading')} />
       ) : error && bindings.length === 0 ? (
         <Empty
           description={<Flex direction="column" gap={8}>

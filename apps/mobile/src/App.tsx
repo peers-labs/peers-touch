@@ -22,6 +22,7 @@ import {
   submitStationInviteCodeGate,
   submitStationSchemaGate,
   isAccessGranted,
+  forgetRememberedLoginAccount,
   loadRememberedLoginAccounts,
   rememberLoginAccount,
   type AccessDecision,
@@ -242,6 +243,16 @@ function MobileAppRoot() {
       mounted = false;
     };
   }, [activeStation?.stationPeerId]);
+
+  async function forgetAccount(email: string) {
+    const stationPeerId = activeStation?.stationPeerId;
+    if (!stationPeerId) return;
+    await forgetRememberedLoginAccount(stationPeerId, email);
+    const normalizedEmail = email.trim().toLowerCase();
+    setRememberedAccounts((accounts) => accounts.filter((account) => (
+      account.stationPeerId !== stationPeerId || account.email.toLowerCase() !== normalizedEmail
+    )));
+  }
 
   async function commitStationRegistry(registry: StoredStationRegistry) {
     await replaceStationRegistryProjection(registry);
@@ -1051,7 +1062,10 @@ function MobileAppRoot() {
         stationUrl: activeStation?.url || '',
         error: renderedAuthError,
         loading: authLoading,
-        rememberedAccounts,
+        rememberedAccounts: rememberedAccounts.filter(
+          (account) => account.stationPeerId === activeStation?.stationPeerId,
+        ),
+        onForgetAccount: forgetAccount,
         oauthOverride: renderedOAuth ?? undefined,
         forceSessionExpired: entryFixture.surfaceId === 'entry.session-expired',
         onBack: cancelAccessGateAttemptAndChangeStation,

@@ -3,7 +3,8 @@
   "status": "active",
   "product_area": "agent",
   "owners": [
-    "apps/station/app/subserver/dashboard/web/src/pages/AIPage.tsx",
+    "apps/station/app/subserver/extensibility/gateway/hertzadapter/dashboard_ai.go",
+    "apps/station/app/subserver/dashboard/handler_ai.go",
     "packages/ui/composite/src/ai-provider-settings",
     "apps/station/app/subserver/agent/service/cli",
     "apps/station/app/subserver/agent/service/provider_service.go",

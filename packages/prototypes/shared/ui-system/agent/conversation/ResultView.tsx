@@ -1,8 +1,6 @@
 import { useState } from 'react';
-import {
-  Alert, Button, CodeDiff, CopyButton, Dialog, Flex, Icon, IconButton, ListRow, ListSection,
-  Link, Menu, MessageActions, Text, summarizeCodeDiff,
-} from '@peers-touch/ui';
+import { Alert, Button, CodeDiff, CopyButton, Dialog, Flex, Icon, IconButton, ListRow, ListSection, Link, Menu, Text, summarizeCodeDiff } from '@peers-touch/ui';
+import { MessageActions } from '@peers-touch/ui-composite';
 import { makeTranslate, usePrefs } from '../../prefs';
 import { resultAnswerText, resultFileChanges, resultTurnExport, type ResultFileChange, type resultRetry } from './result-state';
 

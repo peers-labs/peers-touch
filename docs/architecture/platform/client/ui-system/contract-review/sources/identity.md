@@ -91,7 +91,7 @@ Each module may define:
 
 Current module contracts:
 
-- [Agent](./modules/agent/README.md) — Chat, Atelier, and Atelier-owned orchestration shell, panel, identity, and responsive behavior.
+- [Agent](./modules/agent/README.md) — Chat shell, panel, identity, and responsive behavior.
 - [Social](./modules/social/README.md) — Human Social feed, detail, composer, reaction, comments, and moderation states.
 - [Auth](./modules/auth/README.md) — Sign-in, account selection, PIN, re-auth, and the federated mesh backdrop as ambient education.
 

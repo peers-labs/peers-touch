@@ -1,7 +1,7 @@
 ---
 status: active
 owner: Client Platform Team
-updated: 2026-11-14
+updated: 2026-12-26
 review-cadence: quarterly
 next-review: 2027-02-14
 related:
@@ -80,6 +80,8 @@ Rules:
 - Use the same window-local FeedbackChannel and FeedbackHost for both placements. Completed operations use transient process notices.
 - Use modal confirmation only for destructive, irreversible, or policy-changing actions.
 - Do not insert routine refresh or command errors above lists or forms.
+- One blocked action shows one inline blocking error at a time. When several gates block the same composer, surface the error the user can act on first (for example model selection), and keep other diagnostics in the control tooltip or its recovery action; never stack two red strips with overlapping meaning.
+- Cold-start absence of data is a checking state, not an error: while the model catalog or capability readiness has not settled, render the quiet checking treatment only. Do not show unavailable/unknown errors that disappear once the first read completes.
 
 ## 6. Recovery
 
@@ -129,6 +131,14 @@ Out of scope:
 applications such as WeChat: new data joins the current instance quietly and
 smoothly; the user keeps control of the surface.
 
+更新呈现必须按以下优先级选择，禁止越级用“刷新”兜底：
+
+1. **静默刷新优先（默认）。** 后台数据就地合并进当前实例，用户无感知、无破碎感。
+2. **数据进出用动画。** 新增数据短动画进入、退出数据动画离开，只作用于变化项；
+   不允许用整页/整卡清空重建式“刷新”代替。
+3. **默认不提供显式刷新。** 不放置手动刷新按钮；确无静默方案、必须显式刷新的
+   位置，设计与落地前要明确告知设计人员（位置、原因、替代方案），经确认后才实施。
+
 - Do not blank, clear, remount, hide/reveal or replace a painted page, card,
   thread or list with a spinner/skeleton/empty state during revalidation.
   Initial acquisition and an acquired empty result are distinct states.
@@ -165,5 +175,9 @@ and the absence of blank/loading frames.
 - [ ] Does optimistic UI have rollback?
 - [ ] Can keyboard users complete the action path?
 - [ ] Are background updates silent, incremental and instance-preserving?
+- [ ] Do added/removed items animate in/out instead of reloading the container?
+- [ ] Is any explicit refresh surface approved by design before implementation?
+- [ ] Does one blocked composer show only one actionable inline error?
+- [ ] Do cold-start catalog/readiness loads show checking, not a flashing error?
 - [ ] Do collapse, draft, focus and scroll survive revalidation?
 - [ ] Is motion limited to new arrivals and disabled for reduced motion?

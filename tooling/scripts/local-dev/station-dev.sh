@@ -5,6 +5,12 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck disable=SC1091
 source "$SCRIPT_DIR/env.sh"
+# Test-environment data mode (clean|seeded). Resolves PT_ENV_DATA_MODE/MODE and
+# exports PEERS_ACTOR_DEV_SEED_ENABLED. This never resets data on a normal deploy;
+# use make env-data-apply (or env-provision-data.sh --apply) for an explicit reset.
+# shellcheck source=env-data-mode.sh
+source "$SCRIPT_DIR/env-data-mode.sh"
+eval "$(env_data_mode_exports)"
 
 STATION_DIR="$PROJECT_ROOT/apps/station/app"
 STATION_PID_FILE="$PT_DEV_PIDS/station.pid"
@@ -56,6 +62,7 @@ compose_env() {
   STATION_PORT="$STATION_PORT" \
   POSTGRES_DB="${PT_STATION_DB_NAME:-peers_touch}" \
   PEERS_NODE_LABEL="${PT_STATION_NAME:-local}" \
+  PEERS_ACTOR_DEV_SEED_ENABLED="${PEERS_ACTOR_DEV_SEED_ENABLED:-true}" \
   "$@"
 }
 

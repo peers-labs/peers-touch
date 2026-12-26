@@ -92,7 +92,8 @@ const (
 	collaborationReplanPolicyBeforeB10            = "before_b10_from_resume_anchor"
 	collaborationResumeAnchorLatestAccepted       = "latest_accepted_checkpoint"
 	collaborationSupervisorInterruptReplan        = "supervisor_replan"
-	collaborationProviderPlanSourceDirectRun      = "atelier.direct_run.intent"
+	collaborationProviderPlanSourceDirectRun      = "collaboration.direct_run.intent"
+	collaborationTaskGraphDiffVersion             = "collaboration.task_graph_diff/v0"
 	directRunHostStorageAttachmentsMetaKey        = "host_storage_attachments_json"
 	directRunHostStorageRefPrefix                 = "host-storage://"
 )
@@ -115,18 +116,6 @@ type directRunInputSnapshotAttachment struct {
 	Mime           string `json:"mime"`
 	Size           int64  `json:"size"`
 	Sha256         string `json:"sha256"`
-}
-
-var atelierAgentRoles = map[string]struct{}{
-	"goal_owner": {},
-	"architect":  {},
-	"planner":    {},
-	"risk":       {},
-	"supervisor": {},
-	"executor":   {},
-	"verifier":   {},
-	"integrator": {},
-	"historian":  {},
 }
 
 type collaborationSupervisorDecision struct {
@@ -559,7 +548,7 @@ func (s *OrchestrationService) executePendingDirectRunAfterCanvasReadiness(ctx c
 	resp, callErr := executor.CallDirectRunProvider(ctx, &ProviderCallRequest{
 		ProviderID: runtime.Run.ProviderID,
 		Model:      runtime.Run.ModelIntent,
-		SystemPrompt: "You are executing a Station-owned Atelier DirectRun. " +
+		SystemPrompt: "You are executing a Station-owned DirectRun. " +
 			"Return the direct model result as concise markdown. Do not claim that the applet executed provider, shell, or file operations.",
 		Messages: []domain.Message{{
 			Role:    domain.MessageRoleUser,
@@ -825,21 +814,9 @@ func directRunPolicyHardDenied(ctx context.Context, db *gorm.DB, runtime *direct
 	if projectStateMachineMetaBool(meta, "policy_hard_deny") {
 		return true, nil
 	}
-	policyRef := strings.TrimSpace(runtime.Run.PolicyRef)
-	if policyRef == "" {
-		return false, nil
-	}
-	var policy persistence.AtelierPolicy
-	err := db.WithContext(ctx).
-		Where("task_id = ? AND (policy_id = ? OR policy_projection_id = ?)", runtime.Task.ID, policyRef, projectStateMachinePolicyProjectionID(runtime.Task.ID, policyRef)).
-		First(&policy).Error
-	if err == gorm.ErrRecordNotFound {
-		return false, nil
-	}
-	if err != nil {
-		return false, err
-	}
-	return policy.HardDeny, nil
+	// Provider plan policy refs no longer resolve to a durable policy table;
+	// the generic ProjectState meta flag above is the authoritative deny signal.
+	return false, nil
 }
 
 func directRunBudgetUsedTokens(ctx context.Context, db *gorm.DB, taskID string) (int64, error) {
@@ -1952,7 +1929,7 @@ func supervisorTaskGraphDiff(task persistence.CollaborationTask, nodes []persist
 		}
 	}
 	diff := map[string]interface{}{
-		"version":                      "atelier.task_graph_diff/v0",
+		"version":                      collaborationTaskGraphDiffVersion,
 		"scope":                        "blocked_subgraph",
 		"task_id":                      strings.TrimSpace(task.ID),
 		"reason":                       decision.Reason,
@@ -2314,11 +2291,11 @@ func normalizeHumanDecisionRouteTx(ctx context.Context, tx *gorm.DB, taskID stri
 	}
 	choice := strings.TrimSpace(firstPayloadString(payload, "choice"))
 	route := humanDecisionRoute{
-		Reason: normalizeHumanDecisionReason(atelierFirstNonEmpty(
+		Reason: normalizeHumanDecisionReason(firstNonEmptyString(
 			firstPayloadString(payload, "human_decision_reason", "humanDecisionReason", "escalation_reason", "escalationReason", "reason"),
 			firstPayloadString(requestPayload, "human_decision_reason", "humanDecisionReason", "escalation_reason", "escalationReason", "reason"),
 		)),
-		Action: normalizeHumanDecisionAction(atelierFirstNonEmpty(
+		Action: normalizeHumanDecisionAction(firstNonEmptyString(
 			firstPayloadString(payload, "human_decision_action", "humanDecisionAction", "option_action", "optionAction", "action"),
 			selectedHumanDecisionOptionAction(requestPayload, choice),
 			choice,
@@ -2565,7 +2542,7 @@ func applySupervisorReplanTx(
 	if !ok {
 		return task, nodes, false, errcode.New(errcode.AgentInvalidRequest, http.StatusBadRequest, "supervisor replan task_graph_diff is required", nil)
 	}
-	if strings.TrimSpace(firstPayloadString(diff, "version")) != "atelier.task_graph_diff/v0" {
+	if strings.TrimSpace(firstPayloadString(diff, "version")) != collaborationTaskGraphDiffVersion {
 		return task, nodes, false, errcode.New(errcode.AgentInvalidRequest, http.StatusBadRequest, "unsupported supervisor task_graph_diff version", nil)
 	}
 	if diffTaskID := strings.TrimSpace(firstPayloadString(diff, "task_id", "taskId")); diffTaskID != "" && diffTaskID != task.ID {
@@ -3304,7 +3281,7 @@ func buildCollaborationTaskNodes(
 
 func providerPlanRoleForIndex(plan *model.TaskProviderPlan, schedule enginePolicySchedule, index int) string {
 	if plan != nil && index >= 0 && index < len(plan.GetProviders()) {
-		if role, err := normalizeAtelierAgentRole(plan.GetProviders()[index].GetRole()); err == nil && role != "" {
+		if role := canonicalCollaborationRole(plan.GetProviders()[index].GetRole()); role != "" {
 			return role
 		}
 	}
@@ -4746,8 +4723,7 @@ func providerSpecForNode(plan *model.TaskProviderPlan, node *persistence.Collabo
 		if provider == nil {
 			continue
 		}
-		role, _ := normalizeAtelierAgentRole(provider.GetRole())
-		if role != "" && role == nodeRole {
+		if role := canonicalCollaborationRole(provider.GetRole()); role != "" && role == canonicalCollaborationRole(nodeRole) {
 			return provider
 		}
 	}
@@ -5345,9 +5321,7 @@ func providerPlanFromCreateTaskRequest(req *model.CreateCollaborationTaskRequest
 		if len(agentIDs) == 0 {
 			return nil, nil, errcode.New(errcode.AgentInvalidRequest, http.StatusBadRequest, "provider_plan.providers.agent_id is required", nil)
 		}
-		if err := normalizeProviderPlanRoles(normalized); err != nil {
-			return nil, nil, err
-		}
+		normalizeProviderPlanRoles(normalized)
 		if len(legacyAgentIDs) > 0 && !sameStringList(legacyAgentIDs, agentIDs) {
 			return nil, nil, errcode.New(errcode.AgentInvalidRequest, http.StatusBadRequest, "provider_plan.providers.agent_id conflicts with meta.agent_ids", nil)
 		}
@@ -5362,29 +5336,25 @@ func providerPlanFromCreateTaskRequest(req *model.CreateCollaborationTaskRequest
 	return legacyProviderPlanFromMeta(legacyAgentIDs, meta), legacyAgentIDs, nil
 }
 
-func normalizeProviderPlanRoles(plan *model.TaskProviderPlan) error {
+func normalizeProviderPlanRoles(plan *model.TaskProviderPlan) {
 	if plan == nil {
-		return nil
+		return
 	}
 	for _, provider := range plan.GetProviders() {
 		if provider == nil {
 			continue
 		}
-		role, err := normalizeAtelierAgentRole(provider.GetRole())
-		if err != nil {
-			return err
-		}
-		provider.Role = role
+		provider.Role = canonicalCollaborationRole(provider.GetRole())
 	}
-	return nil
 }
 
-func normalizeAtelierAgentRole(raw string) (string, error) {
+// canonicalCollaborationRole normalizes a provider/node role for matching.
+// It only applies format normalization and generic role synonyms; it never
+// rejects unknown roles, which remain free-form collaboration labels.
+func canonicalCollaborationRole(raw string) string {
 	role := strings.ToLower(strings.TrimSpace(raw))
 	role = strings.ReplaceAll(role, "-", "_")
 	switch role {
-	case "":
-		return "", nil
 	case "lead":
 		role = "planner"
 	case "collaborator", "implementer", "developer", "worker":
@@ -5396,10 +5366,7 @@ func normalizeAtelierAgentRole(raw string) (string, error) {
 	case "synthesizer", "judge":
 		role = "integrator"
 	}
-	if _, ok := atelierAgentRoles[role]; ok {
-		return role, nil
-	}
-	return "", errcode.New(errcode.AgentInvalidRequest, http.StatusBadRequest, "provider_plan.providers.role must be a known Atelier AgentRole", nil)
+	return role
 }
 
 func applyCollaborationPlanConstraints(

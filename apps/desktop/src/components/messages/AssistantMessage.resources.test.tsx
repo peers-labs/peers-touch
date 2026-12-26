@@ -101,9 +101,11 @@ vi.mock('../../runtimes/toolRuntime', async importOriginal => {
   };
 });
 vi.mock('../../services/desktop_api', () => ({ api: {}, isAgentContextOverflowError: () => false }));
-vi.mock('../../kernel/events', () => ({ EVENT: {}, eventBus: {} }));
+vi.mock('../../kernel/events', () => ({
+  EVENT: { NAVIGATION_REQUESTED: 'navigation-requested' },
+  eventBus: { publish: vi.fn(), subscribe: vi.fn(() => () => {}) },
+}));
 vi.mock('../../kernel/identityRuntime', () => ({ identityRuntime: {} }));
-vi.mock('../../services/stationDashboard', () => ({ resolveStationDashboardUrl: vi.fn() }));
 vi.mock('../../ui/feedback', () => ({ notifySuccess: vi.fn(), notifyError: vi.fn(), notifyWarning: vi.fn() }));
 vi.mock('./actions/registry', () => ({ hasUnknownToolSideEffect: () => false }));
 vi.mock('./actions/useDocumentArtifactActions', () => ({ useDocumentArtifactActions: () => ({}) }));
@@ -552,9 +554,9 @@ describe('original tool decision progress', () => {
     const html = render(<AssistantMessage message={original} />);
     expect(html).toContain(`chat.message.toolCall.status.${status}`);
     if (status === 'approval_required') {
-      expect(html).not.toContain('class="sc-thinking-indicator"');
+      expect(html).not.toContain('data-pt-thinking="live"');
     } else {
-      expect(html).toContain('class="sc-thinking-indicator"');
+      expect(html).toContain('data-pt-thinking="live"');
     }
   });
 });

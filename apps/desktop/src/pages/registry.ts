@@ -11,7 +11,7 @@
 import { registerHomePage } from './HomePage.descriptor';
 import { registerSocialChatPage } from './SocialChatPage.descriptor';
 import { registerSettingsPage } from './SettingsPage.descriptor';
-import { registerAppletsPage } from './AppletsPage.descriptor';
+import { registerPluginMarketPage } from './PluginMarketPage.descriptor';
 import { registerAppletRuntimePage } from './AppletRuntimePage.descriptor';
 import { registerMomentsPage } from './moments/MomentsApp.descriptor';
 import { registerAgentChatPage } from './AgentChatPage.descriptor';
@@ -32,7 +32,7 @@ export function registerKernelPages(): void {
   registerAgentChatPage();
   registerPeerChatPage();
   registerSettingsPage();
-  registerAppletsPage();
+  registerPluginMarketPage();
   registerAppletRuntimePage();
   if (getDesktopHostPolicy().nativeSocialEnabled) {
     registerMomentsPage();

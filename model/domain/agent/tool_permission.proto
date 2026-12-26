@@ -1,0 +1,117 @@
+syntax = "proto3";
+
+package peers_touch.model.agent.v1;
+
+option go_package = "github.com/peers-labs/peers-touch/station/app/subserver/agent/model;model";
+
+// Long-term local tool default-access and permission-mode contract
+// (20261223-local-tool-default-access-and-permission-modes.md §3.4/§3.6).
+//
+// This file is purely additive. Generated bindings are produced by
+// `make model-gen MODEL_DOMAIN=agent`; hand-editing generated code is forbidden.
+// Older clients that omit scope must be treated as TOOL_GRANT_SCOPE_ONCE.
+
+// Permission posture for a turn or a canonical workspace root.
+enum ToolPermissionMode {
+  TOOL_PERMISSION_MODE_UNSPECIFIED = 0;
+  TOOL_PERMISSION_MODE_ASK = 1;
+  TOOL_PERMISSION_MODE_ACCEPT_EDITS = 2;
+  TOOL_PERMISSION_MODE_TRUSTED_WORKSPACE = 3;
+  TOOL_PERMISSION_MODE_PLAN = 4;
+}
+
+// Lifetime of a remembered grant. UNSPECIFIED/ONCE preserve legacy semantics.
+enum ToolGrantScope {
+  TOOL_GRANT_SCOPE_UNSPECIFIED = 0;
+  TOOL_GRANT_SCOPE_ONCE = 1;
+  TOOL_GRANT_SCOPE_SESSION = 2;
+  TOOL_GRANT_SCOPE_WORKSPACE = 3;
+}
+
+// Pure adjudication outcome.
+enum InterventionVerdict {
+  INTERVENTION_VERDICT_UNSPECIFIED = 0;
+  INTERVENTION_VERDICT_ALLOW = 1;
+  INTERVENTION_VERDICT_ASK = 2;
+  INTERVENTION_VERDICT_DENY = 3;
+}
+
+// Runtime family that produced the call.
+enum ToolRuntimeKind {
+  TOOL_RUNTIME_KIND_UNSPECIFIED = 0;
+  TOOL_RUNTIME_KIND_DIRECT_MODEL = 1;
+  TOOL_RUNTIME_KIND_EXTERNAL_CLI = 2;
+}
+
+// Normalized tool-call description handed to the pure decision kernel.
+message InterventionRequest {
+  string id = 1;
+  string batch_id = 2;
+  int32 ordinal = 3;
+  string capability = 4;
+  string family = 5; // file | shell
+  string body = 6; // write | edit | read | shell
+  ToolRuntimeKind runtime = 7;
+  string adapter_id = 8;
+  string source = 9; // peers_capability | cli_builtin | mcp
+  string root = 10; // canonical authorized workspace root
+  string path = 11; // file target (display form)
+  string command = 12; // shell command
+  bool allowlisted = 13;
+  string risk = 14; // normal | out_of_root | blacklist
+  string blacklist_rule = 15;
+  repeated string audit_policies = 16; // never | required | always (strictest wins)
+  repeated ToolGrantScope scope_options = 17;
+  bool rememberable = 18;
+}
+
+// A persisted remembered authorization. Never widens root.
+message ToolGrant {
+  string id = 1;
+  ToolGrantScope scope = 2;
+  string family = 3;
+  string root = 4;
+  string prefix = 5; // file directory prefix
+  string fingerprint = 6; // shell argv fingerprint
+  string capability = 7;
+  bool revoked = 8;
+}
+
+// Result of DecideIntervention.
+message InterventionDecision {
+  InterventionVerdict verdict = 1;
+  string reason_code = 2;
+  string blacklist_rule = 3;
+  string matched_grant_id = 4;
+  string strictest_audit = 5;
+}
+
+// Station RPC request for the pure kernel. Actor is derived from context.
+message DecideInterventionRequest {
+  InterventionRequest request = 1;
+  ToolPermissionMode mode = 2;
+  repeated ToolGrant grants = 3;
+}
+
+message DecideInterventionResponse {
+  InterventionDecision decision = 1;
+}
+
+// One sibling settled by a remember decision during batch re-audit.
+message CoveredSibling {
+  string request_id = 1;
+  ToolGrantScope scope = 2;
+  string covered_by_request_id = 3;
+}
+
+message CoverBatchSiblingsRequest {
+  repeated InterventionRequest batch = 1;
+  string request_id = 2;
+  ToolGrantScope scope = 3;
+  repeated ToolGrant existing_grants = 4;
+}
+
+message CoverBatchSiblingsResponse {
+  repeated ToolGrant grants = 1;
+  repeated CoveredSibling covered = 2;
+}

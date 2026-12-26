@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 import tempfile
 import time
 from pathlib import Path
@@ -42,6 +43,40 @@ CLIENT_ID = "alice"
 ENVIRONMENT_ID = "desktop-primary-navigation-native"
 REPORT_PATH = REPORTS_DIR / f"{GATE_ID}.json"
 EVIDENCE_DIR = REPORTS_DIR / "evidence" / GATE_ID
+
+# Platform-strategic cells: the journey is platform-neutral; the runtime
+# binding selects the matching companion driver/adapter for the real machine
+# (macOS Accessibility/CG, Linux X11 xtest/EWMH, Windows). A gate must not
+# hard-code one OS when the same assertions run on another native cell.
+SUPPORTED_RUNTIME_CELLS = (
+    "desktop-macos-native",
+    "desktop-linux-native",
+    "desktop-windows-native",
+)
+HOST_DEFAULT_RUNTIME_CELL = {
+    "darwin": "desktop-macos-native",
+    "linux": "desktop-linux-native",
+    "win32": "desktop-windows-native",
+}
+
+
+def resolve_runtime_cell(cell_id: str, *, platform: str | None = None) -> str:
+    """Return the declared native cell, defaulting to this host's cell.
+
+    The runner normally pins the cell via ``PT_ACCEPTANCE_RUNTIME_CELL`` and
+    the runtime manifest. Direct/local development runs may omit it, in which
+    case the host platform selects the companion cell. The OS-specific local
+    binding still enforces its own platform/execution-policy preconditions.
+    """
+    cell_id = (cell_id or "").strip()
+    if not cell_id:
+        cell_id = HOST_DEFAULT_RUNTIME_CELL.get(platform or sys.platform, "")
+    if cell_id not in SUPPORTED_RUNTIME_CELLS:
+        raise GateError(
+            "Desktop navigation requires a supported native runtime cell "
+            f"({', '.join(SUPPORTED_RUNTIME_CELLS)}); got {cell_id!r}"
+        )
+    return cell_id
 
 
 class DesktopPrimaryNavigationGate(AcceptanceGate):
@@ -87,14 +122,9 @@ class DesktopPrimaryNavigationGate(AcceptanceGate):
             raise GateError(
                 "Desktop navigation native proof requires clean source"
             )
-        cell_id = os.environ.get(
-            "PT_ACCEPTANCE_RUNTIME_CELL",
-            "",
-        ).strip()
-        if cell_id != "desktop-macos-native":
-            raise GateError(
-                "Desktop navigation requires desktop-macos-native"
-            )
+        cell_id = resolve_runtime_cell(
+            os.environ.get("PT_ACCEPTANCE_RUNTIME_CELL", "")
+        )
         self.client_spec = clients[0]
         self.runtime_binding = resolve_native_desktop_runtime(
             cell_id,
@@ -358,7 +388,7 @@ class DesktopPrimaryNavigationGate(AcceptanceGate):
         self.assert_condition(
             "primary_navigation_has_exact_destinations",
             primary_nav_ids
-            == ["search", "chat", "agent", "moments", "settings"],
+            == ["search", "peer", "chat", "moments", "settings"],
             json.dumps(primary_nav_ids),
         )
         for entry in (
@@ -406,14 +436,22 @@ class DesktopPrimaryNavigationGate(AcceptanceGate):
         assertions["primary_navigation_clean"] = True
         assertions["notes_route_falls_back_without_applet_redirect"] = True
 
-        self._click(session, '[data-pt-primary-nav="agent"]')
+        # The standalone agent anchor was folded into the Peer unified rail:
+        # open Peer, switch to its Agents perspective, and expect the shared
+        # agent tree. The generic `agent` route remains deep-link reachable.
+        self._click(session, '[data-pt-primary-nav="peer"]')
         self._wait(
             session,
             "document.querySelector('[data-pt-agent-workbench]')",
-            "Agent workbench",
+            "Peer unified workbench",
         )
-        # Atelier is no longer a top-level module: the Chat | Atelier
-        # segmented switch must be gone from the Agent shell.
+        self._click(session, '[data-action-id="segment.agents"]')
+        self._wait(
+            session,
+            "document.querySelector('[data-pt-agent-tree]')",
+            "Peer unified Agents perspective",
+        )
+        # The legacy module segmented switch must be gone from the Agent shell.
         self.assert_condition(
             "agent_module_nav_removed",
             len(
@@ -430,56 +468,6 @@ class DesktopPrimaryNavigationGate(AcceptanceGate):
             == 0,
         )
         assertions["agent_module_nav_removed"] = True
-
-        # Atelier survives as a placeholder sub-surface reached from Agent
-        # Profile -> Extensions; it must not instantiate the applet kernel.
-        self._click(session, "[data-pt-agent-menu]")
-        self._click(
-            session,
-            '[data-pt-agent-menu-action="edit"]',
-        )
-        self._wait(
-            session,
-            "document.querySelector('[data-pt-agent-profile]')",
-            "Agent profile",
-        )
-        self._click(
-            session,
-            '[data-pt-agent-profile-section="extensions"]',
-        )
-        self._wait(
-            session,
-            "document.querySelector('[data-pt-agent-atelier-entry]')",
-            "Atelier entry under Profile Extensions",
-        )
-        self._click(
-            session,
-            "[data-pt-agent-atelier-entry]",
-        )
-        self._wait(
-            session,
-            "document.querySelector('[data-pt-atelier-placeholder]')",
-            "Atelier placeholder sub-surface",
-        )
-        self.assert_condition(
-            "atelier_placeholder_stays_in_agent_surface",
-            str(session.get_current_url()).endswith("#/agent")
-            and len(
-                session.find_elements(
-                    '[data-applet-container-shell="peers.atelier"]'
-                )
-            )
-            == 0,
-            str(session.get_current_url()),
-        )
-        assertions["atelier_placeholder_subsurface"] = True
-        self._click(session, "[data-pt-atelier-back]")
-        self._wait(
-            session,
-            "document.querySelector('[data-pt-agent-chat-frame]')",
-            "Chat frame after leaving Atelier placeholder",
-        )
-        assertions["atelier_placeholder_back_to_chat"] = True
 
         self._click(session, '[data-pt-primary-nav="moments"]')
         self._wait(

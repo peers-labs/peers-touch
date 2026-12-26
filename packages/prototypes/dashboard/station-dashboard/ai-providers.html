@@ -1,0 +1,902 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>AI Providers · Peers Dashboard prototype</title>
+<style>
+  :root {
+    --canvas:#f4f5f4; --surface:#ffffff; --subtle:#eef0ef;
+    --text:#171a1c; --secondary:#5d6368; --muted:#8a9096;
+    --primary:#1a1d20; --on-primary:#ffffff; --primary-hover:#2b2f33;
+    --border:rgba(22,26,24,.10); --border-strong:rgba(22,26,24,.18);
+    --accent:#2f6a50; --accent-subtle:#e7f1ec;
+    --success:#1f7d52; --success-subtle:#eaf7ef;
+    --warning:#9a5f00; --warning-subtle:#fff5e1;
+    --danger:#c0392f; --danger-subtle:#fceeee;
+    --info:#2469a8; --info-subtle:#eaf3fc;
+    --r-xs:4px; --r-sm:8px; --r-md:10px; --r-lg:14px; --r-xl:18px; --r-full:999px;
+    --s-xxs:4px; --s-xs:8px; --s-sm:12px; --s-md:16px; --s-lg:20px; --s-xl:24px; --s-xxl:32px;
+    --shadow-rest:0 1px 2px rgba(17,20,18,.05), 0 1px 3px rgba(17,20,18,.04);
+    --font:Inter, ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    --mono:ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  * { box-sizing:border-box; }
+  html, body { margin:0; background:var(--canvas); color:var(--text); font-family:var(--font); font-size:13.5px; line-height:1.5; }
+  button { font-family:inherit; cursor:pointer; }
+  .app { display:grid; grid-template-columns:208px minmax(0,1fr); min-height:100vh; }
+
+  /* ---------- side nav ---------- */
+  .side { background:var(--surface); border-right:1px solid var(--border); padding:16px 10px; position:sticky; top:0; height:100vh; overflow:auto; }
+  .brand { display:flex; align-items:center; gap:10px; padding:6px 8px 14px; }
+  .brand-mark { width:28px; height:28px; border-radius:var(--r-md); background:var(--primary); color:var(--on-primary); display:grid; place-items:center; font-weight:700; font-size:13px; }
+  .brand-name { font-weight:700; font-size:14px; }
+  .brand-sub { font-size:11px; color:var(--muted); }
+  .nav-group { font-size:10.5px; letter-spacing:.08em; text-transform:uppercase; color:var(--muted); padding:12px 10px 6px; }
+  .nav-item { display:flex; align-items:center; gap:8px; width:100%; text-align:left; padding:7px 10px; border:0; background:transparent; color:var(--secondary); border-radius:var(--r-sm); font-size:13px; margin-bottom:1px; position:relative; }
+  .nav-item:hover { background:var(--subtle); color:var(--text); }
+  .nav-item.active { background:var(--accent-subtle); color:var(--accent); font-weight:600; }
+  .nav-item.active::before { content:""; position:absolute; left:-10px; top:6px; bottom:6px; width:3px; border-radius:2px; background:var(--accent); }
+
+  /* ---------- main ---------- */
+  .main { min-width:0; }
+  .topbar { background:var(--surface); border-bottom:1px solid var(--border); padding:14px 24px; display:flex; align-items:flex-start; gap:12px; position:sticky; top:0; z-index:20; }
+  .title { font-size:19px; font-weight:700; margin:0; }
+  .subtitle { margin:2px 0 0; color:var(--muted); font-size:12.5px; }
+  .top-actions { margin-left:auto; display:flex; gap:8px; align-items:center; }
+  .content { padding:20px 24px 56px; max-width:1180px; display:flex; flex-direction:column; gap:16px; }
+
+  .toolbar { display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
+  .seg { display:inline-flex; background:var(--surface); border:1px solid var(--border); border-radius:var(--r-sm); padding:3px; }
+  .seg button { border:0; background:transparent; color:var(--secondary); font-size:12.5px; padding:6px 14px; border-radius:6px; font-weight:500; }
+  .seg button.on { background:var(--primary); color:var(--on-primary); }
+  .search { flex:1; min-width:220px; max-width:380px; height:36px; border:1px solid var(--border-strong); border-radius:var(--r-md); background:var(--surface); padding:0 12px; font:inherit; font-size:13px; }
+  .search:focus { outline:none; border-color:var(--accent); box-shadow:0 0 0 3px rgba(47,106,80,.18); }
+  .btn { display:inline-flex; align-items:center; gap:7px; height:36px; padding:0 15px; border-radius:var(--r-md); border:1px solid transparent; font-size:13px; font-weight:600; white-space:nowrap; }
+  .btn-primary { background:var(--primary); color:var(--on-primary); }
+  .btn-primary:hover { background:var(--primary-hover); }
+  .btn-secondary { background:var(--surface); color:var(--text); border-color:var(--border-strong); }
+  .btn-secondary:hover { background:var(--subtle); }
+  .btn-ghost { background:transparent; color:var(--secondary); }
+  .btn-danger { background:var(--danger-subtle); color:var(--danger); }
+  .btn[disabled] { opacity:.55; cursor:not-allowed; }
+  .btn.sm { height:30px; padding:0 12px; font-size:12.5px; border-radius:var(--r-sm); }
+
+  .logic-note { border:1px solid var(--border); border-radius:var(--r-lg); background:var(--surface); padding:14px 18px; display:grid; grid-template-columns:repeat(4,1fr); gap:14px; }
+  .logic-note h4 { margin:0 0 4px; font-size:13px; display:flex; align-items:center; gap:7px; }
+  .logic-note p { margin:0; font-size:12px; color:var(--secondary); }
+  .logic-note .n { width:18px; height:18px; border-radius:50%; background:var(--primary); color:#fff; font-size:11px; display:grid; place-items:center; font-weight:700; flex:none; }
+
+  section.block { background:var(--surface); border:1px solid var(--border); border-radius:var(--r-lg); box-shadow:var(--shadow-rest); overflow:hidden; }
+  .block-head { display:flex; align-items:center; gap:10px; padding:14px 18px; border-bottom:1px solid var(--border); }
+  .block-head h3 { margin:0; font-size:14.5px; }
+  .block-head .hint { font-size:12px; color:var(--muted); }
+  .block-head .right { margin-left:auto; display:flex; gap:8px; align-items:center; }
+  .block-body { padding:16px 18px; }
+
+  .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(258px,1fr)); gap:12px; }
+  .pcard { border:1px solid var(--border); border-radius:var(--r-lg); padding:14px; display:flex; flex-direction:column; gap:10px; background:var(--surface); transition:border-color .12s, box-shadow .12s; }
+  .pcard:hover { border-color:var(--border-strong); box-shadow:var(--shadow-rest); }
+  .pcard.configured { border-color:rgba(47,106,80,.45); }
+  .pcard-top { display:flex; align-items:center; gap:11px; }
+  .logo { width:38px; height:38px; border-radius:10px; background:var(--subtle); color:var(--text); display:grid; place-items:center; font-weight:700; font-size:14px; flex:none; letter-spacing:.02em; }
+  .logo.plugin { background:var(--info-subtle); color:var(--info); }
+  .logo.cli { background:var(--warning-subtle); color:var(--warning); }
+  .pname { font-weight:650; font-size:14px; display:flex; align-items:center; gap:7px; }
+  .pdesc { font-size:12px; color:var(--secondary); min-height:32px; }
+  .pmeta { display:flex; flex-direction:column; gap:4px; font-size:11.5px; color:var(--muted); }
+  .mono { font-family:var(--mono); font-size:11px; }
+  .tags { display:flex; gap:6px; flex-wrap:wrap; }
+  .tag { font-size:10.5px; padding:2px 8px; border-radius:var(--r-full); background:var(--subtle); color:var(--secondary); border:1px solid var(--border); }
+  .tag.ok { background:var(--success-subtle); color:var(--success); border-color:transparent; }
+  .tag.warn { background:var(--warning-subtle); color:var(--warning); border-color:transparent; }
+  .tag.info { background:var(--info-subtle); color:var(--info); border-color:transparent; }
+  .tag.plugin { background:var(--info-subtle); color:var(--info); border-color:transparent; }
+  .tag.custom { background:var(--warning-subtle); color:var(--warning); border-color:transparent; }
+  .pcard-foot { display:flex; align-items:center; gap:8px; margin-top:auto; padding-top:4px; }
+  .status-dot { width:7px; height:7px; border-radius:50%; background:var(--muted); }
+  .status-dot.ok { background:var(--success); }
+  .status-dot.warn { background:var(--warning); }
+  .pcard-foot .state { font-size:12px; color:var(--secondary); }
+  .pcard-foot .btn { margin-left:auto; }
+
+  /* configured rows */
+  .rows { display:flex; flex-direction:column; }
+  .row-item { display:flex; align-items:center; gap:14px; padding:13px 18px; border-bottom:1px solid var(--border); }
+  .row-item:last-child { border-bottom:0; }
+  .row-item .logo { width:34px; height:34px; font-size:12.5px; }
+  .row-main { min-width:0; flex:1; }
+  .row-title { font-weight:600; font-size:13.5px; display:flex; gap:8px; align-items:center; }
+  .row-sub { font-size:11.5px; color:var(--muted); margin-top:2px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .row-actions { display:flex; gap:8px; align-items:center; flex:none; }
+
+  .switch { position:relative; width:38px; height:22px; border-radius:var(--r-full); background:#c9cdcb; border:0; flex:none; transition:background .15s; }
+  .switch::after { content:""; position:absolute; top:2px; left:2px; width:18px; height:18px; border-radius:50%; background:#fff; transition:left .15s; box-shadow:0 1px 2px rgba(0,0,0,.2); }
+  .switch.on { background:var(--accent); }
+  .switch.on::after { left:18px; }
+
+  /* detail editor */
+  .editor { display:none; }
+  .editor.open { display:block; }
+  .editor-grid { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
+  .field { display:flex; flex-direction:column; gap:6px; }
+  .field label { font-size:12.5px; font-weight:600; color:var(--secondary); }
+  .field input, .field select { height:36px; border:1px solid var(--border-strong); border-radius:var(--r-md); padding:0 12px; font:inherit; background:var(--surface); color:var(--text); }
+  .field input:focus, .field select:focus { outline:none; border-color:rgba(47,106,80,.34); box-shadow:0 0 0 2px rgba(26,29,32,.08); }
+  .field .hint { font-size:11.5px; color:var(--muted); }
+  .field .input-row { display:flex; gap:8px; }
+  .field .input-row input { flex:1; }
+  .editor-tabs { display:flex; gap:4px; border-bottom:1px solid var(--border); margin-bottom:16px; }
+  .editor-tabs button { border:0; background:transparent; padding:10px 16px; font-size:13px; color:var(--secondary); border-bottom:2px solid transparent; margin-bottom:-1px; font-weight:500; }
+  .editor-tabs button.on { color:var(--text); border-bottom-color:var(--primary); font-weight:650; }
+  .tabpane { display:none; }
+  .tabpane.on { display:block; }
+  .cred-box { margin-top:16px; border:1px solid var(--border); border-radius:var(--r-md); padding:14px; background:var(--canvas); }
+  .cred-box h4 { margin:0 0 4px; font-size:13.5px; }
+  .cred-box .cred-hint { font-size:12px; color:var(--secondary); margin:0 0 10px; }
+  .link { color:var(--info); font-size:12px; text-decoration:none; }
+  .link:hover { text-decoration:underline; }
+  .cred-actions { display:flex; align-items:center; gap:10px; margin-top:10px; }
+  .saved-note { font-size:12px; color:var(--success); display:none; align-items:center; gap:5px; }
+  .saved-note.show { display:inline-flex; }
+
+  .model-list { display:flex; flex-direction:column; border:1px solid var(--border); border-radius:var(--r-md); overflow:hidden; }
+  .model-row { display:flex; align-items:center; gap:12px; padding:10px 14px; border-bottom:1px solid var(--border); }
+  .model-row:last-child { border-bottom:0; }
+  .model-id { font-family:var(--mono); font-size:12px; }
+  .model-meta { font-size:11.5px; color:var(--muted); }
+  .model-row .switch { width:34px; height:20px; }
+  .model-row .switch::after { width:16px; height:16px; }
+  .model-row .switch.on::after { left:16px; }
+  .add-model { display:flex; gap:8px; margin-top:12px; }
+  .add-model input { flex:1; height:36px; border:1px solid var(--border-strong); border-radius:var(--r-md); padding:0 12px; font:inherit; }
+  .discover-bar { display:flex; align-items:center; gap:10px; margin-bottom:12px; }
+  .discover-bar .hint { font-size:12px; color:var(--muted); }
+  .scope-note { margin-top:14px; font-size:12px; color:var(--muted); background:var(--subtle); border-radius:var(--r-sm); padding:10px 12px; }
+  /* access grants */
+  .access-block { display:flex; flex-direction:column; gap:12px; }
+  .access-seg { display:inline-flex; border:1px solid var(--border-strong); border-radius:var(--r-md); overflow:hidden; align-self:flex-start; }
+  .access-seg button { border:0; background:var(--surface); padding:7px 14px; font-size:12.5px; color:var(--secondary); cursor:pointer; }
+  .access-seg button.on { background:var(--primary); color:#fff; font-weight:600; }
+  .access-list { border:1px solid var(--border); border-radius:var(--r-md); max-height:218px; overflow:auto; background:var(--surface); }
+  .access-row { display:flex; align-items:center; gap:10px; padding:9px 12px; border-bottom:1px solid var(--border); cursor:pointer; }
+  .access-row:last-child { border-bottom:0; }
+  .access-row:hover { background:var(--subtle); }
+  .access-check { width:16px; height:16px; border-radius:4px; border:1.5px solid var(--border-strong); display:grid; place-items:center; flex:none; font-size:10px; color:#fff; }
+  .access-row.on .access-check { background:var(--primary); border-color:var(--primary); }
+  .access-row.on .access-check::after { content:'✓'; }
+  .access-row-main { flex:1; min-width:0; }
+  .access-row-name { font-size:13px; color:var(--text); font-weight:500; }
+  .access-row-sub { font-size:11.5px; color:var(--muted); margin-top:1px; }
+  .access-sublabel { font-size:12px; font-weight:600; color:var(--secondary); }
+  .access-saved { color:var(--success); font-size:12.5px; display:none; }
+  .access-saved.show { display:inline; }
+
+  /* plugin section */
+  .plugin-banner { display:flex; gap:12px; align-items:flex-start; background:var(--info-subtle); border:1px solid rgba(36,105,168,.25); border-radius:var(--r-md); padding:12px 14px; margin-bottom:14px; font-size:12.5px; color:#1d4e78; }
+  .plugin-banner b { color:var(--info); }
+
+  /* modal */
+  .modal-back { position:fixed; inset:0; background:rgba(17,20,18,.42); display:none; place-items:center; z-index:50; padding:24px; }
+  .modal-back.open { display:grid; }
+  .modal { background:var(--surface); border-radius:var(--r-xl); width:560px; max-width:100%; max-height:90vh; overflow:auto; box-shadow:0 18px 44px rgba(22,26,24,.22); }
+  .modal-head { padding:18px 22px 10px; }
+  .modal-head h3 { margin:0; font-size:16px; }
+  .modal-head p { margin:4px 0 0; font-size:12.5px; color:var(--muted); }
+  .modal-body { padding:10px 22px 18px; display:flex; flex-direction:column; gap:14px; }
+  .modal-foot { padding:14px 22px; border-top:1px solid var(--border); display:flex; justify-content:flex-end; gap:8px; background:var(--canvas); }
+  .err { font-size:12px; color:var(--danger); display:none; }
+  .err.show { display:block; }
+
+  .toast { position:fixed; top:20px; left:50%; transform:translateX(-50%) translateY(-8px); background:var(--primary); color:#fff; padding:10px 16px; border-radius:var(--r-md); font-size:13px; opacity:0; pointer-events:none; transition:.18s; z-index:80; box-shadow:0 10px 28px rgba(0,0,0,.25); }
+  .toast.show { opacity:1; transform:translateX(-50%) translateY(0); }
+
+  .hidden { display:none !important; }
+  @media (max-width: 980px) {
+    .logic-note { grid-template-columns:1fr 1fr; }
+    .editor-grid { grid-template-columns:1fr; }
+  }
+  @media (max-width: 760px) {
+    .app { grid-template-columns:64px minmax(0,1fr); }
+    .nav-item .label, .brand-text, .nav-group { display:none; }
+    .logic-note { grid-template-columns:1fr; }
+    .content { padding:14px; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="side">
+    <div class="brand">
+      <div class="brand-mark">PD</div>
+      <div class="brand-text"><div class="brand-name">Peers</div><div class="brand-sub">Station dashboard</div></div>
+    </div>
+    <div class="nav-group">概览</div>
+    <button class="nav-item"><span class="label">Overview</span></button>
+    <div class="nav-group">运行时</div>
+    <button class="nav-item"><span class="label">Actors</span></button>
+    <button class="nav-item"><span class="label">Sessions</span></button>
+    <button class="nav-item"><span class="label">Nodes</span></button>
+    <button class="nav-item"><span class="label">Sub-servers</span></button>
+    <div class="nav-group">数据与存储</div>
+    <button class="nav-item"><span class="label">Storage</span></button>
+    <button class="nav-item"><span class="label">OSS</span></button>
+    <button class="nav-item"><span class="label">Relay Attachments</span></button>
+    <div class="nav-group">安全与治理</div>
+    <button class="nav-item"><span class="label">Security</span></button>
+    <button class="nav-item"><span class="label">Access Gates</span></button>
+    <button class="nav-item active"><span class="label">AI</span></button>
+    <button class="nav-item"><span class="label">Federation</span></button>
+    <div class="nav-group">系统</div>
+    <button class="nav-item"><span class="label">System</span></button>
+    <button class="nav-item"><span class="label">Logs</span></button>
+    <button class="nav-item"><span class="label">Transport</span></button>
+  </aside>
+
+  <main class="main">
+    <header class="topbar">
+      <div>
+        <h1 class="title">AI Providers</h1>
+        <p class="subtitle">官方预设市场 · CLI 适配器 · 插件 Provider · 自定义接入</p>
+      </div>
+      <div class="top-actions">
+        <button class="btn btn-secondary" id="refreshBtn">↻ Refresh</button>
+        <button class="btn btn-primary" id="addCustomBtn">＋ Add custom provider</button>
+      </div>
+    </header>
+
+    <div class="content">
+      <div class="logic-note">
+        <div><h4><span class="n">1</span>官方预设</h4><p>内置目录，选择即自动填充 Base URL / 协议 / 取 Key 链接，无需手填 ID。</p></div>
+        <div><h4><span class="n">2</span>CLI 适配器</h4><p>Codex / Claude / Cursor / TRAE / OpenCode 本地 CLI，带安装状态与引导。</p></div>
+        <div><h4><span class="n">3</span>插件 Provider</h4><p>插件安装后注册（protocol=plugin:&lt;id&gt;），独立分区表达来源与版本。</p></div>
+        <div><h4><span class="n">4</span>自定义 Provider</h4><p>兼容 OpenAI / Anthropic / Gemini 协议的自建端点，手动填写。</p></div>
+      </div>
+
+      <div class="toolbar">
+        <div class="seg" id="methodSeg">
+          <button class="on" data-method="http">HTTP providers</button>
+          <button data-method="cli">CLI adapters</button>
+        </div>
+        <input class="search" id="searchInput" placeholder="Search providers, e.g. OpenAI, DeepSeek, plugin…" />
+      </div>
+
+      <!-- ============ HTTP VIEW ============ -->
+      <div id="httpView">
+        <section class="block" id="configuredBlock">
+          <div class="block-head">
+            <h3>Configured</h3>
+            <span class="hint">已创建或已配置凭据的 Provider</span>
+            <div class="right"><span class="tag ok" id="configuredCount">0</span></div>
+          </div>
+          <div class="rows" id="configuredRows"></div>
+        </section>
+
+        <section class="block" id="pluginBlock" style="margin-top:16px">
+          <div class="block-head">
+            <h3>Plugin providers</h3>
+            <span class="hint">由已安装插件注册的模型 / 运行时 Provider</span>
+            <div class="right"><span class="tag info">plugin:</span></div>
+          </div>
+          <div class="block-body">
+            <div class="plugin-banner">
+              <span>🧩</span>
+              <div>
+                <b>定制插件 Provider 来自插件包，不是手填端点。</b>
+                插件在安装/激活时向 Station 注册 <span class="mono">plugin:&lt;plugin_id&gt;</span> 协议与模型目录；
+                此处表达来源、版本与凭据状态。安装、激活、上传插件包等生命周期动作走 Provider Plugin 管理面
+                （<span class="mono">/ai/provider-plugin/*</span>），Applet 网关当前未透出这些路由。
+              </div>
+            </div>
+            <div class="grid" id="pluginGrid"></div>
+          </div>
+        </section>
+
+        <section class="block" id="marketBlock" style="margin-top:16px">
+          <div class="block-head">
+            <h3>Provider marketplace</h3>
+            <span class="hint">官方目录 · 选择后自动填充连接信息</span>
+            <div class="right"><span class="tag" id="marketCount"></span></div>
+          </div>
+          <div class="block-body">
+            <div class="grid" id="marketGrid"></div>
+          </div>
+        </section>
+
+        <div class="modal-back" id="editorBlock">
+          <div class="modal" style="width:760px">
+            <div class="modal-head" style="display:flex;align-items:flex-start;gap:12px">
+              <div style="flex:1">
+                <h3 id="editorTitle">Configure provider</h3>
+                <p id="editorProtocol"></p>
+              </div>
+              <button class="btn btn-ghost sm" id="closeEditorBtn">✕</button>
+            </div>
+            <div class="modal-body" style="padding-top:4px">
+            <div class="editor-tabs">
+              <button class="on" data-tab="connection">Connection</button>
+              <button data-tab="models">Models</button>
+              <button data-tab="access">Access</button>
+            </div>
+
+            <div class="tabpane on" data-tabpane="connection">
+              <div class="editor-grid">
+                <div class="field">
+                  <label>Display name</label>
+                  <input id="fName" />
+                </div>
+                <div class="field">
+                  <label>Enabled for users</label>
+                  <div style="display:flex;align-items:center;height:38px;gap:10px">
+                    <button class="switch on" id="fEnabled" role="switch" aria-checked="true"></button>
+                    <span class="hint">停用后不出现在模型选择中</span>
+                  </div>
+                </div>
+                <div class="field">
+                  <label>Protocol</label>
+                  <input id="fProtocol" readonly />
+                </div>
+                <div class="field">
+                  <label>Base URL</label>
+                  <input id="fBaseUrl" placeholder="https://api.example.com/v1" />
+                </div>
+              </div>
+
+              <div class="cred-box" id="credBox">
+                <h4>Credential</h4>
+                <p class="cred-hint" id="credHint">密钥仅保存在 Station 凭据存储中，Applet 不读取明文。</p>
+                <div id="keyArea">
+                  <div class="field">
+                    <label>API key</label>
+                    <div class="input-row">
+                      <input id="fApiKey" type="password" placeholder="Paste your API key" autocomplete="new-password" />
+                      <button class="btn btn-secondary" id="saveKeyBtn">Save</button>
+                    </div>
+                    <a class="link" id="apiKeyUrl" target="_blank" rel="noopener">Get an API key ↗</a>
+                  </div>
+                </div>
+                <div id="noKeyArea" class="hidden">
+                  <p class="cred-hint" style="margin:0">该 Provider 本地运行，无需 API Key（例如 Ollama）。</p>
+                </div>
+                <div class="cred-actions">
+                  <span class="saved-note" id="savedNote">✓ Credential saved</span>
+                  <button class="btn btn-danger sm hidden" id="removeKeyBtn">Remove credential</button>
+                </div>
+              </div>
+              <div class="cred-actions" style="margin-top:14px">
+                <button class="btn btn-primary" id="saveProviderBtn">Save changes</button>
+                <button class="btn btn-danger hidden" id="deleteProviderBtn">Delete provider</button>
+              </div>
+            </div>
+
+            <div class="tabpane" data-tabpane="models">
+              <div class="discover-bar">
+                <button class="btn btn-secondary sm" id="discoverBtn">↻ Discover models</button>
+                <span class="hint">从 Provider 拉取模型目录（后端 model/discover）；也可手动添加。</span>
+              </div>
+              <div class="model-list" id="modelList"></div>
+              <div class="add-model">
+                <input id="newModelId" placeholder="Model ID, e.g. gpt-4o" />
+                <input id="newModelName" placeholder="Display name" style="max-width:220px" />
+                <button class="btn btn-secondary" id="addModelBtn">Add model</button>
+              </div>
+            </div>
+
+            <div class="tabpane" data-tabpane="access">
+              <div class="access-block">
+                <div class="scope-note" style="margin-top:0">
+                  授权决定哪些用户（Actor）可以在对话中使用该 Provider。全局 AI 策略默认允许所有用户；
+                  此处的逐 Provider 授权仍需显式配置，保存后立即生效。
+                </div>
+
+                <div>
+                  <div class="access-sublabel" style="margin-bottom:8px">Who can use this provider</div>
+                  <div class="access-seg" id="actorScopeSeg">
+                    <button type="button" data-actor-scope="all" class="on">All actors</button>
+                    <button type="button" data-actor-scope="specific">Specific actors</button>
+                  </div>
+                </div>
+
+                <div id="actorPickWrap" class="hidden">
+                  <input id="actorSearch" placeholder="Search name, @username or PTID" style="width:100%;height:36px;border:1px solid var(--border-strong);border-radius:var(--r-md);padding:0 12px;font:inherit;margin-bottom:8px" />
+                  <div class="access-list" id="actorList"></div>
+                </div>
+
+                <div>
+                  <div class="access-sublabel" style="margin-bottom:8px">Available models</div>
+                  <div class="access-seg" id="modelScopeSeg">
+                    <button type="button" data-model-scope="all" class="on">All models</button>
+                    <button type="button" data-model-scope="specific">Specific models</button>
+                  </div>
+                  <div id="modelPickWrap" class="hidden" style="margin-top:8px">
+                    <div class="access-list" id="accessModelList" style="max-height:170px"></div>
+                  </div>
+                </div>
+
+                <div class="cred-actions">
+                  <span class="access-saved" id="accessSaved">✓ Access saved</span>
+                  <button class="btn btn-primary" id="saveAccessBtn">Save access</button>
+                </div>
+              </div>
+            </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ============ CLI VIEW ============ -->
+      <div id="cliView" class="hidden">
+        <section class="block">
+          <div class="block-head">
+            <h3>CLI adapters</h3>
+            <span class="hint">在 Agent 工作区内运行的本地 CLI，选择后可自动安装</span>
+          </div>
+          <div class="block-body">
+            <div class="grid" id="cliGrid"></div>
+          </div>
+        </section>
+      </div>
+    </div>
+  </main>
+</div>
+
+<!-- Add custom provider modal -->
+<div class="modal-back" id="modalBack">
+  <div class="modal" role="dialog" aria-modal="true" aria-label="Add custom provider">
+    <div class="modal-head">
+      <h3>Add custom provider</h3>
+      <p>接入任意兼容 OpenAI / Anthropic / Gemini 协议的自建或第三方端点。</p>
+    </div>
+    <div class="modal-body">
+      <div class="field">
+        <label>Provider ID</label>
+        <input id="cId" placeholder="e.g. acme-openai" />
+        <span class="hint">小写字母、数字、<span class="mono">- _ .</span>，创建后不可修改。</span>
+      </div>
+      <div class="field">
+        <label>Display name</label>
+        <input id="cName" placeholder="e.g. Acme OpenAI-compatible" />
+      </div>
+      <div class="field">
+        <label>Protocol</label>
+        <select id="cProtocol">
+          <option value="openai-compatible">OpenAI-compatible</option>
+          <option value="anthropic">Anthropic</option>
+          <option value="gemini">Gemini</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>Base URL</label>
+        <input id="cBaseUrl" placeholder="https://api.example.com/v1" />
+      </div>
+      <div class="err" id="cErr"></div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn btn-ghost" id="cCancel">Cancel</button>
+      <button class="btn btn-primary" id="cSubmit">Create provider</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+/* ---- Real catalog mirror of agents/agent/catalog/providers.default.yaml ---- */
+const CATALOG = [
+  { id:'ark', name:'ByteDance Ark', desc:'ByteDance Ark AI platform', protocol:'openai-compatible', base:'https://ark.cn-beijing.volces.com/api/v3', keyUrl:'https://console.volcengine.com/ark', home:'https://www.volcengine.com/product/ark', models:['Doubao Seed 2.1 Pro','Doubao Pro'] },
+  { id:'openai', name:'OpenAI', desc:'GPT models from OpenAI', protocol:'openai-compatible', base:'https://api.openai.com/v1', keyUrl:'https://platform.openai.com/api-keys', home:'https://openai.com', models:['gpt-4o','gpt-4o-mini'] },
+  { id:'anthropic', name:'Anthropic', desc:'Claude models from Anthropic', protocol:'anthropic', base:'https://api.anthropic.com', keyUrl:'https://console.anthropic.com/settings/keys', home:'https://www.anthropic.com', models:['claude-sonnet-4-20250514'] },
+  { id:'google', name:'Google', desc:'Gemini models from Google', protocol:'gemini', base:'https://generativelanguage.googleapis.com/v1beta', keyUrl:'https://aistudio.google.com/apikey', home:'https://ai.google.dev', models:['gemini-2.0-flash'] },
+  { id:'deepseek', name:'DeepSeek', desc:'DeepSeek models', protocol:'openai-compatible', base:'https://api.deepseek.com/v1', keyUrl:'https://platform.deepseek.com/api_keys', home:'https://deepseek.com', models:['deepseek-chat'] },
+  { id:'ollama', name:'Ollama', desc:'Run open-source models locally', protocol:'ollama', base:'http://localhost:11434', keyUrl:'', home:'https://ollama.com', models:[] },
+  { id:'openrouter', name:'OpenRouter', desc:'Unified routing for multiple LLM providers', protocol:'openai-compatible', base:'https://openrouter.ai/api/v1', keyUrl:'https://openrouter.ai/keys', home:'https://openrouter.ai', models:['openai/gpt-4o-mini'] },
+  { id:'mistral', name:'Mistral', desc:'Mistral AI models', protocol:'openai-compatible', base:'https://api.mistral.ai/v1', keyUrl:'https://console.mistral.ai/api-keys', home:'https://mistral.ai', models:['mistral-large-latest'] },
+  { id:'groq', name:'Groq', desc:'Low-latency inference platform', protocol:'openai-compatible', base:'https://api.groq.com/openai/v1', keyUrl:'https://console.groq.com/keys', home:'https://groq.com', models:['llama-3.3-70b-versatile'] },
+  { id:'together', name:'Together', desc:'Together AI model hosting', protocol:'openai-compatible', base:'https://api.together.xyz/v1', keyUrl:'https://api.together.xyz/settings/api-keys', home:'https://www.together.ai', models:['meta-llama/Llama-3.1-70B-Instruct-Turbo'] },
+  { id:'cohere', name:'Cohere', desc:'Cohere language models', protocol:'openai-compatible', base:'https://api.cohere.com/compatibility/v1', keyUrl:'https://dashboard.cohere.com/api-keys', home:'https://cohere.com', models:['command-r-plus'] },
+];
+const CLI = [
+  { id:'codex-cli', name:'Codex CLI', desc:'Local Codex CLI adapter', argv:'codex', state:'ready', supported:true, guide:'https://developers.openai.com/codex' },
+  { id:'claude-cli', name:'Claude CLI', desc:'Local Claude CLI adapter', argv:'claude', state:'missing', supported:true, guide:'https://www.anthropic.com/claude-code' },
+  { id:'cursor-cli', name:'Cursor CLI', desc:'Cursor Agent CLI adapter', argv:'cursor-agent', state:'missing', supported:true, guide:'https://cursor.com/dashboard/cloud-agents' },
+  { id:'trae-cli', name:'TRAE CLI', desc:'Local TRAE CLI adapter', argv:'traecli', state:'ready', supported:true, guide:'https://www.trae.ai' },
+  { id:'opencode-cli', name:'OpenCode CLI', desc:'OpenCode running in workspace', argv:'opencode', state:'missing', supported:true, guide:'https://opencode.ai' },
+];
+// Plugin providers appear in /ai/providers with protocol plugin:<id>.
+const PLUGINS = [
+  { id:'local-qwen', name:'Local Qwen Plugin', version:'1.4.2', kind:'model', protocol:'plugin:local-qwen', state:'configured', enabled:true, models:['qwen3-32b','qwen3-coder'], source:'plugin' },
+];
+
+// runtime state
+const state = {
+  method:'http', query:'',
+  configured: new Set(['ark']),       // credential configured
+  enabled: { ark:true },
+  custom: [],                        // user-created custom providers
+  plugins: PLUGINS.map(p=>({...p})),
+  cliState: Object.fromEntries(CLI.map(c=>[c.id,c.state])),
+  editorId: null,
+  editorKind: null,                  // catalog | custom | plugin
+  discovered: {},
+};
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function toast(msg){ const t=$('toast'); t.textContent=msg; t.classList.add('show'); clearTimeout(t._h); t._h=setTimeout(()=>t.classList.remove('show'),1800); }
+function initials(name){ return name.split(/[\s-]+/).map(w=>w[0]).slice(0,2).join('').toUpperCase(); }
+
+function providerById(id){
+  return CATALOG.find(p=>p.id===id) || state.custom.find(p=>p.id===id) || state.plugins.find(p=>p.id===id);
+}
+function isPlugin(id){ return state.plugins.some(p=>p.id===id); }
+
+/* ---------- configured rows ---------- */
+function renderConfigured(){
+  const rows = [];
+  // catalog providers with credential configured OR explicitly created custom/plugin
+  CATALOG.filter(p=>state.configured.has(p.id)).forEach(p=>rows.push({...p, kind:'catalog'}));
+  state.custom.forEach(p=>rows.push({...p, kind:'custom'}));
+  state.plugins.forEach(p=>rows.push({...p, kind:'plugin'}));
+  $('configuredCount').textContent = rows.length;
+  $('configuredRows').innerHTML = rows.map(p=>{
+    const logoCls = p.kind==='plugin' ? 'logo plugin' : 'logo';
+    const badge = p.kind==='plugin' ? '<span class="tag plugin">Plugin</span>'
+      : p.kind==='custom' ? '<span class="tag custom">Custom</span>'
+      : '<span class="tag">Official</span>';
+    const credOk = state.configured.has(p.id) || p.state==='configured';
+    const on = state.enabled[p.id] !== false;
+    return `<div class="row-item">
+      <div class="${logoCls}">${esc(initials(p.name))}</div>
+      <div class="row-main">
+        <div class="row-title">${esc(p.name)} ${badge} <span class="tag">${esc(p.protocol)}</span></div>
+        <div class="row-sub mono">${esc(p.base || p.protocol)}</div>
+      </div>
+      <div class="row-actions">
+        <span class="status-dot ${credOk?'ok':'warn'}"></span>
+        <span class="state" style="font-size:12px;color:var(--secondary)">${credOk?'Credential configured':'No credential'}</span>
+        <button class="switch ${on?'on':''}" data-toggle="${esc(p.id)}" role="switch" aria-checked="${on}"></button>
+        <button class="btn btn-secondary sm" data-configure="${esc(p.id)}">Configure</button>
+      </div>
+    </div>`;
+  }).join('') || `<div class="block-body" style="color:var(--muted);font-size:12.5px">No providers configured yet — choose one from the marketplace below.</div>`;
+}
+
+/* ---------- marketplace grid ---------- */
+function renderMarket(){
+  const q = state.query.trim().toLowerCase();
+  const items = CATALOG.filter(p=>!q || (p.name+' '+p.id+' '+p.protocol).toLowerCase().includes(q));
+  $('marketCount').textContent = `${items.length} providers`;
+  $('marketGrid').innerHTML = items.map(p=>{
+    const configured = state.configured.has(p.id);
+    const on = state.enabled[p.id] !== false;
+    return `<div class="pcard ${configured?'configured':''}">
+      <div class="pcard-top">
+        <div class="logo">${esc(initials(p.name))}</div>
+        <div>
+          <div class="pname">${esc(p.name)}</div>
+          <div class="tags" style="margin-top:3px"><span class="tag">${esc(p.protocol)}</span></div>
+        </div>
+      </div>
+      <div class="pdesc">${esc(p.desc)}</div>
+      <div class="pmeta">
+        <span class="mono">${esc(p.base)}</span>
+        <span>${p.models.length} built-in model${p.models.length===1?'':'s'}${p.keyUrl?' · API key required':' · no key'}</span>
+      </div>
+      <div class="pcard-foot">
+        <span class="status-dot ${configured?'ok':''}"></span>
+        <span class="state">${configured?'Configured':'Not configured'}</span>
+        <button class="btn ${configured?'btn-secondary':'btn-primary'} sm" data-configure="${esc(p.id)}">
+          ${configured?'Configure':'Set up'}
+        </button>
+      </div>
+    </div>`;
+  }).join('') || `<div style="color:var(--muted);font-size:12.5px;grid-column:1/-1">No matching provider.</div>`;
+}
+
+/* ---------- plugin grid ---------- */
+function renderPlugins(){
+  const q = state.query.trim().toLowerCase();
+  const items = state.plugins.filter(p=>!q || (p.name+' '+p.id).toLowerCase().includes(q));
+  $('pluginGrid').innerHTML = items.map(p=>{
+    const on = p.enabled;
+    return `<div class="pcard configured">
+      <div class="pcard-top">
+        <div class="logo plugin">🧩</div>
+        <div>
+          <div class="pname">${esc(p.name)}</div>
+          <div class="tags" style="margin-top:3px">
+            <span class="tag plugin">Plugin</span>
+            <span class="tag info">v${esc(p.version)}</span>
+            <span class="tag">${esc(p.kind)}</span>
+          </div>
+        </div>
+      </div>
+      <div class="pmeta">
+        <span class="mono">${esc(p.protocol)}</span>
+        <span>${p.models.length} model(s) · credential ${p.state==='configured'?'configured':'missing'}</span>
+      </div>
+      <div class="pcard-foot">
+        <button class="switch ${on?'on':''}" data-plugin-toggle="${esc(p.id)}" role="switch" aria-checked="${on}"></button>
+        <span class="state">${on?'Active':'Inactive'}</span>
+        <button class="btn btn-secondary sm" data-configure="${esc(p.id)}">Configure</button>
+      </div>
+    </div>`;
+  }).join('') || `<div style="color:var(--muted);font-size:12.5px;grid-column:1/-1">No plugin providers installed.</div>`;
+}
+
+/* ---------- CLI grid ---------- */
+function renderCli(){
+  const q = state.query.trim().toLowerCase();
+  const items = CLI.filter(p=>!q || (p.name+' '+p.id).toLowerCase().includes(q));
+  $('cliGrid').innerHTML = items.map(p=>{
+    const st = state.cliState[p.id] || 'missing';
+    const badge = st==='ready' ? '<span class="tag ok">Ready</span>'
+      : st==='installing' ? '<span class="tag warn">Installing…</span>'
+      : st==='failed' ? '<span class="tag warn">Install failed</span>'
+      : '<span class="tag warn">Missing</span>';
+    const btn = st==='ready'
+      ? `<button class="btn btn-secondary sm" data-cli-config="${esc(p.id)}">Configure</button>`
+      : `<button class="btn btn-primary sm" data-cli-install="${esc(p.id)}">Install adapter</button>`;
+    return `<div class="pcard">
+      <div class="pcard-top"><div class="logo cli">⌘</div><div>
+        <div class="pname">${esc(p.name)} ${badge}</div>
+        <div class="tags" style="margin-top:3px"><span class="tag">runtime · cli</span><span class="tag mono">${esc(p.argv)}</span></div>
+      </div></div>
+      <div class="pdesc">${esc(p.desc)}</div>
+      <div class="pcard-foot">
+        <a class="link" href="${esc(p.guide)}" target="_blank" rel="noopener">Manual guide ↗</a>
+        <span style="margin-left:auto">${btn}</span>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+/* ---------- editor ---------- */
+let editingId = null;
+function openEditor(id){
+  const p = providerById(id);
+  if(!p) return;
+  editingId = id;
+  state.editorId = id;
+  state.editorKind = isPlugin(id) ? 'plugin' : (state.custom.some(c=>c.id===id) ? 'custom' : 'catalog');
+  const kindLabel = state.editorKind==='plugin' ? 'Plugin provider' : state.editorKind==='custom' ? 'Custom provider' : 'Official preset';
+  $('editorTitle').textContent = p.name;
+  $('editorProtocol').textContent = `${kindLabel} · ${p.protocol}`;
+  $('fName').value = p.name;
+  $('fProtocol').value = p.protocol;
+  $('fBaseUrl').value = p.base || '';
+  const enabled = state.enabled[id] !== false;
+  $('fEnabled').classList.toggle('on', enabled);
+  $('fEnabled').setAttribute('aria-checked', String(enabled));
+  const noKey = !p.keyUrl && p.protocol !== 'plugin:local-qwen';
+  $('keyArea').classList.toggle('hidden', noKey);
+  $('noKeyArea').classList.toggle('hidden', !noKey);
+  const keyLink = $('apiKeyUrl');
+  if(p.keyUrl){ keyLink.href = p.keyUrl; keyLink.textContent = 'Get an API key ↗'; } else { keyLink.href = p.home || '#'; keyLink.textContent = p.home ? 'Provider home ↗' : ''; }
+  const configured = state.configured.has(id) || p.state==='configured';
+  $('removeKeyBtn').classList.toggle('hidden', !configured);
+  $('savedNote').classList.remove('show');
+  $('deleteProviderBtn').classList.toggle('hidden', state.editorKind==='catalog');
+  renderModels(p);
+  $('actorSearch').value='';
+  renderAccess(p);
+  // Reset to the Connection tab on every open.
+  document.querySelectorAll('.editor-tabs button').forEach(x=>x.classList.toggle('on', x.dataset.tab==='connection'));
+  document.querySelectorAll('.tabpane').forEach(pane=>pane.classList.toggle('on', pane.dataset.tabpane==='connection'));
+  $('editorBlock').classList.add('open');
+}
+function renderModels(p){
+  const models = state.discovered[p.id] || (p.models||[]).map((m,i)=>({ id: typeof m==='string'?m:m.id, name: typeof m==='string'?m:m.name, enabled:true, window:128000 }));
+  $('modelList').innerHTML = models.length ? models.map(m=>`
+    <div class="model-row">
+      <button class="switch ${m.enabled?'on':''}" data-model-toggle="${esc(m.id)}" role="switch" aria-checked="${m.enabled}"></button>
+      <div style="flex:1;min-width:0">
+        <div class="model-id">${esc(m.id)}</div>
+        <div class="model-meta">${esc(m.name||m.id)} · ${m.window? (m.window/1000)+'K context':'—'}</div>
+      </div>
+    </div>`).join('') : `<div style="padding:18px;color:var(--muted);font-size:12.5px">No models yet — use Discover or add one manually.</div>`;
+}
+
+/* ---------- events ---------- */
+document.addEventListener('click', (e)=>{
+  const cfg = e.target.closest('[data-configure]');
+  if(cfg){ openEditor(cfg.dataset.configure); return; }
+  const tg = e.target.closest('[data-toggle]');
+  if(tg){
+    const id = tg.dataset.toggle; state.enabled[id] = !(state.enabled[id]!==false);
+    renderConfigured(); if(editingId===id){ const on=state.enabled[id]; $('fEnabled').classList.toggle('on',on); }
+    toast(state.enabled[id]?'Provider enabled':'Provider disabled'); return;
+  }
+  const pt = e.target.closest('[data-plugin-toggle]');
+  if(pt){
+    const p = state.plugins.find(x=>x.id===pt.dataset.pluginToggle);
+    if(p){ p.enabled=!p.enabled; renderPlugins(); toast(p.enabled?'Plugin activated':'Plugin deactivated'); }
+    return;
+  }
+  const mi = e.target.closest('[data-model-toggle]');
+  if(mi){
+    const p = providerById(editingId); if(!p) return;
+    const list = state.discovered[editingId] || (p.models||[]).map(m=>({id:typeof m==='string'?m:m.id,name:typeof m==='string'?m:m.name,enabled:true,window:128000}));
+    const m = list.find(x=>x.id===mi.dataset.modelToggle); if(m){ m.enabled=!m.enabled; state.discovered[editingId]=list; renderModels(p); }
+    return;
+  }
+  const inst = e.target.closest('[data-cli-install]');
+  if(inst){
+    const id = inst.dataset.cliInstall; state.cliState[id]='installing'; renderCli();
+    toast('Installing adapter… (prototype mock)');
+    setTimeout(()=>{ state.cliState[id]='ready'; renderCli(); toast('Adapter installed'); }, 2200);
+    return;
+  }
+});
+
+$('methodSeg').addEventListener('click', e=>{
+  const b = e.target.closest('button[data-method]'); if(!b) return;
+  state.method = b.dataset.method;
+  [...$('methodSeg').children].forEach(x=>x.classList.toggle('on', x===b));
+  $('httpView').classList.toggle('hidden', state.method!=='http');
+  $('cliView').classList.toggle('hidden', state.method!=='cli');
+  // Close any open provider dialog so the other method never leaks into view.
+  $('editorBlock').classList.remove('open');
+});
+$('searchInput').addEventListener('input', e=>{ state.query=e.target.value; renderMarket(); renderPlugins(); renderCli(); });
+
+$('closeEditorBtn').onclick = ()=> $('editorBlock').classList.remove('open');
+$('editorBlock').addEventListener('click', e=>{ if(e.target === $('editorBlock')) $('editorBlock').classList.remove('open'); });
+$('fEnabled').onclick = ()=>{ const on=$('fEnabled').classList.toggle('on'); $('fEnabled').setAttribute('aria-checked',String(on)); if(editingId) state.enabled[editingId]=on; };
+$('saveKeyBtn').onclick = ()=>{
+  const v=$('fApiKey').value.trim();
+  if(!v){ toast('Enter an API key first'); return; }
+  state.configured.add(editingId);
+  const p=providerById(editingId); if(p && p.state) p.state='configured';
+  $('savedNote').classList.add('show'); $('removeKeyBtn').classList.remove('hidden');
+  $('fApiKey').value='';
+  renderConfigured(); renderMarket(); renderPlugins();
+  toast('Credential saved');
+};
+$('removeKeyBtn').onclick = ()=>{ state.configured.delete(editingId); const p=providerById(editingId); if(p && p.state) p.state='missing'; $('savedNote').classList.remove('show'); $('removeKeyBtn').classList.add('hidden'); renderConfigured(); renderMarket(); renderPlugins(); toast('Credential removed'); };
+$('saveProviderBtn').onclick = ()=>{
+  const p=providerById(editingId); if(!p) return;
+  p.name=$('fName').value.trim()||p.name; p.base=$('fBaseUrl').value.trim();
+  toast('Configuration saved'); renderConfigured(); renderMarket();
+};
+$('deleteProviderBtn').onclick = ()=>{
+  state.custom = state.custom.filter(p=>p.id!==editingId);
+  state.configured.delete(editingId);
+  $('editorBlock').classList.remove('open'); renderAll(); toast('Provider deleted');
+};
+
+$('discoverBtn').onclick = ()=>{
+  const p=providerById(editingId); if(!p) return;
+  const btn=$('discoverBtn'); btn.disabled=true; btn.textContent='Discovering…';
+  setTimeout(()=>{
+    const extra = (p.models||[]).map(m=>typeof m==='string'?m:m.id);
+    const discovered = [...new Set([...extra, ...(state.discovered[editingId]||[]).map(m=>m.id), 'gpt-4o-mini-2025'])]
+      .map(id=>({id, name:id, enabled:true, window:128000}));
+    state.discovered[editingId]=discovered;
+    btn.disabled=false; btn.textContent='↻ Discover models';
+    renderModels(p); toast(`Discovered ${discovered.length} models`);
+  }, 900);
+};
+$('addModelBtn').onclick = ()=>{
+  const id=$('newModelId').value.trim(); if(!id){ toast('Model ID required'); return; }
+  const p=providerById(editingId); if(!p) return;
+  const list = state.discovered[editingId] || (p.models||[]).map(m=>({id:typeof m==='string'?m:m.id,name:typeof m==='string'?m:m.name,enabled:true,window:128000}));
+  list.push({id, name:$('newModelName').value.trim()||id, enabled:true, window:null});
+  state.discovered[editingId]=list;
+  $('newModelId').value=''; $('newModelName').value='';
+  renderModels(p); toast('Model added');
+};
+
+/* ---------- access grants (mock, mirrors /ai/access/get|set) ---------- */
+const ACCESS_ACTORS = [
+  { ptid:'user:shuxian:9f2c', name:'Shuxian', username:'shuxian' },
+  { ptid:'user:lin.zhou:71ab', name:'Lin Zhou', username:'linzhou' },
+  { ptid:'user:maya.chen:3d8e', name:'Maya Chen', username:'mayachen' },
+  { ptid:'agent:research-bot:aa12', name:'Research Bot', username:'research-bot' },
+  { ptid:'agent:ops-assistant:0f55', name:'Ops Assistant', username:'ops-assistant' },
+];
+state.access = {};
+function accessFor(id){
+  if(!state.access[id]) state.access[id] = { actorScope:'all', actors:new Set(), modelScope:'all', models:new Set() };
+  return state.access[id];
+}
+function currentModelIds(p){
+  const list = state.discovered[p.id] || (p.models||[]).map(m=>({ id:typeof m==='string'?m:m.id }));
+  return list.map(m=>m.id);
+}
+function renderAccess(p){
+  const a = accessFor(p.id);
+  document.querySelectorAll('#actorScopeSeg button').forEach(b=>b.classList.toggle('on', b.dataset.actorScope===a.actorScope));
+  document.querySelectorAll('#modelScopeSeg button').forEach(b=>b.classList.toggle('on', b.dataset.modelScope===a.modelScope));
+  $('actorPickWrap').classList.toggle('hidden', a.actorScope!=='specific');
+  $('modelPickWrap').classList.toggle('hidden', a.modelScope!=='specific');
+  const q = ($('actorSearch').value||'').trim().toLowerCase();
+  const actors = ACCESS_ACTORS.filter(x=>!q || [x.name,x.username,x.ptid].join(' ').toLowerCase().includes(q));
+  $('actorList').innerHTML = actors.map(x=>{
+    const on = a.actors.has(x.ptid);
+    return `<div class="access-row ${on?'on':''}" data-actor="${esc(x.ptid)}">
+      <span class="access-check"></span>
+      <div class="access-row-main">
+        <div class="access-row-name">${esc(x.name)}</div>
+        <div class="access-row-sub">@${esc(x.username)} · ${esc(x.ptid)}</div>
+      </div>
+    </div>`;
+  }).join('') || `<div style="padding:14px;color:var(--muted);font-size:12.5px">No actors match.</div>`;
+  const ids = currentModelIds(p);
+  $('accessModelList').innerHTML = ids.length ? ids.map(id=>{
+    const on = a.models.has(id);
+    return `<div class="access-row ${on?'on':''}" data-access-model="${esc(id)}">
+      <span class="access-check"></span>
+      <div class="access-row-main"><div class="access-row-name mono">${esc(id)}</div></div>
+    </div>`;
+  }).join('') : `<div style="padding:14px;color:var(--muted);font-size:12.5px">No models yet — add or discover models first.</div>`;
+  $('accessSaved').classList.remove('show');
+}
+$('actorScopeSeg').addEventListener('click', e=>{
+  const b=e.target.closest('button[data-actor-scope]'); if(!b||!editingId) return;
+  accessFor(editingId).actorScope = b.dataset.actorScope; renderAccess(providerById(editingId));
+});
+$('modelScopeSeg').addEventListener('click', e=>{
+  const b=e.target.closest('button[data-model-scope]'); if(!b||!editingId) return;
+  accessFor(editingId).modelScope = b.dataset.modelScope; renderAccess(providerById(editingId));
+});
+$('actorSearch').addEventListener('input', ()=>{ if(editingId) renderAccess(providerById(editingId)); });
+$('actorList').addEventListener('click', e=>{
+  const row=e.target.closest('[data-actor]'); if(!row||!editingId) return;
+  const a=accessFor(editingId); const id=row.dataset.actor;
+  if(a.actors.has(id)) a.actors.delete(id); else a.actors.add(id);
+  renderAccess(providerById(editingId));
+});
+$('accessModelList').addEventListener('click', e=>{
+  const row=e.target.closest('[data-access-model]'); if(!row||!editingId) return;
+  const a=accessFor(editingId); const id=row.dataset.accessModel;
+  if(a.models.has(id)) a.models.delete(id); else a.models.add(id);
+  renderAccess(providerById(editingId));
+});
+$('saveAccessBtn').onclick = ()=>{
+  if(!editingId) return;
+  const a=accessFor(editingId);
+  if(a.actorScope==='specific' && a.actors.size===0){ toast('Select at least one actor'); return; }
+  if(a.modelScope==='specific' && a.models.size===0){ toast('Select at least one model'); return; }
+  const grants=[];
+  if(a.actorScope==='all') grants.push({all_actors:true, all_models:a.modelScope==='all'});
+  else [...a.actors].forEach(ptid=>{
+    if(a.modelScope==='all') grants.push({actor_ptid:ptid, all_models:true});
+    else [...a.models].forEach(modelId=>grants.push({actor_ptid:ptid, model_id:modelId}));
+  });
+  if(a.modelScope==='specific' && a.actorScope==='all') [...a.models].forEach(modelId=>grants.push({all_actors:true, model_id:modelId}));
+  $('accessSaved').classList.add('show');
+  toast(`Access saved · ${grants.length} grant${grants.length===1?'':'s'}`);
+};
+
+/* add custom modal */
+const modal=$('modalBack');
+$('addCustomBtn').onclick = ()=>{ modal.classList.add('open'); $('cId').focus(); };
+$('cCancel').onclick = ()=> modal.classList.remove('open');
+modal.addEventListener('click', e=>{ if(e.target===modal) modal.classList.remove('open'); });
+$('cSubmit').onclick = ()=>{
+  const id=$('cId').value.trim(), name=$('cName').value.trim(), base=$('cBaseUrl').value.trim(), proto=$('cProtocol').value;
+  const err=$('cErr');
+  if(!/^[a-z][a-z0-9._-]{0,127}$/.test(id)){ err.textContent='Provider ID 需以小写字母开头，仅含小写字母、数字、- _ .'; err.classList.add('show'); return; }
+  if(!name){ err.textContent='Display name 必填'; err.classList.add('show'); return; }
+  if(!/^https?:\/\/.+/.test(base)){ err.textContent='Base URL 必须以 http:// 或 https:// 开头'; err.classList.add('show'); return; }
+  err.classList.remove('show');
+  state.custom.push({id, name, base, protocol:proto, keyUrl:'', home:'', models:[], kind:'custom'});
+  state.configured.add(id); state.enabled[id]=true;
+  modal.classList.remove('open'); $('cId').value=$('cName').value=$('cBaseUrl').value='';
+  renderAll(); openEditor(id); toast('Custom provider created');
+};
+
+$('refreshBtn').onclick = ()=> toast('Refreshed (mock)');
+
+/* tabs */
+document.querySelectorAll('.editor-tabs button').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('.editor-tabs button').forEach(x=>x.classList.toggle('on',x===b));
+  document.querySelectorAll('.tabpane').forEach(p=>p.classList.toggle('on', p.dataset.tabpane===b.dataset.tab));
+});
+
+function renderAll(){ renderConfigured(); renderMarket(); renderPlugins(); renderCli(); }
+renderAll();
+</script>
+</body>
+</html>

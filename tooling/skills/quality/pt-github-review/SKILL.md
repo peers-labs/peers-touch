@@ -644,24 +644,23 @@ or deletes workflow state. Skill projection must remain usable when optional
 Hook installation fails.
 
 For Local Dev Profile changes, reject any stored reset-policy field or
-compatibility reader. The verified canonical Profile ID is the sole policy
-source: a case-insensitive terminal `stable` suffix means reset-protected; all other reviewed
-Profiles are Agent-resettable only inside the exact binding capability,
-scope, topology/source identity, and OS-lease guards. Missing
-capability or scope must remain a typed control-plane failure, not a request for
-human authorization.
+compatibility reader. Reset and deploy authority is uniform for every Profile
+(including a case-insensitive terminal `stable` suffix): the workspace binding
+capability, exact scope, topology/source identity, and OS lease decide;
+Profile name is never a policy input. Missing capability or scope must remain
+a typed control-plane failure, not a request for human authorization.
 
-Reviewed non-stable Profiles authorize routine environment selection,
-registration, provisioning, deploy, restart, and reset. Local Profile creation
-through `make profile-init` and coherent local checkpoint commits are not review
-violations; checkpoint commits may precede runtime proof and never imply
-delivery. Reject local Profile readers that accept symlinks, non-private or
-foreign-owned files, escaped paths, or shell-active values. Stable selection
-must remain connect-only by default; explicit capability binding is required
-for stable deploy, and stable reset remains forbidden. Namespaced internal
-deployment transport ref updates are not collaboration pushes. Push, PR,
-merge, release, history rewrite, and stable mutation remain separately
-governed.
+Reviewed Profiles (including a `stable` suffix) authorize routine environment
+selection, registration, provisioning, deploy, restart, and reset when the
+workspace binding grants the capability and the operation holds the lease.
+Local Profile creation through `make profile-init` and coherent local
+checkpoint commits are not review violations; checkpoint commits may precede
+runtime proof and never imply delivery. Reject local Profile readers that
+accept symlinks, non-private or foreign-owned files, escaped paths, or
+shell-active values. There is no name-based stable exception; capability,
+exact scope, source fencing, and lease govern every Profile. Namespaced internal
+deployment transport ref updates are not collaboration pushes. Push, PR, merge,
+release, and history rewrite remain separately governed.
 
 For machine workspace registration changes, reject persisted Git HEAD,
 command-specific HEAD reconciliation, or another mutable source cache in the

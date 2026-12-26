@@ -1,41 +1,50 @@
 import { useEffect, useState } from 'react';
-import { Button, Dialog, ExecutionSpaceSelect, Flex, TextField } from '@peers-touch/ui';
+import { Button, Dialog, Flex, Icon, Menu, TextField } from '@peers-touch/ui';
+import { ExecutionSpaceSelect } from '@peers-touch/ui-composite';
 import { makeTranslate, usePrefs } from '../../prefs';
+import type { AgentRecord } from '../types';
+import { AgentMark } from '../AgentMark';
 import { WORKSPACE_CHOICES } from '../conversation/composer-data';
 
 /**
- * Task creation dialog: a task is goal-oriented agent work and must be bound
- * to a working directory. Ordinary conversations bypass this (they run in the
- * implicit common space). Directory/sandbox choice reuses the same
- * {@link ExecutionSpaceSelect} the composer binds its execution space with,
- * so the grant list, labels and check state stay a single source of truth.
+ * Task creation dialog. The FIRST decision is which agent owns/executes the
+ * task: 小派 first, then pinned + most-recently-used (the caller passes the
+ * ranked list). The task then needs a goal and a required working directory;
+ * directory/sandbox reuses the same {@link ExecutionSpaceSelect} as the
+ * composer so the grant list, labels and check state stay one source of truth.
  */
 export interface NewTaskDialogProps {
   open: boolean;
   onDismiss: () => void;
-  onSubmit: (title: string, workspaceId: string) => void;
+  onSubmit: (title: string, workspaceId: string, agentId: string) => void;
+  /** Ranked agents; the first entry is the default (小派). */
+  agents: readonly AgentRecord[];
+  defaultAgentId?: string;
 }
 
-export function NewTaskDialog({ open, onDismiss, onSubmit }: NewTaskDialogProps) {
+export function NewTaskDialog({ open, onDismiss, onSubmit, agents, defaultAgentId }: NewTaskDialogProps) {
   const prefs = usePrefs();
   const t = makeTranslate(prefs.locale);
+  const [agentId, setAgentId] = useState('');
   const [title, setTitle] = useState('');
   const [workspaceId, setWorkspaceId] = useState<string>('workspace-local');
 
   useEffect(() => {
     if (open) {
+      setAgentId(defaultAgentId ?? agents[0]?.id ?? '');
       setTitle('');
       setWorkspaceId('workspace-local');
     }
-  }, [open]);
+  }, [open, defaultAgentId, agents]);
 
+  const selectedAgent = agents.find(agent => agent.id === agentId) ?? agents[0];
   const trimmed = title.trim();
-  const canSubmit = trimmed.length > 0 && Boolean(workspaceId);
+  const canSubmit = trimmed.length > 0 && Boolean(workspaceId) && Boolean(selectedAgent);
   const selectedSpace = WORKSPACE_CHOICES.find(choice => choice.id === workspaceId);
 
   const submit = () => {
-    if (!canSubmit) return;
-    onSubmit(trimmed, workspaceId);
+    if (!canSubmit || !selectedAgent) return;
+    onSubmit(trimmed, workspaceId, selectedAgent.id);
   };
 
   return (
@@ -57,6 +66,30 @@ export function NewTaskDialog({ open, onDismiss, onSubmit }: NewTaskDialogProps)
       )}
     >
       <Flex direction="column" gap={12}>
+        <div className="pa-newtask-field">
+          <span className="pa-newtask-label" id="pa-newtask-agent-label">{t('agent.workTree.taskAgent')}</span>
+          <Menu
+            placement="bottom"
+            label={t('agent.workTree.taskAgent')}
+            actions={agents.map(agent => ({
+              id: `agent-pick-${agent.id}`,
+              label: agent.name,
+              leading: <AgentMark agent={agent} size={18} />,
+              onActivate: () => setAgentId(agent.id),
+            }))}
+          >
+            <button
+              type="button"
+              className="pa-agent-select"
+              aria-labelledby="pa-newtask-agent-label pa-agent-select-value"
+              data-agent-selected={selectedAgent?.id}
+            >
+              {selectedAgent && <AgentMark agent={selectedAgent} size={20} />}
+              <span className="pa-agent-select__value" id="pa-agent-select-value">{selectedAgent?.name ?? '—'}</span>
+              <Icon iconId="chevron-down" size={14} className="pa-agent-select__chevron" />
+            </button>
+          </Menu>
+        </div>
         <div className="pa-newtask-field">
           <span className="pa-newtask-label" id="pa-newtask-goal-label">{t('agent.workTree.taskGoal')}</span>
           <TextField

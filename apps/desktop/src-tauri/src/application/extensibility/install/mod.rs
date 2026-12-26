@@ -1197,7 +1197,7 @@ mod tests {
     /// Exact-source journey against the real peers-plugins checkout.
     ///
     /// Run with:
-    /// `PEERS_PLUGINS_HOME=/home/shuxian/some-projects/peers-plugins cargo test --lib extensibility -- --ignored`
+    /// `PEERS_PLUGINS_HOME=/path/to/peers-plugins cargo test --bin peers-touch-desktop extensibility::install -- --ignored`
     #[test]
     #[ignore = "requires PEERS_PLUGINS_HOME pointing at a peers-plugins checkout"]
     fn real_peers_plugins_hello_and_storefront_journey() {
@@ -1229,6 +1229,52 @@ mod tests {
         assert_eq!(kernel.list_installed().unwrap().len(), 2);
         assert!(kernel.uninstall("peers.hello").unwrap());
         assert!(kernel.uninstall("peers.storefront").unwrap());
+        assert!(kernel.list_installed().unwrap().is_empty());
+    }
+
+    /// Install the dashboard working tree through the local source transport.
+    ///
+    /// This covers the external `peers-plugins` tap layout without requiring a
+    /// commit or network access. Development-only dependency trees are skipped
+    /// during materialisation, while runtime bundles and migration sources stay
+    /// in the installed plugin directory.
+    #[test]
+    #[ignore = "requires PEERS_PLUGINS_HOME or ../peers-plugins"]
+    fn real_peers_plugins_dashboard_local_journey() {
+        let home = std::env::var("PEERS_PLUGINS_HOME")
+            .ok()
+            .or_else(|| {
+                Path::new("../peers-plugins")
+                    .canonicalize()
+                    .ok()
+                    .map(|p| p.to_string_lossy().into_owned())
+            })
+            .expect("PEERS_PLUGINS_HOME or ../peers-plugins");
+        let root = TempRoot::new("dashboard-local-journey");
+        let kernel = PluginInstallKernel::new(root.path());
+
+        let dashboard = kernel
+            .install(InstallRequest::new(
+                SourceSpec::local(home),
+                "applets/peers.dashboard",
+            ))
+            .unwrap();
+
+        assert_eq!(dashboard.id, "peers.dashboard");
+        assert_eq!(dashboard.plugin_type, PluginType::Applet);
+        let installed_dir = root.path().join(&dashboard.dir);
+        assert!(installed_dir.join("plugin.json").is_file());
+        assert!(installed_dir.join("applet.manifest.json").is_file());
+        assert!(installed_dir.join("main.lynx.bundle").is_file());
+        assert!(installed_dir.join("main.web.bundle").is_file());
+        // The legacy React/Ant Design web tree was retired; its migration
+        // manifest now lives with the Station-bundled Go service.
+        assert!(installed_dir
+            .join("service/backend-migration-manifest.json")
+            .is_file());
+        assert!(!installed_dir.join("frontend/node_modules").exists());
+        assert!(!installed_dir.join("web/node_modules").exists());
+        assert!(kernel.uninstall("peers.dashboard").unwrap());
         assert!(kernel.list_installed().unwrap().is_empty());
     }
 

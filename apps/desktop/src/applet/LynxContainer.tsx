@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Button, Collapse, Spin, Typography, theme } from 'antd'
+import { Accordion, Button, Spin, Text } from '@peers-touch/ui'
 import { RefreshCw, RotateCcw } from 'lucide-react'
 import { getDesktopAppletAdapter } from './kernel/desktopKernel'
 import type { SurfaceHandlers } from './kernel/SurfaceManager'
@@ -23,7 +23,6 @@ interface LynxContainerProps {
 const APPLET_READY_TIMEOUT_MS = 8000
 const APPLET_HOST_RENDER_FALLBACK_MS = 2500
 const APPLET_PAGE_PREFIX = 'applet:'
-const { Text } = Typography
 
 /**
  * Renders an applet surface owned by the Applet Kernel.
@@ -50,7 +49,6 @@ const LynxContainer: React.FC<LynxContainerProps> = ({
   onBack,
 }) => {
   const { t } = useTranslation('applet')
-  const { token } = theme.useToken()
   const [ready, setReady] = useState(false)
   const [timedOut, setTimedOut] = useState(false)
   const [error, setError] = useState<Error | null>(null)
@@ -176,10 +174,10 @@ const LynxContainer: React.FC<LynxContainerProps> = ({
         height,
         minHeight: 0,
         position: 'relative',
-        border: `1px solid ${token.colorBorderSecondary}`,
+        border: '1px solid var(--pt-border)',
         borderRadius: 18,
         overflow: 'hidden',
-        background: token.colorBgContainer,
+        background: 'var(--pt-surface)',
       }}
     >
       {!ready && (
@@ -191,10 +189,10 @@ const LynxContainer: React.FC<LynxContainerProps> = ({
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            background: token.colorBgContainer,
+            background: 'var(--pt-surface)',
           }}
         >
-          <Spin size="large" description={t('applet.runtime.loading')} />
+          <Spin size="large" label={t('applet.runtime.loading')} />
         </div>
       )}
       <div
@@ -228,7 +226,6 @@ function AppletDisplayFallback({
   onBack?: () => void
 }) {
   const { t } = useTranslation('applet')
-  const { token } = theme.useToken()
 
   return (
     <div
@@ -240,8 +237,8 @@ function AppletDisplayFallback({
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
-        border: `1px solid ${token.colorBorderSecondary}`,
-        background: token.colorBgContainer,
+        border: '1px solid var(--pt-border)',
+        background: 'var(--pt-surface)',
         padding: 32,
       }}
     >
@@ -264,9 +261,9 @@ function AppletDisplayFallback({
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            color: token.colorWarning,
-            background: token.colorWarningBg,
-            border: `1px solid ${token.colorWarningBorder}`,
+            color: 'var(--pt-warning)',
+            background: 'var(--pt-warningSubtle)',
+            border: '1px solid var(--pt-warning)',
           }}
         >
           <RefreshCw size={26} />
@@ -275,28 +272,27 @@ function AppletDisplayFallback({
           <Text strong style={{ fontSize: 20, lineHeight: '26px', letterSpacing: -0.4 }}>
             {title}
           </Text>
-          <Text type="secondary" style={{ fontSize: 14, lineHeight: '22px' }}>
+          <Text tone="secondary" style={{ fontSize: 14, lineHeight: '22px' }}>
             {description}
           </Text>
         </div>
         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', justifyContent: 'center' }}>
-          <Button type="primary" icon={<RefreshCw size={14} />} onClick={onRetry}>
+          <Button actionId="applet.retry" emphasis="primary" leading={<RefreshCw size={14} />} onActivate={onRetry}>
             {t('applet.runtime.retry')}
           </Button>
           {onBack && (
-            <Button icon={<RotateCcw size={14} />} onClick={onBack}>
+            <Button actionId="applet.back-home" emphasis="secondary" leading={<RotateCcw size={14} />} onActivate={onBack}>
               {t('applet.runtime.backToHome')}
             </Button>
           )}
         </div>
         {detail && (
-          <Collapse
-            ghost
+          <Accordion
             style={{ width: '100%', textAlign: 'left' }}
             items={[{
-              key: 'detail',
-              label: t('applet.runtime.errorDetail'),
-              children: <pre style={{ whiteSpace: 'pre-wrap', margin: 0 }}>{detail}</pre>,
+              id: 'detail',
+              title: t('applet.runtime.errorDetail'),
+              content: <pre style={{ whiteSpace: 'pre-wrap', margin: 0 }}>{detail}</pre>,
             }]}
           />
         )}

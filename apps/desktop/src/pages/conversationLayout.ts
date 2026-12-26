@@ -21,8 +21,14 @@ export const CONVERSATION_CONTENT_WIDTH_NARROW = `calc(100% - ${CONVERSATION_REA
 export const CONVERSATION_TOOL_LANE_WIDTH = 64;
 // Left RequestIndex lane: the 22px dot track is centered in a 28px column.
 export const CONVERSATION_INDEX_LANE_WIDTH = 28;
-// Composer dock frame inset when no side lane is reserved.
-export const CONVERSATION_DOCK_EDGE = 6;
+// Composer dock frame inset. The composer/queue dock stays symmetric on both
+// sides per the North Star frame contract ("输入框距父级边缘统一 8px"); the
+// floating tool rail and RequestIndex lane belong to the reading band and must
+// not shrink the centered dock.
+export function conversationDockInsets(): ConversationHorizontalInsets {
+  const inset = geometry.composer.outerInset;
+  return { left: inset, right: inset };
+}
 
 // ---- Right tool-rail axis (single geometry source) -----------------------
 // The floating rail is `.pt-conversation-tools`: right offset = --pt-space-md

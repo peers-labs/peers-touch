@@ -7,22 +7,22 @@ import {
   type HTMLAttributes,
 } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Flexbox } from 'react-layout-kit';
-import { Empty } from '@lobehub/ui';
 import {
-  App,
   Button,
+  DataTable,
+  Dialog,
+  Empty,
+  Flex,
   Form,
-  Modal,
+  FormField,
   Popconfirm,
   Select,
-  Space,
-  Table,
   Tag,
-  Typography,
-} from 'antd';
+  Text,
+  createFormController,
+  type TableColumn,
+} from '@peers-touch/ui';
 import { FlaskConical, Plus, Trash2 } from 'lucide-react';
-import type { ColumnsType } from 'antd/es/table';
 
 import {
   EvaluationRunStatus,
@@ -34,12 +34,13 @@ import {
   evaluationRunStatusName,
   useEvaluationStore,
 } from '../../store/evaluation';
+import { notifyError, notifySuccess } from '../../ui/feedback';
 import {
   canCancelRun,
   canDeleteRun,
   isFormValidationFailure,
   mutationPending,
-  statusColor,
+  statusTone,
 } from './shared';
 import { EvaluationRunDetail } from './RunDetail';
 
@@ -48,9 +49,10 @@ interface RunFormValues {
   agentId: string;
 }
 
+const EMPTY_RUN_FORM_VALUES: RunFormValues = { datasetId: '', agentId: '' };
+
 export const EvaluationRunList = memo(() => {
   const { t } = useTranslation('agent');
-  const { message } = App.useApp();
   const runs = useEvaluationStore((state) => state.runs);
   const datasets = useEvaluationStore((state) => state.datasets);
   const runDetailsById = useEvaluationStore((state) => state.runDetailsById);
@@ -69,17 +71,17 @@ export const EvaluationRunList = memo(() => {
   const [selectedRunId, setSelectedRunId] = useState('');
   const createRunButtonRef = useRef<HTMLButtonElement>(null);
   const returnFocusRef = useRef<HTMLElement | null>(null);
-  const [form] = Form.useForm<RunFormValues>();
+  const [form] = useState(() => createFormController<RunFormValues>(EMPTY_RUN_FORM_VALUES));
   const performAction = useCallback(async <T,>(
     action: () => Promise<T>,
   ): Promise<T | undefined> => {
     try {
       return await action();
     } catch {
-      message.error(t('agent.eval.actionFailed'));
+      notifyError(t('agent.eval.actionFailed'));
       return undefined;
     }
-  }, [message, t]);
+  }, [t]);
 
   const listedRun = selectedRunId
     ? runs.find((run) => run.runId === selectedRunId)
@@ -90,13 +92,21 @@ export const EvaluationRunList = memo(() => {
   const selectedRun = detail?.run ?? listedRun;
 
   const submitRun = async () => {
+    let values: RunFormValues;
     try {
-      const values = await form.validateFields();
+      values = await form.validate();
+    } catch (error) {
+      if (!isFormValidationFailure(error)) {
+        notifyError(t('agent.eval.actionFailed'));
+      }
+      return;
+    }
+    try {
       const dataset = datasets.find((item) => item.datasetId === values.datasetId);
       const agent = agents.find((item) => item.id === values.agentId);
       const readiness = readinessByAgentId[values.agentId];
       if (!dataset || !agent || !readiness?.snapshotId) {
-        message.error(t('agent.eval.targetUnavailable'));
+        notifyError(t('agent.eval.targetUnavailable'));
         return;
       }
       const run = await createRun({
@@ -110,12 +120,10 @@ export const EvaluationRunList = memo(() => {
       returnFocusRef.current = createRunButtonRef.current;
       setSelectedRunId(run.runId);
       setNewRunOpen(false);
-      form.resetFields();
-      message.success(t('agent.eval.runCreated'));
-    } catch (error) {
-      if (!isFormValidationFailure(error)) {
-        message.error(t('agent.eval.actionFailed'));
-      }
+      form.reset(EMPTY_RUN_FORM_VALUES);
+      notifySuccess(t('agent.eval.runCreated'));
+    } catch {
+      notifyError(t('agent.eval.actionFailed'));
     }
   };
 
@@ -124,31 +132,31 @@ export const EvaluationRunList = memo(() => {
     requestAnimationFrame(() => returnFocusRef.current?.focus());
   }, []);
 
-  const runColumns = useMemo<ColumnsType<EvaluationRun>>(
+  const runColumns = useMemo<TableColumn<EvaluationRun>[]>(
     () => [
       {
-        title: t('agent.eval.dataset'),
-        key: 'dataset',
-        render: (_, run) => (
+        id: 'dataset',
+        label: t('agent.eval.dataset'),
+        renderCell: (run) => (
           datasets.find((dataset) => dataset.datasetId === run.datasetId)?.name
           ?? run.datasetId
         ),
       },
       {
-        title: t('agent.eval.agent'),
-        dataIndex: 'targetAgentId',
-        key: 'targetAgentId',
+        id: 'targetAgentId',
+        label: t('agent.eval.agent'),
+        value: 'targetAgentId',
       },
       {
-        title: t('agent.eval.status'),
-        key: 'status',
+        id: 'status',
+        label: t('agent.eval.status'),
         width: 130,
-        render: (_, run) => {
+        renderCell: (run) => {
           const status = evaluationRunStatusName(run.status);
           return (
             <Tag
               data-pt-evaluation-run-state={status}
-              color={statusColor(run.status)}
+              tone={statusTone(run.status)}
             >
               {t(`agent.eval.state.${status}`)}
             </Tag>
@@ -156,21 +164,22 @@ export const EvaluationRunList = memo(() => {
         },
       },
       {
-        title: t('agent.eval.progress'),
-        key: 'progress',
+        id: 'progress',
+        label: t('agent.eval.progress'),
         width: 120,
-        render: (_, run) => `${run.completedCases}/${run.totalCases}`,
+        renderCell: (run) => `${run.completedCases}/${run.totalCases}`,
       },
       {
-        title: t('agent.eval.actions'),
-        key: 'actions',
+        id: 'actions',
+        label: t('agent.eval.actions'),
         width: 230,
-        render: (_, run) => (
-          <Space>
+        renderCell: (run) => (
+          <Flex direction="row" gap={4} wrap="wrap">
             <Button
+              actionId={`evaluation.open-run.${run.runId}`}
               data-pt-evaluation-open-run={run.runId}
-              size="small"
-              onClick={(event) => {
+              density="compact"
+              onActivate={(event) => {
                 returnFocusRef.current = event.currentTarget;
                 setSelectedRunId(run.runId);
                 void refreshRun(run.runId);
@@ -180,51 +189,57 @@ export const EvaluationRunList = memo(() => {
             </Button>
             {run.status === EvaluationRunStatus.PENDING && (
               <Button
+                actionId={`evaluation.start-run.${run.runId}`}
                 data-pt-evaluation-start-run={run.runId}
-                loading={mutationPending(
+                emphasis="primary"
+                execution={mutationPending(
                   pendingMutations,
                   `evaluation:run:start:${run.runId}:`,
-                )}
-                size="small"
-                type="primary"
-                onClick={() => performAction(() => startRun(run))}
+                ) ? 'pending' : 'idle'}
+                density="compact"
+                onActivate={() => performAction(() => startRun(run))}
               >
                 {t('agent.eval.start')}
               </Button>
             )}
             {canCancelRun(run) && (
               <Button
+                actionId={`evaluation.cancel-run.${run.runId}`}
                 data-pt-evaluation-cancel-run={run.runId}
-                danger
-                loading={mutationPending(
+                tone="danger"
+                execution={mutationPending(
                   pendingMutations,
                   `evaluation:run:cancel:${run.runId}:`,
-                )}
-                size="small"
-                onClick={() => performAction(() => cancelRun(run))}
+                ) ? 'pending' : 'idle'}
+                density="compact"
+                onActivate={() => performAction(() => cancelRun(run))}
               >
                 {t('agent.eval.cancel')}
               </Button>
             )}
             {canDeleteRun(run) && (
               <Popconfirm
+                actionId={`evaluation.delete-run.${run.runId}`}
                 title={t('agent.eval.deleteRunConfirm')}
+                confirmLabel={t('agent.eval.delete')}
+                cancelLabel={t('agent.eval.cancel')}
                 onConfirm={() => performAction(() => deleteRun(run))}
               >
                 <Button
+                  actionId={`evaluation.delete-run-trigger.${run.runId}`}
                   aria-label={t('agent.eval.delete')}
                   data-pt-evaluation-delete-run={run.runId}
-                  danger
-                  icon={<Trash2 size={13} />}
-                  loading={mutationPending(
+                  tone="danger"
+                  leading={<Trash2 size={13} />}
+                  execution={mutationPending(
                     pendingMutations,
                     `evaluation:run:delete:${run.runId}:`,
-                  )}
-                  size="small"
+                  ) ? 'pending' : 'idle'}
+                  density="compact"
                 />
               </Popconfirm>
             )}
-          </Space>
+          </Flex>
         ),
       },
     ],
@@ -262,92 +277,118 @@ export const EvaluationRunList = memo(() => {
     );
   }
 
+  const createRunPending = mutationPending(
+    pendingMutations,
+    'evaluation:create:run:',
+  );
+  const createRunUnavailable = datasets.length === 0 || agents.length === 0;
+
   return (
-    <Flexbox data-pt-evaluation-runs gap={16}>
-      <Flexbox horizontal align="center" justify="space-between">
-        <Typography.Text type="secondary">
+    <Flex data-pt-evaluation-runs gap={16}>
+      <Flex direction="row" align="center" justify="space-between">
+        <Text tone="secondary">
           {t('agent.eval.runCount', { count: runs.length })}
-        </Typography.Text>
+        </Text>
         <Button
           ref={createRunButtonRef}
+          actionId="evaluation.create-run"
           data-pt-evaluation-create-run
-          type="primary"
-          icon={<Plus size={14} />}
-          disabled={datasets.length === 0 || agents.length === 0}
-          onClick={() => setNewRunOpen(true)}
+          emphasis="primary"
+          leading={<Plus size={14} />}
+          availability={createRunUnavailable
+            ? { kind: 'disabled', reason: t('agent.eval.targetUnavailable') }
+            : undefined}
+          onActivate={() => setNewRunOpen(true)}
         >
           {t('agent.eval.createRun')}
         </Button>
-      </Flexbox>
+      </Flex>
 
       {runs.length === 0 ? (
         <Empty
-          icon={FlaskConical}
-          title={t('agent.eval.noRuns')}
+          icon={<FlaskConical size={24} />}
+          description={t('agent.eval.noRuns')}
           data-pt-evaluation-empty="runs"
-          padding="48px 16px"
+          style={{ padding: '48px 16px' }}
         />
       ) : (
-        <Table
+        <DataTable
           data-pt-evaluation-run-list
-          dataSource={runs}
           columns={runColumns}
-          pagination={false}
+          rows={runs}
           rowKey="runId"
-          size="small"
-          onRow={(run) => ({
+          emptyLabel={t('agent.eval.noRuns')}
+          rowAttributes={(run) => ({
             'data-pt-evaluation-run': run.runId,
           } as HTMLAttributes<HTMLTableRowElement>)}
         />
       )}
 
-      <Modal
+      <Dialog
         open={newRunOpen}
-        confirmLoading={mutationPending(
-          pendingMutations,
-          'evaluation:create:run:',
-        )}
-        okButtonProps={{
-          'data-pt-evaluation-create-run-submit': '',
-        }}
         title={t('agent.eval.createRun')}
-        onCancel={() => setNewRunOpen(false)}
-        onOk={() => void submitRun()}
+        onDismiss={() => setNewRunOpen(false)}
+        footer={(
+          <>
+            <Button
+              actionId="evaluation.create-run.cancel"
+              emphasis="secondary"
+              onActivate={() => setNewRunOpen(false)}
+            >
+              {t('agent.eval.cancel')}
+            </Button>
+            <Button
+              actionId="evaluation.create-run.submit"
+              data-pt-evaluation-create-run-submit=""
+              emphasis="primary"
+              execution={createRunPending ? 'pending' : 'idle'}
+              onActivate={() => void submitRun()}
+            >
+              {t('agent.settings.save')}
+            </Button>
+          </>
+        )}
       >
-        <Form form={form} layout="vertical">
-          <Form.Item
-            name="datasetId"
-            label={t('agent.eval.selectDataset')}
-            rules={[{ required: true }]}
-          >
-            <Select
-              data-pt-evaluation-dataset
-              options={datasets.map((dataset) => ({
-                label: dataset.name,
-                value: dataset.datasetId,
-              }))}
-            />
-          </Form.Item>
-          <Form.Item
-            name="agentId"
-            label={t('agent.eval.selectAgent')}
-            rules={[{ required: true }]}
-          >
-            <Select
-              data-pt-evaluation-target-agent
-              options={agents.map((agent) => {
-                const readiness = readinessByAgentId[agent.id];
-                return {
-                  disabled: !readiness?.snapshotId,
-                  label: agent.title || agent.name,
-                  value: agent.id,
-                };
-              })}
-            />
-          </Form.Item>
+        <Form controller={form}>
+          <Flex gap={12}>
+            <FormField
+              name="datasetId"
+              label={t('agent.eval.selectDataset')}
+              rules={[{ required: true, message: t('agent.eval.selectDataset') }]}
+              required
+            >
+              <Select
+                data-pt-evaluation-dataset
+                options={datasets.map((dataset) => ({
+                  label: dataset.name,
+                  value: dataset.datasetId,
+                }))}
+              />
+            </FormField>
+            <FormField
+              name="agentId"
+              label={t('agent.eval.selectAgent')}
+              rules={[{ required: true, message: t('agent.eval.selectAgent') }]}
+              required
+            >
+              <Select
+                data-pt-evaluation-target-agent
+                options={agents.map((agent) => {
+                  const readiness = readinessByAgentId[agent.id];
+                  return {
+                    availability: !readiness?.snapshotId
+                      ? { kind: 'disabled' as const, reason: t('agent.eval.targetUnavailable') }
+                      : undefined,
+                    label: agent.title || agent.name,
+                    value: agent.id,
+                  };
+                })}
+              />
+            </FormField>
+          </Flex>
         </Form>
-      </Modal>
-    </Flexbox>
+      </Dialog>
+    </Flex>
   );
 });
 

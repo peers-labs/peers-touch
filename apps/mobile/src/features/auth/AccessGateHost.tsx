@@ -3,6 +3,7 @@ import {
   Button,
   Checkbox,
   Icon,
+  IconButton,
   NumberField,
   Segmented,
   Select,
@@ -122,10 +123,6 @@ function selectRecentAccounts(
   return [...byEmail.values()];
 }
 
-function accountInitial(email: string): string {
-  return email.trim().charAt(0).toUpperCase() || '?';
-}
-
 function hasSchemaValue(
   field: { type: string },
   value: string | boolean | number | undefined,
@@ -144,6 +141,7 @@ export function AccessGateHost({
   error,
   loading,
   rememberedAccounts,
+  onForgetAccount,
   oauthOverride,
   forceSessionExpired = false,
   embedded = false,
@@ -161,6 +159,7 @@ export function AccessGateHost({
   error: string | null;
   loading: boolean;
   rememberedAccounts: RememberedLoginAccount[];
+  onForgetAccount?: (email: string) => Promise<void>;
   oauthOverride?: Partial<AuthRuntimeSnapshot>;
   forceSessionExpired?: boolean;
   // Embedded mode renders gate controls without page chrome (toolbar, card,
@@ -180,6 +179,8 @@ export function AccessGateHost({
   // History supplies the initial value until the user explicitly edits it.
   const email = emailDraft ?? rememberedAccounts[0]?.email ?? '';
   const [password, setPassword] = useState('');
+  const [forgettingAccount, setForgettingAccount] = useState(false);
+  const [accountHistoryError, setAccountHistoryError] = useState(false);
   const [inviteCode, setInviteCode] = useState('');
   const [schemaValues, setSchemaValues] = useState<Record<string, string | boolean | number>>({});
   const [loginTab, setLoginTab] = useState<LoginTab>('quick');
@@ -207,6 +208,30 @@ export function AccessGateHost({
   const blockedMessage = accessDecisionMessage(decision);
   const currentGate = currentAccessGate(decision);
   const recentAccounts = selectRecentAccounts(rememberedAccounts);
+  const selectedEmail = recentAccounts.find(
+    (account) => account.email.toLowerCase() === email.trim().toLowerCase(),
+  )?.email;
+  const credentialsBusy = loading || forgettingAccount;
+
+  function changeEmail(next: string) {
+    if (email.trim().toLowerCase() !== next.trim().toLowerCase()) setPassword('');
+    setEmail(next);
+  }
+
+  async function forgetAccount() {
+    if (!selectedEmail || !onForgetAccount || credentialsBusy) return;
+    setForgettingAccount(true);
+    setAccountHistoryError(false);
+    try {
+      await onForgetAccount(selectedEmail);
+      setEmail('');
+      setPassword('');
+    } catch (error) {
+      setAccountHistoryError(true);
+    } finally {
+      setForgettingAccount(false);
+    }
+  }
 
   const showInviteCode = ready && !recoveryOnly && isInviteCodeGate(currentGate);
   const credentialGateActive = ready
@@ -238,7 +263,7 @@ export function AccessGateHost({
       ? (showEmailLogin ? loginTab : 'quick')
       : 'email'
   ) : loginTab;
-  const canLogin = Boolean(showEmailLogin && email.trim() && password);
+  const canLogin = Boolean(showEmailLogin && !forgettingAccount && email.trim() && password);
   const canSubmitInvite = Boolean(showInviteCode && inviteCode.trim());
   const canSubmitSchema = showSchemaGate && gateFields.length > 0
     && gateFields.every((field) => (
@@ -613,49 +638,44 @@ export function AccessGateHost({
               {showEmailLogin ? (
                 <div className={`auth-tab-panel auth-email-panel ${activeLoginTab === 'email' ? 'active' : ''}`}>
                   {!visibleExpiredSession && recentAccounts.length > 0 ? (
-                    <div className="auth-account-history" aria-label={t('mobile.auth.recentAccounts')}>
-                      <Text tone="secondary" className="auth-account-history-label">
-                        {t('mobile.auth.recentAccounts')}
-                      </Text>
-                      <div className="auth-account-list" role="group">
-                        {recentAccounts.map((account) => {
-                          const selected = account.email === email;
-                          const name = account.displayName?.trim();
-                          const showName = Boolean(name && name !== account.email);
-                          return (
-                            <Button
-                              key={account.email}
-                              actionId="auth.account.select"
-                              className={`auth-account-row${selected ? ' is-selected' : ''}`}
-                              emphasis={selected ? 'secondary' : 'quiet'}
-                              density="comfortable"
-                              aria-pressed={selected}
-                              availability={loading ? { kind: 'disabled', reason: t('mobile.auth.actionInProgress') } : undefined}
-                              onActivate={() => setEmail(account.email)}
-                            >
-                              <span className="auth-account-avatar" aria-hidden="true">
-                                {accountInitial(account.email)}
-                              </span>
-                              <span className="auth-account-copy">
-                                {showName ? (
-                                  <Text strong className="auth-account-name">{name}</Text>
-                                ) : null}
-                                <Text className="auth-account-email">{account.email}</Text>
-                              </span>
-                              {selected ? (
-                                <Icon iconId="check" size={16} className="auth-account-check" />
-                              ) : null}
-                            </Button>
-                          );
-                        })}
+                    <>
+                      <div className="auth-account-history">
+                        <Select
+                          label={t('mobile.auth.recentAccounts')}
+                          placeholder={t('mobile.auth.recentAccounts')}
+                          density="comfortable"
+                          disabled={credentialsBusy}
+                          value={selectedEmail}
+                          options={recentAccounts.map((account) => ({ value: account.email, label: account.email }))}
+                          onValueChange={(address) => {
+                            if (typeof address === 'string') changeEmail(address);
+                          }}
+                        />
+                        {onForgetAccount ? (
+                          <IconButton
+                            actionId="auth.account.forget"
+                            iconId="delete"
+                            label={t('mobile.auth.forgetAccount')}
+                            density="comfortable"
+                            emphasis="quiet"
+                            execution={forgettingAccount ? 'pending' : 'idle'}
+                            availability={!selectedEmail || credentialsBusy
+                              ? { kind: 'disabled', reason: t('mobile.auth.recentAccounts') }
+                              : undefined}
+                            onActivate={forgetAccount}
+                          />
+                        ) : null}
                       </div>
-                    </div>
+                      {accountHistoryError ? (
+                        <Text tone="danger" role="alert">{t('mobile.auth.forgetAccountFailed')}</Text>
+                      ) : null}
+                    </>
                   ) : null}
                   <TextField
                     density="comfortable"
                     value={email}
                     aria-label={t('mobile.auth.emailAddress')}
-                    disabled={loading}
+                    disabled={credentialsBusy}
                     placeholder={t('mobile.auth.emailAddress')}
                     leading={<Icon iconId="mail" size={16} className="auth-field-leading" />}
                     inputMode="email"
@@ -671,7 +691,7 @@ export function AccessGateHost({
                     type="password"
                     value={password}
                     aria-label={t('mobile.auth.password')}
-                    disabled={loading}
+                    disabled={credentialsBusy}
                     placeholder={t('mobile.auth.password')}
                     leading={<Icon iconId="lock" size={16} className="auth-field-leading" />}
                     autoComplete="current-password"

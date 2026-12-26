@@ -161,6 +161,7 @@ describe('agent capability authority store', () => {
     expect(state.bindingsByAgentId['agent-1']).toEqual([mcpBinding]);
     expect(state.readinessByAgentId['agent-1']).toBe(readiness);
     expect(state.commandSnapshotsByAgentId['agent-1']).toBe(commandSnapshot);
+    expect(state.loadedAgentIds['agent-1']).toBe(true);
     expect(
       selectAgentCommandCapabilityProjectionState(state, 'agent-1'),
     ).toBe('ready');
@@ -186,6 +187,7 @@ describe('agent capability authority store', () => {
 
     const state = useAgentCapabilityStore.getState();
     expect(state.commandSnapshotsByAgentId['agent-1']).toBe(commandSnapshot);
+    expect(state.loadedAgentIds['agent-1']).toBe(true);
     expect(
       selectAgentCommandCapabilityProjectionState(state, 'agent-1'),
     ).toBe('stale');

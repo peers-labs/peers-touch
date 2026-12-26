@@ -1,22 +1,23 @@
 import { useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Flexbox } from 'react-layout-kit';
 import { WindowDragRegion } from '../components/shell/WindowDragRegion';
-import { Empty } from '@lobehub/ui';
 import {
   Alert,
   Avatar,
   Button,
   Card,
-  Input,
+  Empty,
+  Flex,
+  Heading,
   Progress,
   Segmented,
   Select,
   Skeleton,
   Tag,
-  Typography,
-  theme,
-} from 'antd';
+  Text,
+  TextArea,
+  type Tone,
+} from '@peers-touch/ui';
 import {
   ArrowUp,
   CheckCircle2,
@@ -44,8 +45,6 @@ import { useHomeStore } from '../store/home';
 import { PageColumn } from '../layout/PageColumn';
 import { openAgentCreateFlow } from '../components/agent/create';
 
-const { useToken } = theme;
-
 type HomeMode = 'chat' | 'task';
 
 function nextHomeCommandKey(mode: HomeMode): string {
@@ -56,7 +55,6 @@ function nextHomeCommandKey(mode: HomeMode): string {
 
 export function HomePage() {
   const { t } = useTranslation('agent');
-  const { token } = useToken();
   const { navigation } = usePageContext();
   const projection = useHomeStore((state) => state.projection);
   const loading = useHomeStore((state) => state.loading);
@@ -148,12 +146,13 @@ export function HomePage() {
 
   const retryAction = (
     <Button
+      actionId="home.retry"
       aria-label={t('agent.home.retry')}
-      icon={<RefreshCw size={14} />}
-      loading={loading}
-      onClick={() => void refreshHomeProjection()}
-      size="small"
-      type="text"
+      leading={<RefreshCw size={14} />}
+      execution={loading ? 'pending' : 'idle'}
+      density="compact"
+      emphasis="quiet"
+      onActivate={() => void refreshHomeProjection()}
     />
   );
 
@@ -169,75 +168,78 @@ export function HomePage() {
   };
 
   return (
-    <Flexbox
+    <Flex
       data-pt-home=""
       data-pt-home-freshness={
         projection ? HomeProjectionFreshness[projection.freshness] : 'MISSING'
       }
       data-pt-home-revision={projection?.revision.toString() ?? '0'}
-      gap={token.marginLG}
-      padding={`${token.paddingLG}px 0`}
-      style={{ height: '100%', overflow: 'auto' }}
+      gap="var(--pt-space-xl)"
+      style={{ height: '100%', overflow: 'auto', padding: '24px 0' }}
     >
-      <PageColumn tier="standard" style={{ display: 'flex', flexDirection: 'column', gap: token.marginLG }}>
-      <WindowDragRegion><Flexbox horizontal align="center" justify="space-between" gap={12}>
-        <Flexbox gap={2}>
-          <Typography.Title level={3} style={{ margin: 0 }}>
+      <PageColumn tier="standard" style={{ display: 'flex', flexDirection: 'column', gap: 'var(--pt-space-xl)' }}>
+      <WindowDragRegion><Flex direction="row" align="center" justify="space-between" gap={12}>
+        <Flex gap={2}>
+          <Heading level={3} style={{ margin: 0 }}>
             {t('agent.home.title')}
-          </Typography.Title>
-          <Typography.Text type="secondary">
+          </Heading>
+          <Text tone="secondary">
             {t('agent.home.subtitle')}
-          </Typography.Text>
-        </Flexbox>
+          </Text>
+        </Flex>
         <Button
+          actionId="home.refresh"
           aria-label={t('agent.home.retry')}
-          icon={<RefreshCw size={15} />}
-          loading={loading}
-          onClick={() => void refreshHomeProjection()}
+          leading={<RefreshCw size={15} />}
+          execution={loading ? 'pending' : 'idle'}
+          onActivate={() => void refreshHomeProjection()}
         />
-      </Flexbox></WindowDragRegion>
+      </Flex></WindowDragRegion>
 
       {error ? (
         <Alert
           action={retryAction}
           description={projection ? t('agent.home.lastAcceptedPreserved') : undefined}
-          message={t('agent.home.loadFailed')}
-          showIcon
-          type="error"
+          title={t('agent.home.loadFailed')}
+          tone="danger"
         />
       ) : null}
       {degraded ? (
         <Alert
           action={retryAction}
           description={t('agent.home.commitBlockedUntilFresh')}
-          message={t('agent.home.partial')}
-          showIcon
-          type="warning"
+          title={t('agent.home.partial')}
+          tone="warning"
         />
       ) : null}
       {submitError ? (
         <Alert
-          closable
-          message={submitError}
-          onClose={() => setSubmitError(null)}
-          showIcon
-          type="error"
+          title={submitError}
+          tone="danger"
+          onDismiss={() => setSubmitError(null)}
         />
       ) : null}
 
       {!projection && loading ? (
         <HomeLoading />
       ) : pinnedAgents.length === 0 ? (
-        <Card size="small">
+        <Card>
           <Empty
-            icon={Pin}
-            title={t('agent.home.noPinnedAgents')}
-            description={t('agent.home.noPinnedAgentsHint')}
+            icon={<Pin size={24} />}
+            description={(
+              <>
+                <div>{t('agent.home.noPinnedAgents')}</div>
+                <div style={{ fontSize: 13, color: 'var(--pt-secondary)' }}>
+                  {t('agent.home.noPinnedAgentsHint')}
+                </div>
+              </>
+            )}
             action={
               <Button
+                actionId="home.create-agent"
                 data-pt-agent-create
-                type="primary"
-                onClick={() =>
+                emphasis="primary"
+                onActivate={() =>
                   openAgentCreateFlow((agentName) =>
                     navigation.navigateToAgentSurface(agentName, 'profile'),
                   )
@@ -252,18 +254,18 @@ export function HomePage() {
         <div
           style={{
             display: 'grid',
-            gap: token.marginLG,
+            gap: 'var(--pt-space-xl)',
             gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 320px), 1fr))',
           }}
         >
-          <Flexbox gap={token.marginMD} style={{ minWidth: 0 }}>
-            <Card size="small">
-              <Flexbox horizontal align="center" gap={10} wrap="wrap">
+          <Flex gap="var(--pt-space-md)" style={{ minWidth: 0 }}>
+            <Card>
+              <Flex direction="row" align="center" gap={10} wrap="wrap">
                 <Avatar
-                  shape="square"
                   size={40}
-                  src={selectedAgent?.avatarRef || undefined}
-                  style={{ backgroundColor: token.colorPrimary }}
+                  source={selectedAgent?.avatarRef || undefined}
+                  background="var(--pt-primary)"
+                  name={selectedAgent?.displayName}
                 >
                   {selectedAgent?.displayName[0]}
                 </Avatar>
@@ -275,49 +277,51 @@ export function HomePage() {
                   }))}
                   style={{ minWidth: 280, maxWidth: '100%' }}
                   value={selectedAgent?.agentId}
-                  onChange={(value) => {
+                  onValueChange={(value) => {
+                    if (typeof value !== 'string') return;
                     setSelectedAgentId(value);
                     resetCommandKey();
                   }}
                 />
-                <Flexbox flex={1} />
+                <Flex flex={1} />
                 <ReadinessTag state={selectedReadiness?.state} />
-              </Flexbox>
+              </Flex>
               {projection?.capabilitySummaries.length ? (
-                <Flexbox horizontal gap={6} wrap="wrap" style={{ marginTop: 12 }}>
+                <Flex direction="row" gap={6} wrap="wrap" style={{ marginTop: 12 }}>
                   {projection.capabilitySummaries.slice(0, 6).map((capability) => (
                     <Tag
-                      color={capability.readinessState === 'ready' ? 'success' : 'warning'}
+                      tone={capability.readinessState === 'ready' ? 'success' : 'warning'}
                       key={`${capability.capabilityId}:${capability.capabilityVersion}`}
                     >
                       {capability.displayName}
                     </Tag>
                   ))}
-                </Flexbox>
+                </Flex>
               ) : null}
             </Card>
 
-            <Card size="small">
-              <Flexbox horizontal align="center" justify="space-between" gap={12}>
-                <Typography.Text strong>{t('agent.home.startWork')}</Typography.Text>
-                <Segmented
+            <Card>
+              <Flex direction="row" align="center" justify="space-between" gap={12}>
+                <Text strong>{t('agent.home.startWork')}</Text>
+                <Segmented<HomeMode>
                   options={[
                     { label: t('agent.home.chatMode'), value: 'chat' },
                     { label: t('agent.home.taskMode'), value: 'task' },
                   ]}
-                  size="small"
+                  density="compact"
                   value={mode}
-                  onChange={(value) => {
-                    const nextMode = value as HomeMode;
+                  onValueChange={(nextMode) => {
                     setMode(nextMode);
                     resetCommandKey(nextMode);
                     setSubmitError(null);
                   }}
                 />
-              </Flexbox>
-              <Input.TextArea
+              </Flex>
+              <TextArea
                 aria-label={t('agent.home.workInput')}
-                autoSize={{ minRows: 3, maxRows: 7 }}
+                autoGrow
+                minimumRows={3}
+                maximumRows={7}
                 data-testid="home-work-composer"
                 disabled={submitting}
                 placeholder={
@@ -334,42 +338,47 @@ export function HomePage() {
                   commandKeyRef.current = '';
                   setSubmitError(null);
                 }}
-                onPressEnter={(event) => {
+                onEnter={(event) => {
                   if (event.shiftKey) return;
                   event.preventDefault();
                   void submit();
                 }}
               />
-              <Flexbox horizontal align="center" justify="space-between" gap={12} style={{ marginTop: 10 }}>
-                <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+              <Flex direction="row" align="center" justify="space-between" gap={12} style={{ marginTop: 10 }}>
+                <Text tone="secondary" style={{ fontSize: 12 }}>
                   {submissionBlocked
                     ? t('agent.home.waitForReadiness')
                     : mode === 'chat'
                       ? t('agent.home.chatCommitHint')
                       : t('agent.home.taskCommitHint')}
-                </Typography.Text>
+                </Text>
                 <Button
+                  actionId="home.submit"
                   aria-label={
                     mode === 'chat'
                       ? t('agent.home.sendChat')
                       : t('agent.home.createTask')
                   }
                   data-pt-home-submit={mode}
-                  disabled={!draft.trim() || submissionBlocked}
                   data-testid="home-work-submit"
-                  icon={<ArrowUp size={15} />}
-                  loading={submitting}
-                  onClick={() => void submit()}
-                  type="primary"
+                  leading={<ArrowUp size={15} />}
+                  execution={submitting ? 'pending' : 'idle'}
+                  emphasis="primary"
+                  availability={!draft.trim() || submissionBlocked
+                    ? { kind: 'disabled', reason: submissionBlocked
+                      ? t('agent.home.waitForReadiness')
+                      : t('agent.home.workInput') }
+                    : undefined}
+                  onActivate={() => void submit()}
                 />
-              </Flexbox>
+              </Flex>
             </Card>
 
-            <Card size="small" title={t('agent.home.recentWork')}>
+            <Card heading={t('agent.home.recentWork')}>
               {recentWork.length === 0 ? (
-                <Empty icon={History} title={t('agent.home.noRecentTopics')} />
+                <Empty icon={<History size={24} />} description={t('agent.home.noRecentTopics')} />
               ) : (
-                <Flexbox>
+                <Flex>
                   {recentWork.map((work) => (
                     <button
                       data-pt-home-work={work.workId}
@@ -379,8 +388,8 @@ export function HomePage() {
                         alignItems: 'center',
                         background: 'transparent',
                         border: 0,
-                        borderBottom: `1px solid ${token.colorBorderSecondary}`,
-                        color: token.colorText,
+                        borderBottom: '1px solid var(--pt-border)',
+                        color: 'var(--pt-text)',
                         cursor: 'pointer',
                         display: 'grid',
                         gap: 10,
@@ -395,31 +404,32 @@ export function HomePage() {
                         ? <ListTodo size={15} />
                         : <Clock size={15} />}
                       <span style={{ minWidth: 0 }}>
-                        <Typography.Text ellipsis strong style={{ display: 'block' }}>
+                        <Text strong truncate style={{ display: 'block' }}>
                           {work.title || t('agent.home.untitledTopic')}
-                        </Typography.Text>
-                        <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                        </Text>
+                        <Text tone="secondary" style={{ fontSize: 12 }}>
                           {work.agentName}
-                        </Typography.Text>
+                        </Text>
                       </span>
-                      <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                      <Text tone="secondary" style={{ fontSize: 12 }}>
                         {formatRelativeTime(work.updatedAt)}
-                      </Typography.Text>
+                      </Text>
                     </button>
                   ))}
-                </Flexbox>
+                </Flex>
               )}
             </Card>
-          </Flexbox>
+          </Flex>
 
-          <Flexbox gap={token.marginMD} style={{ minWidth: 0 }}>
-            <Card size="small" title={t('agent.home.needsYou')}>
+          <Flex gap="var(--pt-space-md)" style={{ minWidth: 0 }}>
+            <Card heading={t('agent.home.needsYou')}>
               {projection?.needsUserItems.length ? (
-                <Flexbox gap={10}>
+                <Flex gap={10}>
                   {projection.needsUserItems.map((item) => (
                     <Button
                       key={item.itemId}
-                      onClick={() => {
+                      actionId={`home.needs-you.${item.itemId}`}
+                      onActivate={() => {
                         openHomeTask(item.actionRef);
                         navigation.navigateTo('tasks');
                       }}
@@ -428,93 +438,99 @@ export function HomePage() {
                       {item.title}
                     </Button>
                   ))}
-                </Flexbox>
+                </Flex>
               ) : (
-                <Typography.Text type="secondary">
+                <Text tone="secondary">
                   {t('agent.home.noNeedsYou')}
-                </Typography.Text>
+                </Text>
               )}
             </Card>
 
-            <Card size="small" title={t('agent.home.activeTasks')}>
+            <Card heading={t('agent.home.activeTasks')}>
               {projection?.activeTasks.length ? (
-                <Flexbox gap={12}>
+                <Flex gap={12}>
                   {projection.activeTasks.map((task) => (
-                    <Flexbox key={task.taskId} gap={5}>
-                      <Flexbox horizontal align="center" justify="space-between" gap={8}>
+                    <Flex key={task.taskId} gap={5}>
+                      <Flex direction="row" align="center" justify="space-between" gap={8}>
                         <Button
-                          onClick={() => {
+                          actionId={`home.active-task.${task.taskId}`}
+                          onActivate={() => {
                             openHomeTask(task.taskId);
                             navigation.navigateTo('tasks');
                           }}
                           style={{ height: 'auto', padding: 0, textAlign: 'left' }}
-                          type="link"
+                          emphasis="quiet"
                         >
                           {task.title}
                         </Button>
                         <Tag>{homeTaskStatusLabel(task.status, t)}</Tag>
-                      </Flexbox>
-                      <Progress percent={task.progressPercent} size="small" />
-                    </Flexbox>
+                      </Flex>
+                      <Progress value={task.progressPercent} showValue={false} />
+                    </Flex>
                   ))}
-                </Flexbox>
+                </Flex>
               ) : (
-                <Typography.Text type="secondary">
+                <Text tone="secondary">
                   {t('agent.home.noActiveTasks')}
-                </Typography.Text>
+                </Text>
               )}
             </Card>
 
-            <Card size="small" title={t('agent.home.brief')}>
+            <Card heading={t('agent.home.brief')}>
               {projection?.briefItems.length ? (
-                <Flexbox gap={10}>
+                <Flex gap={10}>
                   {projection.briefItems.slice(0, 4).map((item) => (
-                    <Flexbox horizontal gap={8} key={item.briefId}>
-                      <CheckCircle2 color={token.colorSuccess} size={15} />
-                      <Flexbox style={{ minWidth: 0 }}>
-                        <Typography.Text ellipsis strong>{item.title}</Typography.Text>
-                        <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                    <Flex direction="row" gap={8} key={item.briefId}>
+                      <CheckCircle2 color="var(--pt-success)" size={15} />
+                      <Flex style={{ minWidth: 0 }}>
+                        <Text strong truncate>{item.title}</Text>
+                        <Text tone="secondary" style={{ fontSize: 12 }}>
                           {item.summary}
-                        </Typography.Text>
-                      </Flexbox>
-                    </Flexbox>
+                        </Text>
+                      </Flex>
+                    </Flex>
                   ))}
-                </Flexbox>
+                </Flex>
               ) : (
-                <Typography.Text type="secondary">
+                <Text tone="secondary">
                   {t('agent.home.noBrief')}
-                </Typography.Text>
+                </Text>
               )}
             </Card>
-          </Flexbox>
+          </Flex>
         </div>
       )}
       </PageColumn>
-    </Flexbox>
+    </Flex>
   );
 }
 
 function HomeLoading() {
   return (
-    <Flexbox gap={16}>
-      <Card size="small"><Skeleton active paragraph={{ rows: 2 }} /></Card>
-      <Card size="small"><Skeleton active paragraph={{ rows: 4 }} /></Card>
-    </Flexbox>
+    <Flex gap={16}>
+      <Card><Skeleton lines={2} /></Card>
+      <Card><Skeleton lines={4} /></Card>
+    </Flex>
   );
 }
 
 function ReadinessTag({ state }: { state?: string }) {
   const { t } = useTranslation('agent');
-  switch (state) {
-    case 'ready':
-      return <Tag color="success">{t('agent.home.ready')}</Tag>;
-    case 'degraded':
-      return <Tag color="warning">{t('agent.home.degraded')}</Tag>;
-    case 'blocked':
-      return <Tag color="error">{t('agent.home.blocked')}</Tag>;
-    default:
-      return <Tag>{t('agent.home.checking')}</Tag>;
-  }
+  const tone: Tone = state === 'ready'
+    ? 'success'
+    : state === 'degraded'
+      ? 'warning'
+      : state === 'blocked'
+        ? 'danger'
+        : 'neutral';
+  const label = state === 'ready'
+    ? t('agent.home.ready')
+    : state === 'degraded'
+      ? t('agent.home.degraded')
+      : state === 'blocked'
+        ? t('agent.home.blocked')
+        : t('agent.home.checking');
+  return <Tag tone={tone}>{label}</Tag>;
 }
 
 function homeTaskStatusLabel(

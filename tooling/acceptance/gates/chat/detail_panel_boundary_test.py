@@ -9,6 +9,7 @@ from PIL import Image, ImageDraw
 
 from tooling.acceptance.core import GateError
 from tooling.acceptance.gates.chat.detail_panel_boundary import (
+    _leaf_is_closed,
     boundary_geometry_valid,
     boundary_pixels,
     wait_for_settled_leaf,
@@ -68,6 +69,22 @@ class DetailsBoundaryOracleTest(unittest.TestCase):
         image, observation = sample()
         ImageDraw.Draw(image).rectangle((160, 10, 160, 209), fill="black")
         self.assertFalse(boundary_pixels(image, observation)["passed"])
+
+    def test_stage_inset_is_the_right_anchor_not_viewport_edge(self):
+        # The chat layout root can carry a window/rail inset (here 4px); the
+        # absolutely-positioned leaf anchors to that stage, not innerWidth.
+        image, observation = sample()
+        observation["viewport"] = {"width": 1280, "height": 800}
+        observation["stage"] = {"x": 60, "y": 4, "right": 1276, "bottom": 796,
+                                "width": 1216, "height": 792}
+        observation["rect"] = {"x": 956, "y": 4, "right": 1276, "bottom": 796,
+                               "width": 320, "height": 792}
+        self.assertTrue(boundary_geometry_valid(observation))
+
+        # A leaf pinned to the raw viewport edge while the stage is inset is wrong.
+        wrong = copy.deepcopy(observation)
+        wrong["rect"] = {**wrong["rect"], "right": 1280, "x": 960}
+        self.assertFalse(boundary_geometry_valid(wrong))
 
     def test_wrong_owner_hidden_and_overflowing_geometry_fail(self):
         image, original = sample()
@@ -137,6 +154,15 @@ class DetailsLeafSettleWaitTest(unittest.TestCase):
         client.set_last(hidden)
         with self.assertRaises(GateError):
             wait_for_settled_leaf(client, interval=0.001, timeout=0.02)
+
+    def test_close_uses_root_progress_not_docked_flag(self):
+        open_obs = {**self._settled(), "docked": True, "rootProgress": "1"}
+        closing = {**self._settled(), "docked": True, "rootProgress": "0.4"}
+        closed = {**self._settled(), "docked": True, "visible": False, "rootProgress": "0"}
+        self.assertFalse(_leaf_is_closed(open_obs))
+        self.assertFalse(_leaf_is_closed(closing))
+        self.assertTrue(_leaf_is_closed(closed))
+        self.assertTrue(_leaf_is_closed(None))
 
 
 if __name__ == "__main__":

@@ -1,17 +1,17 @@
 import { memo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Flexbox } from 'react-layout-kit';
 import { WindowDragRegion } from '../components/shell/WindowDragRegion';
 
 import { PageColumn } from '../layout/PageColumn';
 import {
   Alert,
   Button,
+  Flex,
+  Heading,
+  LoadingLine,
   Segmented,
-  Spin,
-  Typography,
-  theme,
-} from 'antd';
+  Text,
+} from '@peers-touch/ui';
 import {
   ClipboardCheck,
   Database,
@@ -27,7 +27,6 @@ type TabKey = 'definitions' | 'runs';
 
 export const EvaluationPage = memo(() => {
   const { t } = useTranslation('agent');
-  const { token } = theme.useToken();
   const projectionPhase = useEvaluationStore((state) => state.projectionPhase);
   const error = useEvaluationStore((state) => state.error);
   const benchmarks = useEvaluationStore((state) => state.benchmarks);
@@ -47,54 +46,47 @@ export const EvaluationPage = memo(() => {
     : projectionPhase;
 
   return (
-    <Flexbox
+    <Flex
       data-pt-evaluation-page
       data-pt-evaluation-state={visibleState}
       style={{
-        background: token.colorBgLayout,
+        background: 'var(--pt-canvas)',
         height: '100%',
         overflow: 'auto',
         padding: '8px 0 24px',
       }}
     >
       <PageColumn tier="standard" style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-      <WindowDragRegion><Flexbox horizontal align="center" justify="space-between" gap={16}>
-        <Flexbox gap={2}>
-          <Typography.Title level={4} style={{ margin: 0 }}>
+      <WindowDragRegion><Flex direction="row" align="center" justify="space-between" gap={16}>
+        <Flex gap={2}>
+          <Heading level={4} style={{ margin: 0 }}>
             {t('agent.eval.title')}
-          </Typography.Title>
-          <Typography.Text type="secondary">
+          </Heading>
+          <Text tone="secondary">
             {t('agent.eval.authority')}
-          </Typography.Text>
-        </Flexbox>
+          </Text>
+        </Flex>
         <Button
+          actionId="evaluation.refresh"
           data-pt-evaluation-refresh
-          icon={<RefreshCw size={14} />}
-          loading={projectionPhase === 'loading' || projectionPhase === 'restoring'}
-          onClick={() => void refreshEvaluationProjection()}
+          leading={<RefreshCw size={14} />}
+          execution={projectionPhase === 'loading' || projectionPhase === 'restoring' ? 'pending' : 'idle'}
+          onActivate={() => void refreshEvaluationProjection()}
         >
           {t('agent.eval.refresh')}
         </Button>
-      </Flexbox></WindowDragRegion>
+      </Flex></WindowDragRegion>
 
       {projectionPhase === 'restoring' && (
         <Alert
           data-pt-evaluation-restoring
           title={t('agent.eval.restoring')}
           description={t('agent.eval.restoringDescription')}
-          type="info"
-          showIcon
+          tone="info"
         />
       )}
       {projectionPhase === 'loading' && (
-        <Flexbox
-          data-pt-evaluation-loading
-          align="center"
-          justify="center"
-          style={{ minHeight: 180 }}
-        >
-          <Spin tip={t('agent.eval.loading')} />
-        </Flexbox>
+        <LoadingLine data-pt-evaluation-loading label={t('agent.eval.loading')} />
       )}
       {error && (
         <Alert
@@ -103,7 +95,8 @@ export const EvaluationPage = memo(() => {
           description={t(error, { defaultValue: t('agent.eval.errorDescription') })}
           action={(
             <Button
-              onClick={() => {
+              actionId="evaluation.retry"
+              onActivate={() => {
                 clearError();
                 void refreshEvaluationProjection();
               }}
@@ -111,16 +104,15 @@ export const EvaluationPage = memo(() => {
               {t('agent.eval.retry')}
             </Button>
           )}
-          type="error"
-          showIcon
+          tone="danger"
         />
       )}
 
       {projectionPhase !== 'loading' && (
         <>
-          <Segmented
+          <Segmented<TabKey>
             value={activeTab}
-            onChange={(value) => setActiveTab(value as TabKey)}
+            onValueChange={(value) => setActiveTab(value)}
             options={[
               {
                 label: (
@@ -129,7 +121,7 @@ export const EvaluationPage = memo(() => {
                   </span>
                 ),
                 value: 'definitions',
-                icon: <Database size={14} />,
+                leading: <Database size={14} />,
               },
               {
                 label: (
@@ -138,7 +130,7 @@ export const EvaluationPage = memo(() => {
                   </span>
                 ),
                 value: 'runs',
-                icon: <ClipboardCheck size={14} />,
+                leading: <ClipboardCheck size={14} />,
               },
             ]}
           />
@@ -148,7 +140,7 @@ export const EvaluationPage = memo(() => {
         </>
       )}
       </PageColumn>
-    </Flexbox>
+    </Flex>
   );
 });
 

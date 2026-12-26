@@ -1155,39 +1155,6 @@
       }
     },
     {
-      "id": "agent-atelier-workspace",
-      "domain": "agent",
-      "direction": "acceptance_validates_product",
-      "features": [
-        "agent-atelier-workspace"
-      ],
-      "required_gates": [
-        "agent-atelier-e2e"
-      ],
-      "synthetic_paths": [
-        "apps/station/app/subserver/agent/service/atelier_projection.go"
-      ],
-      "evidence": {
-        "truth_sources": [
-          "Station Agent atelier workspace",
-          "Desktop atelier projection"
-        ],
-        "surfaces": [
-          "Native Tauri Agent atelier workspace",
-          "Station atelier readback"
-        ],
-        "proven_by": [
-          "agent-atelier-e2e"
-        ],
-        "proven_scope": [
-          "PENDING: Atelier create, artifact management, collaboration, and workspace lifecycle"
-        ],
-        "unproven_scope": [
-          "Atelier create, artifact management, collaboration, and workspace lifecycle"
-        ]
-      }
-    },
-    {
       "id": "agent-offline-queue-recovery",
       "domain": "agent",
       "direction": "acceptance_validates_product",

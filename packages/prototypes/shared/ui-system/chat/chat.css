@@ -76,26 +76,14 @@
 .sk-chat-rail-resizer[data-dragging='true'] .sk-chat-rail-resizer-line { background: var(--sk-accent); }
 /* Same contract as the native host: the one separator line is the only focus
    indicator; a box ring on the full-height hit strip would paint double lines. */
-.sk-chat-rail-resizer[data-chat-rail-resize]:focus,
-.sk-chat-rail-resizer[data-chat-rail-resize]:focus-visible { outline: none; box-shadow: none; }
+.sk-chat-rail-resizer:focus,
+.sk-chat-rail-resizer:focus-visible { outline: none; box-shadow: none; }
 .sk-chat-rail-resizer[data-available='false'] { visibility: hidden; pointer-events: none; }
 
-/* Rail header: one slim row — 消息/联系人 segmented, an in-rail search tile
-   and a single rounded-square new-conversation control. The search tile is a
-   compact icon that expands into a field and takes over the tab space; it is
-   a local list filter. Cross-surface global search lives on the outer rail
-   (⌘K), in-chat history search lives in the conversation profile. */
-/* Fixed 52px band owning the frame inset (8 top + 44 row): the segmented
-   track is 36px (28px control + 2×4px chrome), and the expanded search field
-   must total the same 36px, or the rail header grows on open and the list
-   jumps. The 12/4 padding optically centers the track on the same y as the
-   conversation title. */
-.sk-rail-header {
-  display: flex; align-items: center; gap: 8px;
-  flex-shrink: 0;
-  height: 52px; box-sizing: border-box; padding: 12px 2px 4px;
-}
-.sk-rail-tabs { flex: 1 1 auto; min-width: 0; }
+/* Rail header frame (52px band, inline search swap, motion) is owned by the
+   shared CatalogRailHeader — one source with 小派. The segmented island keeps
+   its locked 36px contract (28px control + 2×4px chrome; north-star oracles).
+   `.sk-rail-header` / `.sk-chat-subnav` remain semantic selector hooks. */
 .sk-chat-subnav.pt-segmented { width: 100%; white-space: nowrap; }
 .sk-subnav-label { display: inline-flex; align-items: center; gap: 5px; }
 /* D20 pending friend-request count on the Contacts sub-tab. Same quiet red
@@ -105,20 +93,6 @@
   display: inline-flex; align-items: center; justify-content: center;
   border-radius: 999px; background: #c0453b; color: #fff;
   font-size: 9.5px; font-weight: 650; line-height: 1;
-}
-/* Expanded in-rail search: field owns the row, close tile on the right.
-   Enter is a soft fade + 6px slide instead of an instant swap. */
-.sk-rail-search {
-  flex: 1 1 auto; min-width: 0; display: flex;
-  animation: sk-rail-search-in 160ms cubic-bezier(.22, 1, .36, 1);
-}
-@keyframes sk-rail-search-in {
-  from { opacity: 0; transform: translateX(6px); }
-  to { opacity: 1; transform: none; }
-}
-.sk-rail-search-field { flex: 1; min-width: 0; }
-@media (prefers-reduced-motion: reduce) {
-  .sk-rail-search { animation: none; }
 }
 /* Rounded-square ghost tile, never a circle; compact peers-ui sizing,
    glyph optically centered by the button content rule. These are quiet

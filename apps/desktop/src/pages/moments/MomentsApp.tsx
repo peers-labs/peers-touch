@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Dialog, MomentScopeBar } from '@peers-touch/ui';
+import { Dialog, IconButton } from '@peers-touch/ui';
+import { ModuleGantry, MOMENTS_GANTRY_HOOKS } from '@peers-touch/ui-composite';
 import { useScopedFeedback } from '../../hooks/useAppFeedback';
 import { publicFeedErrorKey } from '../../services/publicFeedNative';
 import { MomentsFeedView } from './MomentsFeedPage';
@@ -67,15 +68,29 @@ function MomentsSessionView() {
     : { kind: 'tab', tab: previous.from }), [setView]);
   const closeCreate = useCallback(() => setCircleCreateOpen(false), []);
   return <div className="moments-app" data-social-glass="" data-social-scope={activeTab}>
-    {view.kind === 'tab' && <WindowDragRegion><MomentScopeBar value={activeTab}
-      options={[{ value: 'feed', label: t('moments.tab.feed') }, { value: 'circles', label: t('moments.tab.circle') }]}
-      onChange={goTab} query={query} onQueryChange={setQuery}
-      copy={{ scope: t('moments.scope.label'), search: t('moments.scope.search'),
-        action: t(activeTab === 'feed' ? 'moments.action.compose' : 'moments.circle.create') }}
-      actionId={activeTab === 'feed' ? 'moments.compose' : 'circle.open-create'}
-      actionClassName={activeTab === 'feed' ? 'pt-mom-compose-open' : 'pt-mom-circle-open'}
-      actionAcceptanceId={activeTab === 'feed' ? 'social-composer-open' : 'social-circle-create-open'}
-      onAction={() => activeTab === 'feed' ? setComposerOpen(true) : setCircleCreateOpen(true)} /></WindowDragRegion>}
+    {view.kind === 'tab' && <WindowDragRegion><ModuleGantry
+      className={MOMENTS_GANTRY_HOOKS.root}
+      tabsClassName={MOMENTS_GANTRY_HOOKS.tabsIsland}
+      scopeIsland
+      value={activeTab}
+      tabs={[{ value: 'feed', label: t('moments.tab.feed') }, { value: 'circles', label: t('moments.tab.circle') }]}
+      onChange={goTab}
+      tabsAriaLabel={t('moments.scope.label')}
+      search={{ query, onQueryChange: setQuery, placeholder: t('moments.scope.search'), label: t('moments.scope.search'), fieldClassName: MOMENTS_GANTRY_HOOKS.searchField }}
+      actions={(
+        <IconButton
+          actionId={activeTab === 'feed' ? 'moments.compose' : 'circle.open-create'}
+          iconId="plus"
+          iconSize={18}
+          emphasis="secondary"
+          density="normal"
+          className={`${MOMENTS_GANTRY_HOOKS.addButton}${activeTab === 'feed' ? ' pt-mom-compose-open' : ' pt-mom-circle-open'}`}
+          label={t(activeTab === 'feed' ? 'moments.action.compose' : 'moments.circle.create')}
+          data-acceptance-id={activeTab === 'feed' ? 'social-composer-open' : 'social-circle-create-open'}
+          onActivate={() => activeTab === 'feed' ? setComposerOpen(true) : setCircleCreateOpen(true)}
+        />
+      )}
+    /></WindowDragRegion>}
     <div className="moments-scroll" ref={scrollerRef} data-moments-scroller>
       {view.kind === 'detail' ? <MomentDetailView key={view.postId} postId={view.postId} commentId={view.commentId}
         publicFeedRef={view.publicFeedRef} viewerActorPtid={me?.id}

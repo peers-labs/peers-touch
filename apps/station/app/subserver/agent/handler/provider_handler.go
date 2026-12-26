@@ -15,15 +15,17 @@ type ProviderHandlers struct {
 	credentialCfg     *service.CredentialConfigService
 	admissionResolver *service.RuntimeAdmissionResolver
 	runtimeDefaults   *service.RuntimeDefaultService
+	railOrders        *service.RailOrderService
 	management        *service.ProviderManagementService
 }
 
 func NewProviderHandlers(providers *service.ProviderConfigService, models *service.ModelConfigService,
 	credentials *service.CredentialConfigService, admission *service.RuntimeAdmissionResolver,
 	runtimeModels *service.RuntimeModelCatalog, discovery *service.ProviderModelDiscoveryService,
-	defaults *service.RuntimeDefaultService, installer *managed.Manager) *ProviderHandlers {
+	defaults *service.RuntimeDefaultService, railOrders *service.RailOrderService,
+	installer *managed.Manager) *ProviderHandlers {
 	return &ProviderHandlers{providerConfig: providers, credentialCfg: credentials,
-		admissionResolver: admission, runtimeDefaults: defaults,
+		admissionResolver: admission, runtimeDefaults: defaults, railOrders: railOrders,
 		management: service.NewProviderManagementService(providers, models, credentials, runtimeModels, discovery, installer)}
 }
 

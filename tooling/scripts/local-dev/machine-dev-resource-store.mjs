@@ -364,9 +364,6 @@ export class MachineResourceOwner {
     const selected = assignedResource(this.options, resolved, resourceId ?? selector);
     const instance = readResourceState(this.options).instances.find((item) => item.id === selected.id);
     if (!instance) fail('RESOURCE_DECISION_STALE', 'selected resource no longer exists');
-    if (['reset', 'delete'].includes(action) && resolved.profile.resetPolicy === 'stable-protected') {
-      fail('PROFILE_RESET_PROTECTED', 'stable Profile device destruction is protected');
-    }
     const observed = this.provider.inspect(instance.providerId, target?.bundleId ?? instance.content?.bundleId);
     if (observed.exists || action !== 'delete') requireCompatible(iosRequirement(resolved.profile), observed);
     if (action === 'install') {

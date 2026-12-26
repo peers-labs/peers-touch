@@ -90,16 +90,33 @@ fn recovery_station_failure(
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct MessagingRecoveryCreateInput {
-    recovery_phrase: Option<String>,
-    retry_revision_id: Option<String>,
+    pub(crate) recovery_phrase: Option<String>,
+    pub(crate) retry_revision_id: Option<String>,
 }
 
-#[derive(PartialEq, Eq)]
-struct RecoverySession {
-    account_id: String,
-    actor_ptid: String,
-    ptid: String,
-    token: String,
+#[derive(Clone, PartialEq, Eq)]
+pub(crate) struct RecoverySession {
+    pub(crate) account_id: String,
+    pub(crate) actor_ptid: String,
+    pub(crate) ptid: String,
+    pub(crate) token: String,
+}
+
+impl RecoverySession {
+    /// Build the same authenticated session shape from the HTTP gateway's
+    /// bound session (no webview `Window` involved).
+    pub(crate) fn from_gateway(
+        account_id: String,
+        actor_ptid: String,
+        token: String,
+    ) -> Self {
+        Self {
+            account_id: account_id.clone(),
+            actor_ptid: actor_ptid.clone(),
+            ptid: actor_ptid,
+            token,
+        }
+    }
 }
 
 fn require_session(
@@ -154,7 +171,14 @@ fn same_scope(
     station_scope: &StationRequestScope,
 ) -> bool {
     require_session(state, window).is_ok_and(|current| current == *session)
-        && state.station.client().active_scope().as_ref() == Some(station_scope)
+        && station_scope_active(&state, station_scope)
+}
+
+/// Whether the currently bound Station scope still matches the recovery
+/// operation's scope. Used by both window-backed Tauri commands and the
+/// window-free HTTP gateway core.
+fn station_scope_active(state: &AppState, station_scope: &StationRequestScope) -> bool {
+    state.station.client().active_scope().as_ref() == Some(station_scope)
 }
 
 fn timestamp_ms(timestamp: Option<&prost_types::Timestamp>) -> i64 {
@@ -240,6 +264,15 @@ pub fn messaging_recovery_generate_phrase(
         Ok(session) => session,
         Err(error) => return error,
     };
+    recovery_generate_phrase_core(&state, session)
+}
+
+/// Window-independent phrase generation core shared by the Tauri command and
+/// the dev/acceptance-only HTTP gateway arm.
+pub(crate) fn recovery_generate_phrase_core(
+    state: &AppState,
+    session: RecoverySession,
+) -> AppResult<StubPayload> {
     match crypto::generate_recovery_mnemonic() {
         Ok(phrase) => {
             // Record only that a phrase was generated; the phrase itself is
@@ -350,9 +383,15 @@ async fn export_recovery_file(
     };
     let sha256_hex = hex::encode(encoded.sha256);
     let default_name = format!("peers-recovery-{revision_id}.json");
-    let Some(destination) =
-        crate::infrastructure::native_file_dialog::save_single_file(default_name).await
-    else {
+    // The native NSSavePanel helper is macOS-only. Other platforms compile
+    // through the existing cancelled-stub path; a cross-platform rfd dialog is
+    // the follow-up owned by recovery export (rfd is already a dependency).
+    let Some(destination) = ({
+        #[cfg(target_os = "macos")]
+        { crate::infrastructure::native_file_dialog::save_single_file(default_name).await }
+        #[cfg(not(target_os = "macos"))]
+        { let _ = default_name; None::<std::path::PathBuf> }
+    }) else {
         return to_stub(
             "messaging_recovery_export_file",
             json!({ "cancelled": true }),
@@ -410,11 +449,36 @@ pub fn messaging_recovery_create_revision(
     state: State<'_, Arc<AppState>>,
     window: Window,
 ) -> AppResult<StubPayload> {
-    let recovery_phrase = input.recovery_phrase.map(Zeroizing::new);
     let session = match require_session(&state, &window) {
         Ok(session) => session,
         Err(error) => return error,
     };
+    let current = session.clone();
+    let label = window.label().to_string();
+    let session_current = || {
+        require_session(&state, &window).is_ok_and(|resolved| resolved == current)
+    };
+    let state_ref: &AppState = &state;
+    recovery_create_revision_core(
+        state_ref,
+        input,
+        session,
+        &label,
+        session_current,
+    )
+}
+
+/// Window-independent backup creation core. The Secure Content lease still
+/// requires the live webview supervisor for `window_label`; gateway callers
+/// resolve that label from the active window session registry.
+pub(crate) fn recovery_create_revision_core(
+    state: &AppState,
+    input: MessagingRecoveryCreateInput,
+    session: RecoverySession,
+    window_label: &str,
+    session_current: impl Fn() -> bool,
+) -> AppResult<StubPayload> {
+    let recovery_phrase = input.recovery_phrase.map(Zeroizing::new);
     let Some(station_scope) = state.station.client().active_scope() else {
         return AppResult::fail(
             ErrorCode::Unauthorized,
@@ -441,7 +505,8 @@ pub fn messaging_recovery_create_revision(
     };
     let is_current = || {
         engine.endpoint().ptid == session.ptid
-            && same_scope(&state, &window, &session, &station_scope)
+            && session_current()
+            && station_scope_active(state, &station_scope)
             && state.messaging_engines.get(&session.account_id)
                 .is_ok_and(|live| live.is_some_and(|live| Arc::ptr_eq(&live, &engine)))
     };
@@ -573,7 +638,7 @@ pub fn messaging_recovery_create_revision(
         let lease = state
         .secure_content
         .lease_for_native_device(
-            window.label(),
+            window_label,
             &session.account_id,
             &session.actor_ptid,
             &engine.endpoint().device_id,
@@ -665,7 +730,31 @@ pub fn messaging_recovery_restore_latest(
     state: State<'_, Arc<AppState>>,
     window: Window,
 ) -> AppResult<StubPayload> {
-    let recovery_phrase = Zeroizing::new(recovery_phrase);
+    let session = match require_session(&state, &window) {
+        Ok(session) => session,
+        Err(error) => return error,
+    };
+    let current = session.clone();
+    let session_current = || {
+        require_session(&state, &window).is_ok_and(|resolved| resolved == current)
+    };
+    let state_ref: &AppState = &state;
+    recovery_restore_latest_core(
+        state_ref,
+        session,
+        session_current,
+        Zeroizing::new(recovery_phrase),
+    )
+}
+
+/// Window-independent restore core shared by the Tauri command and the
+/// dev/acceptance-only HTTP gateway arm.
+pub(crate) fn recovery_restore_latest_core(
+    state: &AppState,
+    session: RecoverySession,
+    session_current: impl Fn() -> bool,
+    recovery_phrase: Zeroizing<String>,
+) -> AppResult<StubPayload> {
     let _transition = match state.identity_transition.lock() {
         Ok(guard) => guard,
         Err(_) => {
@@ -675,10 +764,6 @@ pub fn messaging_recovery_restore_latest(
                 None,
             )
         }
-    };
-    let session = match require_session(&state, &window) {
-        Ok(session) => session,
-        Err(error) => return error,
     };
     let station_scope = match state.station.client().active_scope() {
         Some(scope) => scope,
@@ -690,6 +775,13 @@ pub fn messaging_recovery_restore_latest(
             )
         }
     };
+    if !session_current() {
+        return AppResult::fail(
+            ErrorCode::Unauthorized,
+            "recovery session is no longer active",
+            None,
+        );
+    }
     if let Err(error) = validate_recovery_phrase(&recovery_phrase) {
         return AppResult::fail(
             ErrorCode::InvalidArgument,
@@ -763,7 +855,7 @@ pub fn messaging_recovery_restore_latest(
             )
         }
     };
-    if !same_scope(&state, &window, &session, &station_scope) {
+    if !session_current() || !station_scope_active(state, &station_scope) {
         return AppResult::fail(ErrorCode::Conflict, "Recovery account or Home Station changed", None);
     }
     let recovery_revision = (revision.recovery_epoch == recovery_epoch).then_some(revision.revision_id.as_str());
@@ -887,9 +979,28 @@ pub fn messaging_recovery_status(
         Ok(session) => session,
         Err(error) => return error,
     };
+    let current = session.clone();
+    let session_current = || {
+        require_session(&state, &window).is_ok_and(|resolved| resolved == current)
+    };
+    let state_ref: &AppState = &state;
+    recovery_status_core(state_ref, session, session_current, Some(window.label()))
+}
+
+/// Window-independent status core shared by the Tauri command and the
+/// dev/acceptance-only HTTP gateway arm.
+pub(crate) fn recovery_status_core(
+    state: &AppState,
+    session: RecoverySession,
+    session_current: impl Fn() -> bool,
+    window_label: Option<&str>,
+) -> AppResult<StubPayload> {
     let Some(station_scope) = state.station.client().active_scope() else {
         return AppResult::fail(ErrorCode::Unauthorized, "recovery requires an active Station", None);
     };
+    if !session_current() {
+        return AppResult::fail(ErrorCode::Unauthorized, "recovery session is no longer active", None);
+    }
     let station = state.station.client().bound_to_scope(&station_scope);
     let readiness = match state
         .messaging_engines
@@ -943,7 +1054,7 @@ pub fn messaging_recovery_status(
                     Ok(None) => {}
                     Err(error) => return AppResult::fail(ErrorCode::InternalError, error, None),
                 }
-                if !same_scope(&state, &window, &session, &station_scope) {
+                if !session_current() || !station_scope_active(state, &station_scope) {
                     return AppResult::fail(ErrorCode::Conflict, "Recovery account or Station changed", None);
                 }
             }
@@ -973,7 +1084,9 @@ pub fn messaging_recovery_status(
     // Read-only observation: polling never creates keys or finishes a revision.
     let mut protection_ready = None;
     let mut recovery_issue = None;
-    if let (Some(engine), Some(revision)) = (&active_engine, &latest) {
+    if let (Some(engine), Some(revision), Some(window_label)) =
+        (&active_engine, &latest, window_label)
+    {
         let protection = (|| -> Result<bool, RecoveryIssue> {
             let head = read_recovery_head(&station, &session)
                 .map_err(|error| RecoveryIssue::new("head", error.message))?;
@@ -988,7 +1101,7 @@ pub fn messaging_recovery_status(
                 return Ok(false);
             }
             let lease = state.secure_content.lease_for_native_device(
-                window.label(), &session.account_id, &session.actor_ptid,
+                window_label, &session.account_id, &session.actor_ptid,
                 &engine.endpoint().device_id, &session.token, &station_scope,
             ).map_err(|error| RecoveryIssue::new("lease", error))?;
             let transport = SecureContentTransport::new(lease.session.clone())
@@ -1008,7 +1121,7 @@ pub fn messaging_recovery_status(
             Err(issue) => recovery_issue = Some(issue),
         }
     }
-    if !same_scope(&state, &window, &session, &station_scope)
+    if (!session_current() || !station_scope_active(state, &station_scope))
         || active_engine.as_ref().is_some_and(|engine| {
             !state.messaging_engines.get(&session.account_id)
                 .is_ok_and(|live| live.is_some_and(|live| Arc::ptr_eq(&live, engine)))

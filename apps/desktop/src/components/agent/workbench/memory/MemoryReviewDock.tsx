@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Button, Empty, Spin, Tag, theme } from 'antd';
+import { Button, Empty, Spin, Tag } from '@peers-touch/ui';
 import { Check, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
@@ -83,7 +83,6 @@ function useSelectedAgentId() {
 
 // Tab content rendered inside the unified WorkbenchPanel.
 export function MemoryReviewDock() {
-  const { token } = theme.useToken();
   const { t } = useTranslation('chat');
   const agentId = useSelectedAgentId();
   const active = useWorkbenchTabsStore((s) => s.active === 'memory');
@@ -98,7 +97,7 @@ export function MemoryReviewDock() {
         height: '100%',
         minHeight: 0,
         overflowY: 'auto',
-        background: token.colorBgContainer,
+        background: 'var(--pt-surface)',
         padding: 12,
         display: 'flex',
         flexDirection: 'column',
@@ -107,7 +106,13 @@ export function MemoryReviewDock() {
     >
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
         <strong>{t('chat.memory.panel.title')}</strong>
-        <Button size="small" type="text" onClick={() => void refresh()} loading={loading}>
+        <Button
+          actionId="agent.memory.refresh"
+          density="compact"
+          emphasis="quiet"
+          onActivate={() => void refresh()}
+          execution={loading ? 'pending' : 'idle'}
+        >
           {t('chat.memory.refresh')}
         </Button>
       </div>
@@ -115,7 +120,6 @@ export function MemoryReviewDock() {
         <Spin size="small" />
       ) : candidates.length === 0 ? (
         <Empty
-          image={Empty.PRESENTED_IMAGE_SIMPLE}
           description={t('chat.memory.empty')}
           data-pt-memory-empty
         />
@@ -125,7 +129,7 @@ export function MemoryReviewDock() {
             key={item.memoryId}
             data-pt-memory-candidate={item.memoryId}
             style={{
-              border: `1px solid ${token.colorBorderSecondary}`,
+              border: '1px solid var(--pt-border)',
               borderRadius: 8,
               padding: 8,
               display: 'flex',
@@ -136,28 +140,30 @@ export function MemoryReviewDock() {
             {item.layer ? <Tag>{item.layer}</Tag> : null}
             <div
               data-pt-memory-content
-              style={{ fontSize: 12, color: token.colorText, whiteSpace: 'pre-wrap' }}
+              style={{ fontSize: 12, color: 'var(--pt-text)', whiteSpace: 'pre-wrap' }}
             >
               {item.content}
             </div>
             <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
               <Button
-                size="small"
-                danger
-                icon={<X size={12} />}
-                loading={actingId === item.memoryId}
+                actionId={`agent.memory.reject.${item.memoryId}`}
+                density="compact"
+                tone="danger"
+                leading={<X size={12} />}
+                execution={actingId === item.memoryId ? 'pending' : 'idle'}
                 data-pt-memory-reject={item.memoryId}
-                onClick={() => void decide(item.memoryId, AGENT_MEMORY_STATUS_REJECTED)}
+                onActivate={() => void decide(item.memoryId, AGENT_MEMORY_STATUS_REJECTED)}
               >
                 {t('chat.memory.reject')}
               </Button>
               <Button
-                size="small"
-                type="primary"
-                icon={<Check size={12} />}
-                loading={actingId === item.memoryId}
+                actionId={`agent.memory.confirm.${item.memoryId}`}
+                density="compact"
+                emphasis="primary"
+                leading={<Check size={12} />}
+                execution={actingId === item.memoryId ? 'pending' : 'idle'}
                 data-pt-memory-confirm={item.memoryId}
-                onClick={() => void decide(item.memoryId, AGENT_MEMORY_STATUS_CONFIRMED)}
+                onActivate={() => void decide(item.memoryId, AGENT_MEMORY_STATUS_CONFIRMED)}
               >
                 {t('chat.memory.confirm')}
               </Button>

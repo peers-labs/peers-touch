@@ -212,9 +212,19 @@ class _Binding:
             return dict(payload)
         if action == "lifecycle.restart":
             return {"requested": True, "scope": "webview"}
+        if action == "navigation.apply":
+            return {}
         if action == "cleanup":
             return {"cleared": True}
         raise AssertionError(action)
+
+    def semantic_click(self, client_id: str, selector: str) -> dict[str, object]:
+        self.calls.append((client_id, "semantic_click", selector))
+        return {"found": True, "visible": True, "activated": True, "tagName": "BUTTON"}
+
+    def semantic_observe(self, client_id: str, selector: str) -> dict[str, object]:
+        self.calls.append((client_id, "semantic_observe", selector))
+        return {"found": True, "visible": True, "matched": True, "tagName": "BUTTON"}
 
     def close(self) -> tuple[str, ...]:
         self.closed = True
@@ -269,6 +279,11 @@ class SimulatorSettingsGateTests(unittest.TestCase):
             "profileReadback": {
                 "actorPtid": "ptid:alice",
                 "displayName": "Acceptance journey",
+                "defaultVisibility": "private",
+            },
+            "composerAudience": {
+                "audience": "SELF",
+                "observation": {"visible": True, "matched": True},
             },
             "notificationUpdate": {
                 "snapshot": {"preferences": [{"category": 1}]}
@@ -321,6 +336,10 @@ class SimulatorSettingsGateTests(unittest.TestCase):
         broken["deviceIsolation"] = False
         broken["deviceRestoreReadback"] = {"theme": "dark"}
         broken["bindingProofs"] = {IOS_CLIENT: {"station-primary": {}}}
+        broken["composerAudience"] = {
+            "audience": "PUBLIC",
+            "observation": {"visible": True, "matched": True},
+        }
 
         assertions = gate._assertions_from_settings_evidence(
             broken, gate._result_base("PASS")
@@ -329,9 +348,32 @@ class SimulatorSettingsGateTests(unittest.TestCase):
         failed = {item["name"] for item in assertions if not item["passed"]}
         self.assertIn("settings:device-settings-stay-local-per-client", failed)
         self.assertIn("settings:authenticated-device-preferences-restored", failed)
+        self.assertIn("settings:saved-visibility-preselects-native-moments-audience", failed)
         self.assertIn(
             "settings:both-clients-closed-runtime-binding-proofs", failed
         )
+
+    def test_composer_check_requires_a_visible_match_for_the_saved_visibility(self) -> None:
+        binding = _Binding()
+        observed = SimulatorSettingsGate._observe_moments_default_audience(
+            binding, "followers",  # type: ignore[arg-type]
+        )
+        self.assertEqual(observed["audience"], "FOLLOWERS")
+        self.assertIn('[data-audience-choice="FOLLOWERS"]', binding.calls[-1][2])
+        self.assertEqual(binding.calls[-2], (
+            IOS_CLIENT, "semantic_click", '[data-acceptance-id="social-composer-open"]',
+        ))
+
+        with (
+            patch.object(binding, "semantic_observe", return_value={"visible": False, "matched": False}),
+            patch("tooling.acceptance.gates.mobile.simulator_settings_e2e.time.monotonic",
+                  side_effect=[0, 0, 1, 1, 20]),
+            patch("tooling.acceptance.gates.mobile.simulator_settings_e2e.time.sleep"),
+        ):
+            with self.assertRaisesRegex(GateError, "did not show saved default audience"):
+                SimulatorSettingsGate._observe_moments_default_audience(
+                    binding, "private",  # type: ignore[arg-type]
+                )
 
     def test_closed_write_admission_reconciles_before_settings_write(
         self,

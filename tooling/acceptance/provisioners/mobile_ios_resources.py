@@ -153,7 +153,6 @@ class MobileIOSResources:
             set(grant) == {"profile", "selector", "target"}
             and grant["profile"] == profile
             and grant["selector"] == selection["selector"]
-            and not profile.lower().endswith("stable")
             and operation.get("action") == "install"
             and operation.get("profile") == profile
             and impact.get("resourceId") == binding["id"]
@@ -188,8 +187,7 @@ class MobileIOSResources:
         shared = impact.get("sharedProfiles")
         sessions = impact.get("sessions")
         authorized = (
-            not profile.lower().endswith("stable")
-            and operation.get("action") == "use"
+            operation.get("action") == "use"
             and operation.get("activity") == "shutdown"
             and operation.get("profile") == profile
             and operation.get("source") == binding.get("source")
@@ -293,16 +291,15 @@ class MobileIOSResources:
             binding.get("provenance") != "machine-created"
             or not isinstance(preparation, dict)
             or preparation.get("requestId") != preparation_id
-            or profile.lower().endswith("stable")
             or binding.get("profile") != profile
             or not isinstance(shared, list)
             or not shared
             or any(not isinstance(item, dict) or item.get("profile") != profile for item in shared)
         ):
             # User/Xcode-retained devices never enter the ephemeral path; the
-            # owner's stable-profile and compatibility guards still apply.
+            # machine-created provenance, exclusivity, and compatibility guards apply.
             raise BlockedError(
-                reason="Ephemeral reclamation requires this run's creation and exclusive non-stable Profile assignment",
+                reason="Ephemeral reclamation requires this run's creation and an exclusive Profile assignment",
                 resource="mobile-simulator:resource-reclaim",
             )
         operation = self.call(

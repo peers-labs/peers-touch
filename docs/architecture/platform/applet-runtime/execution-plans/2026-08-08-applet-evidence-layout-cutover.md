@@ -19,7 +19,7 @@
 范围：
 
 - 分类并迁移历史 Applet readiness 文件。
-- 更新 Applet/Atelier scripts、contracts、controlled fixtures、commands 和文档。
+- 更新 Applet scripts、contracts、controlled fixtures、commands 和文档。
 - 让源码 fixture 在 `.artifacts/applet-readiness/packages/` 中构建和校验。
 - 将 raw logs、bundles、databases、screenshots 和 harnesses 限定到 `.artifacts/applet-readiness/`。
 - 增加 layout gate、脱敏规则和 release audit 分层读取。
@@ -96,7 +96,6 @@ pnpm applet:developer-flow-gate
 pnpm applet:contract-test
 pnpm applet:sdk-adapter-test
 pnpm applet:forbidden-producer-scan
-pnpm atelier:projection-codegen-check
 pnpm applet:official-contract-gate apps/applets/note
 pnpm applet:l3-candidate-audit
 ```

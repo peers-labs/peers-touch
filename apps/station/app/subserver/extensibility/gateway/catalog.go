@@ -1,6 +1,7 @@
 package gateway
 
 import (
+	"context"
 	"sort"
 	"strings"
 	"sync"
@@ -61,6 +62,7 @@ type MemoryCatalog struct {
 	entries  map[string]CatalogEntry // key pluginID\x00version\x00installationID
 	agents   map[string]string       // subject\x00ref -> agentID
 	defaults map[string]string       // subject -> default agentID
+	owners   map[string]struct{}      // durable Station owners (RoleOwner)
 }
 
 // NewMemoryCatalog creates an empty catalog.
@@ -69,7 +71,90 @@ func NewMemoryCatalog() *MemoryCatalog {
 		entries:  make(map[string]CatalogEntry),
 		agents:   make(map[string]string),
 		defaults: make(map[string]string),
+		owners:   make(map[string]struct{}),
 	}
+}
+
+// OwnerDirectory is the authoritative owner roster. The first authenticated
+// installer claims ownership through BootstrapFirstOwner; afterwards only an
+// existing owner may add owners.
+type OwnerDirectory interface {
+	ListOwners() []string
+	IsOwner(subjectPTID string) bool
+	AddOwner(subjectPTID string) error
+	RemoveOwner(subjectPTID string) error
+	// BootstrapFirstOwner makes subject the sole owner only when no owner exists.
+	// It returns claimed=true when this call performed the bootstrap. It never
+	// grants ownership when an owner is already present (fail closed).
+	BootstrapFirstOwner(subjectPTID string) (claimed bool, err error)
+}
+
+// ListOwners returns a stable-ordered owner list.
+func (c *MemoryCatalog) ListOwners() []string {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	out := make([]string, 0, len(c.owners))
+	for ptid := range c.owners {
+		out = append(out, ptid)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// IsOwner reports whether the subject is a Station owner.
+func (c *MemoryCatalog) IsOwner(subjectPTID string) bool {
+	if subjectPTID == "" {
+		return false
+	}
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	_, ok := c.owners[subjectPTID]
+	return ok
+}
+
+// AddOwner records an owner. Callers must authorize the change; the catalog
+// itself is a store, not the authorization decision point.
+func (c *MemoryCatalog) AddOwner(subjectPTID string) error {
+	if subjectPTID == "" {
+		return nil
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.owners[subjectPTID] = struct{}{}
+	return nil
+}
+
+// RemoveOwner deletes an owner. The caller is responsible for the last-owner
+// guard and authorization.
+func (c *MemoryCatalog) RemoveOwner(subjectPTID string) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	delete(c.owners, subjectPTID)
+	return nil
+}
+
+// BootstrapFirstOwner implements OwnerDirectory.
+func (c *MemoryCatalog) BootstrapFirstOwner(subjectPTID string) (bool, error) {
+	if subjectPTID == "" {
+		return false, nil
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if len(c.owners) > 0 {
+		return false, nil
+	}
+	c.owners[subjectPTID] = struct{}{}
+	return true, nil
+}
+
+// ResolveRole makes the catalog an authoritative RoleResolver for owners.
+// Non-owners return ok=false so the service falls back to the verified token
+// role rather than downgrading or inventing a role.
+func (c *MemoryCatalog) ResolveRole(_ context.Context, subjectPTID string) (Role, bool) {
+	if c.IsOwner(subjectPTID) {
+		return RoleOwner, true
+	}
+	return RoleAnonymous, false
 }
 
 func catalogKey(pluginID, version, installation string) string {
@@ -198,6 +283,7 @@ type catalogSnapshot struct {
 	Entries  []catalogEntryRecord
 	Agents   []catalogAgentRecord
 	Defaults []catalogDefaultRecord
+	Owners   []string
 }
 
 type catalogEntryRecord struct {
@@ -226,7 +312,12 @@ func (c *MemoryCatalog) snapshot() catalogSnapshot {
 		Entries:  make([]catalogEntryRecord, 0, len(c.entries)),
 		Agents:   make([]catalogAgentRecord, 0, len(c.agents)),
 		Defaults: make([]catalogDefaultRecord, 0, len(c.defaults)),
+		Owners:   make([]string, 0, len(c.owners)),
 	}
+	for owner := range c.owners {
+		snap.Owners = append(snap.Owners, owner)
+	}
+	sort.Strings(snap.Owners)
 	for key, entry := range c.entries {
 		pluginID, version, installation := splitCatalogKey(key)
 		snap.Entries = append(snap.Entries, catalogEntryRecord{
@@ -251,6 +342,12 @@ func (c *MemoryCatalog) restore(snap catalogSnapshot) {
 	c.entries = make(map[string]CatalogEntry, len(snap.Entries))
 	c.agents = make(map[string]string, len(snap.Agents))
 	c.defaults = make(map[string]string, len(snap.Defaults))
+	c.owners = make(map[string]struct{}, len(snap.Owners))
+	for _, owner := range snap.Owners {
+		if owner != "" {
+			c.owners[owner] = struct{}{}
+		}
+	}
 	for _, record := range snap.Entries {
 		entry := record.Entry
 		entry.Grant.PluginID = record.PluginID

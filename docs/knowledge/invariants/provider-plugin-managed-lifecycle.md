@@ -11,12 +11,11 @@ owns:
   - apps/station/app/subserver/agent/infrastructure/persistence/provider_plugin_index_migration.go
   - apps/station/app/subserver/agent/infrastructure/persistence/migrations/018_provider_plugin_installations.sql
   - apps/station/app/subserver/dashboard/handler_ai_plugin.go
-  - apps/station/app/subserver/dashboard/web/src/components/ProviderPluginManager.tsx
-  - apps/station/app/subserver/dashboard/web/src/api/providerPlugins.ts
+  - apps/station/app/subserver/dashboard/handler_ai_plugin_enrollment.go
+  - apps/station/app/subserver/extensibility/gateway/hertzadapter/dashboard_ai.go
   - packages/ui/composite/src/ai-provider-settings/provider-plugin.types.ts
   - packages/ui/composite/src/ai-provider-settings/ProviderPluginManagerSurface.tsx
   - packages/prototypes/dashboard/station-dashboard/src/ProviderPluginManagerPrototype.tsx
-  - apps/station/app/subserver/dashboard/web/dist/
   - packages/locales/en/dashboard.json
   - packages/locales/zh-CN/dashboard.json
   - model/domain/agent/provider.proto
@@ -133,11 +132,14 @@ through the managed lifecycle introduced by PPL-20261208.
     (`732322c4b`). Enum fields are protojson `UseProtoNames` name strings
     (`PROVIDER_PLUGIN_STATUS_ACTIVE`, …), not numeric values; the TS enum
     maps and `ai.plugins.status|kind|error` locale keys must use those exact
-    names (`a923c9607`). The Station binary serves the SPA from the git-tracked
-    `apps/station/app/subserver/dashboard/web/dist` via `//go:embed`, and
-    `tooling/docker/station.Dockerfile` does not build the frontend; every
-    change under `dashboard/web/src` or the dashboard locale namespaces MUST
-    rebuild and commit `web/dist` (`3ceb89e94`).
+    names (`a923c9607`). The legacy antd Dashboard SPA and its `//go:embed`
+    `dashboard/web/dist` artifact were removed; the management UI is now the
+    cross-repo `peers.dashboard` Lynx applet in the separate peers-plugins
+    repository, whose own check, test and parity verifier owns the frontend
+    contract. `tooling/docker/station.Dockerfile` still builds only the Go
+    binary, so Go changes under `dashboard/` and the hertzadapter dashboard BFF
+    require no committed frontend dist rebuild; applet changes are verified in
+    the applet repository.
 
 11. **One shared management surface and identity-bound replies.** The accepted
     lifecycle design §6 places the whole panel and wire types in

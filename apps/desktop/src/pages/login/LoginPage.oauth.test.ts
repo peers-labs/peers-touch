@@ -8,7 +8,6 @@ const formViewSource = readFileSync(
   'utf8',
 );
 const globalStyles = readFileSync(new URL('../../index.css', import.meta.url), 'utf8');
-const mainSource = readFileSync(new URL('../../main.tsx', import.meta.url), 'utf8');
 
 describe('LoginPage OAuth lifecycle contract', () => {
   it('binds account login cancellation and browser-open state to the active attempt', () => {
@@ -51,15 +50,10 @@ describe('LoginPage OAuth lifecycle contract', () => {
     expect(globalStyles).toContain(
       'box-shadow: inset 0 0 0 9999px color-mix(in srgb, currentColor 8%, transparent) !important',
     );
-    expect(globalStyles).toContain(
-      ':where(.ant-btn-text, .ant-btn-link)',
-    );
-    expect(globalStyles).toContain('border-color: transparent !important');
+    // peers-ui primitives own the canonical --pt-* tokens; no antd chrome
+    // selectors remain in the global stylesheet.
+    expect(globalStyles).not.toContain('.ant-btn-text');
     expect(globalStyles).not.toContain('--pt-focus-ring-color');
     expect(globalStyles).not.toContain('outline: 2px solid');
-    // Transitional antd chrome uses the neutral ink border; peers-ui
-    // primitives own the canonical --pt-* tokens.
-    expect(mainSource).toContain("colorPrimaryBorder: 'rgba(26,29,32,0.15)'");
-    expect(mainSource).toContain('lineWidthFocus: 0');
   });
 });

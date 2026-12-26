@@ -2,8 +2,8 @@
 
 status: active
 owner: architecture
-last_verified_at: 2026-12-10
-covered_docs_hash: 6f196cd5a495f0473cb03c58cac05fec9895b0e6694cd5c1e6d28443a629bcc6
+last_verified_at: 2026-12-24
+covered_docs_hash: f45c44ed7b8be8a153df769864fee4c4c0e6c6cc4981e5710c9dc23586dabb6f
 
 covered_docs:
   - AGENTS.md
@@ -25,6 +25,23 @@ covered_docs:
   - docs/global/coding-guide/mobile
   - docs/global/coding-guide/station
   - docs/knowledge/README.md
+
+## 2026-12-24 Capability and Lease Own Every Profile (LDCP-D28)
+
+Reviewed the local-dev documentation delta that removes the terminal
+`stable` suffix as an authority input. `decisions.md` records LDCP-D28, which
+supersedes the stable-suffix protection in LDCP-D21; `design.md`,
+`data-model.md`, and `docs/global/local-dev-environment.md` now state that
+deploy/restart/reset authority for every reviewed Profile (including
+`stable`) comes from the workspace binding capability, exact target or
+scope, source identity, tracked-clean topology, and OS lease. Root
+`AGENTS.md` and `docs/global/workflow.md` carry the same uniform rule, and
+the separate `env` repository AGENTS rule keeps explicit human
+authorization only for creating or changing topology. Review rules must
+reject any stored reset-policy field, name-derived predicate, or second
+authorization source; missing capability/scope stays a typed control-plane
+failure. The new hash records this source review; it does not establish
+current-source product Acceptance.
 
 ## 2026-12-10 PR5 Documentation Reconciliation
 

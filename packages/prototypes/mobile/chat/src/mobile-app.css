@@ -20,16 +20,6 @@
 
 .ma-page{flex:1;min-height:0;display:flex;flex-direction:column;overflow-y:auto}
 
-.ma-primary-toolbar{flex:0 0 52px;display:flex;align-items:center;gap:8px;box-sizing:border-box;padding:0 14px}
-.ma-primary-scope{flex:0 0 auto;min-width:0;margin-right:auto}
-.ma-subnav-label{display:inline-flex;align-items:center;gap:5px}
-.ma-primary-search{flex:1 1 auto;min-width:0;display:grid}
-
-/* One cancel affordance per active search: a borderless text button (iOS
-   grammar). The in-field clearable ✕ is removed so two identical crosses never
-   sit side by side; cancel clears the query and exits the search row. */
-.ma-search-cancel{flex:0 0 auto}
-
 .ma-contacts{flex:1;min-height:0;overflow-y:auto}
 
 .ma-contact-list{list-style:none;margin:0;padding:0 8px 8px;flex:1;min-height:0;overflow-y:auto}
@@ -432,8 +422,6 @@
 
 .ma-audience-actor{border-radius:999px}
 
-.ma-composer-foot{display:flex;justify-content:flex-end;gap:8px}
-
 .ma-form-stack{display:flex;flex-direction:column;gap:14px}
 
 .ma-picker-label{font-size:12px;color:var(--pt-secondary);padding:0 4px}
@@ -577,11 +565,8 @@
 .ma-gate-oauth-recovery{display:flex;flex-wrap:wrap;gap:8px}
 .ma-gate-oauth-recovery .pt-button{min-height:36px}
 
-.ma-gate-accounts{display:flex;flex-direction:column;gap:8px}
-.ma-gate-accounts-label{font-size:12px;color:var(--pt-muted)}
-.ma-gate-account-list{display:flex;flex-wrap:wrap;gap:8px}
-.ma-gate-account-chip{padding:7px 12px;border:1px solid var(--pt-border);border-radius:999px;background:var(--pt-surface);color:var(--pt-text);font-family:inherit;font-size:12.5px;cursor:pointer;transition:border-color .16s ease,background .16s ease}
-.ma-gate-account-chip.is-active{border-color:var(--pt-accent);background:var(--pt-accentSubtle)}
+.ma-gate-accounts{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px}
+.ma-gate-accounts .pt-select{min-width:0}
 
 .ma-gate-email-panel{display:flex;flex-direction:column;gap:12px}
 .ma-gate-actions{display:flex;flex-direction:column;gap:10px;margin-top:4px}
@@ -622,53 +607,18 @@
 
 .ma-station-dot:not([data-online]){background:var(--pt-border-strong)}
 
-.ma-me{padding-bottom:20px;overscroll-behavior-y:none}
+.ma-me{
+  padding-bottom:20px;
+  overscroll-behavior-y:none;
+  --ptc-mobile-profile-top-inset:var(--ma-statusbar-inset,0px);
+  --ptc-mobile-profile-offset:0px;
+}
 
 .ma-root[data-me-home]:has(.ma-me:not([data-cover-scrolled])) .ma-statusbar{background:transparent}
-.ma-root[data-me-home]:has(.ma-me:not([data-cover-scrolled]) .ma-hero[data-has-cover]) .ma-statusbar{color:var(--pt-white)}
-
-.ma-hero{flex-shrink:0;position:relative;--ma-hero-gutter:16px}
-.ma-hero-cover{position:relative;container-type:inline-size;overflow:hidden;width:100%;background-size:cover;background-position:center;--pt-profile-cover-inset:0;--pt-profile-cover-radius:0;user-select:none}
-.ma-hero-cover::before{content:'';display:block;height:calc(clamp(174px,50cqi,248px) + var(--ma-hero-pull,0px));transition:height var(--pt-motion-normal) var(--pt-motion-out)}
-.ma-me[data-cover-pulling] .ma-hero-cover::before{transition:none}
-.ma-hero[data-has-cover] .ma-hero-cover::after{content:'';position:absolute;inset:0;pointer-events:none;background:linear-gradient(to bottom,rgba(0,0,0,.57),transparent 36%,transparent 58%,rgba(0,0,0,.55))}
-@media(prefers-reduced-motion:reduce){.ma-hero-cover::before{transition:none}}
-
-/* Keep the edit chip in the safe action area, away from the avatar/name seam. */
-.ma-hero-cover-action{position:absolute;right:var(--ma-hero-gutter);top:calc(var(--ma-statusbar-inset) + 6px);z-index:2}
-
-.ma-hero-body{padding:calc(var(--ma-hero-avatar-size) / 2 + 10px) var(--ma-hero-gutter) 0;text-align:right}
-
-.ma-hero-identity{position:relative;z-index:1;height:0;display:flex;justify-content:flex-end;align-items:flex-end;gap:12px;padding-inline:var(--ma-hero-gutter);pointer-events:none}
-.ma-hero-avatar{position:relative;flex:none;width:var(--ma-hero-avatar-size);height:var(--ma-hero-avatar-size);align-self:center;border-radius:18px;outline:2px solid var(--pt-white);pointer-events:auto}
-
-/* Avatar edit chip: same iconOnly FilePicker as the cover, pinned inside the
-   avatar's bottom-right corner (desktop grammar right:6/bottom:6). */
-.ma-hero-avatar-action{position:absolute;right:6px;bottom:6px;z-index:2}
-
-.ma-hero-name-row{min-width:0;margin-bottom:10px;text-align:right}
-.ma-hero[data-has-cover] .ma-hero-name-row{color:var(--pt-white)}
-
-.ma-hero-name-row strong{font-size:22px;font-weight:650;letter-spacing:-.01em;overflow-wrap:anywhere}
-
-.ma-hero-meta{display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:var(--pt-space-xs)}
-.ma-hero-handle{font-size:12.5px;color:var(--pt-muted);overflow-wrap:anywhere;min-width:0}
-
-.ma-hero-stats{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap;margin-top:10px;font-size:12px;color:var(--pt-muted)}
-
-.ma-hero-stats strong{font-size:13.5px;font-weight:650;color:var(--pt-text);margin-right:2px}
-
-.ma-hero-stats em{margin-left:auto;font-style:normal;font-size:11.5px}
-
-/* Identity-edit controls: hidden until a long-press reveals the editing state,
-   then shown as small translucent dashed chips (element selectors only, so the
-   peers-ui primitive chrome is not restyled). */
-.ma-hero-edit-chip{opacity:0;visibility:hidden;pointer-events:none;transition:opacity .18s ease}
-.ma-hero.is-editing .ma-hero-edit-chip{opacity:1;visibility:visible;pointer-events:auto}
-.ma-hero-edit-chip label{width:32px;height:32px;margin:0;padding:0;display:inline-flex;align-items:center;justify-content:center;border:1px dashed rgba(255,255,255,.72);border-radius:10px;background:rgba(15,23,42,.22);box-shadow:none}
-.ma-hero-edit-chip span{width:32px;height:32px;min-height:32px;padding:0;border:1px dashed rgba(255,255,255,.72);border-radius:10px;background:transparent;color:#fff}
-.ma-hero :is(.ma-hero-avatar-action,.ma-hero-cover:not([data-cover-image]) .ma-hero-cover-action).ma-hero-edit-chip label{border-color:var(--pt-border-strong,#94a3b8);background:color-mix(in srgb,var(--pt-surface,#fff) 72%,transparent)}
-.ma-hero :is(.ma-hero-avatar-action,.ma-hero-cover:not([data-cover-image]) .ma-hero-cover-action).ma-hero-edit-chip span{border-color:var(--pt-border-strong,#94a3b8);background:transparent;color:var(--pt-secondary)}
+.ma-root[data-me-home]:has(.ma-me:not([data-cover-scrolled]) [data-hero-cover][data-cover-image]) .ma-statusbar{
+  color:var(--pt-white);
+  background:linear-gradient(to bottom,rgba(0,0,0,.57),transparent);
+}
 
 /* ── Credentials (pushed page only) ── */
 .ma-cred-text{display:flex;flex-direction:column;gap:2px;min-width:0}
@@ -692,7 +642,5 @@
 .ma-danger-zone .pt-button{justify-content:flex-start}
 
 .ma-ok{font-size:13px;color:var(--pt-accent)}
-
-.ma-version{font-size:13px;color:var(--pt-secondary)}
 
 .ma-settings{margin:0 16px 18px}

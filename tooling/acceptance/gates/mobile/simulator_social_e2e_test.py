@@ -11,7 +11,7 @@ import signal
 import subprocess
 import unittest
 from types import SimpleNamespace
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, call, patch
 from tooling.acceptance.gates.mobile.draft_restore import DraftRestoration
 
 from tooling.acceptance.core import (
@@ -764,13 +764,13 @@ process.stdout.write(JSON.stringify(result ?? null));
         )
         self.assertEqual(index, 3)
 
-    def test_select_antd_option_opens_current_root_control(self) -> None:
+    def test_select_option_opens_current_root_control(self) -> None:
         session = Mock()
         # First poll opens the trigger, second poll selects the option.
         session.execute_script.side_effect = [None, True]
         gate = SimulatorSocialGate("ios-social-parity")
 
-        gate._select_antd_option(
+        gate._select_option(
             session,
             '[data-acceptance-id="picker"] .pt-select',
             3,
@@ -960,7 +960,7 @@ process.stdout.write(JSON.stringify(result ?? null));
         with (
             patch.object(gate, "_wait_ui"),
             patch.object(gate, "_set_ui_value"),
-            patch.object(gate, "_select_antd_option"),
+            patch.object(gate, "_select_option"),
             patch.object(gate, "_wait_ui_attribute_value", return_value="circle-42"),
             patch.object(gate, "_wait_ui_text"),
             patch.object(gate, "_click_ui", side_effect=click),
@@ -980,7 +980,7 @@ process.stdout.write(JSON.stringify(result ?? null));
         with (
             patch.object(gate, "_wait_ui"),
             patch.object(gate, "_set_ui_value"),
-            patch.object(gate, "_select_antd_option"),
+            patch.object(gate, "_select_option"),
             patch.object(
                 gate,
                 "_wait_ui_attribute_value",
@@ -1455,6 +1455,28 @@ process.stdout.write(JSON.stringify(result ?? null));
         )
         self.assertFalse(assertions_pass(federated))
 
+    def test_moments_requires_native_decoded_and_restored_image(self) -> None:
+        gate = SimulatorSocialGate("moments")
+        observed = {
+            "nativeSelection": {"selectionConfirmed": True},
+            "selected": {"width": 64, "height": 64},
+            "restored": {"width": 64, "height": 64},
+            "removed": True,
+        }
+        for images, expected in (
+            ({}, False),
+            ({**observed, "selected": {"width": 0, "height": 64}}, False),
+            ({**observed, "restored": {"width": 64, "height": 32}}, False),
+            ({**observed, "removed": False}, False),
+            (observed, True),
+        ):
+            with self.subTest(images=images):
+                assertions = gate._assertions_from_social_evidence(
+                    report_base=gate._result_base("PASS"),
+                    **self._social_evidence(journey_result={"nativeComposerImages": images}),
+                )
+                self.assertEqual(assertions_pass(assertions), expected)
+
     def test_social_evidence_assertions_fail_closed_on_missing_observation(
         self,
     ) -> None:
@@ -1749,6 +1771,7 @@ process.stdout.write(JSON.stringify(result ?? null));
             patch.object(gate, "_wait_ui_attribute_value", return_value="explore"),
             patch.object(gate, "_wait_for_moment", return_value={"found": True}),
             patch.object(gate, "_wait_post_visible"),
+            patch.object(gate, "_run_ios_public_moment_delete") as delete_moment,
         ):
             result = gate._run_ios_home_explore(
                 sender,
@@ -1762,10 +1785,57 @@ process.stdout.write(JSON.stringify(result ?? null));
 
         self.assertTrue(hot_selected)
         self.assertFalse(sort_sheet_open)
+        delete_moment.assert_called_once_with(sender, "42", "public-journey")
         self.assertEqual(
             result["receiverAssertion"],
             "receiver-post:private-post",
         )
+
+    def test_public_moment_delete_requires_unobscured_confirmation_and_cancel_readback(self) -> None:
+        gate = SimulatorSocialGate("ios-social-parity")
+        session = object()
+        controls = Mock()
+        card = '[data-acceptance-id="social-moment-card"][data-post-id="42"]'
+        trigger = f'{card} [data-acceptance-id="social-moment-actions"]'
+        delete = '[data-acceptance-id="social-moment-delete"]'
+        confirm = '[role="dialog"] [data-action-id="moment.delete-ok"]'
+        cancel = '[role="dialog"] [data-action-id="moment.delete-cancel"]'
+        controls.visible.return_value = {"postId": "42", "textVisible": True}
+
+        with (
+            patch("tooling.acceptance.gates.mobile.simulator_social_e2e.open_mobile_moments_scope") as open_scope,
+            patch.object(gate, "_click_ui", controls.click),
+            patch.object(gate, "_wait_ui", controls.unobscured),
+            patch.object(gate, "_wait_ui_absent", controls.absent),
+            patch.object(gate, "_wait_ui_attribute", controls.attribute),
+            patch.object(gate, "_wait_post_visible", controls.visible),
+        ):
+            result = gate._run_ios_public_moment_delete(session, "42", "public-journey")
+            open_scope.assert_called_once_with(gate, session, "home")
+            self.assertEqual(result["removedPostId"], "42")
+            self.assertEqual(result["cancelReadback"], {"postId": "42", "textVisible": True})
+            self.assertEqual(controls.mock_calls, [
+                call.visible(session, "42", "public-journey"),
+                call.click(session, trigger, "Open authored Moment actions"),
+                call.click(session, delete, "Open authored Moment delete confirmation"),
+                call.unobscured(session, confirm, "Unobscured Moment delete confirmation"),
+                call.click(session, cancel, "Cancel authored Moment deletion"),
+                call.absent(session, confirm, "Cancelled Moment delete dialog is closed"),
+                call.visible(session, "42", "public-journey"),
+                call.click(session, trigger, "Open authored Moment actions"),
+                call.click(session, delete, "Open authored Moment delete confirmation"),
+                call.click(session, confirm, "Confirm authored Moment deletion"),
+                call.absent(session, confirm, "Committed Moment delete dialog is closed"),
+                call.attribute(session, '[data-acceptance-id="social-moments-page"]',
+                               "data-feed-scope", "home", "Author feed remains visible"),
+                call.absent(session, card, "Exact authored Moment no longer rendered"),
+            ])
+
+            controls.reset_mock()
+            controls.unobscured.side_effect = GateError("Confirmation occluded")
+            with self.assertRaisesRegex(GateError, "Confirmation occluded"):
+                gate._run_ios_public_moment_delete(session, "42", "public-journey")
+            self.assertEqual([entry.args[1] for entry in controls.click.call_args_list], [trigger, delete])
 
     def test_missing_runtime_manifest_blocks_before_journey(self) -> None:
         artifacts = Artifacts()
@@ -1934,7 +2004,7 @@ process.stdout.write(JSON.stringify(result ?? null));
                 "tooling.acceptance.gates.mobile.simulator_social_e2e.subprocess.run",
                 return_value=SimpleNamespace(returncode=0),
             ),
-            patch.object(gate, "_click_ui"),
+            patch.object(gate, "_open_native_profile_picker"),
             patch.object(gate, "_wait_for_value", side_effect=lambda read, _: read()),
             self.assertRaisesRegex(RuntimeError, "native photo cancellation reached"),
         ):
@@ -1989,7 +2059,7 @@ process.stdout.write(JSON.stringify(result ?? null));
                         "tooling.acceptance.gates.mobile.simulator_social_e2e.subprocess.run",
                         return_value=SimpleNamespace(returncode=0),
                     ),
-                    patch.object(gate, "_click_ui"),
+                    patch.object(gate, "_open_native_profile_picker"),
                     patch.object(gate, "_wait_for_value", side_effect=lambda read, _: read()),
                     patch.object(gate, "_find_native_photo_cancel", return_value="cancel"),
                     self.assertRaises(GateError) as caught,
@@ -2013,7 +2083,7 @@ process.stdout.write(JSON.stringify(result ?? null));
                 else:
                     self.assertIs(caught.exception, primary_error)
 
-    def test_cancelled_native_profile_picker_waits_for_actual_button_availability(self) -> None:
+    def test_cancelled_native_profile_picker_returns_to_hidden_edit_controls(self) -> None:
         gate = SimulatorSocialGate("chat-contacts")
         original = {"avatar": "original-avatar", "header": "original-header"}
         session = SimpleNamespace(
@@ -2029,25 +2099,23 @@ process.stdout.write(JSON.stringify(result ?? null));
         )
         artifacts = Mock()
 
-        def available(_, selector, label):
+        def absent(_, selector, label):
             self.assertEqual(label, "Cancelled image edit returns idle")
-            self.assertEqual(selector,
-                '[data-action-id="settings.profile.change-avatar"]'
-                ':not([disabled]):not([aria-disabled="true"])')
-            raise GateError("cancelled button availability observed")
+            self.assertEqual(selector, '[data-action-id="settings.profile.change-avatar"]')
+            raise GateError("cancelled edit controls are hidden")
 
         with (
             patch(
                 "tooling.acceptance.gates.mobile.simulator_social_e2e.subprocess.run",
                 return_value=SimpleNamespace(returncode=0),
             ),
-            patch.object(gate, "_click_ui"),
+            patch.object(gate, "_open_native_profile_picker"),
             patch.object(gate, "_wait_for_value", side_effect=lambda read, _: read()),
             patch.object(gate, "_find_native_photo_cancel", side_effect=lambda _: (
                 None if session.click_element.call_count else "cancel"
             )),
-            patch.object(gate, "_wait_ui", side_effect=available),
-            self.assertRaisesRegex(GateError, "cancelled button availability observed"),
+            patch.object(gate, "_wait_ui_absent", side_effect=absent),
+            self.assertRaisesRegex(GateError, "cancelled edit controls are hidden"),
         ):
             gate._run_native_profile_images(
                 artifacts=artifacts,
@@ -2057,12 +2125,54 @@ process.stdout.write(JSON.stringify(result ?? null));
                 expected_build_identity={},
             )
 
+    def test_cover_picker_reveals_edit_control_with_native_hold(self) -> None:
+        gate = SimulatorSocialGate("chat-contacts")
+        session = Mock()
+        session.execute_script.side_effect = [{"x": 180, "y": 120}, None]
+
+        with (
+            patch.object(gate, "_wait_for_value", side_effect=lambda read, _: read()),
+            patch.object(gate, "_click_ui") as click,
+        ):
+            gate._open_native_profile_picker(session, "header")
+
+        script, selector = session.execute_script.call_args_list[0].args
+        self.assertIn("uniqueDOMTarget", script)
+        self.assertEqual(selector, '[data-product-surface="settings.summary"] [data-hero-cover]')
+        self.assertEqual([entry[0] for entry in session.mock_calls], [
+            "execute_script", "switch_to_native", "execute_script", "switch_to_app_webview",
+        ])
+        self.assertEqual(session.execute_script.call_args.args,
+            ("mobile: touchAndHold", {"x": 180, "y": 120, "duration": 0.75}))
+        click.assert_called_once_with(session, '[data-action-id="settings.profile.change-header"]',
+            "Open the revealed native header photo picker")
+
+    def test_profile_picker_does_not_dispatch_without_a_hittable_target(self) -> None:
+        gate = SimulatorSocialGate("chat-contacts")
+        session = Mock()
+        session.execute_script.return_value = None
+
+        def wait(read, label):
+            self.assertIsNone(read())
+            raise GateError(label)
+
+        with (
+            patch.object(gate, "_wait_for_value", side_effect=wait),
+            patch.object(gate, "_click_ui") as click,
+            self.assertRaisesRegex(GateError, "Visible avatar edit gesture target"),
+        ):
+            gate._open_native_profile_picker(session, "avatar")
+
+        session.switch_to_native.assert_not_called()
+        click.assert_not_called()
+
     def test_profile_photo_selection_taps_virtual_item_before_owner_commit(self) -> None:
         gate = SimulatorSocialGate("chat-contacts")
         original = {"avatar": "original-avatar", "header": "original-header", "profileRevision": "0"}
         profile = dict(original)
         selected = []
         readbacks = []
+        gestures = []
 
         def action(name, input=None):
             if name == "settings.profile.read":
@@ -2073,6 +2183,11 @@ process.stdout.write(JSON.stringify(result ?? null));
             return {}
 
         def native_script(script, input=None, *_arguments):
+            if "const hit = domTarget(target" in script:
+                self.assertEqual(input, '[data-product-surface="settings.summary"] [data-hero-avatar]')
+                return {"x": 54, "y": 258}
+            if script == "mobile: touchAndHold":
+                gestures.append(input)
             if script == "mobile: tap":
                 self.assertEqual(input, {"elementId": "photo", "x": 66.5, "y": 66.5})
                 selected.append(input)
@@ -2115,8 +2230,8 @@ process.stdout.write(JSON.stringify(result ?? null));
                 "tooling.acceptance.gates.mobile.simulator_social_e2e.subprocess.run",
                 return_value=SimpleNamespace(returncode=0),
             ),
-            patch.object(gate, "_click_ui"),
-            patch.object(gate, "_wait_ui"),
+            patch.object(gate, "_click_ui") as click,
+            patch.object(gate, "_wait_ui_absent"),
             patch.object(gate, "_wait_for_value", side_effect=wait),
             patch.object(gate, "_find_native_photo_cancel", side_effect=lambda _: (
                 None if session.click_element.call_count else "cancel"
@@ -2132,6 +2247,9 @@ process.stdout.write(JSON.stringify(result ?? null));
                 expected_build_identity={},
             )
         self.assertEqual(len(selected), 1)
+        self.assertEqual(gestures, [{"x": 54, "y": 258, "duration": 0.75}] * 2)
+        self.assertEqual(click.call_count, 2)
+        self.assertEqual(click.call_args.args[1], '[data-action-id="settings.profile.change-avatar"]')
         session.click_element.assert_called_once_with("cancel")
         self.assertTrue(any(value["profileRevision"] == "1" for value in readbacks))
 

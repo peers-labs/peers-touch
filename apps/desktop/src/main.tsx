@@ -1,6 +1,5 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { ThemeProvider, ToastHost } from '@lobehub/ui';
 import { I18nextProvider } from 'react-i18next';
 import { UIProvider, installGlobalScrollbarActivity } from '@peers-touch/ui';
 import { feedbackChannel } from './ui/feedback';
@@ -168,27 +167,14 @@ async function bootstrap() {
     <StrictMode>
       <ErrorBoundary i18n={i18n}>
         <I18nextProvider i18n={i18n}>
-          <ThemeProvider
-            themeMode="auto"
-            theme={{
-              token: {
-                // North-star neutral ink border for any residual antd chrome;
-                // peers-ui primitives own the canonical --pt-* tokens.
-                colorPrimaryBorder: 'rgba(26,29,32,0.15)',
-                lineWidthFocus: 0,
-              },
-            }}
-          >
-            <UIProvider theme="system" className={computerUseWindow ? '' : 'ds-theme'}
-              style={computerUseWindow ? { background: 'transparent', minHeight: 0, colorScheme: 'normal' } : undefined}
-              feedback={feedbackChannel}>
-              <BootstrapCommit standalone={computerUseWindow || Boolean(shareMatch)}>
-                {computerUseWindow ? <ComputerUseWindowEntry />
-                  : shareMatch ? <SharePage token={shareMatch[1]} /> : <App />}
-              </BootstrapCommit>
-            </UIProvider>
-            <ToastHost />
-          </ThemeProvider>
+          <UIProvider theme="system" className={computerUseWindow ? '' : 'ds-theme'}
+            style={computerUseWindow ? { background: 'transparent', minHeight: 0, colorScheme: 'normal' } : undefined}
+            feedback={feedbackChannel}>
+            <BootstrapCommit standalone={computerUseWindow || Boolean(shareMatch)}>
+              {computerUseWindow ? <ComputerUseWindowEntry />
+                : shareMatch ? <SharePage token={shareMatch[1]} /> : <App />}
+            </BootstrapCommit>
+          </UIProvider>
         </I18nextProvider>
       </ErrorBoundary>
     </StrictMode>,

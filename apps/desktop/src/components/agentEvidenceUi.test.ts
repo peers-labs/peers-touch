@@ -255,17 +255,18 @@ describe('Agent evidence UI projections', () => {
     const assistant = readFileSync(new URL('./messages/AssistantMessage.tsx', import.meta.url), 'utf8');
     const desktopApi = readFileSync(new URL('../services/desktop_api.ts', import.meta.url), 'utf8');
     const sources = readFileSync(new URL('./messages/TurnAttribution.tsx', import.meta.url), 'utf8');
+    const attributionSurface = readFileSync(
+      new URL('../../../../packages/ui/composite/src/agent-attribution/AgentAttributionSurface.tsx', import.meta.url),
+      'utf8',
+    );
     const composer = readFileSync(new URL('./ChatInput.tsx', import.meta.url), 'utf8');
     const palette = readFileSync(new URL('./agent/AgentCommandPalette.tsx', import.meta.url), 'utf8');
     const suggestions = readFileSync(new URL('../../../../packages/ui/web/src/command-suggestions.tsx', import.meta.url), 'utf8');
-    const attachments = readFileSync(new URL('./composer/AttachmentStage.tsx', import.meta.url), 'utf8');
     const addMenu = readFileSync(new URL('./composer/ComposerAddMenu.tsx', import.meta.url), 'utf8');
-    // The attachment-choose marker moved with the extracted shared resource
-    // controls; ChatInput reaches it through ComposerAddMenu.
-    const resourceControls = readFileSync(
-      new URL('../../../../packages/ui/web/src/composer-resource-controls.tsx', import.meta.url),
-      'utf8',
-    );
+    // The attachment-choose marker lives in the shared resource controls;
+    // ChatInput reaches it through ComposerAddMenu.
+    const resources = readFileSync(new URL('../../../../packages/ui/composite/src/composer/composer-resource-controls.tsx', import.meta.url), 'utf8');
+    const attachments = readFileSync(new URL('./composer/AttachmentStage.tsx', import.meta.url), 'utf8');
     const details = readFileSync(new URL('./portal/views/TurnDetailsView.tsx', import.meta.url), 'utf8');
 
     expect(assistant).toContain('data-budget-notice');
@@ -305,17 +306,22 @@ describe('Agent evidence UI projections', () => {
     expect(desktopApi).toContain("label: 'agent.recovery.recover'");
     expect(assistant).toContain('agent.recovery.reduceContext');
     expect(assistant).toContain("ns: 'agent'");
-    expect(sources).toContain('data-turn-attribution');
-    expect(sources).toContain('data-attribution-kind');
-    expect(sources).toContain('data-attribution-detail-outcome');
+    expect(sources).toContain('<AgentAttributionSurface');
+    expect(attributionSurface).toContain('data-turn-attribution');
+    expect(attributionSurface).toContain('data-attribution-kind');
+    expect(attributionSurface).toContain('data-attribution-detail-outcome');
     expect(composer).toContain('data-agent-capability-warning');
     expect(composer).toContain('data-pt-agent-attachment-input');
     expect(composer).toContain('<AgentCommandPalette');
     expect(palette).toContain('<AgentCommandSuggestions');
     expect(suggestions).toContain('data-pt-agent-command-palette');
     expect(composer).toContain('<ComposerAddMenu');
+    expect(composer).toContain('<ComposerAddMenu onPickAttachment={handlePickImages}');
+    expect(addMenu).toContain('import { ComposerResourceControls,');
     expect(addMenu).toContain('<ComposerResourceControls');
-    expect(resourceControls).toContain('data-pt-agent-composer-attachment-choose');
+    expect(addMenu).toContain('onPickAttachment={onPickAttachment}');
+    expect(resources).toContain('data-pt-agent-composer-attachment-choose');
+    expect(resources).toContain('data-pt-agent-composer-attachment-choose onActivate={pickAttachment}');
     expect(composer).toContain(
       'requestAnimationFrame(() => textareaRef.current?.focus())',
     );

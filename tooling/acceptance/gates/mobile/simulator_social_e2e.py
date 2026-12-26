@@ -50,6 +50,7 @@ from tooling.acceptance.gates.mobile.messaging_journey import (
 )
 from tooling.acceptance.gates.mobile.moments_cutover import (
     assert_public_composer_signed,
+    canonical_public_post_id,
     open_mobile_moments_feed,
     open_mobile_moments_scope,
     read_mobile_moments_feed,
@@ -858,6 +859,9 @@ Promise.race([check, new Promise(resolve => setTimeout(
                 journey=journey,
                 journey_id=artifacts.run_id[-12:],
             )
+            journey_result["nativeComposerImages"] = self._run_moment_draft_image_preview(
+                sessions["sim-ios"], artifacts.run_id[-12:],
+            )
         elif self.scenario == "storage-cache-cleanup":
             journey_result = self._run_storage_cache_cleanup_journey(
                 session=sessions["sim-ios"],
@@ -1326,13 +1330,50 @@ Promise.race([check, new Promise(resolve => setTimeout(
             text,
         )
         self._wait_post_visible(receiver_session, post_id, text)
+        owner_delete_ui = self._run_ios_public_moment_delete(
+            sender_session, public["publicPostId"], f"public-{journey_id}",
+        )
         return {
             "uiAction": "moments:home-explore-switch",
             "receiverAssertion": f"receiver-post:{post_id}",
             "supportingObservation": f"timeline-author:{sender.ptid}",
             "post": receiver_post,
+            "ownerDeleteUi": owner_delete_ui,
             **public,
         }
+
+    def _run_ios_public_moment_delete(
+        self, session: Any, post_id: str, text: str,
+    ) -> dict[str, Any]:
+        if not canonical_public_post_id(post_id):
+            raise GateError("Moment delete requires the authored public fixture ID")
+
+        open_mobile_moments_scope(self, session, "home")
+        card = f'[data-acceptance-id="social-moment-card"][data-post-id="{post_id}"]'
+        trigger = f'{card} [data-acceptance-id="social-moment-actions"]'
+        confirm = '[role="dialog"] [data-action-id="moment.delete-ok"]'
+        cancel = '[role="dialog"] [data-action-id="moment.delete-cancel"]'
+
+        def open_delete_dialog() -> None:
+            self._click_ui(session, trigger, "Open authored Moment actions")
+            self._click_ui(session, '[data-acceptance-id="social-moment-delete"]',
+                           "Open authored Moment delete confirmation")
+
+        self._wait_post_visible(session, post_id, text)
+        open_delete_dialog()
+        # A mounted button is insufficient: the original sheet left it underneath the tab bar.
+        self._wait_ui(session, confirm, "Unobscured Moment delete confirmation")
+        self._click_ui(session, cancel, "Cancel authored Moment deletion")
+        self._wait_ui_absent(session, confirm, "Cancelled Moment delete dialog is closed")
+        preserved = self._wait_post_visible(session, post_id, text)
+
+        open_delete_dialog()
+        self._click_ui(session, confirm, "Confirm authored Moment deletion")
+        self._wait_ui_absent(session, confirm, "Committed Moment delete dialog is closed")
+        self._wait_ui_attribute(session, '[data-acceptance-id="social-moments-page"]',
+                                "data-feed-scope", "home", "Author feed remains visible")
+        self._wait_ui_absent(session, card, "Exact authored Moment no longer rendered")
+        return {"cancelReadback": preserved, "removedPostId": post_id}
 
     def _run_ios_search_profile(
         self,
@@ -1502,7 +1543,7 @@ return {
             '[data-acceptance-id="social-circle-member-picker"]',
             "Circle member picker",
         )
-        self._select_antd_option(
+        self._select_option(
             sender_session,
             '[data-acceptance-id="social-circle-member-picker"] .pt-select',
             0,
@@ -2000,7 +2041,7 @@ const cards = page?.querySelectorAll(
   '[data-acceptance-id="social-moment-card"]'
 ) || [];
 const pageRect = page?.getBoundingClientRect();
-const headerRect = page?.querySelector('.mobile-moments-header')?.getBoundingClientRect();
+const headerRect = page?.querySelector('[data-module-header]')?.getBoundingClientRect();
 const firstCardStyle = cards[0] ? getComputedStyle(cards[0]) : null;
 return {
   viewportWidth: window.visualViewport?.width || window.innerWidth,
@@ -2425,7 +2466,7 @@ return node.value === value;
         SimulatorSocialGate._wait_for_value(set_value, label)
 
     @staticmethod
-    def _select_antd_option(
+    def _select_option(
         session: Any,
         selector: str,
         option_index: int,
@@ -4391,6 +4432,31 @@ return root ? {localPreferenceAbsent: !root.textContent.includes(arguments[0])
             "contactReadback": profile, "chatReadback": chat, "peerIsolation": dict(peer),
         }
 
+    def _open_native_profile_picker(self, session: Any, field: str) -> None:
+        hero = 'avatar' if field == 'avatar' else 'cover'
+        point = self._wait_for_value(
+            lambda: session.execute_script(
+                DOM_TARGET + """
+const viewport = window.visualViewport;
+if (viewport && (viewport.scale !== 1 || viewport.offsetTop || viewport.offsetLeft)) return null;
+const target = uniqueDOMTarget(arguments[0], {action: 'click', allowScroll: true});
+const hit = domTarget(target, {action: 'click'});
+return hit ? {x: hit.x, y: hit.y} : null;
+""",
+                f'[data-product-surface="settings.summary"] [data-hero-{hero}]',
+            ),
+            f"Visible {field} edit gesture target",
+        )
+        session.switch_to_native()
+        try:
+            session.execute_script("mobile: touchAndHold", {**point, "duration": 0.75})
+        finally:
+            session.switch_to_app_webview()
+        self._click_ui(
+            session, f'[data-action-id="settings.profile.change-{field}"]',
+            f"Open the revealed native {field} photo picker",
+        )
+
     def _run_native_profile_images(
         self, *, artifacts: ArtifactSession, session: Any, actor: MessagingActor,
         journey: MobileMessagingJourney, expected_build_identity: Mapping[str, Any],
@@ -4416,7 +4482,7 @@ return root ? {localPreferenceAbsent: !root.textContent.includes(arguments[0])
                 journey._wait_for_mobile_write_admission(
                     session, f"Native profile {field} picker", force_reconcile=True,
                 )
-                self._click_ui(session, selector, f"Open the native {field} photo picker")
+                self._open_native_profile_picker(session, field)
                 session.switch_to_native()
                 self._wait_for_value(
                     lambda: self._find_native_photo_cancel(session),
@@ -4443,17 +4509,14 @@ return root ? {localPreferenceAbsent: !root.textContent.includes(arguments[0])
                 )
                 session.switch_to_app_webview()
                 self._draft_restoration(session).restore_visible()
-                self._wait_ui(
-                    session, selector + ':not([disabled]):not([aria-disabled="true"])',
-                    "Cancelled image edit returns idle",
-                )
+                self._wait_ui_absent(session, selector, "Cancelled image edit returns idle")
                 cancelled = self._mapping(session.call_action("settings.profile.read"), "Cancelled image readback")
                 if cancelled.get(field) != before.get(field):
                     raise GateError("Cancelling the native picker changed the profile image")
                 journey._wait_for_mobile_write_admission(
                     session, f"Native profile {field} selection", force_reconcile=True,
                 )
-                self._click_ui(session, selector, f"Select the native {field} image")
+                self._open_native_profile_picker(session, field)
                 session.switch_to_native()
                 selection = self._select_native_photo(session, confirm_selection=False)
                 session.switch_to_app_webview()
@@ -7648,6 +7711,96 @@ return {
             "snapshot": snapshot,
         }
 
+    def _run_moment_draft_image_preview(self, session: Any, journey_id: str) -> dict[str, Any]:
+        if session.platform != "ios":
+            raise GateError("Moment photo selection requires the owned iOS Simulator")
+        seed = REPO_ROOT / "apps/mobile/src-tauri/icons/icon.png"
+        seeded = subprocess.run(
+            ["xcrun", "simctl", "addmedia", session.device.identifier, str(seed)],
+            capture_output=True, text=True, timeout=30, check=False,
+        )
+        if seeded.returncode != 0:
+            raise GateError("Could not seed the owned Moments Simulator photo library")
+
+        composer = '[data-acceptance-id="social-composer"]'
+        editor = f'{composer} [data-acceptance-id="social-composer-text"]'
+        ready = f'{composer} [data-product-surface="moments.composer-media-ready"] img'
+        remove = f'{composer} [data-action-id="compose.image.remove.0"]'
+        marker = f"moment-image-draft-{journey_id}"
+        open_mobile_moments_feed(self, session)
+
+        def reopen() -> None:
+            self._click_ui(
+                session, '[data-acceptance-id="social-composer-open"]', "Open Moment composer",
+            )
+
+        def decoded(label: str) -> dict[str, Any]:
+            return self._wait_for_value(
+                lambda: session.execute_script(
+                    """
+const image = document.querySelector(arguments[0]);
+return image?.complete && image.naturalWidth > 0 && image.naturalHeight > 0
+  && image.getClientRects().length > 0 && !image.closest('[hidden], [inert]')
+  ? {width: image.naturalWidth, height: image.naturalHeight} : null;
+""",
+                    ready,
+                ),
+                label,
+            )
+
+        def close() -> None:
+            point = self._wait_for_value(
+                lambda: session.execute_script(
+                    """
+const surface = document.querySelector(arguments[0]);
+const backdrop = surface?.parentElement;
+const rect = backdrop?.getBoundingClientRect();
+if (!rect || !surface) return null;
+const x = rect.left + rect.width / 2;
+const y = (rect.top + surface.getBoundingClientRect().top) / 2;
+return document.elementFromPoint(x, y) === backdrop ? {x, y} : null;
+""",
+                    composer,
+                ),
+                "Visible Moment backdrop outside the composer",
+            )
+            session.switch_to_native()
+            try:
+                session.execute_script("mobile: tap", point)
+            finally:
+                session.switch_to_app_webview()
+            self._wait_ui_absent(session, composer, "Close persisted Moment composer")
+
+        reopen()
+        self._set_ui_value(session, editor, marker, "Marker for the Moment image draft")
+        self._click_ui(
+            session, '[data-acceptance-id="social-composer-media-add"]', "Open native Moment photo picker",
+        )
+        session.switch_to_native()
+        selection = self._select_native_photo(session, confirm_selection=True)
+        session.switch_to_app_webview()
+        selected = decoded("Selected Moment image decodes in the composer")
+        close()
+        reopen()
+        restored = decoded("Reopened Moment draft reacquires and decodes its image")
+        if restored != selected:
+            raise GateError("Restored Moment image dimensions differ from the selected photo")
+        self._click_ui(session, remove, "Remove the restored Moment image")
+        self._wait_ui_absent(session, remove, "Removed Moment image leaves the album")
+        close()
+        reopen()
+        self._wait_for_value(
+            lambda: session.execute_script(
+                "return document.querySelector(arguments[0])?.value === arguments[1] || null;",
+                editor, marker,
+            ),
+            "The same draft is restored before checking that the image was removed",
+        )
+        self._wait_ui_absent(session, remove, "Removed Moment image is absent from the reopened draft")
+        self._click_ui(session, f'{composer} [data-acceptance-id="social-composer-clear"]', "Clear the test draft")
+        close()
+        return {"nativeSelection": selection, "selected": selected, "restored": restored, "removed": True}
+
     def _run_moments_journey(
         self,
         *,
@@ -8397,6 +8550,19 @@ return {
                     "passed": journey_result.get("directScope") == "local",
                 }
             )
+        if scenario == "moments":
+            images = journey_result.get("nativeComposerImages", {})
+            selected = images.get("selected", {})
+            assertions.append({
+                "name": "moments:native-image-decodes-restores-and-removes",
+                "passed": (
+                    images.get("nativeSelection", {}).get("selectionConfirmed") is True
+                    and selected.get("width", 0) > 0
+                    and selected.get("height", 0) > 0
+                    and images.get("restored") == selected
+                    and images.get("removed") is True
+                ),
+            })
         if scenario == "recovery":
             try:
                 require_archive_tail(journey_result.get("archiveRecovery"))

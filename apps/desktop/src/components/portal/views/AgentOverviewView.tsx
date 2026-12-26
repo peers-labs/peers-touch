@@ -1,9 +1,14 @@
-import { Flexbox } from 'react-layout-kit';
-import { Avatar, Empty } from '@lobehub/ui';
-import { Button, Descriptions, Typography, theme } from 'antd';
 import { BotOff, Settings, MessageSquare } from 'lucide-react';
+import {
+  Flex,
+  Button,
+  Descriptions,
+  Empty,
+  Text,
+} from '@peers-touch/ui';
 import { useTranslation } from 'react-i18next';
 
+import { AgentIconTile } from '../../agent/AgentIconTile';
 import { useAgentStore } from '../../../store/agent';
 import { useChatStore } from '../../../store/chat';
 import { useAgentTopicStore } from '../../../store/agentTopics';
@@ -14,7 +19,6 @@ interface AgentOverviewViewProps {
 
 export function AgentOverviewView({ agentId }: AgentOverviewViewProps) {
   const { t } = useTranslation('agent');
-  const { token } = theme.useToken();
   const agents = useAgentStore((s) => s.agents);
   const messages = useChatStore((s) => s.messages);
   const getTopicsForAgent = useAgentTopicStore((s) => s.getTopicsForAgent);
@@ -23,9 +27,9 @@ export function AgentOverviewView({ agentId }: AgentOverviewViewProps) {
 
   if (!agent) {
     return (
-      <Flexbox align="center" justify="center" style={{ height: '100%', padding: 32 }}>
-        <Empty icon={BotOff} title={t('agent.profile.notFound')} />
-      </Flexbox>
+      <Flex align="center" justify="center" style={{ height: '100%', padding: 32 }}>
+        <Empty icon={<BotOff size={28} />} description={t('agent.profile.notFound')} />
+      </Flex>
     );
   }
 
@@ -40,88 +44,82 @@ export function AgentOverviewView({ agentId }: AgentOverviewViewProps) {
     : '';
 
   return (
-    <Flexbox gap={20}>
+    <Flex gap={20}>
       {/* Agent identity header */}
-      <Flexbox horizontal align="center" gap={12} style={{ padding: '4px 0' }}>
-        <Avatar
-          avatar={agent.avatar || undefined}
-          title={agent.title || agent.name}
-          size={48}
-        />
-        <Flexbox style={{ flex: 1 }}>
-          <Typography.Text style={{ fontSize: 16, fontWeight: 600 }}>
+      <Flex direction="row" align="center" gap={12} style={{ padding: '4px 0' }}>
+        <AgentIconTile agent={agent} size={48} />
+        <Flex style={{ flex: 1, minWidth: 0 }}>
+          <Text strong style={{ fontSize: 16 }}>
             {agent.title || agent.name}
-          </Typography.Text>
+          </Text>
           {agent.description && (
-            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+            <Text tone="secondary" style={{ fontSize: 12 }}>
               {agent.description}
-            </Typography.Text>
+            </Text>
           )}
-        </Flexbox>
-      </Flexbox>
+        </Flex>
+      </Flex>
 
       {/* Model info */}
       {agent.model && (
-        <Flexbox
+        <Flex
           style={{
             padding: '10px 12px',
-            borderRadius: token.borderRadius,
-            background: token.colorBgElevated,
+            borderRadius: 'var(--pt-radius-sm)',
+            background: 'var(--pt-surface)',
           }}
         >
-          <Typography.Text type="secondary" style={{ fontSize: 11, marginBottom: 4 }}>
+          <Text tone="secondary" style={{ fontSize: 11, marginBottom: 4 }}>
             {t('agent.profile.defaultModel')}
-          </Typography.Text>
-          <Typography.Text style={{ fontSize: 13 }}>
+          </Text>
+          <Text style={{ fontSize: 13 }}>
             {agent.model}
-          </Typography.Text>
-        </Flexbox>
+          </Text>
+        </Flex>
       )}
 
       {/* System prompt preview */}
       {systemPromptPreview && (
-        <Flexbox
+        <Flex
           style={{
             padding: '10px 12px',
-            borderRadius: token.borderRadius,
-            background: token.colorBgElevated,
+            borderRadius: 'var(--pt-radius-sm)',
+            background: 'var(--pt-surface)',
           }}
         >
-          <Typography.Text type="secondary" style={{ fontSize: 11, marginBottom: 4 }}>
+          <Text tone="secondary" style={{ fontSize: 11, marginBottom: 4 }}>
             {t('agent.working.systemPrompt')}
-          </Typography.Text>
-          <Typography.Paragraph
-            style={{ fontSize: 12, margin: 0, color: token.colorTextSecondary }}
-          >
+          </Text>
+          <Text tone="secondary" style={{ fontSize: 12, whiteSpace: 'pre-wrap' }}>
             {systemPromptPreview}
-          </Typography.Paragraph>
-        </Flexbox>
+          </Text>
+        </Flex>
       )}
 
       {/* Stats */}
       <Descriptions
-        column={2}
-        size="small"
+        columns={2}
         items={[
           {
-            key: 'topics',
+            id: 'topics',
             label: t('agent.working.totalTopics'),
-            children: totalTopics,
+            content: totalTopics,
           },
           {
-            key: 'messages',
+            id: 'messages',
             label: t('agent.working.totalMessages'),
-            children: totalMessages,
+            content: totalMessages,
           },
         ]}
       />
 
       {/* Quick actions */}
-      <Flexbox horizontal gap={8}>
+      <Flex direction="row" gap={8}>
         <Button
-          icon={<Settings size={14} />}
-          size="small"
-          onClick={() => {
+          actionId="agent-overview.edit-settings"
+          density="compact"
+          leading={<Settings size={14} />}
+          onActivate={() => {
             const store = useAgentStore.getState();
             store.setAgentSurface(agent.name, 'profile');
           }}
@@ -129,10 +127,11 @@ export function AgentOverviewView({ agentId }: AgentOverviewViewProps) {
           {t('agent.profile.editSettings')}
         </Button>
         <Button
-          icon={<MessageSquare size={14} />}
-          size="small"
-          type="primary"
-          onClick={() => {
+          actionId="agent-overview.start-conversation"
+          emphasis="primary"
+          density="compact"
+          leading={<MessageSquare size={14} />}
+          onActivate={() => {
             const store = useAgentStore.getState();
             store.setSelectedAgent(agent.name);
             store.setAgentSurface(agent.name, 'chat');
@@ -140,7 +139,7 @@ export function AgentOverviewView({ agentId }: AgentOverviewViewProps) {
         >
           {t('agent.profile.startConversation')}
         </Button>
-      </Flexbox>
-    </Flexbox>
+      </Flex>
+    </Flex>
   );
 }

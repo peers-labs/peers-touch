@@ -29,7 +29,7 @@ consumer absent from the plan. Do not constrain review to documentation.
 Prior-finding regression checklist:
 
 - all Canvas/collaboration create/start/recovery/resume/interrupt/node-result/
-  executor-claim/Atelier paths are guarded before mutation;
+  executor-claim paths are guarded before mutation;
 - Tool approval inventory matches live imports and typed event payloads;
 - runner and validator are independent proof producers, and domain proof pins
   one immutable seven-Gate proof set rather than mutable pointers;
@@ -54,7 +54,7 @@ Prior-finding regression checklist:
   candidate certification, promotion authority, or hidden runtime ingress.
 - D11 is reviewed route-by-route, including guarded, read-only, non-execution
   mutation, and cleanup dispositions; every Desktop Rust
-  `handle_atelier` action alias has an exact downstream target/disposition.
+  collaboration action alias has an exact downstream target/disposition.
 - Mobile uses independent P01-P11 and V2 semantic contract cells rather than
   Browser scenarios or one aggregate portability result.
 - `AS-04-UNAVAILABLE` has a binary Browser/Mobile oracle and zero-operation/

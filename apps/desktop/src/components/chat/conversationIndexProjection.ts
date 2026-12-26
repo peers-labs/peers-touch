@@ -1,4 +1,5 @@
-import type { ConversationIndexItem } from '@peers-touch/ui';
+
+import type { ConversationIndexItem } from '@peers-touch/ui-composite';
 import type { ChatMessage } from '../../store/chat';
 
 /** Only submitted user messages define destinations; tool events never add tasks. */

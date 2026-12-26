@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { Button, theme } from 'antd';
+import { Button } from '@peers-touch/ui';
 import { useTranslation } from 'react-i18next';
 
 import { useChatStore, type ChatMessage } from '../../../../store/chat';
@@ -36,7 +36,6 @@ function snippetOf(message: ChatMessage): string {
 }
 
 export function BranchesDock() {
-  const { token } = theme.useToken();
   const { t, i18n } = useTranslation('chat');
   const active = useWorkbenchTabsStore((s) => s.active === 'branches');
   const messages = useChatStore((s) => s.messages);
@@ -61,7 +60,7 @@ export function BranchesDock() {
           textAlign: 'center',
         }}
       >
-        <div style={{ fontSize: 12, color: token.colorTextTertiary, lineHeight: 1.6 }}>
+        <div style={{ fontSize: 12, color: 'var(--pt-muted)', lineHeight: 1.6 }}>
           {t('chat.workbench.branches.empty')}
         </div>
       </div>
@@ -88,7 +87,7 @@ export function BranchesDock() {
               data-pt-workbench-branch-kind={kind}
               style={{
                 borderRadius: 10,
-                border: `1px solid ${token.colorBorderSecondary}`,
+                border: '1px solid var(--pt-border)',
                 padding: '10px 12px',
                 display: 'flex',
                 flexDirection: 'column',
@@ -96,17 +95,17 @@ export function BranchesDock() {
               }}
             >
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 11 }}>
-                <span style={{ color: token.colorTextTertiary }}>
+                <span style={{ color: 'var(--pt-muted)' }}>
                   {kind === 'origin'
                     ? t('chat.workbench.branches.superseded')
                     : t('chat.workbench.branches.alternate')}
                 </span>
-                <span style={{ color: token.colorTextQuaternary }}>{time}</span>
+                <span style={{ color: 'var(--pt-muted)' }}>{time}</span>
               </div>
               <div
                 style={{
                   fontSize: 12,
-                  color: token.colorTextSecondary,
+                  color: 'var(--pt-secondary)',
                   lineHeight: 1.5,
                   display: '-webkit-box',
                   WebkitLineClamp: 3,
@@ -118,7 +117,8 @@ export function BranchesDock() {
               </div>
               <div>
                 <Button
-                  size="small"
+                  actionId={`agent.branch.switch.${message.id}`}
+                  density="compact"
                   data-pt-workbench-branch-switch={message.id}
                   onClick={() => {
                     void branchFromMessage(message.id);

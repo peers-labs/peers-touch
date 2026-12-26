@@ -12,7 +12,7 @@ const ACTION_PREFIX = 'peers-touch://action/v1#';
 const encoder = new TextEncoder();
 
 export interface NavigationLink {
-  resource: 'cron' | 'sessions' | 'settings' | 'channels' | 'marketplace' | 'evaluation' | 'documents' | 'chat' | 'moments';
+  resource: 'cron' | 'sessions' | 'settings' | 'channels' | 'marketplace' | 'evaluation' | 'documents' | 'chat' | 'moments' | 'applet';
   id?: string;
   subResource?: 'runs';
   subId?: string;
@@ -91,6 +91,8 @@ export function parseNavigation(value: string): NavigationLink | null {
     if (resource === 'moments' && path.length <= 1) {
       return { resource, ...(path[0] ? { id: path[0] } : {}) };
     }
+  } else if (resource === 'applet') {
+    if (path.length === 1) return { resource, id: path[0] };
   }
   return null;
 }

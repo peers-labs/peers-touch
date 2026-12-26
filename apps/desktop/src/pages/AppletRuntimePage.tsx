@@ -1,16 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Flexbox } from 'react-layout-kit';
 import { Blocks } from 'lucide-react';
-import { Empty, Modal, Spin, message, theme } from 'antd';
-import { Button } from '@lobehub/ui';
+import { Empty, Flex, Spin, type Tone } from '@peers-touch/ui';
+import { confirmRequest, feedbackChannel } from '../ui/feedback';
 import { PageHeader } from '../components/PageHeader';
 import { AppletContainerShell } from '../applet/AppletContainerShell';
 import LynxContainer from '../applet/LynxContainer';
 import { LynxDebugPanel, createLynxDebugEvent, type LynxDebugEvent } from '../applet/LynxDebugPanel';
-import { handleAtelierArtifactPreviewHostUiRequest } from '../applet/AtelierArtifactPreviewHost';
 import { getAppletProductWindowLaunchContext } from '../applet/productWindowE2E';
 import { useAppletsStore } from '../store/applets';
+import { useAppletReturn } from '../store/appletReturn';
+import { useAppletImmersive } from '../store/appletImmersive';
 import { requestPageRuntimeRelease } from '../kernel/pageRuntimeLease';
 import { markRouteVisible } from '../kernel/frontendRuntimeProfiler';
 import { usePageContext } from '../kernel/usePageContext';
@@ -23,17 +23,38 @@ interface Props {
   appletId: string;
 }
 
+const MESSAGE_TONE_MAP: Record<string, Tone> = {
+  success: 'success',
+  info: 'info',
+  warning: 'warning',
+  error: 'danger',
+  loading: 'info',
+};
+
 export function AppletRuntimePage({ appletId }: Props) {
   const { t } = useTranslation('applet');
   const { navigation } = usePageContext();
-  const { token } = theme.useToken();
   const pageId = `applet:${appletId}`;
-  const exitPage: Page = appletId === 'peers.atelier' ? 'agent' : 'applets';
+  // Applets are launched from Settings → Extensions or the intrinsic plugin
+  // module; exitToOwner returns to the recorded source surface.
+  const exitToOwner = useCallback(() => {
+    const target = useAppletReturn.getState().consume(appletId);
+    useAppletImmersive.getState().exit();
+    if (target?.kind === 'plugins') {
+      navigation.navigateTo('plugins');
+    } else {
+      navigation.navigateToSettings('extensions');
+    }
+  }, [appletId, navigation]);
   const [navigationTitle, setNavigationTitle] = useState<string | null>(null);
   const [debugEvents, setDebugEvents] = useState<LynxDebugEvent[]>([]);
+  // Inner fullscreen keeps the outer navigation rail; the shell store only
+  // tracks the outer fullscreen tier that collapses the rail.
+  const railCollapsed = useAppletImmersive((state) => state.active);
   const [immersive, setImmersive] = useState(() => isStandaloneAppletShell());
   const [controlsVisible, setControlsVisible] = useState(true);
   const productWindowCloseAfterRenderRef = useRef(false);
+  const loadingDismissRef = useRef(new Map<string, () => void>());
   const loading = useAppletsStore((state) => state.loading);
   const applets = useAppletsStore((state) => state.applets);
   const catalogApplets = useAppletsStore((state) => state.catalogApplets);
@@ -57,15 +78,15 @@ export function AppletRuntimePage({ appletId }: Props) {
     if (isStandaloneAppletShell()) {
       void closeStandaloneAppletWindow().then((closed) => {
         if (!closed) {
-          navigation.navigateTo(exitPage);
+          exitToOwner();
           requestPageRuntimeRelease(pageId, 'explicit-close');
         }
       });
       return;
     }
-    navigation.navigateTo(exitPage);
+    exitToOwner();
     requestPageRuntimeRelease(pageId, 'explicit-close');
-  }, [exitPage, navigation, pageId]);
+  }, [exitToOwner, pageId]);
 
   const handleOpenStandalone = useCallback(() => {
     void openStandaloneAppletWindow(appletId, navigationTitle || applet?.name || appletId).catch((error) => {
@@ -76,15 +97,26 @@ export function AppletRuntimePage({ appletId }: Props) {
     });
   }, [applet?.name, appletId, navigationTitle]);
 
+  // Inner fullscreen: hide the applet SubBar and fill the stage while the
+  // outer navigation rail stays. The store is intentionally not entered.
   const handleEnterImmersive = useCallback(() => {
     setImmersive(true);
     setControlsVisible(true);
   }, []);
 
   const handleExitImmersive = useCallback(() => {
+    useAppletImmersive.getState().exit();
     setImmersive(false);
     setControlsVisible(true);
   }, []);
+
+  // Outer fullscreen: collapse the rail too; native fullscreen is driven by
+  // the shell's system-fullscreen controller.
+  const handleEnterOuter = useCallback(() => {
+    useAppletImmersive.getState().enter(appletId);
+    setImmersive(true);
+    setControlsVisible(true);
+  }, [appletId]);
 
   const appendDebugEvent = useCallback((event: LynxDebugEvent) => {
     if (!import.meta.env.DEV) return;
@@ -139,53 +171,44 @@ export function AppletRuntimePage({ appletId }: Props) {
       return;
     }
     if (action === 'back') {
-      if (window.history.length > 1) {
-        window.history.back();
-      } else {
-        navigation.navigateTo(exitPage);
-      }
+      // Return to the recorded owner surface (plugin apps/market view or
+      // Settings → Extensions); history.back() would remount the plugin module
+      // at its default apps home and lose the catalog view.
+      exitToOwner();
     }
-  }, [exitPage, handleClose, navigation, recordDebugStage]);
+  }, [exitToOwner, handleClose, navigation, recordDebugStage]);
 
   const handleUiRequest = useCallback((request: AppletHostUiRequest): unknown | Promise<unknown> => {
     const { action, params } = request;
     recordDebugStage('host.ui.request', { data: { action }, level: 'debug' });
     const loadingKey = `applet:${appletId}:loading`;
-    const atelierPreviewResult = handleAtelierArtifactPreviewHostUiRequest(request);
-    if (atelierPreviewResult) {
-      recordDebugStage('host.ui.atelierPreview', {
-        data: {
-          ok: atelierPreviewResult.ok,
-          reason: atelierPreviewResult.reason,
-          rendererSessionId: atelierPreviewResult.session?.rendererSessionId,
-        },
-        level: atelierPreviewResult.ok ? 'info' : 'warn',
-      });
-      return atelierPreviewResult;
-    }
     if (action === 'setNavigationBar' || action === 'set_navigation_bar') {
       const title = stringParam(params, 'title');
       setNavigationTitle(title ?? null);
       return { ok: true };
     }
     if (action === 'showToast') {
-      void message.open({
-        type: messageTypeParam(params, 'type'),
-        content: displayTextParam(params) ?? t('applet.runtime.ui.defaultMessage'),
+      feedbackChannel.notify({
+        tone: MESSAGE_TONE_MAP[messageTypeParam(params, 'type')] ?? 'info',
+        message: displayTextParam(params) ?? t('applet.runtime.ui.defaultMessage'),
         duration: numberParam(params, 'durationMs', 2500) / 1000,
       });
       return { ok: true };
     }
     if (action === 'showLoading') {
-      void message.loading({
-        key: loadingKey,
-        content: displayTextParam(params) ?? t('applet.runtime.ui.loading'),
+      loadingDismissRef.current.get(loadingKey)?.();
+      const dismiss = feedbackChannel.notify({
+        id: loadingKey,
+        tone: 'info',
+        message: displayTextParam(params) ?? t('applet.runtime.ui.loading'),
         duration: 0,
       });
+      loadingDismissRef.current.set(loadingKey, dismiss);
       return { ok: true };
     }
     if (action === 'hideLoading') {
-      message.destroy(loadingKey);
+      loadingDismissRef.current.get(loadingKey)?.();
+      loadingDismissRef.current.delete(loadingKey);
       return { ok: true };
     }
     if (action === 'showModal') {
@@ -238,52 +261,52 @@ export function AppletRuntimePage({ appletId }: Props) {
 
   if (loading && !runtimeApplet) {
     return (
-      <Flexbox align="center" justify="center" style={{ height: '100%' }}>
+      <Flex align="center" justify="center" style={{ height: '100%' }}>
         <Spin size="large" />
-      </Flexbox>
+      </Flex>
     );
   }
 
   if (!applet) {
     return (
-      <Flexbox style={{ height: '100%', position: 'relative' }}>
+      <Flex style={{ height: '100%', position: 'relative' }}>
         <PageHeader title={t('applet.runtime.title')} icon={<Blocks size={20} />} />
-        <Flexbox align="center" justify="center" style={{ flex: 1, background: token.colorBgLayout }}>
+        <Flex align="center" justify="center" style={{ flex: 1, background: 'var(--pt-frame)' }}>
           <Empty
             description={[
               t('applet.runtime.notFound', { id: appletId }),
               ...diagnostics.map((issue, index) => t('applet.runtime.diagnostic', { index: index + 1, issue })),
             ].join('\n')}
           />
-        </Flexbox>
+        </Flex>
         <LynxDebugPanel appletId={appletId} events={debugEvents} onClear={() => setDebugEvents([])} />
-      </Flexbox>
+      </Flex>
     );
   }
 
   if (appletStatus === 'revoked') {
     return (
-      <Flexbox style={{ height: '100%', position: 'relative' }}>
+      <Flex style={{ height: '100%', position: 'relative' }}>
         <PageHeader title={t('applet.runtime.title')} icon={<Blocks size={20} />} />
-        <Flexbox align="center" justify="center" style={{ flex: 1, background: token.colorBgLayout }}>
+        <Flex align="center" justify="center" style={{ flex: 1, background: 'var(--pt-frame)' }}>
           <Empty description={t('applet.runtime.loadFailed')} />
-        </Flexbox>
+        </Flex>
         <LynxDebugPanel appletId={appletId} events={debugEvents} onClear={() => setDebugEvents([])} />
-      </Flexbox>
+      </Flex>
     );
   }
 
   const showPreparing = Boolean(runtimeApplet && appletStatus !== 'active');
 
   const runtimeContent = runtimeErrorKey ? (
-    <Flexbox align="center" justify="center" style={{ height: '100%' }}>
+    <Flex align="center" justify="center" style={{ height: '100%' }}>
       <Empty description={t(runtimeErrorKey)} />
-    </Flexbox>
+    </Flex>
   ) : showPreparing ? (
-    <Flexbox align="center" gap={12} justify="center" style={{ height: '100%' }}>
+    <Flex align="center" gap={12} justify="center" style={{ height: '100%' }}>
       <Spin size="large" />
-      <span style={{ color: token.colorTextSecondary }}>{t('applet.runtime.preparing')}</span>
-    </Flexbox>
+      <span style={{ color: 'var(--pt-secondary)' }}>{t('applet.runtime.preparing')}</span>
+    </Flex>
   ) : (
     <LynxContainer
       appletId={appletId}
@@ -304,6 +327,7 @@ export function AppletRuntimePage({ appletId }: Props) {
       controlsVisible={controlsVisible}
       debugEvents={debugEvents}
       immersive={immersive}
+      railCollapsed={railCollapsed}
       runtimeContent={runtimeContent}
       subtitle={applet?.description || t('applet.runtime.shellHint')}
       version={applet?.version}
@@ -311,6 +335,7 @@ export function AppletRuntimePage({ appletId }: Props) {
       onClose={handleClose}
       onEnterImmersive={handleEnterImmersive}
       onExitImmersive={handleExitImmersive}
+      onEnterOuterFullscreen={handleEnterOuter}
       onHideControls={() => setControlsVisible(false)}
       onOpenStandalone={handleOpenStandalone}
       onShowControls={() => setControlsVisible(true)}
@@ -388,7 +413,7 @@ function stringParam(params: Record<string, unknown>, key: string): string | und
 function normalizeAppletNavigationPage(page?: string): Page | undefined {
   if (!page) return undefined;
   if (page.startsWith('applet:')) return page as Page;
-  if (['applets', 'search', 'chat', 'agent', 'settings'].includes(page)) {
+  if (['search', 'chat', 'agent', 'settings'].includes(page)) {
     return page as Page;
   }
   return undefined;
@@ -411,58 +436,39 @@ function messageTypeParam(params: Record<string, unknown>, key: string): 'succes
   return 'info';
 }
 
-function showAppletModal(
+async function showAppletModal(
   params: Record<string, unknown>,
   t: (key: string) => string,
 ): Promise<{ confirmed: boolean; cancelled: boolean }> {
-  return new Promise((resolve) => {
-    Modal.confirm({
-      title: stringParam(params, 'title') ?? t('applet.runtime.ui.modalTitle'),
-      content: stringParam(params, 'content') ?? stringParam(params, 'message') ?? '',
-      okText: stringParam(params, 'confirmText') ?? t('applet.runtime.ui.confirm'),
-      cancelText: stringParam(params, 'cancelText') ?? t('applet.runtime.ui.cancel'),
-      onOk: () => {
-        resolve({ confirmed: true, cancelled: false });
-      },
-      onCancel: () => {
-        resolve({ confirmed: false, cancelled: true });
-      },
-    });
+  const confirmed = await confirmRequest({
+    title: stringParam(params, 'title') ?? t('applet.runtime.ui.modalTitle'),
+    description: stringParam(params, 'content') ?? stringParam(params, 'message') ?? '',
+    confirmLabel: stringParam(params, 'confirmText') ?? t('applet.runtime.ui.confirm'),
+    cancelLabel: stringParam(params, 'cancelText') ?? t('applet.runtime.ui.cancel'),
   });
+  return { confirmed, cancelled: !confirmed };
 }
 
-function showAppletActionSheet(
+async function showAppletActionSheet(
   params: Record<string, unknown>,
   t: (key: string, options?: Record<string, unknown>) => string,
 ): Promise<{ selectedIndex: number; selectedItem: unknown; cancelled: boolean }> {
-  return new Promise((resolve) => {
-    const items = actionSheetItems(params);
-    let modal: ReturnType<typeof Modal.info> | undefined;
-    const select = (item: unknown, index: number) => {
-      modal?.destroy();
-      resolve({ selectedIndex: index, selectedItem: item, cancelled: false });
-    };
-    modal = Modal.info({
-      title: stringParam(params, 'title') ?? t('applet.runtime.ui.actionSheetTitle'),
-      content: (
-        <Flexbox gap={8} style={{ marginTop: 12 }}>
-          {items.map((item, index) => (
-            <Button
-              key={`${index}:${actionSheetItemLabel(item, index, t)}`}
-              onClick={() => select(item, index)}
-              style={{ width: '100%', justifyContent: 'flex-start' }}
-            >
-              {actionSheetItemLabel(item, index, t)}
-            </Button>
-          ))}
-        </Flexbox>
-      ),
-      okButtonProps: { style: { display: 'none' } },
-      onCancel: () => {
-        resolve({ selectedIndex: -1, selectedItem: null, cancelled: true });
-      },
-    });
+  const items = actionSheetItems(params);
+  const selectedIndex = await feedbackChannel.requestChoice({
+    title: stringParam(params, 'title') ?? t('applet.runtime.ui.actionSheetTitle'),
+    cancelLabel: t('applet.runtime.ui.cancel'),
+    choices: items.map((item, index) => ({
+      label: actionSheetItemLabel(item, index, t),
+    })),
   });
+  if (selectedIndex === undefined) {
+    return { selectedIndex: -1, selectedItem: null, cancelled: true };
+  }
+  return {
+    selectedIndex,
+    selectedItem: items[selectedIndex],
+    cancelled: false,
+  };
 }
 
 function actionSheetItems(params: Record<string, unknown>): unknown[] {

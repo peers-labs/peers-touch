@@ -2,12 +2,12 @@
  * AgentListBody — the Agents-mode list rendered inside the shared rail shell.
  *
  * Extracted from AgentRoster so the rail frame (head/search/dock/collapse) is
- * owned once and reused by the Tasks list. The DOM contract is unchanged:
- * pinned section, all section, `.pa-row-wrap` rows with `data-pt-agent-id`,
- * select Button and the sibling overflow Menu (row click never opens a menu).
+ * owned once and reused by the Tasks list. This host owns grouping and fixture
+ * actions; the shared roster row owns selection and overflow presentation.
  */
 import { useMemo } from 'react';
-import { AgentAvatar, Badge, Button, Empty, Flex, IconButton, Menu, ScrollArea, Tag, Text } from '@peers-touch/ui';
+import { AgentAvatar, Badge, Empty, ScrollArea, Tag } from '@peers-touch/ui';
+import { AgentRosterRowSurface } from './AgentRosterRowSurface';
 import type { Translate } from '../prefs';
 import type { AgentRecord } from './types';
 
@@ -87,69 +87,28 @@ function AgentRow({
   onOpenProfile: (id: string) => void;
   onRequestDelete: (agent: AgentRecord) => void;
 }) {
-  const menuActions = [
-    {
-      id: `agent.row.profile.${agent.id}`,
-      label: t('agent.common.profile'),
-      iconId: 'user',
-      className: 'pa-row-menu__item',
-      onActivate: () => onOpenProfile(agent.id),
-    },
-    ...(agent.systemOwned
-      ? []
-      : [{
-        id: `agent.row.delete.${agent.id}`,
-        label: t('agent.common.delete'),
-        iconId: 'delete',
-        tone: 'danger' as const,
-        className: 'pa-row-menu__item',
-        onActivate: () => onRequestDelete(agent),
-      }]),
-  ];
-
   return (
-    <div
-      className="pa-row-wrap"
-      data-pt-agent-id={agent.id}
-      data-pt-agent-default={agent.systemOwned ? 'true' : undefined}
-    >
-      <Button
-        actionId={`agent.roster.select.${agent.id}`}
-        emphasis="quiet"
-        fullWidth
-        className="pa-row"
-        data-selected={selected || undefined}
-        aria-current={selected ? 'page' : undefined}
-        onActivate={() => onSelect(agent.id)}
-      >
+    <AgentRosterRowSurface
+      id={agent.id}
+      name={agent.name}
+      title={agent.name}
+      description={agent.description}
+      isDefault={Boolean(agent.systemOwned)}
+      selected={selected}
+      onSelect={() => onSelect(agent.id)}
+      avatar={(
         <AgentAvatar name={agent.name} size={34} data-identity="agent">
           {agent.avatarMode === 'emoji' ? agent.avatarValue : undefined}
         </AgentAvatar>
-        <span className="pa-row__text">
-          <Text strong truncate title={agent.name} className="pa-row__title">{agent.name}</Text>
-          <Text tone="secondary" truncate title={agent.description} className="pa-row__desc">{agent.description}</Text>
-        </span>
-        {agent.status === 'disabled'
-          ? <Tag tone="warning">{t('agent.status.disabled')}</Tag>
-          : <Badge indicator tone="success" label={t('agent.status.active')} />}
-      </Button>
-      <Menu
-        actions={menuActions}
-        placement="bottom"
-        label={t('agent.common.menu')}
-        className="pa-row-menu"
-      >
-        <IconButton
-          actionId={`agent.roster.menu.${agent.id}`}
-          iconId="more-horizontal"
-          iconSize={15}
-          label={t('agent.common.menu')}
-          emphasis="quiet"
-          density="compact"
-          className="pa-row__menu"
-          data-pt-agent-menu
-        />
-      </Menu>
-    </div>
+      )}
+      status={agent.status === 'disabled'
+        ? <Tag tone="warning">{t('agent.status.disabled')}</Tag>
+        : <Badge indicator tone="success" label={t('agent.status.active')} />}
+      menuLabel={t('agent.common.menu')}
+      profile={{ label: t('agent.common.profile'), onActivate: () => onOpenProfile(agent.id) }}
+      deleteAction={agent.systemOwned
+        ? undefined
+        : { label: t('agent.common.delete'), onActivate: () => onRequestDelete(agent) }}
+    />
   );
 }

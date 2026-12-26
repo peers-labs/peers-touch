@@ -44,10 +44,10 @@ describe('LynxBridgeAdapter', () => {
 
     const adapter = new LynxBridgeAdapter();
 
-    await expect(adapter.invoke('atelier.workspace.load', { taskId: 'task-1' })).resolves.toEqual({ value: 42 });
-    await expect(adapter.invoke('atelier.workspace.load')).resolves.toEqual({ value: 'from-string' });
+    await expect(adapter.invoke('collaboration.workspace.load', { taskId: 'task-1' })).resolves.toEqual({ value: 42 });
+    await expect(adapter.invoke('collaboration.workspace.load')).resolves.toEqual({ value: 'from-string' });
     expect(invoke).toHaveBeenNthCalledWith(1, {
-      method: 'atelier.workspace.load',
+      method: 'collaboration.workspace.load',
       params: { taskId: 'task-1' },
     });
   });
@@ -67,7 +67,7 @@ describe('LynxBridgeAdapter', () => {
 
     const adapter = new LynxBridgeAdapter();
 
-    await expect(adapter.invoke('atelier.events.subscribe')).rejects.toMatchObject({
+    await expect(adapter.invoke('collaboration.events.subscribe')).rejects.toMatchObject({
       name: 'AppletError',
       code: AppletErrorCode.PermissionDenied,
       message: 'subscription denied',
@@ -88,10 +88,10 @@ describe('LynxBridgeAdapter', () => {
 
     const adapter = new LynxBridgeAdapter();
 
-    await expect(adapter.invoke('atelier.workspace.load', { selectedTaskId: 'task-1' })).resolves.toEqual({ legacy: true });
+    await expect(adapter.invoke('collaboration.workspace.load', { selectedTaskId: 'task-1' })).resolves.toEqual({ legacy: true });
     expect(call).toHaveBeenCalledWith(
       'invoke',
-      { method: 'atelier.workspace.load', params: { selectedTaskId: 'task-1' } },
+      { method: 'collaboration.workspace.load', params: { selectedTaskId: 'task-1' } },
       expect.any(Function),
     );
   });
@@ -104,7 +104,7 @@ describe('LynxBridgeAdapter', () => {
 
     const adapter = new LynxBridgeAdapter();
 
-    await expect(adapter.invoke('atelier.workspace.load')).rejects.toMatchObject({
+    await expect(adapter.invoke('collaboration.workspace.load')).rejects.toMatchObject({
       name: 'AppletError',
       code: AppletErrorCode.InternalError,
       message: 'legacy bridge exploded',
@@ -123,10 +123,10 @@ describe('LynxBridgeAdapter', () => {
 
     const adapter = new LynxBridgeAdapter();
 
-    await expect(adapter.invoke('atelier.workspace.load')).resolves.toEqual({ legacyString: true });
+    await expect(adapter.invoke('collaboration.workspace.load')).resolves.toEqual({ legacyString: true });
     expect(call).toHaveBeenCalledWith(
       'invoke',
-      { method: 'atelier.workspace.load' },
+      { method: 'collaboration.workspace.load' },
       expect.any(Function),
     );
   });
@@ -151,7 +151,7 @@ describe('LynxBridgeAdapter', () => {
 
     const adapter = new LynxBridgeAdapter();
 
-    await expect(adapter.invoke('atelier.workspace.load')).rejects.toMatchObject({
+    await expect(adapter.invoke('collaboration.workspace.load')).rejects.toMatchObject({
       name: 'AppletError',
       code: AppletErrorCode.InternalError,
       message: 'legacy callback failed',
@@ -168,9 +168,9 @@ describe('LynxBridgeAdapter', () => {
 
     const adapter = new LynxBridgeAdapter();
 
-    await expect(adapter.invoke('atelier.workspace.load')).resolves.toEqual({ via: 'requireModule' });
+    await expect(adapter.invoke('collaboration.workspace.load')).resolves.toEqual({ via: 'requireModule' });
     expect(requireModule).toHaveBeenCalledWith('bridge');
-    expect(invoke).toHaveBeenCalledWith({ method: 'atelier.workspace.load' });
+    expect(invoke).toHaveBeenCalledWith({ method: 'collaboration.workspace.load' });
   });
 
   it('waits for delayed Host bridge injection before readiness timeout', async () => {
@@ -178,7 +178,7 @@ describe('LynxBridgeAdapter', () => {
     const invoke = vi.fn().mockResolvedValue({ ok: true, result: { delayed: true } });
     const adapter = new LynxBridgeAdapter();
 
-    const result = adapter.invoke('atelier.workspace.load');
+    const result = adapter.invoke('collaboration.workspace.load');
     const assertion = expect(result).resolves.toEqual({ delayed: true });
 
     await vi.advanceTimersByTimeAsync(40);
@@ -188,14 +188,14 @@ describe('LynxBridgeAdapter', () => {
     await vi.advanceTimersByTimeAsync(20);
 
     await assertion;
-    expect(invoke).toHaveBeenCalledWith({ method: 'atelier.workspace.load' });
+    expect(invoke).toHaveBeenCalledWith({ method: 'collaboration.workspace.load' });
   });
 
   it('fails closed when no Lynx bridge becomes available', async () => {
     vi.useFakeTimers();
     const adapter = new LynxBridgeAdapter();
 
-    const result = adapter.invoke('atelier.workspace.load');
+    const result = adapter.invoke('collaboration.workspace.load');
     const assertion = expect(result).rejects.toMatchObject({
       name: 'AppletError',
       code: AppletErrorCode.MethodNotFound,
@@ -212,7 +212,7 @@ describe('LynxBridgeAdapter', () => {
       releasePendingPoll = resolve;
     });
     const invoke = vi.fn()
-      .mockResolvedValueOnce({ ok: true, result: { topic: 'atelier.projection.event', payload: { seq: 7 } } })
+      .mockResolvedValueOnce({ ok: true, result: { topic: 'collaboration.projection.event', payload: { seq: 7 } } })
       .mockReturnValueOnce(pendingPoll);
     installBridge({ invoke });
 
@@ -225,7 +225,7 @@ describe('LynxBridgeAdapter', () => {
     });
 
     await expect(received).resolves.toEqual({
-      topic: 'atelier.projection.event',
+      topic: 'collaboration.projection.event',
       payload: { seq: 7 },
     });
     expect(invoke).toHaveBeenNthCalledWith(1, { method: 'events.subscribe' });
@@ -237,7 +237,7 @@ describe('LynxBridgeAdapter', () => {
     vi.useFakeTimers();
     const invoke = vi.fn()
       .mockResolvedValueOnce({ ok: true, result: null })
-      .mockResolvedValueOnce({ ok: true, result: { event: 'atelier.projection.event', payload: { seq: 8 } } });
+      .mockResolvedValueOnce({ ok: true, result: { event: 'collaboration.projection.event', payload: { seq: 8 } } });
     installBridge({ invoke });
 
     const adapter = new LynxBridgeAdapter();
@@ -251,7 +251,7 @@ describe('LynxBridgeAdapter', () => {
     await vi.advanceTimersByTimeAsync(200);
 
     await expect(received).resolves.toEqual({
-      topic: 'atelier.projection.event',
+      topic: 'collaboration.projection.event',
       payload: { seq: 8 },
     });
     expect(invoke).toHaveBeenNthCalledWith(1, { method: 'events.subscribe' });
@@ -268,7 +268,7 @@ describe('LynxBridgeAdapter', () => {
           message: 'temporary event poll failure',
         },
       })
-      .mockResolvedValueOnce({ ok: true, result: { topic: 'atelier.projection.event', payload: { seq: 9 } } });
+      .mockResolvedValueOnce({ ok: true, result: { topic: 'collaboration.projection.event', payload: { seq: 9 } } });
     installBridge({ invoke });
 
     const adapter = new LynxBridgeAdapter();
@@ -282,7 +282,7 @@ describe('LynxBridgeAdapter', () => {
     await vi.advanceTimersByTimeAsync(200);
 
     await expect(received).resolves.toEqual({
-      topic: 'atelier.projection.event',
+      topic: 'collaboration.projection.event',
       payload: { seq: 9 },
     });
     expect(invoke).toHaveBeenNthCalledWith(1, { method: 'events.subscribe' });
@@ -299,7 +299,7 @@ describe('LynxBridgeAdapter', () => {
           message: 'temporary string event poll failure',
         },
       }))
-      .mockResolvedValueOnce({ ok: true, result: { topic: 'atelier.projection.event', payload: { seq: 10 } } });
+      .mockResolvedValueOnce({ ok: true, result: { topic: 'collaboration.projection.event', payload: { seq: 10 } } });
     installBridge({ invoke });
 
     const adapter = new LynxBridgeAdapter();
@@ -313,7 +313,7 @@ describe('LynxBridgeAdapter', () => {
     await vi.advanceTimersByTimeAsync(200);
 
     await expect(received).resolves.toEqual({
-      topic: 'atelier.projection.event',
+      topic: 'collaboration.projection.event',
       payload: { seq: 10 },
     });
     expect(invoke).toHaveBeenNthCalledWith(1, { method: 'events.subscribe' });
@@ -338,10 +338,10 @@ describe('AppletSDK pending event replay', () => {
     };
 
     const sdk = new AppletSDK(adapter);
-    bridgeHandler?.('atelier.projection.event', { seq: 1 });
+    bridgeHandler?.('collaboration.projection.event', { seq: 1 });
 
     const received: unknown[] = [];
-    sdk.onEvent('atelier.projection.event', (payload) => {
+    sdk.onEvent('collaboration.projection.event', (payload) => {
       received.push(payload);
     });
 
@@ -362,11 +362,11 @@ describe('AppletSDK pending event replay', () => {
 
     const sdk = new AppletSDK(adapter);
     for (let seq = 1; seq <= 105; seq += 1) {
-      bridgeHandler?.('atelier.projection.event', { seq });
+      bridgeHandler?.('collaboration.projection.event', { seq });
     }
 
     const received: unknown[] = [];
-    sdk.onEvent('atelier.projection.event', (payload) => {
+    sdk.onEvent('collaboration.projection.event', (payload) => {
       received.push(payload);
     });
 
@@ -392,12 +392,12 @@ describe('AppletSDK pending event replay', () => {
 
     const sdk = new AppletSDK(adapter);
     const received: unknown[] = [];
-    sdk.onEvent('atelier.projection.event', (payload) => {
+    sdk.onEvent('collaboration.projection.event', (payload) => {
       received.push(payload);
     });
 
     sdk.destroy();
-    bridgeHandler?.('atelier.projection.event', { seq: 1 });
+    bridgeHandler?.('collaboration.projection.event', { seq: 1 });
 
     expect(unsubscribeBridge).toHaveBeenCalledTimes(1);
     expect(received).toEqual([]);
@@ -416,12 +416,12 @@ describe('AppletSDK pending event replay', () => {
 
     const sdk = new AppletSDK(adapter);
     const received: unknown[] = [];
-    const unsubscribe = sdk.onEvent('atelier.projection.event', (payload) => {
+    const unsubscribe = sdk.onEvent('collaboration.projection.event', (payload) => {
       received.push(payload);
     });
 
     unsubscribe();
-    bridgeHandler?.('atelier.projection.event', { seq: 1 });
+    bridgeHandler?.('collaboration.projection.event', { seq: 1 });
 
     expect(received).toEqual([]);
     sdk.destroy();
@@ -441,15 +441,15 @@ describe('AppletSDK pending event replay', () => {
     const sdk = new AppletSDK(adapter);
     const first: unknown[] = [];
     const second: unknown[] = [];
-    const unsubscribeFirst = sdk.onEvent('atelier.projection.event', (payload) => {
+    const unsubscribeFirst = sdk.onEvent('collaboration.projection.event', (payload) => {
       first.push(payload);
     });
-    sdk.onEvent('atelier.projection.event', (payload) => {
+    sdk.onEvent('collaboration.projection.event', (payload) => {
       second.push(payload);
     });
 
     unsubscribeFirst();
-    bridgeHandler?.('atelier.projection.event', { seq: 2 });
+    bridgeHandler?.('collaboration.projection.event', { seq: 2 });
 
     expect(first).toEqual([]);
     expect(second).toEqual([{ seq: 2 }]);
@@ -470,16 +470,16 @@ describe('AppletSDK pending event replay', () => {
     const sdk = new AppletSDK(adapter);
     const first: unknown[] = [];
     const second: unknown[] = [];
-    const unsubscribeFirst = sdk.onEvent('atelier.projection.event', (payload) => {
+    const unsubscribeFirst = sdk.onEvent('collaboration.projection.event', (payload) => {
       first.push(payload);
       unsubscribeFirst();
     });
-    sdk.onEvent('atelier.projection.event', (payload) => {
+    sdk.onEvent('collaboration.projection.event', (payload) => {
       second.push(payload);
     });
 
-    bridgeHandler?.('atelier.projection.event', { seq: 3 });
-    bridgeHandler?.('atelier.projection.event', { seq: 4 });
+    bridgeHandler?.('collaboration.projection.event', { seq: 3 });
+    bridgeHandler?.('collaboration.projection.event', { seq: 4 });
 
     expect(first).toEqual([{ seq: 3 }]);
     expect(second).toEqual([{ seq: 3 }, { seq: 4 }]);
@@ -502,21 +502,21 @@ describe('AppletSDK pending event replay', () => {
     const second: unknown[] = [];
     const third: unknown[] = [];
     let registeredThird = false;
-    sdk.onEvent('atelier.projection.event', (payload) => {
+    sdk.onEvent('collaboration.projection.event', (payload) => {
       first.push(payload);
       if (!registeredThird) {
         registeredThird = true;
-        sdk.onEvent('atelier.projection.event', (nextPayload) => {
+        sdk.onEvent('collaboration.projection.event', (nextPayload) => {
           third.push(nextPayload);
         });
       }
     });
-    sdk.onEvent('atelier.projection.event', (payload) => {
+    sdk.onEvent('collaboration.projection.event', (payload) => {
       second.push(payload);
     });
 
-    bridgeHandler?.('atelier.projection.event', { seq: 5 });
-    bridgeHandler?.('atelier.projection.event', { seq: 6 });
+    bridgeHandler?.('collaboration.projection.event', { seq: 5 });
+    bridgeHandler?.('collaboration.projection.event', { seq: 6 });
 
     expect(first).toEqual([{ seq: 5 }, { seq: 6 }]);
     expect(second).toEqual([{ seq: 5 }, { seq: 6 }]);
@@ -538,13 +538,13 @@ describe('AppletSDK pending event replay', () => {
     const sdk = new AppletSDK(adapter);
     const replayed: unknown[] = [];
     const retained: unknown[] = [];
-    bridgeHandler?.('atelier.projection.event', { seq: 7 });
+    bridgeHandler?.('collaboration.projection.event', { seq: 7 });
 
-    sdk.onEvent('atelier.projection.event', (payload) => {
+    sdk.onEvent('collaboration.projection.event', (payload) => {
       replayed.push(payload);
-      bridgeHandler?.('atelier.retained.event', { seq: 8 });
+      bridgeHandler?.('collaboration.retained.event', { seq: 8 });
     });
-    sdk.onEvent('atelier.retained.event', (payload) => {
+    sdk.onEvent('collaboration.retained.event', (payload) => {
       retained.push(payload);
     });
 

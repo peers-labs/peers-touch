@@ -2324,7 +2324,7 @@ return {
     offsetTop:viewport.offsetTop, offsetLeft:viewport.offsetLeft, scale:viewport.scale} : null,
   activeInput: rect ? {tag:active.tagName, focusId:active.dataset.focusId,
     x:rect.x, y:rect.y, width:rect.width, height:rect.height} : null,
-  headers: Array.from(document.querySelectorAll('.mobile-messages-header,.chat-thread-header'))
+  headers: Array.from(document.querySelectorAll('.mobile-messages-page [data-module-header],.chat-thread-header'))
     .filter(node => !node.closest('[hidden]')).map(node => {
       const bounds = node.getBoundingClientRect();
       return {classes:node.className, x:bounds.x, y:bounds.y,
@@ -2831,7 +2831,7 @@ return {
 // mobile-native-navigation-origin
 const visible = node => !node.closest('[hidden]') && node.getClientRects().length > 0;
 const frame = Array.from(document.querySelectorAll('.mobile-content > [data-navigation-host] > [data-navigation-frame]')).find(visible);
-const header = Array.from(document.querySelectorAll('.mobile-messages-header')).find(visible);
+const header = Array.from(document.querySelectorAll('.mobile-messages-page [data-module-header]')).find(visible);
 const page = frame && Array.from(frame.querySelectorAll('.page-container')).find(visible);
 const origin = {frame, header, page, top: page?.scrollTop ?? 0, firstFrame: null};
 window.__mobilePeoplePaneOrigins ??= {};
@@ -2993,7 +2993,7 @@ const origin = window.__mobilePeopleNavigationOrigin;
 const visible = node => !node.closest('[hidden]') && node.getClientRects().length > 0;
 const frames = Array.from(document.querySelectorAll('.mobile-content > [data-navigation-host] > [data-navigation-frame]'));
 const frame = frames.find(visible);
-const header = Array.from(document.querySelectorAll('.mobile-messages-header')).find(visible);
+const header = Array.from(document.querySelectorAll('.mobile-messages-page [data-module-header]')).find(visible);
 const page = frame && Array.from(frame.querySelectorAll('.page-container')).find(visible);
 delete window.__mobilePeopleNavigationOrigin;
 return {
@@ -3101,7 +3101,7 @@ document.removeEventListener('click', state.capture, true);
 const visible = node => node && !node.closest('[hidden]') && node.getClientRects().length > 0;
 const origins = window.__mobilePeoplePaneOrigins;
 const frames = Array.from(document.querySelectorAll('.mobile-content > [data-navigation-host] > [data-navigation-frame]'));
-const header = Array.from(document.querySelectorAll('.mobile-messages-header')).find(visible);
+const header = Array.from(document.querySelectorAll('.mobile-messages-page [data-module-header]')).find(visible);
 const result = {
   tabbarPreserved: state.tabbar === document.querySelector('.mobile-tabbar-host'),
   headerPreserved: header === origins.chats.header && header === origins.contacts.header,

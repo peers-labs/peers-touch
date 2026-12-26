@@ -17,7 +17,7 @@ export function useMeCoverPull(ref: RefObject<HTMLDivElement | null>) {
       start = undefined;
       cancelAnimationFrame(frame);
       page.removeAttribute('data-cover-pulling');
-      page.style.removeProperty('--ma-hero-pull');
+      page.style.removeProperty('--ptc-mobile-profile-cover-extension');
     };
     const begin = (x: number, y: number, target: EventTarget | null, kind: 'touch' | 'mouse') => {
       if (page.scrollTop > 0 || motion.matches
@@ -44,7 +44,7 @@ export function useMeCoverPull(ref: RefObject<HTMLDivElement | null>) {
       const distance = Math.max(0, dy - AXIS_THRESHOLD);
       const pull = MAX_PULL * distance / (distance + MAX_PULL);
       cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => page.style.setProperty('--ma-hero-pull', `${pull}px`));
+      frame = requestAnimationFrame(() => page.style.setProperty('--ptc-mobile-profile-cover-extension', `${pull}px`));
     };
     const touchStart = (event: TouchEvent) => {
       end();

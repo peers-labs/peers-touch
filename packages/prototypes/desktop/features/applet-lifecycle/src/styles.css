@@ -32,8 +32,6 @@
   --applet-status-notice: #ef4444;
   --applet-identity-note-bg: #eef2ff;
   --applet-identity-note-fg: #4f46e5;
-  --applet-identity-atelier-bg: #f5f0ff;
-  --applet-identity-atelier-fg: #7c3aed;
   --applet-identity-terminal-bg: #eef0f3;
   --applet-identity-terminal-fg: #1f2937;
   --applet-identity-files-bg: #edf7ff;
@@ -216,11 +214,6 @@ button {
 .identity-note {
   --identity-bg: var(--applet-identity-note-bg);
   --identity-fg: var(--applet-identity-note-fg);
-}
-
-.identity-atelier {
-  --identity-bg: var(--applet-identity-atelier-bg);
-  --identity-fg: var(--applet-identity-atelier-fg);
 }
 
 .identity-terminal {

@@ -1,8 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Flexbox, Center } from 'react-layout-kit';
-import { Alert } from '@lobehub/ui';
-import { Spin, theme } from 'antd';
+import { Alert, Center, Flex, Spin } from '@peers-touch/ui';
 import { Bot, User } from 'lucide-react';
 import { LazyMarkdown as Markdown } from '../components/LazyMarkdown';
 
@@ -33,7 +31,6 @@ async function fetchSharedSession(token: string): Promise<SharedData> {
 
 export default function SharePage({ token }: { token: string }) {
   const { t } = useTranslation('share');
-  const { token: themeToken } = theme.useToken();
   const [data, setData] = useState<SharedData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -56,14 +53,13 @@ export default function SharePage({ token }: { token: string }) {
   if (error || !data) {
     return (
       <Center height="100vh" width="100%">
-        <Flexbox align="center" gap={16} style={{ maxWidth: 400 }}>
+        <Flex align="center" gap={16} style={{ maxWidth: 400, width: '100%' }}>
           <Alert
-            type="error"
-            message={t('share.notFound.title')}
+            tone="danger"
+            title={t('share.notFound.title')}
             description={error || t('share.notFound.desc')}
-            showIcon
           />
-        </Flexbox>
+        </Flex>
       </Center>
     );
   }
@@ -71,32 +67,32 @@ export default function SharePage({ token }: { token: string }) {
   const visibleMessages = data.messages.filter((m) => m.role !== 'system' && m.role !== 'tool');
 
   return (
-    <Flexbox
+    <Flex
       height="100vh"
       width="100%"
-      style={{ background: themeToken.colorBgLayout }}
+      style={{ background: 'var(--pt-canvas)' }}
     >
       {/* Header */}
-      <Flexbox
-        horizontal
+      <Flex
+        direction="row"
         align="center"
         justify="center"
         gap={12}
         style={{
           padding: '12px 24px',
-          borderBottom: `1px solid ${themeToken.colorBorderSecondary}`,
-          background: themeToken.colorBgContainer,
+          borderBottom: '1px solid var(--pt-border)',
+          background: 'var(--pt-surface)',
         }}
       >
-        <Bot size={24} style={{ color: themeToken.colorPrimary }} />
-        <span style={{ fontSize: 15, fontWeight: 600, color: themeToken.colorText }}>
+        <Bot size={24} style={{ color: 'var(--pt-primary)' }} />
+        <span style={{ fontSize: 15, fontWeight: 600, color: 'var(--pt-text)' }}>
           {t('share.brand')}
         </span>
-      </Flexbox>
+      </Flex>
 
       {/* Content */}
-      <Flexbox flex={1} style={{ overflow: 'auto' }}>
-        <Flexbox
+      <Flex flex={1} style={{ overflow: 'auto' }}>
+        <Flex
           style={{
             maxWidth: 800,
             width: '100%',
@@ -111,7 +107,7 @@ export default function SharePage({ token }: { token: string }) {
               style={{
                 fontSize: 20,
                 fontWeight: 600,
-                color: themeToken.colorText,
+                color: 'var(--pt-text)',
                 margin: 0,
                 textAlign: 'center',
               }}
@@ -122,9 +118,9 @@ export default function SharePage({ token }: { token: string }) {
 
           {/* Messages */}
           {visibleMessages.map((msg) => (
-            <Flexbox
+            <Flex
               key={msg.id}
-              horizontal
+              direction="row"
               gap={12}
               style={{
                 padding: '16px 0',
@@ -137,8 +133,8 @@ export default function SharePage({ token }: { token: string }) {
                   borderRadius: '50%',
                   background:
                     msg.role === 'user'
-                      ? themeToken.colorPrimary
-                      : themeToken.colorFillSecondary,
+                      ? 'var(--pt-primary)'
+                      : 'var(--pt-subtle)',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
@@ -148,14 +144,14 @@ export default function SharePage({ token }: { token: string }) {
                 {msg.role === 'user' ? (
                   <User size={18} color="#fff" />
                 ) : (
-                  <Bot size={18} color={themeToken.colorPrimary} />
+                  <Bot size={18} color="var(--pt-primary)" />
                 )}
               </div>
-              <Flexbox flex={1} style={{ minWidth: 0 }}>
+              <Flex flex={1} style={{ minWidth: 0 }}>
                 <div
                   style={{
                     fontSize: 12,
-                    color: themeToken.colorTextTertiary,
+                    color: 'var(--pt-muted)',
                     marginBottom: 4,
                     fontWeight: 500,
                   }}
@@ -166,24 +162,24 @@ export default function SharePage({ token }: { token: string }) {
                   )}
                 </div>
                 <Markdown content={msg.content} style={{ fontSize: 14 }} />
-              </Flexbox>
-            </Flexbox>
+              </Flex>
+            </Flex>
           ))}
-        </Flexbox>
-      </Flexbox>
+        </Flex>
+      </Flex>
 
       {/* Footer disclaimer */}
       <Center
         style={{
           padding: '12px 24px',
-          borderTop: `1px solid ${themeToken.colorBorderSecondary}`,
+          borderTop: '1px solid var(--pt-border)',
           opacity: 0.6,
         }}
       >
-        <span style={{ fontSize: 12, color: themeToken.colorTextTertiary }}>
+        <span style={{ fontSize: 12, color: 'var(--pt-muted)' }}>
           {t('share.conversation.disclaimer')}
         </span>
       </Center>
-    </Flexbox>
+    </Flex>
   );
 }

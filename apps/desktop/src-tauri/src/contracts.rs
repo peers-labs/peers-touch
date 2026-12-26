@@ -998,6 +998,12 @@ pub struct AgentExecuteTurnInput {
     pub allowed_roots: Option<Vec<String>>,
     pub effort: Option<String>,
     pub thinking_mode: Option<String>,
+    /// User-selected local tool permission mode (ASK/ACCEPT_EDITS/
+    /// TRUSTED_WORKSPACE/PLAN). The Tauri/gateway entry points authoritatively
+    /// overwrite this from persisted workspace-choices state; the field also
+    /// lets headless callers carry an explicit mode. Empty/omitted keeps the
+    /// legacy Station behavior.
+    pub permission_mode: Option<String>,
     pub workspace_root: Option<String>,
     pub context_window_size: Option<u32>,
     pub max_retries: Option<u32>,
@@ -1082,8 +1088,10 @@ pub struct AgentTurnQueueEditInput {
 
 /// Desktop queue control intent. `action` is a stable string so the TS layer
 /// never depends on the numeric proto enum: `pause`, `resume`, `reorder`,
-/// `stop_all`. `ordered_queue_entry_ids` carries the complete pending order for
-/// reorder; `current_turn_id` is the observed active turn for stop barriers.
+/// `run_now`, `stop_current`, `stop_all`. `ordered_queue_entry_ids` carries the
+/// complete pending order for reorder; `queue_entry_id` +
+/// `expected_entry_revision` identify the pinned entry for `run_now`;
+/// `current_turn_id` is the observed active turn for stop barriers.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AgentTurnQueueControlInput {
     pub conversation_id: String,
@@ -1399,6 +1407,9 @@ pub struct AgentTaskCreateInput {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AgentTaskListInput {
     pub agent_id: Option<String>,
+    /// Include soft-archived tasks (archive manager). Defaults to false.
+    #[serde(default)]
+    pub include_archived: Option<bool>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -1412,6 +1423,32 @@ pub struct AgentTaskStatusInput {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AgentTaskDeleteInput {
     pub id: String,
+}
+
+/// Shared id-only input for the archive / restore soft-delete transitions.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AgentTaskArchiveInput {
+    pub id: String,
+}
+
+/// Input for the cross-agent unified work rail feed (D2-B).
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct UnifiedWorkListInput {
+    #[serde(default)]
+    pub include_archived: Option<bool>,
+    #[serde(default)]
+    pub conversation_limit_per_agent: Option<i32>,
+}
+
+/// Input for the actor-scoped unified work rail manual order (L1 sync).
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct RailOrderSetInput {
+    #[serde(default)]
+    pub task_keys: Vec<String>,
+    #[serde(default)]
+    pub agent_ids: Vec<String>,
+    #[serde(default)]
+    pub expected_revision: i64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -1549,6 +1586,9 @@ pub struct AgentToolDecisionIntentInput {
     pub answer: String,
     #[serde(default)]
     pub recovery: Option<AgentToolApprovalRecoveryIntentInput>,
+    /// Remember scope for an allow decision; empty/ONCE are single-call.
+    #[serde(default)]
+    pub grant_scope: String,
 }
 
 fn deserialize_tool_decision_revision<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<u64, D::Error> {

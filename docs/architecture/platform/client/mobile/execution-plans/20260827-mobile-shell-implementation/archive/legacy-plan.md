@@ -2982,7 +2982,6 @@ Neither `--completion` nor `--full` is authorized by the sync request.
     "agent-orchestration-e2e",
     "agent-task-e2e",
     "agent-quick-completion-e2e",
-    "agent-atelier-e2e",
     "agent-message-actions-static",
     "agent-revision-e2e",
     "agent-attachment-e2e",

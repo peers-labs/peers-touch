@@ -43,6 +43,7 @@ import (
 
 	"gorm.io/gorm"
 
+	providerv1 "github.com/peers-labs/peers-touch/packages/sdk/go/provider/v1"
 	"github.com/peers-labs/peers-touch/station/app/subserver/agent/catalog"
 	"github.com/peers-labs/peers-touch/station/app/subserver/agent/domain"
 	"github.com/peers-labs/peers-touch/station/app/subserver/agent/errcode"
@@ -556,9 +557,14 @@ func (s *ProviderService) Call(ctx context.Context, req *ProviderCallRequest) (*
 	if !available {
 		return nil, errcode.NewRuntimeUnavailable("direct_model", "provider_adapter_not_loaded")
 	}
+	httpClient, err := providerHTTPClient(finalProvider, s.providerTimeout)
+	if err != nil {
+		return nil, errcode.New(errcode.AgentProviderFailed, http.StatusBadGateway, err.Error(), nil)
+	}
 	invocation := providerInvocation{
 		provider: provider, request: req, model: model, baseURL: baseURL, apiKey: apiKey,
 		thinkingMode: string(dispatchThinkingMode), maxOutputTokens: maxOutputTokens,
+		httpClient: httpClient,
 	}
 	// Adapter entry points receive the normalized, admitted thinking mode.
 	admittedRequest := *req
@@ -730,9 +736,18 @@ func extractProviderConfig(provider *persistence.AgentProvider) (baseURL, apiKey
 	baseURL = effectiveHTTPProviderBaseURL(provider)
 	if strings.HasPrefix(provider.Protocol, "plugin:") {
 		_, err = providerCredentialState(provider)
-	} else {
-		apiKey, err = providerCredentialAPIKey(provider)
+		return baseURL, "", err
 	}
+	state, err := providerCredentialState(provider)
+	if err != nil {
+		return baseURL, "", err
+	}
+	if state.Source != nil && state.Source.Kind == providerv1.CredentialKindTLSClient {
+		// mTLS-only providers (for example an Ollama edge) authenticate with
+		// the client certificate; no API key is required.
+		return baseURL, "", nil
+	}
+	apiKey, err = providerCredentialAPIKey(provider)
 	return baseURL, strings.TrimSpace(apiKey), err
 }
 
@@ -768,8 +783,10 @@ func (s *ProviderService) callOllama(
 	maxOutputTokens int,
 	tools []*domain.ToolDefinition,
 	deltaSink ProviderDeltaSink,
+	opts ...ProviderCallOption,
 ) (*ProviderCallResponse, error) {
 
+	httpClient := s.resolveProviderHTTPClient(opts...)
 	endpoint := strings.TrimRight(baseURL, "/") + "/api/chat"
 
 	apiMessages := make([]ollamaMessage, 0, len(messages)+1)
@@ -809,7 +826,7 @@ func (s *ProviderService) callOllama(
 	}
 	if deltaSink != nil {
 		payload["stream"] = true
-		return s.callOllamaStream(ctx, endpoint, payload, deltaSink)
+		return s.callOllamaStream(ctx, endpoint, payload, deltaSink, httpClient)
 	}
 
 	body, _ := json.Marshal(payload)
@@ -820,7 +837,7 @@ func (s *ProviderService) callOllama(
 	}
 	req.Header.Set("Content-Type", "application/json")
 
-	resp, err := s.httpClient.Do(req)
+	resp, err := httpClient.Do(req)
 	if err != nil {
 		return nil, err
 	}
@@ -886,7 +903,11 @@ func (s *ProviderService) callOllamaStream(
 	endpoint string,
 	payload map[string]any,
 	deltaSink ProviderDeltaSink,
+	httpClient *http.Client,
 ) (*ProviderCallResponse, error) {
+	if httpClient == nil {
+		httpClient = s.httpClient
+	}
 	body, _ := json.Marshal(payload)
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(body))
@@ -895,7 +916,7 @@ func (s *ProviderService) callOllamaStream(
 	}
 	req.Header.Set("Content-Type", "application/json")
 
-	resp, err := s.httpClient.Do(req)
+	resp, err := httpClient.Do(req)
 	if err != nil {
 		return nil, err
 	}
@@ -1013,6 +1034,8 @@ func parseOllamaStreamDelta(data string) (ProviderDelta, string, string, int, in
 // ---------------------------------------------------------------------------
 
 // callOpenAI invokes an OpenAI-compatible /v1/chat/completions endpoint.
+// callOpenAI preserves the historical variadic observations entry point for
+// tests and non-TLS callers.
 func (s *ProviderService) callOpenAI(
 	ctx context.Context,
 	baseURL, apiKey, model string,
@@ -1026,7 +1049,32 @@ func (s *ProviderService) callOpenAI(
 	deltaSink ProviderDeltaSink,
 	observations ...[]ToolMediaObservation,
 ) (*ProviderCallResponse, error) {
+	flat := make([]ToolMediaObservation, 0)
+	for _, batch := range observations {
+		flat = append(flat, batch...)
+	}
+	return s.callOpenAIWithClient(ctx, baseURL, apiKey, model, systemPrompt, messages,
+		attachments, effort, thinkingMode, maxOutputTokens, tools, deltaSink, flat, nil)
+}
 
+func (s *ProviderService) callOpenAIWithClient(
+	ctx context.Context,
+	baseURL, apiKey, model string,
+	systemPrompt string,
+	messages []domain.Message,
+	attachments []AdmittedAttachment,
+	effort string,
+	thinkingMode domain.ThinkingMode,
+	maxOutputTokens int,
+	tools []*domain.ToolDefinition,
+	deltaSink ProviderDeltaSink,
+	observations []ToolMediaObservation,
+	httpClient *http.Client,
+) (*ProviderCallResponse, error) {
+
+	if httpClient == nil {
+		httpClient = s.httpClient
+	}
 	// Build endpoint URL, append /chat/completions if not already present.
 	// Handles base URLs that already include the full path (Bug 3 fix, 2026-04-11),
 	// end with /v1 (OpenAI standard), or end with any /vN version prefix
@@ -1057,11 +1105,9 @@ func (s *ProviderService) callOpenAI(
 	if err := applyOpenAIAttachments(apiMessages, attachments); err != nil {
 		return nil, err
 	}
-	for _, images := range observations {
-		apiMessages, err = appendOpenAIToolObservations(apiMessages, images)
-		if err != nil {
-			return nil, err
-		}
+	apiMessages, err = appendOpenAIToolObservations(apiMessages, observations)
+	if err != nil {
+		return nil, err
 	}
 
 	payload := map[string]any{
@@ -1089,7 +1135,7 @@ func (s *ProviderService) callOpenAI(
 	}
 	if deltaSink != nil {
 		payload["stream"] = true
-		return s.callOpenAIStream(ctx, endpointBase, apiKey, payload, deltaSink)
+		return s.callOpenAIStream(ctx, endpointBase, apiKey, payload, deltaSink, httpClient)
 	}
 
 	body, _ := json.Marshal(payload)
@@ -1103,7 +1149,7 @@ func (s *ProviderService) callOpenAI(
 		req.Header.Set("Authorization", "Bearer "+apiKey)
 	}
 
-	resp, err := s.httpClient.Do(req)
+	resp, err := httpClient.Do(req)
 	if err != nil {
 		return nil, err
 	}
@@ -1170,7 +1216,11 @@ func (s *ProviderService) callOpenAIStream(
 	endpoint, apiKey string,
 	payload map[string]any,
 	deltaSink ProviderDeltaSink,
+	httpClient *http.Client,
 ) (*ProviderCallResponse, error) {
+	if httpClient == nil {
+		httpClient = s.httpClient
+	}
 	body, _ := json.Marshal(payload)
 	requestStartedAt := time.Now()
 	// #region debug-point A-B-D:ark-provider-request-dispatch
@@ -1202,7 +1252,7 @@ func (s *ProviderService) callOpenAIStream(
 		req.Header.Set("Authorization", "Bearer "+apiKey)
 	}
 
-	resp, err := s.httpClient.Do(req)
+	resp, err := httpClient.Do(req)
 	if err != nil {
 		// #region debug-point C-E:ark-provider-request-error
 		reportArkProviderRequestDebug(
@@ -1470,8 +1520,10 @@ func (s *ProviderService) callAnthropic(
 	cachingResult *PromptCachingResult,
 	maxOutputTokens int,
 	deltaSink ProviderDeltaSink,
+	opts ...ProviderCallOption,
 ) (*ProviderCallResponse, error) {
 
+	httpClient := s.resolveProviderHTTPClient(opts...)
 	endpoint := strings.TrimRight(baseURL, "/") + "/v1/messages"
 
 	// Build the request body. If prompt caching produced a result, use its
@@ -1509,7 +1561,7 @@ func (s *ProviderService) callAnthropic(
 	}
 	if deltaSink != nil {
 		body["stream"] = true
-		return s.callAnthropicStream(ctx, endpoint, apiKey, body, deltaSink)
+		return s.callAnthropicStream(ctx, endpoint, apiKey, body, deltaSink, httpClient)
 	}
 
 	payload, _ := json.Marshal(body)
@@ -1523,7 +1575,7 @@ func (s *ProviderService) callAnthropic(
 	req.Header.Set("x-api-key", apiKey)
 	req.Header.Set("anthropic-version", anthropicAPIVersion)
 
-	resp, err := s.httpClient.Do(req)
+	resp, err := httpClient.Do(req)
 	if err != nil {
 		return nil, err
 	}
@@ -1599,7 +1651,11 @@ func (s *ProviderService) callAnthropicStream(
 	endpoint, apiKey string,
 	body map[string]any,
 	deltaSink ProviderDeltaSink,
+	httpClient *http.Client,
 ) (*ProviderCallResponse, error) {
+	if httpClient == nil {
+		httpClient = s.httpClient
+	}
 	payload, _ := json.Marshal(body)
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(payload))
@@ -1612,7 +1668,7 @@ func (s *ProviderService) callAnthropicStream(
 	req.Header.Set("x-api-key", apiKey)
 	req.Header.Set("anthropic-version", anthropicAPIVersion)
 
-	resp, err := s.httpClient.Do(req)
+	resp, err := httpClient.Do(req)
 	if err != nil {
 		return nil, err
 	}

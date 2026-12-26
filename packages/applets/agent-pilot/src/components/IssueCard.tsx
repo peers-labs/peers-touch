@@ -2,7 +2,7 @@
  * Agent Pilot — Issue card (draggable)
  */
 import { useDraggable } from '@dnd-kit/core';
-import { theme, Card } from 'antd';
+import { Card, Tag, type Tone } from '@peers-touch/ui';
 import type { Issue } from '../types';
 
 interface Props {
@@ -10,8 +10,14 @@ interface Props {
   onClick?: () => void;
 }
 
+const priorityTone: Record<string, Tone> = {
+  low: 'neutral',
+  medium: 'info',
+  high: 'warning',
+  urgent: 'danger',
+};
+
 export function IssueCard({ issue, onClick }: Props) {
-  const { token } = theme.useToken();
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
     id: issue.id,
     data: { issue, statusId: issue.status_id },
@@ -20,12 +26,13 @@ export function IssueCard({ issue, onClick }: Props) {
   return (
     <Card
       ref={setNodeRef}
-      size="small"
+      flat
+      appearance="contained"
       style={{
         marginBottom: 8,
         cursor: 'grab',
         opacity: isDragging ? 0.5 : 1,
-        borderColor: isDragging ? token.colorPrimary : undefined,
+        borderColor: isDragging ? 'var(--pt-primary)' : undefined,
       }}
       {...attributes}
       {...listeners}
@@ -35,7 +42,7 @@ export function IssueCard({ issue, onClick }: Props) {
         <span
           style={{
             fontSize: 11,
-            color: token.colorTextSecondary,
+            color: 'var(--pt-secondary)',
             flexShrink: 0,
           }}
         >
@@ -43,17 +50,9 @@ export function IssueCard({ issue, onClick }: Props) {
         </span>
         <span style={{ flex: 1, fontWeight: 500 }}>{issue.title}</span>
         {issue.priority && (
-          <span
-            style={{
-              fontSize: 10,
-              padding: '1px 6px',
-              borderRadius: 4,
-              background: token.colorFillSecondary,
-              color: token.colorTextSecondary,
-            }}
-          >
+          <Tag tone={priorityTone[issue.priority] ?? 'neutral'} style={{ fontSize: 10 }}>
             {issue.priority}
-          </span>
+          </Tag>
         )}
       </div>
       {issue.description && (
@@ -61,7 +60,7 @@ export function IssueCard({ issue, onClick }: Props) {
           style={{
             marginTop: 4,
             fontSize: 12,
-            color: token.colorTextSecondary,
+            color: 'var(--pt-secondary)',
             overflow: 'hidden',
             textOverflow: 'ellipsis',
             whiteSpace: 'nowrap',

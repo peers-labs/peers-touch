@@ -1,6 +1,14 @@
 import { useState, useEffect, useCallback, type JSX } from 'react';
-import { Drawer, Button, List, Tag, Popconfirm, Empty, Tooltip, message, theme } from 'antd';
-import { Flexbox } from 'react-layout-kit';
+import {
+  Drawer,
+  Flex,
+  Button,
+  Tag,
+  Popconfirm,
+  Empty,
+  Tooltip,
+  Text,
+} from '@peers-touch/ui';
 import {
   Plus,
   Trash2,
@@ -13,6 +21,7 @@ import {
   Plug,
 } from 'lucide-react';
 import { api } from './api';
+import { notifyError, notifyInfo, notifySuccess } from './feedback';
 import type { Connection } from './types';
 
 interface SSHConfigHost {
@@ -56,7 +65,6 @@ export function ServerManager({
   onAdd,
   onConnect,
 }: ServerManagerProps) {
-  const { token } = theme.useToken();
   const [sshHosts, setSSHHosts] = useState<SSHConfigHost[]>([]);
   const [importing, setImporting] = useState(false);
 
@@ -76,10 +84,10 @@ export function ServerManager({
   const handleDelete = async (id: string) => {
     try {
       await api.appletAction('remove-connection', { id });
-      message.success('Connection removed');
+      notifySuccess('Connection removed');
       onRefresh();
     } catch (e: any) {
-      message.error(e.message);
+      notifyError(e.message);
     }
   };
 
@@ -94,10 +102,10 @@ export function ServerManager({
         auth_type: host.identity_file ? 'key_file' : 'agent',
         key_path: host.identity_file || '',
       });
-      message.success(`Imported "${host.alias}"`);
+      notifySuccess(`Imported "${host.alias}"`);
       onRefresh();
     } catch (e: any) {
-      message.error(e.message);
+      notifyError(e.message);
     } finally {
       setImporting(false);
     }
@@ -107,7 +115,7 @@ export function ServerManager({
     const existingNames = new Set(connections.map((c) => c.name));
     const toImport = sshHosts.filter((h) => !existingNames.has(h.alias));
     if (toImport.length === 0) {
-      message.info('All SSH config hosts are already imported');
+      notifyInfo('All SSH config hosts are already imported');
       return;
     }
     setImporting(true);
@@ -127,7 +135,7 @@ export function ServerManager({
         // skip
       }
     }
-    message.success(`Imported ${count} host(s)`);
+    notifySuccess(`Imported ${count} host(s)`);
     onRefresh();
     setImporting(false);
   };
@@ -140,183 +148,192 @@ export function ServerManager({
   return (
     <Drawer
       title={
-        <Flexbox horizontal align="center" gap={8}>
-          <Server size={18} style={{ color: token.colorPrimary }} />
+        <Flex direction="row" align="center" gap={8}>
+          <Server size={18} style={{ color: 'var(--pt-primary)' }} />
           <span>Server Connections</span>
-        </Flexbox>
+        </Flex>
       }
       open={open}
-      onClose={onClose}
-      size="default"
-      styles={{ wrapper: { width: 480 } }}
+      onDismiss={onClose}
+      width={480}
       extra={
-        <Button type="primary" icon={<Plus size={14} />} onClick={onAdd}>
+        <Button
+          actionId="server-manager.new"
+          emphasis="primary"
+          density="compact"
+          leading={<Plus size={14} />}
+          onActivate={onAdd}
+        >
           New
         </Button>
       }
     >
       {/* Saved connections */}
       <div style={{ marginBottom: 16 }}>
-        <div style={{ fontWeight: 600, fontSize: 13, marginBottom: 8, color: token.colorTextSecondary }}>
+        <div style={{ fontWeight: 600, fontSize: 13, marginBottom: 8, color: 'var(--pt-secondary)' }}>
           Saved Connections
         </div>
         {connections.length === 0 ? (
           <Empty
-            image={Empty.PRESENTED_IMAGE_SIMPLE}
             description="No saved connections"
             style={{ margin: '16px 0' }}
-          >
-            <Button type="primary" icon={<Plus size={14} />} onClick={onAdd}>
-              Add Connection
-            </Button>
-          </Empty>
+            action={
+              <Button
+                actionId="server-manager.empty-add"
+                emphasis="primary"
+                density="compact"
+                leading={<Plus size={14} />}
+                onActivate={onAdd}
+              >
+                Add Connection
+              </Button>
+            }
+          />
         ) : (
-          <List
-            size="small"
-            dataSource={connections}
-            renderItem={(conn) => (
-              <List.Item
+          <Flex gap={4}>
+            {connections.map((conn) => (
+              <Flex
+                key={conn.id}
+                direction="row"
+                align="center"
+                gap={8}
                 style={{
                   padding: '10px 12px',
-                  borderRadius: 8,
+                  borderRadius: 'var(--pt-radius-md)',
                   marginBottom: 4,
-                  border: `1px solid ${token.colorBorderSecondary}`,
-                  background: token.colorBgContainer,
+                  border: '1px solid var(--pt-border)',
+                  background: 'var(--pt-surface)',
                 }}
-                actions={[
-                  <Tooltip key="connect" title="Connect">
-                    <Button
-                      type="link"
-                      size="small"
-                      icon={<Plug size={14} />}
-                      onClick={() => onConnect(conn)}
-                    />
-                  </Tooltip>,
-                  <Tooltip key="edit" title="Edit">
-                    <Button
-                      type="link"
-                      size="small"
-                      icon={<Edit3 size={14} />}
-                      onClick={() => onEdit(conn)}
-                    />
-                  </Tooltip>,
-                  <Popconfirm
-                    key="delete"
-                    title="Remove this connection?"
-                    onConfirm={() => handleDelete(conn.id)}
-                    okText="Remove"
-                    cancelText="Cancel"
-                  >
-                    <Tooltip title="Remove">
-                      <Button type="link" size="small" danger icon={<Trash2 size={14} />} />
-                    </Tooltip>
-                  </Popconfirm>,
-                ]}
               >
-                <List.Item.Meta
-                  avatar={
-                    <Server
-                      size={18}
-                      style={{ marginTop: 4, color: token.colorPrimary }}
+                <Server size={18} style={{ marginTop: 4, color: 'var(--pt-primary)', flexShrink: 0 }} />
+                <Flex gap={2} style={{ flex: 1, minWidth: 0 }}>
+                  <Flex direction="row" align="center" gap={6}>
+                    <span style={{ fontSize: 14 }}>{conn.name}</span>
+                    <Tag style={{ fontSize: 11, display: 'flex', alignItems: 'center', gap: 3 }}>
+                      {authIcon[conn.auth_type]}
+                      {authLabel[conn.auth_type] || conn.auth_type}
+                    </Tag>
+                  </Flex>
+                  <Text tone="secondary" style={{ fontSize: 12, fontFamily: 'monospace' }}>
+                    {conn.username}@{conn.host}:{conn.port}
+                    {conn.key_path && (
+                      <span style={{ marginLeft: 8, opacity: 0.6 }}>{conn.key_path}</span>
+                    )}
+                  </Text>
+                </Flex>
+                <Flex direction="row" gap={2} align="center" style={{ flexShrink: 0 }}>
+                  <Tooltip label="Connect">
+                    <Button
+                      actionId={`server-manager.connect-${conn.id}`}
+                      emphasis="quiet"
+                      density="compact"
+                      leading={<Plug size={14} />}
+                      aria-label={`Connect to ${conn.name}`}
+                      onActivate={() => onConnect(conn)}
                     />
-                  }
-                  title={
-                    <Flexbox horizontal align="center" gap={6}>
-                      <span style={{ fontSize: 14 }}>{conn.name}</span>
-                      <Tag
-                        bordered={false}
-                        style={{ fontSize: 11, display: 'flex', alignItems: 'center', gap: 3 }}
-                      >
-                        {authIcon[conn.auth_type]}
-                        {authLabel[conn.auth_type] || conn.auth_type}
-                      </Tag>
-                    </Flexbox>
-                  }
-                  description={
-                    <span style={{ fontSize: 12, fontFamily: 'monospace' }}>
-                      {conn.username}@{conn.host}:{conn.port}
-                      {conn.key_path && (
-                        <span style={{ marginLeft: 8, opacity: 0.6 }}>{conn.key_path}</span>
-                      )}
-                    </span>
-                  }
-                />
-              </List.Item>
-            )}
-          />
+                  </Tooltip>
+                  <Tooltip label="Edit">
+                    <Button
+                      actionId={`server-manager.edit-${conn.id}`}
+                      emphasis="quiet"
+                      density="compact"
+                      leading={<Edit3 size={14} />}
+                      aria-label={`Edit ${conn.name}`}
+                      onActivate={() => onEdit(conn)}
+                    />
+                  </Tooltip>
+                  <Popconfirm
+                    actionId={`server-manager.delete-${conn.id}`}
+                    title="Remove this connection?"
+                    confirmLabel="Remove"
+                    cancelLabel="Cancel"
+                    onConfirm={() => handleDelete(conn.id)}
+                  >
+                    <Button
+                      actionId={`server-manager.delete-button-${conn.id}`}
+                      emphasis="quiet"
+                      tone="danger"
+                      density="compact"
+                      leading={<Trash2 size={14} />}
+                      aria-label={`Remove ${conn.name}`}
+                    />
+                  </Popconfirm>
+                </Flex>
+              </Flex>
+            ))}
+          </Flex>
         )}
       </div>
 
       {/* SSH Config discovery */}
       {sshHosts.length > 0 && (
         <>
-          <Flexbox
-            horizontal
+          <Flex
+            direction="row"
             align="center"
             justify="space-between"
             style={{ marginBottom: 8 }}
           >
-            <span style={{ fontWeight: 600, fontSize: 13, color: token.colorTextSecondary }}>
+            <span style={{ fontWeight: 600, fontSize: 13, color: 'var(--pt-secondary)' }}>
               From ~/.ssh/config
             </span>
             <Button
-              size="small"
-              icon={<Download size={12} />}
-              onClick={handleImportAll}
-              loading={importing}
+              actionId="server-manager.import-all"
+              density="compact"
+              leading={<Download size={12} />}
+              execution={importing ? 'pending' : 'idle'}
+              onActivate={() => void handleImportAll()}
             >
               Import All
             </Button>
-          </Flexbox>
+          </Flex>
 
-          <List
-            size="small"
-            dataSource={sshHosts}
-            renderItem={(host) => {
+          <Flex gap={4}>
+            {sshHosts.map((host) => {
               const imported = isImported(host);
               return (
-                <List.Item
+                <Flex
+                  key={host.alias}
+                  direction="row"
+                  align="center"
+                  gap={8}
                   style={{
                     padding: '8px 12px',
-                    borderRadius: 8,
+                    borderRadius: 'var(--pt-radius-md)',
                     marginBottom: 4,
-                    border: `1px dashed ${token.colorBorderSecondary}`,
+                    border: '1px dashed var(--pt-border)',
                     opacity: imported ? 0.5 : 1,
                   }}
-                  actions={
-                    imported
-                      ? [<Tag key="imported" color="green">Imported</Tag>]
-                      : [
-                          <Button
-                            key="import"
-                            size="small"
-                            icon={<Download size={12} />}
-                            onClick={() => handleImport(host)}
-                            loading={importing}
-                          >
-                            Import
-                          </Button>,
-                        ]
-                  }
                 >
-                  <List.Item.Meta
-                    avatar={<Server size={16} style={{ marginTop: 2, opacity: 0.6 }} />}
-                    title={<span style={{ fontSize: 13 }}>{host.alias}</span>}
-                    description={
-                      <span style={{ fontSize: 12, fontFamily: 'monospace' }}>
-                        {host.user ? `${host.user}@` : ''}
-                        {host.hostname}
-                        {host.port && host.port !== 22 ? `:${host.port}` : ''}
-                        {host.identity_file && (
-                          <span style={{ marginLeft: 8, opacity: 0.5 }}>{host.identity_file}</span>
-                        )}
-                      </span>
-                    }
-                  />
-                </List.Item>
+                  <Server size={16} style={{ marginTop: 2, opacity: 0.6, flexShrink: 0 }} />
+                  <Flex gap={2} style={{ flex: 1, minWidth: 0 }}>
+                    <span style={{ fontSize: 13 }}>{host.alias}</span>
+                    <Text tone="secondary" style={{ fontSize: 12, fontFamily: 'monospace' }}>
+                      {host.user ? `${host.user}@` : ''}
+                      {host.hostname}
+                      {host.port && host.port !== 22 ? `:${host.port}` : ''}
+                      {host.identity_file && (
+                        <span style={{ marginLeft: 8, opacity: 0.5 }}>{host.identity_file}</span>
+                      )}
+                    </Text>
+                  </Flex>
+                  {imported ? (
+                    <Tag tone="success">Imported</Tag>
+                  ) : (
+                    <Button
+                      actionId={`server-manager.import-${host.alias}`}
+                      density="compact"
+                      leading={<Download size={12} />}
+                      execution={importing ? 'pending' : 'idle'}
+                      onActivate={() => void handleImport(host)}
+                    >
+                      Import
+                    </Button>
+                  )}
+                </Flex>
               );
-            }}
-          />
+            })}
+          </Flex>
         </>
       )}
     </Drawer>

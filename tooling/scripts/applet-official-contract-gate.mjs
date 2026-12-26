@@ -131,6 +131,11 @@ function main() {
   }
 
   const frontendFiles = collectFiles(path.join(appletDir, 'frontend')).filter((filePath) => /\.(ts|tsx|js|jsx|json)$/.test(filePath));
+  const isTestOnlyFile = (filePath) => {
+    const relativePath = path.relative(appletDir, filePath).split(path.sep).join('/');
+    return /(^|\/)__tests__\//.test(relativePath)
+      || /\.(test|spec)\.[cm]?[jt]sx?$/.test(relativePath);
+  };
   const forbiddenImportTerms = [
     'apps/desktop',
     'apps/mobile',
@@ -152,8 +157,12 @@ function main() {
     for (const term of includesAny(content, forbiddenImportTerms)) {
       errors.push(`forbidden frontend dependency "${term}" in ${relativePath}`);
     }
-    for (const term of includesAny(content, forbiddenNetworkTerms)) {
-      errors.push(`forbidden frontend raw network term "${term}" in ${relativePath}`);
+    // Test-only loopback transports may use fetch/http URLs and configurable
+    // base URLs; production applet code must still go through the Host SDK.
+    if (!isTestOnlyFile(filePath)) {
+      for (const term of includesAny(content, forbiddenNetworkTerms)) {
+        errors.push(`forbidden frontend raw network term "${term}" in ${relativePath}`);
+      }
     }
   }
 

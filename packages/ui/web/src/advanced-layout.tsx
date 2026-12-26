@@ -7,6 +7,7 @@ import { SideNav, type SideNavProps } from './navigation';
 import { Dialog, Drawer, Popover, type DrawerProps } from './overlays';
 import { CommandPicker, type CommandPickerProps } from './advanced-fields';
 import { TextField } from './fields';
+import { ResizeHandle, useResizable } from './resize-handle';
 
 export function OverflowToolbar({actions,visibleCount=3,label}: {actions:readonly MenuAction[];visibleCount?:number;label:string}) {
   const shown=actions.slice(0,Math.max(0,visibleCount)), overflow=actions.slice(shown.length);
@@ -24,28 +25,27 @@ export interface ResizablePanelProps extends HTMLAttributes<HTMLDivElement> {
   bodyClassName?: string;
   resizeHandleProps?: HTMLAttributes<HTMLDivElement>;
 }
-export function ResizablePanel({size:supplied,defaultSize=320,onSizeChange:onChange,minimum=180,maximum=600,axis='horizontal',resizeEdge='end',label,children,style,open=true,bodyClassName='',resizeHandleProps,...props}:ResizablePanelProps) {
-  const [local,setLocal]=useState(defaultSize),size=supplied??local;
-  const onSizeChange=(next:number)=>{setLocal(next);onChange?.(next);};
-  const dragging=useRef<{id:number;position:number;size:number}|null>(null), root=useRef<HTMLDivElement>(null), id=useId();
-  const clamp=(next:number)=>Math.min(maximum,Math.max(minimum,next));
-  const direction=resizeEdge==='start'?-1:1;
-  useEffect(()=>()=>{dragging.current=null;},[]);
-  return <div {...props} ref={root} className={`pt-resizable ${props.className??''}`}
-    hidden={!open} style={{...(axis==='horizontal'?{width:clamp(size),height:'100%'}:{height:clamp(size),width:'100%'}),...style}}>
+export function ResizablePanel({size:supplied,defaultSize=320,onSizeChange:onChange,minimum=180,maximum=600,axis='horizontal',resizeEdge='end',label,children,style,open=true,bodyClassName='',resizeHandleProps,className,...props}:ResizablePanelProps) {
+  const id = useId();
+  const controller = useResizable({
+    size: supplied, defaultSize, min: minimum, max: maximum, axis, edge: resizeEdge,
+    onSizeChange: onChange,
+  });
+  const { className: handleClassName, ...handleRest } = resizeHandleProps ?? {};
+  return <div {...props} className={`pt-resizable ${className ?? ''}`}
+    hidden={!open} style={{...(axis==='horizontal'?{width:controller.size,height:'100%'}:{height:controller.size,width:'100%'}),...style}}>
     <div id={id} className={`pt-resizable-body ${bodyClassName}`}>{children}</div>
-    <div {...resizeHandleProps} role="separator" tabIndex={0} aria-label={label} aria-controls={id} aria-orientation={axis==='horizontal'?'vertical':'horizontal'}
-      aria-valuemin={minimum} aria-valuemax={maximum} aria-valuenow={clamp(size)} className="pt-resize-handle" data-axis={axis} data-edge={resizeEdge}
-      onPointerDown={e=>{if(e.button!==0)return;e.preventDefault();e.currentTarget.setPointerCapture(e.pointerId);dragging.current={id:e.pointerId,position:axis==='horizontal'?e.clientX:e.clientY,size:clamp(size)};}}
-      onPointerMove={e=>{const active=dragging.current;if(active?.id!==e.pointerId)return;onSizeChange(clamp(active.size+((axis==='horizontal'?e.clientX:e.clientY)-active.position)*direction));}}
-      onPointerUp={e=>{if(dragging.current?.id===e.pointerId){dragging.current=null;e.currentTarget.releasePointerCapture(e.pointerId);}}}
-      onPointerCancel={()=>{dragging.current=null;}} onLostPointerCapture={()=>{dragging.current=null;}}
-      onDoubleClick={()=>onSizeChange(clamp(defaultSize))}
-      onKeyDown={e=>{
-        const backwards=axis==='horizontal'?'ArrowLeft':'ArrowUp', forwards=axis==='horizontal'?'ArrowRight':'ArrowDown';
-        if(![backwards,forwards,'Home','End'].includes(e.key))return;e.preventDefault();e.stopPropagation();
-        onSizeChange(e.key==='Home'?minimum:e.key==='End'?maximum:clamp(clamp(size)+(e.key===forwards?1:-1)*direction*(e.shiftKey?40:10)));
-      }}/></div>;
+    <ResizeHandle
+      controller={controller}
+      label={label}
+      axis={axis}
+      edge={resizeEdge}
+      step={10}
+      className={`pt-resize-handle ${handleClassName ?? ''}`.trim()}
+      aria-controls={id}
+      {...handleRest}
+    />
+  </div>;
 }
 export function ResizableNavigationRail({size,onSizeChange,resizeLabel,minimum,maximum,...props}:SideNavProps&{size:number;onSizeChange:(size:number)=>void;resizeLabel:string;minimum?:number;maximum?:number}) {
   return <ResizablePanel size={size} onSizeChange={onSizeChange} label={resizeLabel} minimum={minimum} maximum={maximum}><SideNav {...props}/></ResizablePanel>;

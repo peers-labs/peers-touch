@@ -533,12 +533,7 @@ SELECTED_BUILD_ENVIRONMENT_KEYS = frozenset(
 )
 
 
-IOS_LAYOUT_CLIENTS = {
-    "sim-ios-current": (
-        "iPhone 17",
-        "current",
-    ),
-}
+IOS_LAYOUT_CLIENTS = {"sim-ios-current": "current"}
 ANDROID_AVD_NAME = "peers_touch_applet_l3_e2e"
 ANDROID_ABI = "arm64-v8a"
 ANDROID_BROWSER_PACKAGES = (
@@ -1176,7 +1171,6 @@ class SimulatorClientSpec:
 @dataclass(frozen=True)
 class IOSLayoutClientSpec:
     id: str
-    device_name: str
     viewport_role: str
     port_roles: tuple[str, ...]
     storage_root: str
@@ -1963,30 +1957,6 @@ def load_mobile_ios_layout_simulator_spec(
         )
 
     base = load_mobile_simulator_spec(base_path)
-    selectors = _required_object(
-        payload,
-        "selectors",
-        f"{IOS_LAYOUT_ENVIRONMENT_ID}:selectors",
-    )
-    ios_selector = _required_object(
-        selectors,
-        "ios",
-        f"{IOS_LAYOUT_ENVIRONMENT_ID}:selector:ios",
-    )
-    ios_runtime = _required_text(
-        ios_selector,
-        "runtime",
-        f"{IOS_LAYOUT_ENVIRONMENT_ID}:selector:ios",
-    )
-    if ios_runtime != base.ios_runtime:
-        raise BlockedError(
-            reason=(
-                "Mobile iOS layout runtime must match the base simulator "
-                f"runtime {base.ios_runtime!r}"
-            ),
-            resource=f"{IOS_LAYOUT_ENVIRONMENT_ID}:selector:ios",
-        )
-
     raw_clients = _required_list(
         payload,
         "clients",
@@ -2012,11 +1982,6 @@ def load_mobile_ios_layout_simulator_spec(
         runtime = _required_text(
             raw_client,
             "runtime",
-            f"{IOS_LAYOUT_ENVIRONMENT_ID}:client:{client_id}",
-        )
-        device_name = _required_text(
-            raw_client,
-            "device_name",
             f"{IOS_LAYOUT_ENVIRONMENT_ID}:client:{client_id}",
         )
         viewport_role = _required_text(
@@ -2046,7 +2011,6 @@ def load_mobile_ios_layout_simulator_spec(
         clients.append(
             IOSLayoutClientSpec(
                 id=client_id,
-                device_name=device_name,
                 viewport_role=viewport_role,
                 port_roles=tuple(port_roles),
                 storage_root=_required_text(
@@ -2057,14 +2021,12 @@ def load_mobile_ios_layout_simulator_spec(
             )
         )
     actual_clients = {
-        client.id: (client.device_name, client.viewport_role)
+        client.id: client.viewport_role
         for client in clients
     }
     if actual_clients != IOS_LAYOUT_CLIENTS or len(clients) != 1:
         raise BlockedError(
-            reason=(
-                "Mobile iOS layout clients must pin the current iPhone 17 cell"
-            ),
+            reason="Mobile iOS layout requires exactly the current iOS simulator cell",
             resource=f"{IOS_LAYOUT_ENVIRONMENT_ID}:clients",
         )
 
@@ -2609,12 +2571,8 @@ class MobileSimulatorProvisioner(EnvironmentProvisioner):
             )
 
             ios_devices = self._bind_ios_simulator_definitions(
-                spec,
                 command_env,
-                (
-                    ("sim-ios", spec.ios_device_name),
-                    ("sim-ios-peer", spec.ios_peer_device_name),
-                ),
+                ("sim-ios", "sim-ios-peer"),
             )
             ios_device = ios_devices["sim-ios"]
             peer_device = ios_devices["sim-ios-peer"]
@@ -2847,18 +2805,17 @@ class MobileSimulatorProvisioner(EnvironmentProvisioner):
 
     def _bind_ios_simulator_definitions(
         self,
-        spec: MobileSimulatorSpec,
         env: Mapping[str, str],
-        targets: Sequence[tuple[str, str]],
+        client_ids: Sequence[str],
     ) -> dict[str, dict[str, str]]:
-        if not targets:
+        if not client_ids:
             return {}
 
         if self._ios_resources is not None:
             raise ProvisioningError("iOS resource references must be bound once per Suite")
         self._ios_resources = MobileIOSResources.from_environment(self.repo_root, env)
         self.register_cleanup("machine-resources:ios-leases", self._ios_resources.release)
-        return self._ios_resources.acquire([client_id for client_id, _ in targets])
+        return self._ios_resources.acquire(client_ids)
 
     def _boot_assigned_ios_simulator(
         self,
@@ -4739,7 +4696,7 @@ class SelectedMobileSimulatorProvisioner(MobileSimulatorProvisioner):
     ) -> dict[str, dict[str, Any]]:
         resources: dict[str, dict[str, Any]] = {}
         ios_devices = self._bind_ios_simulator_definitions(
-            spec, env, [(client.id, spec.ios_device_name) for client in self.selected_clients if client.platform == "ios"]
+            env, [client.id for client in self.selected_clients if client.platform == "ios"]
         )
         for client in self.selected_clients:
             if client.platform == "ios":
@@ -4982,8 +4939,9 @@ class MobileIOSLayoutSimulatorProvisioner(MobileSimulatorProvisioner):
 
             device_resources: dict[str, dict[str, str | bool]] = {}
             ios_devices = self._bind_ios_simulator_definitions(
-                base, command_env, [(client.id, client.device_name) for client in spec.clients]
+                command_env, [client.id for client in spec.clients]
             )
+
             for client in spec.clients:
                 device = ios_devices[client.id]
                 self._boot_assigned_ios_simulator(device["udid"], command_env, client_id=client.id)
@@ -5531,7 +5489,6 @@ class MobileStationOutageCapabilityHandler(EphemeralCapabilityHandler):
                 and Path(binding["canonicalRoot"]).resolve() == REPO_ROOT.resolve()
                 and isinstance(allowed, list) and "station.deploy" in allowed
                 and profile["profile"] == target_profile
-                and profile["resetPolicy"] == "agent-resettable"
                 and profile["sourceState"] == "tracked-clean"
                 and profile["stationMode"] == "remote"
                 and isinstance(profile["stationUrl"], str) and bool(profile["stationUrl"])
@@ -5547,7 +5504,7 @@ class MobileStationOutageCapabilityHandler(EphemeralCapabilityHandler):
             ) from error
         if not authorized:
             raise BlockedError(
-                reason="Station outage requires the current source and an exact reviewed non-stable deployment capability",
+                reason="Station outage requires the current source and an exact reviewed deployment capability for the bound target",
                 resource=resource,
             )
         return profile["stationUrl"]
@@ -11021,8 +10978,6 @@ class MobileDirectSimulatorProvisioner(
         if self.base_factory is not MobileSimulatorProvisioner:
             raise ProvisioningError("Recovery archive requires the original simulator factory")
         profile = self._required_station_profiles()["station"]
-        if profile.lower().endswith("stable"):
-            raise ProvisioningError("Recovery archive has no fresh-device authority on stable")
         environment = {**os.environ, **self._transport_environment}
         owner = MobileIOSResources.from_environment(REPO_ROOT, environment)
         if set(owner.selections) != {"sim-ios", "sim-ios-peer"} or any(

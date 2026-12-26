@@ -3,6 +3,7 @@ import { webcrypto } from 'node:crypto'
 import AppletManager from './AppletManager'
 import { parseAppletIndex, parseAppletInfo } from './schema'
 import { APPLET_BRIDGE_PROTOCOL } from './types'
+import { writeDesktopPreferenceSync } from '../storage/desktopClientStorage'
 
 const mockFetch = vi.fn()
 const { mockAppletCreateSession, mockAppletInvoke } = vi.hoisted(() => ({
@@ -499,5 +500,57 @@ describe('UEA installed applet adoption', () => {
     const manager = AppletManager.getInstance()
     expect(() => manager.adoptInstalledApplet('/tmp/bad', { id: 'broken' })).toThrow()
     expect(manager.getAppletInfo('broken')).toBeUndefined()
+  })
+
+  it('removes a UEA adoption from the catalog and keeps it gone across rescan', async () => {
+    const memory = new Map<string, string>()
+    const localStorageStub = {
+      getItem: (key: string) => (memory.has(key) ? memory.get(key)! : null),
+      setItem: (key: string, value: string) => void memory.set(key, String(value)),
+      removeItem: (key: string) => void memory.delete(key),
+    }
+    const originalWindow = (globalThis as { window?: unknown }).window
+    ;(globalThis as { window: unknown }).window = { localStorage: localStorageStub }
+    try {
+      const manager = AppletManager.getInstance()
+      const manifest = createValidManifest('peers.dashboard')
+      manager.adoptInstalledApplet('/uea/plugins/installed/peers.dashboard/rev', manifest)
+      expect(manager.listUeaAdoptedAppletIds()).toContain('peers.dashboard')
+
+      await expect(manager.removeAdoptedApplet('peers.dashboard')).resolves.toBe(true)
+      expect(manager.getAppletInfo('peers.dashboard')).toBeUndefined()
+      expect(manager.listUeaAdoptedAppletIds()).not.toContain('peers.dashboard')
+
+      const rescanned = await manager.scanApplets()
+      expect(rescanned.find((item) => item.id === 'peers.dashboard')).toBeUndefined()
+      // Removing an unknown/non-UEA id reports false.
+      await expect(manager.removeAdoptedApplet('peers.dashboard')).resolves.toBe(false)
+    } finally {
+      ;(globalThis as { window?: unknown }).window = originalWindow
+    }
+  })
+
+  it('never prunes a manual directory import during UEA withdrawal', async () => {
+    const memory = new Map<string, string>()
+    const localStorageStub = {
+      getItem: (key: string) => (memory.has(key) ? memory.get(key)! : null),
+      setItem: (key: string, value: string) => void memory.set(key, String(value)),
+      removeItem: (key: string) => void memory.delete(key),
+    }
+    const originalWindow = (globalThis as { window?: unknown }).window
+    ;(globalThis as { window: unknown }).window = { localStorage: localStorageStub }
+    try {
+      const manager = AppletManager.getInstance()
+      // A manual import persisted with explicit origin and a non-kernel path.
+      writeDesktopPreferenceSync('pt.applets.importedCatalog', [
+        { directory: '/Users/me/my-applet', manifest: createValidManifest('manual.app'), origin: 'manual' },
+      ])
+
+      expect(manager.listUeaAdoptedAppletIds()).not.toContain('manual.app')
+      await expect(manager.removeAdoptedApplet('manual.app')).resolves.toBe(false)
+      expect(manager.getAppletInfo('manual.app')).toBeUndefined()
+    } finally {
+      ;(globalThis as { window?: unknown }).window = originalWindow
+    }
   })
 })

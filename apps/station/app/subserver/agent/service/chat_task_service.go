@@ -228,6 +228,30 @@ func (s *ChatTaskService) BeginChatStep(
 	agentID,
 	description string,
 ) (*ChatStepLeaseAuthority, error) {
+	return s.beginChatStep(ctx, taskID, agentID, description, "")
+}
+
+// BeginChildChatStep opens an ExecutionStep nested under parentStepID. It is
+// used by delegated sub-agent turns so the unified work tree can project the
+// parent -> child execution lineage while the child turn reuses the same
+// bind/maintain/settle lifecycle as a root chat step.
+func (s *ChatTaskService) BeginChildChatStep(
+	ctx context.Context,
+	taskID,
+	agentID,
+	description,
+	parentStepID string,
+) (*ChatStepLeaseAuthority, error) {
+	return s.beginChatStep(ctx, taskID, agentID, description, strings.TrimSpace(parentStepID))
+}
+
+func (s *ChatTaskService) beginChatStep(
+	ctx context.Context,
+	taskID,
+	agentID,
+	description,
+	parentStepID string,
+) (*ChatStepLeaseAuthority, error) {
 	taskID = strings.TrimSpace(taskID)
 	if taskID == "" {
 		return nil, errcode.New(errcode.AgentInvalidRequest, http.StatusBadRequest, "task_id is required", nil)
@@ -244,6 +268,7 @@ func (s *ChatTaskService) BeginChatStep(
 	step := persistence.ExecutionStep{
 		StepID:            generateID("step"),
 		TaskID:            taskID,
+		ParentStepID:      parentStepID,
 		AgentID:           strings.TrimSpace(agentID),
 		Description:       strings.TrimSpace(description),
 		Status:            int32(model.TaskNodeStatus_TASK_NODE_STATUS_RUNNING),

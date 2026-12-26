@@ -1,9 +1,6 @@
 import type { ReactNode } from 'react';
-import { Flexbox } from 'react-layout-kit';
-import { Typography, theme } from 'antd';
+import { Flex } from '@peers-touch/ui';
 import { WindowDragRegion } from './shell/WindowDragRegion';
-
-const { Title, Text } = Typography;
 
 interface PageHeaderProps {
   title: string;
@@ -14,33 +11,41 @@ interface PageHeaderProps {
 }
 
 export function PageHeader({ title, subtitle, icon, actions, extra }: PageHeaderProps) {
-  const { token } = theme.useToken();
-
   return (
-    <WindowDragRegion><Flexbox
-      horizontal
+    <WindowDragRegion><Flex
+      direction="row"
       align="center"
       justify="space-between"
       style={{
         padding: '16px 24px',
-        borderBottom: `1px solid ${token.colorBorderSecondary}`,
+        borderBottom: '1px solid var(--pt-border)',
         flexShrink: 0,
         minHeight: 64,
       }}
     >
-      <Flexbox horizontal align="center" gap={10}>
+      <Flex direction="row" align="center" gap={10}>
         {icon}
-        <Flexbox gap={2}>
-          <Title level={4} style={{ margin: 0 }}>{title}</Title>
+        <Flex gap={2}>
+          <h4
+            style={{
+              margin: 0,
+              fontSize: 20,
+              fontWeight: 600,
+              lineHeight: 1.3,
+              color: 'var(--pt-text)',
+            }}
+          >
+            {title}
+          </h4>
           {subtitle && (
-            <Text type="secondary" style={{ fontSize: 13 }}>{subtitle}</Text>
+            <span style={{ fontSize: 13, color: 'var(--pt-secondary)' }}>{subtitle}</span>
           )}
-        </Flexbox>
-      </Flexbox>
-      <WindowDragRegion mode="none"><Flexbox horizontal gap={12} align="center" style={{ flexShrink: 0 }}>
+        </Flex>
+      </Flex>
+      <WindowDragRegion mode="none"><Flex direction="row" gap={12} align="center" style={{ flexShrink: 0 }}>
         {extra}
         {actions}
-      </Flexbox></WindowDragRegion>
-    </Flexbox></WindowDragRegion>
+      </Flex></WindowDragRegion>
+    </Flex></WindowDragRegion>
   );
 }

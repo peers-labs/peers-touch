@@ -30,7 +30,6 @@ def _clean_report() -> dict[str, Any]:
         "mode": "enforcement",
         "status": "pass",
         "entrypointCount": 4,
-        "atelierAliasCount": 2,
         "guardedEntrypointCount": 3,
         "knownDefectCount": 0,
         "knownDefects": [],
@@ -84,7 +83,7 @@ class D11FoundationAdapterTest(unittest.TestCase):
             "src/route.go",
             "src/entry.go",
             "src/guard.go",
-            "src/aliases.rs",
+            "src/extra.rs",
             "src/tool.go",
         )
         for index, relative in enumerate(self.source_paths):
@@ -102,8 +101,6 @@ class D11FoundationAdapterTest(unittest.TestCase):
                             "guard": {"scope_source": self.source_paths[2]},
                         }
                     ],
-                    "atelier_aliases": {"source": self.source_paths[3]},
-                    "tooling_only": [{"source": self.source_paths[4]}],
                 },
                 sort_keys=True,
             ),
@@ -156,7 +153,7 @@ class D11FoundationAdapterTest(unittest.TestCase):
                 ).hexdigest(),
             }
         ]
-        for relative in sorted(self.source_paths):
+        for relative in sorted(self.source_paths[:3]):
             inventory.append(
                 {
                     "path": relative,

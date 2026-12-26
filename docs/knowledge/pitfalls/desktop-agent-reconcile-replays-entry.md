@@ -131,7 +131,7 @@ with a populated list.
 The request dot navigator went through two interaction revisions. The first
 hover-scrub magnifier moved the emphasized dot/row with every pointer move
 (the "乱跳" complaint) and was replaced by a click card. The final contract
-(`ConversationIndex` in `packages/ui/web/src/conversation-index.tsx`):
+(`ConversationIndex` in `packages/ui/composite/src/conversation/conversation-index.tsx`):
 mouse HOVER on the rail reveals a stable native-scroll `listbox` card (no
 scrub mapping; touch/pen and keyboard use click/ArrowDown), with a 200ms
 leave delay bridged across rail→card. The card OVERLAPS the rail: Popover

@@ -151,7 +151,7 @@ Peers 的插件分布在 **四条平面**，每条的产物、运行时 owner、
 
 | 产品线 | 是什么 / 谁用 | 产物与运行时 | 现状 | 要支持到的程度 |
 |---|---|---|---|---|
-| **A1 Applet 应用** | 可交互的轻应用（Note、Atelier 等），所有用户；第三方开发者生产 | Lynx 跨端 bundle + `applet.manifest.json`/`service.manifest.json`，跑 Applet Runtime + Capability Gateway；Host 强制权限 | 官方包契约与 Note 验证设计完整；`apps/applets/{note,atelier}`、`packages/applet-{sdk,contract,kernel}`；Station `applet_store`、Git Tap 源；原型商店可装/打开 | 先 L1 官方 applet 真实可跑，再 L2 第三方包经 Gateway 调能力，L3 多源/签名/审核/跨端 |
+| **A1 Applet 应用** | 可交互的轻应用（Note 等），所有用户；第三方开发者生产 | Lynx 跨端 bundle + `applet.manifest.json`/`service.manifest.json`，跑 Applet Runtime + Capability Gateway；Host 强制权限 | 官方包契约与 Note 验证设计完整；`apps/applets/note`、`packages/applet-{sdk,contract,kernel}`；Station `applet_store`、Git Tap 源；原型商店可装/打开 | 先 L1 官方 applet 真实可跑，再 L2 第三方包经 Gateway 调能力，L3 多源/签名/审核/跨端 |
 | **A2 Agent 插件** | AI 能力复合包，进阶用户/开发者 | `plugin.json(category=agent)` + skills/mcp/knowledge/hook/workspace 组件 | 原型两类目+Pin/拖拽/铺满已合入；proto 契约齐；包内容可见性待做（见 Agent 包能力设计） | P0 包全可见 → P1 装配打通 → P2 真实物化 |
 
 **平面 B：Agent 能力组件平面（可独立成包，也可内嵌 A2）**

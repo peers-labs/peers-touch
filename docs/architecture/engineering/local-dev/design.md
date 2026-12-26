@@ -27,23 +27,24 @@
 8. **Repository cleanliness**: transient debug sessions, logs, traces,
    screenshots, DOM dumps, and ad-hoc reports are machine development state,
    not repository-root content.
-9. **Profile-authorized environment lifecycle**: a reviewed non-stable Profile
-   authorizes routine selection, registration, provisioning, deploy, restart,
-   and reset within its declared capabilities. A worktree-local Profile may be
-   created directly; remote topology still comes from tracked source. Stable
-   Profiles default to connect-only and require explicit binding for mutation.
-10. **Profile-ID reset policy**: the canonical Profile ID is the only reset
-    policy source. A case-insensitive terminal `stable` suffix protects the Profile
-    from autonomous reset; every other reviewed Profile is Agent-resettable.
+9. **Profile-authorized environment lifecycle**: any reviewed Profile
+   (including a `stable` suffix) authorizes routine selection, registration,
+   provisioning, deploy, restart, and reset within its declared capabilities
+   once allocated or bound to the task. A worktree-local Profile may be
+   created directly; remote topology still comes from tracked source and its
+   creation or change requires explicit human topology authorization.
+10. **Capability-owned reset policy**: the workspace binding capability,
+    exact scope, source identity, topology, and OS-held lease are the only
+    reset policy sources. The canonical Profile ID never derives policy; a
+    terminal `stable` suffix grants no protection.
 
 An operation may name `targetProfile` without selecting a new workspace Profile.
 Machine Dev resolves the target through the same reviewed definition owner;
 the registration, local slot and current Git source remain workspace-owned.
 The operation requires the workspace capability, target policy and exact
-deployment identity. Stable deployment additionally requires the workspace's
-explicit binding to that stable Profile. A target never borrows a non-stable
-Profile's reset policy. The target is frozen into lease validation and inherited
-command projection; admission is repeated after locking and before mutation.
+deployment identity. The target never borrows another Profile's reset policy.
+The target is frozen into lease validation and inherited command projection;
+admission is repeated after locking and before mutation.
 
 Local-source reset stays within the active Profile and exact slot loopback
 origin. It cannot borrow another Profile's local runtime or grant remote
@@ -125,7 +126,7 @@ not remain as a symlink, fallback, or second read owner.
 | State | Owner | Canonical source |
 |-------|-------|------------------|
 | Deployable Station/Relay topology | Environment repository | `env/peers-touch/<profile>/` |
-| Profile reset policy | Canonical profile identity | Case-insensitive terminal `stable` suffix in the verified directory/`PT_DEV_PROFILE` ID |
+| Profile reset authority | Workspace binding capability + OS lease | `station.reset` capability, exact scope, source/topology identity, lease; Profile ID never derives policy |
 | Machine-local Profile creation | Current worktree | `make profile-init PROFILE=<name> SLOT=<n>` |
 | Worktree registration identity | Canonical filesystem path + registered branch | `workspaceId = sha256(realpath(root))[0:16]` |
 | Current worktree source identity | Git | Current branch and HEAD captured at operation time |
@@ -164,32 +165,27 @@ mismatch uses the existing deployment bridge, while dirty or unreadable
 identity refuses readiness. Acceptance separately retains the source lease and
 repeats its complete health, source and protocol attestation.
 
-Reset policy is derived after the selected directory name and
-`PT_DEV_PROFILE` value are proven identical:
-
-| Derived policy | Canonical Profile ID | Agent reset authority |
-|---|---|---|
-| `stable-protected` | ends in `stable`, case-insensitive | autonomous `station.reset` is denied |
-| `agent-resettable` | does not end in `stable` | Agent may choose exact-scope reset without human involvement |
+Reset authority is evaluated after the selected directory name and
+`PT_DEV_PROFILE` value are proven identical, but it is never derived from the
+Profile name. Every reviewed Profile (including a `stable` suffix) projects the
+uniform `agent-resettable` policy. The binding capability, exact scope,
+topology, source identity, and lease decide the operation.
 
 No profile field stores or overrides this policy. Former control-mode metadata
-has no reader. Renaming a Profile across the `stable` boundary is therefore a
-reviewed topology change, not a runtime toggle.
+and the name-derived `stable-protected` classification have no reader.
 
-For a non-stable Profile, reset still requires `station.reset` in the workspace
-binding, the same exact reset scope on the command boundary, remote
-tracked-clean topology, matching current source identity, and the OS-held
-reset lease. These are scope, topology, identity, and concurrency guards; none
-is a human-permission prompt. A stable Profile fails with
-`PROFILE_RESET_PROTECTED` before lease acquisition.
+For any Profile, reset requires `station.reset` in the workspace binding, the
+same exact reset scope on the command boundary, remote tracked-clean topology,
+matching current source identity, and the OS-held reset lease. These are scope,
+topology, identity, and concurrency guards; none is a human-permission prompt.
+Missing capability fails with `WORKSPACE_CAPABILITY_MISSING` before lease
+acquisition.
 
-An existing reviewed non-stable Profile and the current workspace binding
-authorize deploy and restart within their capabilities. Non-stable reset is
-likewise Profile-authorized. Stable Profile selection grants only
-`station.connect`; a user-directed explicit binding is required to add
-`station.deploy`, while stable reset always fails before lease acquisition.
-Every operation still resolves the exact target, current source, clean remote
-topology when applicable, and OS-held lease.
+An existing reviewed Profile (including a `stable` suffix) and the current
+workspace binding authorize deploy, restart, and reset within the granted
+capabilities. Every operation still resolves the exact target, current source,
+clean remote topology when applicable, and OS-held lease; the Profile name is
+not an authorization boundary.
 
 `profile-init` creates one worktree-local compose Profile and never overwrites
 an existing definition. Runtime accepts only a private, current-user-owned
@@ -393,10 +389,12 @@ Allowed:
 - Multiple worktrees share one remote Station with `station.connect`.
 - One worktree holds `station.deploy` while other clients remain connected,
   provided the Profile capability and lease checks allow it.
-- A reviewed non-stable Profile authorizes direct deploy, restart, runtime
-  provisioning, and exact-scope reset without another prompt.
+- Any reviewed Profile, including one ending in `stable`, authorizes direct
+  deploy, restart, runtime provisioning, and exact-scope reset once the
+  workspace binding grants the capability and the task holds the lease.
 - An Agent may add `station.reset` to the current binding and request an exact
-  reset scope for any non-stable reviewed Profile without human confirmation.
+  reset scope for any reviewed Profile without human confirmation; capability
+  and lease admission remain fail-closed.
 - Each worktree has its own profile and slot binding.
 - A worktree-local compose profile is created only by canonical
   `make profile-init` and remains scoped to that worktree.
@@ -412,13 +410,10 @@ Forbidden:
 - Runtime commands read untracked environment definitions as approved topology.
 - An Agent invents a remote host, credential, or untracked deploy definition
   outside the canonical Profile pipeline.
-- A stored field, alias, Station mode, worktree name, or legacy cache overrides
-  the canonical Profile ID reset policy.
-- An existing non-stable Profile reset is converted into a user authorization
-  request.
-- A non-stable Profile bypasses exact reset capability/scope/lease checks.
-- A stable Profile is granted `station.reset` or reaches reset lease
-  acquisition.
+- A stored field, alias, Station mode, worktree name, legacy cache, or Profile
+  name overrides the capability/scope/lease decision.
+- An allocated Profile reset is converted into a user authorization request.
+- Any Profile bypasses exact reset capability/scope/lease checks.
 - Workflow Snapshot writes registry, mount ledger, work ledger, lease, profile,
   workflow, or runtime state.
 - A workflow inspection command starts a server, opens a browser, or reserves a
@@ -437,7 +432,6 @@ Forbidden:
 | Worktree not registered | `WORKSPACE_UNREGISTERED` |
 | Binding absent | `WORKSPACE_BINDING_MISSING` |
 | Profile missing or unreviewed | `PROFILE_UNAVAILABLE` |
-| Stable Profile requests `station.reset` | `PROFILE_RESET_PROTECTED` |
 | Workspace binding lacks a requested capability | `WORKSPACE_CAPABILITY_MISSING` |
 | Reset command scope differs from the requested resource | `RESET_SCOPE_MISMATCH` |
 | Slot already live | `LOCAL_SLOT_CONFLICT` |
@@ -459,12 +453,11 @@ The target implementation must prove:
 - Stale PID and stale lock metadata do not establish ownership.
 - Dirty or untracked env definitions are visible and cannot authorize deploy.
 - `make env-status-all` reports declared binding and observed runtime separately.
-- Every reviewed profile derives exactly one reset policy from its canonical
-  ID and the resolved status projection exposes it.
-- Mixed-case terminal `stable` suffixes reject `station.reset`; IDs with only a
-  non-terminal `stable` token admit it
-  only when binding capability, exact scope, current source, and lease all
-  match.
+- Every reviewed profile projects the same uniform `agent-resettable` policy;
+  the resolved status exposes it without any name-derived branch.
+- A Profile with a mixed-case terminal `stable` suffix admits `station.reset`
+  whenever the binding capability, exact scope, current source, topology, and
+  lease all match; missing capability or scope fails closed.
 - Workflow Snapshot joins every worktree's active requirements/Journeys and
   declared/held resources without exposing secret-bearing profile fields or
   providing mutation controls.
@@ -481,7 +474,7 @@ The target implementation must prove:
   field or migration branch.
 - No runtime command defaults to loopback, slot 0, or an arbitrary profile when
   a binding is missing.
-- Existing non-stable Profile reset never requests human authorization; missing
+- An allocated Profile reset never requests human authorization; missing
   capability, scope, topology, identity, and lease failures remain separately
   typed and fail closed.
 - `desktop-install` keeps one orchestrator for dependency preparation,
@@ -614,8 +607,9 @@ reset another Profile's data or disrupt its active session, show:
 
 Decline, cancellation or no response causes no overwrite and leaves existing
 contents and references intact. Assignment or sharing alone is not an approval.
-An Agent cannot manufacture a force decision, infer it from a non-stable Profile,
-persist a blanket force default or reuse approval for another operation.
+An Agent cannot manufacture a force decision, infer it from Profile
+assignment or task state, persist a blanket force default or reuse approval
+for another operation.
 
 Acquire the physical lock and recheck the reference set, holder and content/
 binding revision before mutation. If the confirmed impact has changed, show a

@@ -139,6 +139,8 @@ func (s *TurnService) dispatchCallerOwnedTool(ctx context.Context, original *Tur
 		TaskID: config.TaskID, StepID: config.StepID, DelegationDepth: uint32(config.Depth),
 		ClientCapabilitySessionID: config.ClientCapabilitySessionID,
 		ReadinessSnapshotID:       config.AuthorizedCapabilities.SnapshotID,
+		WorkspaceRoot:             config.WorkspaceRoot,
+		PermissionMode:            config.PermissionMode,
 		ResultConsumer:            consumer,
 		HookRunID:                 hookRunID,
 		RestrictedTools:           append([]string(nil), config.RestrictedTools...),
@@ -147,7 +149,7 @@ func (s *TurnService) dispatchCallerOwnedTool(ctx context.Context, original *Tur
 			ToolCallID: callID, ToolName: name, CapabilityID: authorized.Manifest.GetCapabilityId(),
 			SchemaVersion: authorized.Manifest.GetVersion(), BindingID: authorized.Binding.GetBindingId(),
 			BindingRevision: authorized.Binding.GetRevision(), ExecutionOwner: authorized.Manifest.GetExecutionOwner(),
-			Arguments: append([]byte(nil), arguments...),
+			Arguments: append([]byte(nil), arguments...), PermissionMode: config.PermissionMode,
 			hookInput: hookInput,
 		}},
 	}

@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/peers-labs/peers-touch/station/app/subserver/agent/domain"
+	"github.com/peers-labs/peers-touch/station/app/subserver/agent/domain/intervention"
 	"github.com/peers-labs/peers-touch/station/app/subserver/agent/errcode"
 	"github.com/peers-labs/peers-touch/station/app/subserver/agent/infrastructure/persistence"
 	"github.com/peers-labs/peers-touch/station/app/subserver/agent/model"
@@ -35,6 +36,9 @@ const (
 	defaultReconciliationTTL  = 10 * time.Minute
 	maxCapabilityPullLimit    = 100
 	maxContinuationRecovery   = 100
+	// maxToolDenialReasonBytes bounds the optional user reason carried on a
+	// non-clarification denial and injected into the recovery denial note.
+	maxToolDenialReasonBytes = 4000
 )
 
 type ToolPolicy string
@@ -77,6 +81,7 @@ type AuthorizedToolProposal struct {
 	ExecutionOwner  model.ToolExecutionOwner
 	Arguments       []byte
 	ResourceRefs    []*model.ClientResourceRef
+	PermissionMode  string // normalized desktop posture; empty = legacy client
 	approvalContext string
 	hookInput       *model.AgentHookToolInput
 }
@@ -104,9 +109,14 @@ type ToolBatchProposal struct {
 	ReadinessSnapshotID       string
 	ResultConsumer            string
 	HookRunID                 string
-	Deadline                  time.Time
-	Calls                     []AuthorizedToolProposal
-	agentHookAdmission        *agentHookToolAdmission
+	// WorkspaceRoot is the host-known canonical workspace root for this turn.
+	// It is the preferred root for grant matching; the model never supplies
+	// the containment fence. Empty when the host has not reported one.
+	WorkspaceRoot      string
+	PermissionMode     string // normalized desktop posture for the batch; empty = legacy
+	Deadline           time.Time
+	Calls              []AuthorizedToolProposal
+	agentHookAdmission *agentHookToolAdmission
 }
 
 type ProposalDecision struct {
@@ -1172,6 +1182,7 @@ func (s *ToolDispatchService) proposeBatchTx(
 			AttemptID:           proposal.AttemptID,
 			ConversationID:      proposal.ConversationID,
 			AgentID:             proposal.AgentID,
+			WorkspaceRoot:       proposal.WorkspaceRoot,
 			Provider:            proposal.Provider,
 			Model:               proposal.Model,
 			Effort:              proposal.Effort,
@@ -1736,12 +1747,24 @@ func (s *ToolDispatchService) SubmitDecision(
 		if call.ApprovalID != request.GetApprovalId() {
 			return unauthorizedToolRequest("approval identity mismatch")
 		}
+		denialReason := ""
 		if call.ToolName == clarificationToolName {
 			if err := validateClarificationAnswer(call.BoundedArguments, request.GetAnswer(), request.GetApproved()); err != nil {
 				return err
 			}
 		} else if request.GetAnswer() != "" {
-			return invalidToolRequest("only clarification decisions accept an answer")
+			// Non-clarification tools accept an answer only as the optional
+			// reason of a denial; an approval must not carry free-form text.
+			if request.GetApproved() {
+				return invalidToolRequest("only clarification decisions accept an answer")
+			}
+			denialReason = strings.TrimSpace(request.GetAnswer())
+			if denialReason == "" {
+				return invalidToolRequest("tool denial reason must not be blank")
+			}
+			if len(request.GetAnswer()) > maxToolDenialReasonBytes {
+				return invalidToolRequest("tool denial reason exceeds the allowed length")
+			}
 		}
 		if call.DecisionRevision != request.GetExpectedRevision() {
 			response = decisionRejection(
@@ -1933,6 +1956,11 @@ func (s *ToolDispatchService) SubmitDecision(
 		if call.ToolName == clarificationToolName && request.GetApproved() {
 			update["clarification_answer"] = request.GetAnswer()
 		}
+		if denialReason != "" {
+			// Durable per-call reason; the recovery feedback note is generated
+			// from this row when continuation is admitted.
+			update["denial_reason"] = denialReason
+		}
 		if call.ToolName == clarificationToolName {
 			answer, err := browserHandoffAnswerTx(tx, &call, request.GetApproved())
 			if err != nil {
@@ -1974,6 +2002,15 @@ func (s *ToolDispatchService) SubmitDecision(
 		call.DecisionPayloadHash = canonicalHash
 		call.Approved = request.GetApproved()
 		call.Status = status
+		call.DenialReason = denialReason
+
+		// Remember scope (SESSION/WORKSPACE) is persisted in the same
+		// transaction as the decision so a grant write failure rolls the
+		// decision back instead of leaving an approved call without its
+		// remembered authorization. ONCE/empty/denied decisions write nothing.
+		if err := persistApprovalGrantTx(tx, actorID, &call, request, now); err != nil {
+			return err
+		}
 
 		if request.GetApproved() &&
 			call.ExecutionOwner == persistence.ToolOwnerClientCapability {
@@ -2712,6 +2749,30 @@ func (s *ToolDispatchService) ClaimReadyContinuation(
 	ctx context.Context,
 	leaseDuration time.Duration,
 ) (*persistence.ToolContinuation, error) {
+	return s.claimReadyContinuation(ctx, leaseDuration, "")
+}
+
+// ClaimReadyContinuationForTurn claims only the oldest ready continuation
+// scoped to one delegated child TurnID. The inline delegation child pump uses
+// it so it never depends on (or starves) the global FIFO continuation worker,
+// which may itself be blocked inside the parent's delegate_task call.
+func (s *ToolDispatchService) ClaimReadyContinuationForTurn(
+	ctx context.Context,
+	leaseDuration time.Duration,
+	turnID string,
+) (*persistence.ToolContinuation, error) {
+	turnID = strings.TrimSpace(turnID)
+	if turnID == "" {
+		return nil, invalidToolRequest("continuation turn scope is required")
+	}
+	return s.claimReadyContinuation(ctx, leaseDuration, turnID)
+}
+
+func (s *ToolDispatchService) claimReadyContinuation(
+	ctx context.Context,
+	leaseDuration time.Duration,
+	turnScope string,
+) (*persistence.ToolContinuation, error) {
 	if leaseDuration <= 0 {
 		return nil, invalidToolRequest("continuation lease duration must be positive")
 	}
@@ -2722,7 +2783,7 @@ func (s *ToolDispatchService) ClaimReadyContinuation(
 	var claimed persistence.ToolContinuation
 	err = db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		now := s.now()
-		if err := tx.Clauses(clause.Locking{Strength: "UPDATE", Options: "SKIP LOCKED"}).
+		query := tx.Clauses(clause.Locking{Strength: "UPDATE", Options: "SKIP LOCKED"}).
 			Where("NOT EXISTS (SELECT 1 FROM agent_tool_batches AS owned_batch WHERE owned_batch.id = agent_tool_continuations.tool_batch_id AND owned_batch.result_consumer IN ?)", []string{persistence.ToolResultConsumerNative, persistence.ToolResultConsumerHook}).
 			Where(
 				"status = ? OR (status = ? AND provider_request_emitted = ? AND lease_expires_at < ?)",
@@ -2730,9 +2791,11 @@ func (s *ToolDispatchService) ClaimReadyContinuation(
 				persistence.ToolContinuationStatusClaimed,
 				false,
 				now,
-			).
-			Order("created_at ASC").
-			First(&claimed).Error; err != nil {
+			)
+		if turnScope != "" {
+			query = query.Where("agent_tool_continuations.turn_id = ?", turnScope)
+		}
+		if err := query.Order("created_at ASC").First(&claimed).Error; err != nil {
 			return err
 		}
 		claimed.Status = persistence.ToolContinuationStatusClaimed
@@ -3388,10 +3451,31 @@ func (s *ToolDispatchService) rejectAcceptanceStationReceiptIfNeeded(
 	return true, nil
 }
 
-// before TurnService invokes a Station-owned handler.
-// before TurnService invokes a Station-owned handler.
+// ClaimReadyStationTool claims the oldest approved/prepared Station-owned tool
+// call whose batch is still open, before TurnService invokes its handler.
 func (s *ToolDispatchService) ClaimReadyStationTool(
 	ctx context.Context,
+) (*persistence.ToolCall, error) {
+	return s.claimReadyStationTool(ctx, "")
+}
+
+// ClaimReadyStationToolForTurn claims one ready Station-owned tool call scoped
+// to a delegated child TurnID. The inline child pump uses it to drain the
+// child's own tool batch without touching the global FIFO queue.
+func (s *ToolDispatchService) ClaimReadyStationToolForTurn(
+	ctx context.Context,
+	turnID string,
+) (*persistence.ToolCall, error) {
+	turnID = strings.TrimSpace(turnID)
+	if turnID == "" {
+		return nil, invalidToolRequest("station tool turn scope is required")
+	}
+	return s.claimReadyStationTool(ctx, turnID)
+}
+
+func (s *ToolDispatchService) claimReadyStationTool(
+	ctx context.Context,
+	turnScope string,
 ) (*persistence.ToolCall, error) {
 	db, err := s.getDB(ctx)
 	if err != nil {
@@ -3401,7 +3485,7 @@ func (s *ToolDispatchService) ClaimReadyStationTool(
 	var claimed persistence.ToolCall
 	err = db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var candidate persistence.ToolCall
-		if err := tx.Table("agent_tool_calls AS tool_call").
+		candidateQuery := tx.Table("agent_tool_calls AS tool_call").
 			Select("tool_call.*").
 			Joins("JOIN agent_tool_batches AS batch ON batch.id = tool_call.tool_batch_id").
 			Where(
@@ -3414,7 +3498,11 @@ func (s *ToolDispatchService) ClaimReadyStationTool(
 				},
 				now,
 				persistence.ToolBatchStatusOpen,
-			).
+			)
+		if turnScope != "" {
+			candidateQuery = candidateQuery.Where("tool_call.turn_id = ?", turnScope)
+		}
+		if err := candidateQuery.
 			Order("tool_call.created_at ASC, tool_call.tool_call_id ASC").
 			First(&candidate).Error; err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -3890,14 +3978,108 @@ func (s *ToolDispatchService) proposeCallTx(
 	status := persistence.ToolCallStatusApproved
 	approved := true
 	reason := "auto_approved_low_risk"
+	kernelDenied := false
 	if policy == ToolPolicyDeny {
 		status = persistence.ToolCallStatusDenied
 		approved = false
 		reason = "denied_by_policy"
-	} else if policy == ToolPolicyManual {
-		status = persistence.ToolCallStatusWaitingApproval
-		approved = false
-		reason = "requires_manual_approval"
+	} else {
+		// The desktop-selected mode is authoritative when the authenticated
+		// channel supplied a non-empty value; it is evaluated for both MANUAL
+		// and AUTO bindings. Empty preserves legacy behavior exactly: MANUAL
+		// only consults persisted grants and AUTO auto-approves.
+		mode := intervention.NormalizeMode(
+			firstNonEmptyString(call.PermissionMode, proposal.PermissionMode),
+		)
+		modeActive := mode != ""
+		kernelEligible := call.ToolName != clarificationToolName &&
+			!isScheduledJobWriteTool(call.ToolName)
+		if kernelEligible && (policy == ToolPolicyManual || modeActive) {
+			// Desktop local workspaces carry no canonical root on the batch;
+			// load the device-declared opaque resource identity instead. The
+			// proposal-supplied call.ResourceRefs are never trusted here.
+			var resourceRef *model.ClientResourceRef
+			if lease != nil &&
+				authorization.ExecutionOwner ==
+					model.ToolExecutionOwner_TOOL_EXECUTION_OWNER_CLIENT_CAPABILITY &&
+				leasedCapabilityDeclaresWorkspaceGrant(lease, call.CapabilityID) {
+				activeRef, refErr := activeResourceGrantTx(tx, lease, call.CapabilityID, now)
+				if refErr != nil && !errors.Is(refErr, gorm.ErrRecordNotFound) {
+					return ProposalDecision{}, refErr
+				}
+				resourceRef = activeRef
+			}
+			kernelMode := mode
+			if !modeActive {
+				kernelMode = intervention.ModeAsk
+			}
+			decision, mapped, admissionErr := interventionAdmissionTx(
+				tx, proposal.ActorID, proposal.WorkspaceRoot, proposal.ConversationID,
+				resourceRef, call, boundedArguments, now, kernelMode,
+			)
+			if admissionErr != nil {
+				return ProposalDecision{}, admissionErr
+			}
+			if !modeActive {
+				// Legacy parity: only a persisted grant admits the call.
+				// Kernel DENY (blacklist/out-of-root) and root-read ALLOW are
+				// deliberately ignored here so old clients keep the human
+				// one-call approval path; durable grants themselves are still
+				// never written for blacklisted calls.
+				if mapped &&
+					decision.Verdict == intervention.VerdictAllow &&
+					decision.MatchedGrantID != "" {
+					status = persistence.ToolCallStatusApproved
+					approved = true
+					reason = "grant_match"
+				} else {
+					status = persistence.ToolCallStatusWaitingApproval
+					approved = false
+					reason = "requires_manual_approval"
+				}
+			} else if mapped {
+				switch decision.Verdict {
+				case intervention.VerdictDeny:
+					// Blacklist/out-of-root/PLAN and other kernel denials are
+					// terminal: no mode or binding-level AUTO can relax them.
+					status = persistence.ToolCallStatusDenied
+					approved = false
+					kernelDenied = true
+					reason = decision.ReasonCode
+				case intervention.VerdictAsk:
+					status = persistence.ToolCallStatusWaitingApproval
+					approved = false
+					reason = decision.ReasonCode
+				case intervention.VerdictAllow:
+					if decision.MatchedGrantID != "" {
+						// A persisted grant is the provenance of this allow;
+						// the grant id is carried by the kernel decision and
+						// the approval payload.
+						status = persistence.ToolCallStatusApproved
+						approved = true
+						reason = "grant_match"
+					} else {
+						// Mode-derived allow: the reason carries the
+						// permission_mode_* prefix and no grant id is forged.
+						status = persistence.ToolCallStatusApproved
+						approved = true
+						reason = decision.ReasonCode
+					}
+				}
+			} else if policy == ToolPolicyManual {
+				// Unsupported/unmappable call under MANUAL keeps waiting.
+				// AUTO with an active mode keeps its historical approval
+				// because no file/shell fence exists to adjudicate.
+				status = persistence.ToolCallStatusWaitingApproval
+				approved = false
+				reason = "requires_manual_approval"
+			}
+		} else if policy == ToolPolicyManual {
+			// Clarification and scheduled-job tools always wait for a human.
+			status = persistence.ToolCallStatusWaitingApproval
+			approved = false
+			reason = "requires_manual_approval"
+		}
 	}
 
 	resourceRefs, err := proto.MarshalOptions{Deterministic: true}.Marshal(&model.ClientCapabilityRequest{
@@ -3966,7 +4148,7 @@ func (s *ToolDispatchService) proposeCallTx(
 			row.ExternalIdempotencyKey = externalKey
 		}
 	}
-	if policy == ToolPolicyDeny {
+	if policy == ToolPolicyDeny || kernelDenied {
 		row.ErrorCode = string(errcode.AgentToolApprovalDenied)
 	}
 	hookDecision := agentHookCallAdmission(proposal, call.ToolCallID)
@@ -3995,7 +4177,8 @@ func (s *ToolDispatchService) proposeCallTx(
 		row.ExecutorLeaseID = lease.GetLeaseId()
 		row.CapabilityLeaseRevision = lease.GetLeaseRevision()
 	}
-	if policy != ToolPolicyManual && row.ErrorCode != agentHookToolDeniedCode {
+	if row.Status != persistence.ToolCallStatusWaitingApproval &&
+		row.ErrorCode != agentHookToolDeniedCode {
 		row.DecisionRevision = 1
 		row.DecisionID = generateID("decision")
 		row.DecisionPayloadHash = policyDecisionPayloadHash(row)
@@ -5217,12 +5400,17 @@ func validateDecisionRequest(actorID string, request *model.SubmitToolApprovalDe
 		return invalidToolRequest("complete tool decision identity is required")
 	}
 	if intent := request.GetRecovery(); intent != nil {
-		if request.GetApproved() || request.GetAnswer() != "" ||
+		if request.GetApproved() ||
 			strings.TrimSpace(intent.GetConversationId()) == "" ||
 			strings.TrimSpace(intent.GetTurnId()) == "" ||
 			strings.TrimSpace(intent.GetSourceAttemptId()) == "" ||
 			intent.GetExpectedConversationVersion() == 0 {
 			return invalidToolRequest("explicit tool recovery requires a denial and exact conversation/turn/attempt/version")
+		}
+		// A denial may carry an optional user reason in `answer`; it is persisted
+		// on the denied call and injected into the model-facing denial note.
+		if len(request.GetAnswer()) > maxToolDenialReasonBytes {
+			return invalidToolRequest("tool denial reason exceeds the allowed length")
 		}
 	}
 	return nil
@@ -5578,6 +5766,12 @@ func decisionPayloadHash(request *model.SubmitToolApprovalDecisionRequest) strin
 	)
 	if request.GetAnswer() != "" {
 		canonical += "\x00" + request.GetAnswer()
+	}
+	// grant_scope is appended only when non-default so legacy clients (which
+	// omit the field) keep their existing payload hash. The Rust desktop
+	// canonical hash must mirror this exact order.
+	if scope := request.GetGrantScope(); scope != "" && scope != "ONCE" {
+		canonical += "\x00grant_scope\x00" + scope
 	}
 	if intent := request.GetRecovery(); intent != nil {
 		canonical += fmt.Sprintf("\x00recovery\x00%s\x00%s\x00%s\x00%d",

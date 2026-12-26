@@ -32,7 +32,7 @@
       "synthetic_paths": [
         "apps/station/app/subserver/federation/handler.go",
         "apps/station/app/subserver/dashboard/handler_federation.go",
-        "apps/station/app/subserver/dashboard/web/src/pages/FederationPage.tsx"
+        "apps/station/app/subserver/extensibility/gateway/hertzadapter/dashboard_federation.go"
       ],
       "evidence": {
         "truth_sources": ["federation_ledger_proposals", "federation_ledger_events"],
@@ -92,7 +92,7 @@
         "apps/station/app/subserver/federation/subserver.go",
         "apps/station/app/subserver/federation/sync_manager.go",
         "apps/station/app/subserver/dashboard/handler_federation.go",
-        "apps/station/app/subserver/dashboard/web/src/pages/FederationPage.tsx",
+        "apps/station/app/subserver/extensibility/gateway/hertzadapter/dashboard_federation.go",
         "apps/desktop/src/components/chat/FindPeopleModal.tsx",
         "apps/desktop/src/runtimes/federationRuntime.ts",
         "tooling/acceptance/gates/federation/two_station_lifecycle_e2e.py"

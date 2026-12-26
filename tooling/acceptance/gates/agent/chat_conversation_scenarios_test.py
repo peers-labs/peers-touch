@@ -825,7 +825,7 @@ class ClarificationRestoreOracleTests(unittest.TestCase):
         initial_text = "Choose the acceptance destination.First choiceSecond choiceOtherSubmit answer"
 
         def visible(selector, *args, **kwargs):
-            if selector == '[data-pt-primary-nav="agent"] button' and boot["restarted"]:
+            if selector == '[data-pt-primary-nav="peer"] button' and boot["restarted"]:
                 boot["ready"] = True
             if selector == "[data-pt-agent-composer-input]" and boot["restarted"]:
                 if restore_off_agent and not boot["navigated"]:

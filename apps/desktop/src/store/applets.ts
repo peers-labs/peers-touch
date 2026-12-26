@@ -10,11 +10,8 @@ import { log } from '../utils/logger';
 export type RuntimeAppletStatus = 'available' | 'installed' | 'active' | 'revoked' | 'disabled' | 'update-available';
 export type RuntimeAppletSource = 'station' | 'local-dev' | 'bundled-official';
 
-const PRODUCTION_DEFAULT_INSTALLED_APPLET_IDS = ['peers.note', 'peers.atelier'];
-const DEV_LIFECYCLE_DEFAULT_INSTALLED_APPLET_IDS = ['hello-lynx'];
-const DEFAULT_INSTALLED_APPLET_IDS = import.meta.env.DEV
-  ? [...PRODUCTION_DEFAULT_INSTALLED_APPLET_IDS, ...DEV_LIFECYCLE_DEFAULT_INSTALLED_APPLET_IDS]
-  : PRODUCTION_DEFAULT_INSTALLED_APPLET_IDS;
+const PRODUCTION_DEFAULT_INSTALLED_APPLET_IDS = ['peers.note'];
+const DEFAULT_INSTALLED_APPLET_IDS = PRODUCTION_DEFAULT_INSTALLED_APPLET_IDS;
 const LOCAL_DEV_INSTALLED_APPLETS_KEY = 'pt.applets.localDevInstalledIds';
 const loadAppletInFlight = new Map<string, Promise<void>>();
 
@@ -44,6 +41,8 @@ interface AppletsState {
   refresh: () => Promise<void>;
   importAppletDirectory: () => Promise<void>;
   installApplet: (id: string) => Promise<void>;
+  uninstallApplet: (id: string) => Promise<void>;
+  forgetLocalDevInstalledApplet: (id: string) => void;
   loadApplet: (id: string) => Promise<void>;
   unloadApplet: (id: string) => Promise<void>;
 }
@@ -332,6 +331,30 @@ export const useAppletsStore = createDesktopStore<AppletsState>('applets', (set,
     }
     await api.appletStoreInstall(id);
     await get().refresh();
+  },
+
+  uninstallApplet: async (id) => {
+    const target = [...get().applets, ...get().catalogApplets].find((info) => info.manifest.id === id);
+    if (target?.source === 'local-dev') {
+      const localDevInstalledAppletIds = persistLocalDevInstalledAppletIds(
+        get().localDevInstalledAppletIds.filter((existing) => existing !== id),
+      );
+      set({ localDevInstalledAppletIds });
+      await get().refresh();
+      return;
+    }
+    // Bundled-official applets are not removable; the market hides their
+    // uninstall action, and this is a defensive no-op if invoked directly.
+    if (target?.source === 'bundled-official') return;
+    await api.appletStoreUninstall(id);
+    await get().refresh();
+  },
+
+  forgetLocalDevInstalledApplet: (id) => {
+    const next = persistLocalDevInstalledAppletIds(
+      get().localDevInstalledAppletIds.filter((existing) => existing !== id),
+    );
+    set({ localDevInstalledAppletIds: next });
   },
 
   loadApplet: async (id) => {

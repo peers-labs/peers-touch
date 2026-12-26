@@ -72,7 +72,7 @@ describe('shell and shared-chat primitive alignment', () => {
   it('ClientMetaPanel uses peers Tag and pt tokens in settings logs', () => {
     const source = read('./debug/ClientMetaPanel.tsx');
     expect(source).not.toMatch(/from ['"]antd['"]/);
-    expect(source).toMatch(/import \{ Tag \} from ['"]@peers-touch\/ui['"]/);
+    expect(source).toMatch(/import \{[^}]*\bTag\b[^}]*\} from ['"]@peers-touch\/ui['"]/);
     expect(source).not.toContain('theme.useToken');
     expect(source).toContain('var(--pt-muted)');
   });

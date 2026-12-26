@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useAgentStore } from '../store/agent';
 import { useAgentTopicStore } from '../store/agentTopics';
 import { useCommandMenuStore } from '../store/commandMenu';
+import { useAppletsStore } from '../store/applets';
 import { fuzzyMatchMulti } from '../utils/fuzzyMatch';
 import type { CommandItem } from '../store/commandMenu';
 import type { Page } from '../types/navigation';
@@ -30,12 +31,35 @@ const PAGE_ICONS: Record<string, string> = {
   'agent-groups': 'Users',
 };
 
+/**
+ * Map runtime-projected installed applets (UEA records adopted by
+ * `appletsRuntime` into `useAppletsStore`) to command-palette page entries that
+ * open the single `applet:<id>` route owner. Exported as a pure mapper so the
+ * palette projection is unit-testable without React.
+ */
+export function buildAppletCommandItems(
+  applets: ReadonlyArray<{ manifest: { id: string; name: string; description?: string } }>,
+  navigateTo: (page: Page) => void,
+): CommandItem[] {
+  return applets.map((applet) => ({
+    id: `applet:${applet.manifest.id}`,
+    type: 'page' as const,
+    title: applet.manifest.name,
+    subtitle: applet.manifest.description || undefined,
+    icon: 'PackageOpen',
+    action: () => navigateTo(`applet:${applet.manifest.id}` as Page),
+  }));
+}
+
 export function useCommandMenuItems(deps: CommandMenuDeps): GroupedCommands {
   const { navigateTo, navigateToAgentSurface, navigateToSettings } = deps;
   const { t } = useTranslation('agent');
   const query = useCommandMenuStore((s) => s.query);
   const agents = useAgentStore((s) => s.agents);
   const topicsByAgentId = useAgentTopicStore((s) => s.topicsByAgentId);
+  // The applets runtime owns this projection (UEA records + legacy catalog);
+  // the palette is a pure renderer and must not trigger its own refresh.
+  const applets = useAppletsStore((s) => s.applets);
 
   return useMemo(() => {
     const allItems: CommandItem[] = [];
@@ -59,6 +83,10 @@ export function useCommandMenuItems(deps: CommandMenuDeps): GroupedCommands {
         action: () => navigateTo(entry.page),
       });
     }
+
+    // Installed/enabled applets are pages too (`applet:<id>`); project the
+    // runtime store so UEA-installed applets are searchable and launchable.
+    allItems.push(...buildAppletCommandItems(applets, navigateTo));
 
     // Agents
     for (const agent of agents) {
@@ -150,5 +178,5 @@ export function useCommandMenuItems(deps: CommandMenuDeps): GroupedCommands {
     }
 
     return grouped;
-  }, [query, agents, topicsByAgentId, navigateTo, navigateToAgentSurface, navigateToSettings, t]);
+  }, [query, agents, topicsByAgentId, applets, navigateTo, navigateToAgentSurface, navigateToSettings, t]);
 }

@@ -23,13 +23,13 @@
 
 | 站点 | 含义 | 示例 |
 |------|------|------|
-| `desktop` | Desktop App / desktop-web / applet 容器内体验 | desktop shell、atelier applet、social chat、call |
+| `desktop` | Desktop App / desktop-web / applet 容器内体验 | desktop shell、note applet、social chat、call |
 | `mobile` | Mobile 端页面、组件与交互体验 | mobile shell、chat、contacts |
 | `dashboard` | Station Dashboard / 管理台 / 运维台体验 | station admin dashboard |
 
 注意：
 
-- `atelier` 是 desktop 站点内的 applet 原型，不是一级站点。
+- applet 原型是 desktop 站点内的子页面，不是一级站点。
 - `call` / `social-chat` 是 desktop 站点内的能力原型，不是和 `desktop` 并级的一级模块。
 
 物理目录也必须表达同样的层级：
@@ -39,8 +39,6 @@ packages/prototypes/
 ├── portal/
 ├── desktop/
 │   ├── shell/
-│   ├── applets/
-│   │   └── atelier/
 │   └── features/
 │       ├── call/
 │       └── social-chat/
@@ -106,7 +104,6 @@ with `PROTOTYPE_URL`. See the Mobile prototype README for evidence and limits.
 |------|---------|------|------|
 | all | `portal` | `packages/prototypes/portal/` | 统一 Prototype Portal，按 `desktop` / `mobile` / `dashboard` 切换站点 |
 | desktop | `desktop-shell` | `packages/prototypes/desktop/shell/` | Desktop 容器外壳原型 |
-| desktop | `atelier` | `packages/prototypes/desktop/applets/atelier/` | Desktop 内的 applet 原型 |
 | desktop | `applet-lifecycle` | `packages/prototypes/desktop/features/applet-lifecycle/` | Applet Box 极简 launcher 与安装包导入生命周期原型 |
 | desktop | `call` | `packages/prototypes/desktop/features/call/` | Desktop Chat/通话能力原型 |
 | desktop | `social-chat` | `packages/prototypes/desktop/features/social-chat/` | Desktop Chat 能力原型 |
@@ -119,7 +116,7 @@ with `PROTOTYPE_URL`. See the Mobile prototype README for evidence and limits.
 
 每个原型工程必须提供 `prototype.manifest.ts`。Portal 会通过 `import.meta.glob` 自动发现当前 worktree 下的 manifest，并注入统一入口。
 
-- `id`：原型 ID，例如 `atelier`
+- `id`：原型 ID，例如 `applet-lifecycle`
 - `title`：Portal 卡片展示标题
 - `site`：一级站点，只能是 `desktop` / `mobile` / `dashboard`
 - `host`：宿主，例如 `desktop`

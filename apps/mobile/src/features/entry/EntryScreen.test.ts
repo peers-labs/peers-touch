@@ -36,4 +36,30 @@ describe('Mobile Entry surface inventory contracts', () => {
     expect(source).toMatch(/actionId="entry\.change-station"[\s\S]*?density="comfortable"/);
     expect(styles).not.toMatch(/\.entry-change-station\s*\{/);
   });
+
+  it('leaves keyboard viewport handling outside the Entry renderer', () => {
+    // Keep host-side experiments isolated from an Entry-side correction.
+    expect(source).not.toContain('useViewportPanLock');
+    expect(source).not.toContain('KeyboardAvoidanceContainer');
+    expect(source).not.toContain('scrollIntoView');
+    expect(source).not.toContain('visualViewport');
+  });
+
+  it('auto-provisions the dev Profile Station once on a clean registry', () => {
+    expect(source).toContain('resolveDevDefaultStationUrl');
+    expect(source).toContain('devStationAttempted');
+    expect(source).toContain('void onAddStation(devDefaultStation)');
+  });
+
+  it('keeps the brand outside the scrollable entry form', () => {
+    // Layout ownership does not prove which pixels move during a keyboard transition.
+    const brandHeader = source.match(/<header className="launch-brand">[\s\S]*?<\/header>/)?.[0];
+    expect(brandHeader).toContain('className="launch-brand-logo"');
+    expect(source).toMatch(/<\/header>\s*<div className="launch-form-scroll">/);
+    expect(styles).toMatch(
+      /\.launch-screen\s*\{[^}]*position:\s*fixed[^}]*top:\s*0[^}]*left:\s*0/s,
+    );
+    expect(styles).toMatch(/\.launch-content\s*\{[^}]*overflow:\s*hidden/s);
+    expect(styles).toMatch(/\.launch-form-scroll\s*\{[^}]*overflow-y:\s*auto/s);
+  });
 });

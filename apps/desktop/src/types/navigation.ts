@@ -9,7 +9,11 @@ const CORE_PAGES = [
   'agent',
   'moments',
   'settings',
-  'applets',
+  // Intrinsic Desktop plugin module: the promoted React plugin market
+  // (apps home + catalog). The rail plugin entry routes here instead of
+  // opening the standalone Lynx storefront applet. The old `applets` grid is
+  // gone; legacy `#/applets` hashes redirect via resolveLegacySegment.
+  'plugins',
   'evaluation',
   'agent-profile',
   'agent-orchestration',
@@ -27,15 +31,27 @@ export type Page = CorePage | `applet:${string}`;
 // reloads still restore the last active page.
 export const DEFAULT_READY_PAGE: Page = 'peer';
 
-export function isDesktopAppletAvailable(appletId: string): boolean {
-  return appletId !== 'peers.atelier';
+// There are currently no withheld desktop applets. Keep the predicate as the
+// single availability gate for future applet policy.
+export function isDesktopAppletAvailable(_appletId: string): boolean {
+  return true;
+}
+
+// Raw hash segments from removed surfaces that still need a destination.
+// These are not CorePages: the old AppletsPage grid (`#/applets`) was deleted
+// and replaced by the intrinsic `plugins` module. `peers.dashboard` is a
+// first-class Lynx `applet:<id>` route and is deliberately absent here.
+const LEGACY_SEGMENT_ALIASES: Record<string, Page> = {
+  applets: 'plugins',
+};
+
+export function resolveLegacySegment(segment: string): Page | null {
+  return LEGACY_SEGMENT_ALIASES[segment] ?? null;
 }
 
 export function resolveAvailablePage(page: Page): Page {
-  // Atelier is withheld until its product design is accepted. Old bookmarks
-  // and restored routes return to Chat without removing applet/user data.
-  if (page === 'agent-orchestration'
-    || (page.startsWith('applet:') && !isDesktopAppletAvailable(page.slice('applet:'.length)))) {
+  // The generic multi-agent orchestration surface restores to Agent Chat.
+  if (page === 'agent-orchestration') {
     return 'agent';
   }
   return page;

@@ -21,6 +21,7 @@ const runtimeMocks = vi.hoisted(() => {
     requestFriendshipStatus: vi.fn(async () => undefined),
     suspend: vi.fn(async () => undefined),
     resume: vi.fn(async () => undefined),
+    refresh: vi.fn(async () => undefined),
     reconcile: vi.fn(async () => undefined),
     ingestRealtimeEvent: vi.fn(),
     dispatchExternalEvent: vi.fn(),
@@ -215,10 +216,10 @@ describe('social runtime supervisor', () => {
 
     const periodic = [...intervals.values()].find((entry) => entry.delayMs === 30_000);
     expect(periodic).toBeDefined();
-    runtimeMocks.projectionRuntime.reconcile.mockClear();
+    runtimeMocks.projectionRuntime.refresh.mockClear();
     periodic?.callback();
     await vi.waitFor(() => {
-      expect(runtimeMocks.projectionRuntime.reconcile).toHaveBeenCalledWith('periodic');
+      expect(runtimeMocks.projectionRuntime.refresh).toHaveBeenCalledWith('periodic');
     });
 
     await controller.teardown();

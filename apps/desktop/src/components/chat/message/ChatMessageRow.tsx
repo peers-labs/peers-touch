@@ -376,7 +376,7 @@ function ThreadReplyPreviewList({
 
 export function ChatMessageRowInteractionStyle() {
   // North-star focus/highlight ring for message rows; token-driven so it
-  // follows light/dark without a runtime antd token lookup.
+  // follows light/dark without a runtime theme-token lookup.
   const rowInteractionStyle = `
     .msg-row[data-message-anchor-focused]:focus {
       outline: none;

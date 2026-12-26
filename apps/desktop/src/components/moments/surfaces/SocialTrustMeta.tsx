@@ -1,4 +1,5 @@
-import { MomentTrustMeta } from '@peers-touch/ui';
+
+import { MomentTrustMeta } from '@peers-touch/ui-composite';
 import { Globe, Lock, MessagesSquare, UserCheck, UserRoundX, UsersRound, Users } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Audience_Kind, RelationshipReason_Kind } from '../../../gen/proto/domain/social/post_pb';

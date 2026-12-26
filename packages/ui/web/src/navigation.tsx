@@ -10,15 +10,17 @@ export interface TabsProps extends HTMLAttributes<HTMLDivElement> {
   panelClassName?: string;
   /** Related actions sit beside the tabs, outside keyboard tab navigation. */
   extra?: ReactNode;
+  /** Accessible name of the tab list, rather than of its surrounding layout. */
+  tabListLabel?: string;
 }
-export function Tabs({ items, value: supplied, defaultValue, onValueChange, className = '', panelClassName = '', extra, ...props }: TabsProps) {
+export function Tabs({ items, value: supplied, defaultValue, onValueChange, className = '', panelClassName = '', extra, tabListLabel, ...props }: TabsProps) {
   const [local, setLocal] = useState(defaultValue ?? items[0]?.id), value = supplied ?? local;
   const [visited, setVisited] = useState(() => new Set([supplied ?? defaultValue ?? items[0]?.id]));
   const list = useRef<HTMLDivElement>(null), id = useId();
   const select = (next: string) => { setVisited(old=>new Set([...old,next])); setLocal(next); onValueChange?.(next); };
   return <div {...props} className={`pt-tabs ${className}`}>
     <div className="pt-tab-header" data-actions={extra != null || undefined}>
-    <div className="pt-tab-list" ref={list} role="tablist" onKeyDown={event => {
+    <div className="pt-tab-list" ref={list} role="tablist" aria-label={tabListLabel} onKeyDown={event => {
       if (!['ArrowRight','ArrowLeft','Home','End'].includes(event.key)) return;
       event.preventDefault();
       const current = items.findIndex(item => item.id === value);
@@ -170,6 +172,8 @@ export interface TreeNode {
   id: string;
   label: ReactNode;
   children?: readonly TreeNode[];
+  /** A branch whose children may not be loaded yet. */
+  expandable?: boolean;
   disabled?: boolean;
   /** Optional leading glyph (folder/file type icon etc.). */
   icon?: ReactNode;
@@ -184,44 +188,58 @@ export interface TreeProps extends Omit<HTMLAttributes<HTMLDivElement>, 'onSelec
   /** Controlled expansion ids. */
   expanded?: readonly string[];
   defaultExpanded?: readonly string[];
-  onExpandedChange?: (ids: string[]) => void;
+  /** Toggle a branch on click, Enter or Space instead of selecting it. */
+  expandOnActivate?: boolean;
+  onExpandedChange?: (ids: string[], changedId: string) => void;
 }
-export function Tree({ nodes, selectedId, onSelect, label, expanded: controlledExpanded, defaultExpanded, onExpandedChange, className = '', ...props }: TreeProps) {
+const isTreeBranch = (node: TreeNode) => Boolean(node.expandable || node.children?.length);
+
+export function Tree({ nodes, selectedId, onSelect, label, expanded: controlledExpanded, defaultExpanded, expandOnActivate, onExpandedChange, className = '', ...props }: TreeProps) {
   const [internalExpanded, setInternalExpanded] = useState<Set<string>>(() => new Set(defaultExpanded ?? []));
-  const [active, setActive] = useState(nodes[0]?.id);
+  const [active, setActive] = useState<string>();
   const expanded = controlledExpanded ? new Set(controlledExpanded) : internalExpanded;
-  const changeExpanded = (next: Set<string>) => {
-    if (!controlledExpanded) setInternalExpanded(next);
-    onExpandedChange?.([...next]);
-  };
   const toggleExpanded = (id: string) => {
     const next = new Set(expanded);
     if (next.has(id)) next.delete(id); else next.add(id);
-    changeExpanded(next);
+    if (!controlledExpanded) setInternalExpanded(next);
+    onExpandedChange?.([...next], id);
+  };
+  const activate = (node: TreeNode) => {
+    if (node.disabled) return;
+    if (expandOnActivate && isTreeBranch(node)) toggleExpanded(node.id);
+    else onSelect?.(node.id);
   };
   const root = useRef<HTMLDivElement>(null), visible: {node:TreeNode;parent?:string}[] = [];
   const collect = (items:readonly TreeNode[],parent?:string) => { for(const node of items) { visible.push({node,parent}); if(expanded.has(node.id)) collect(node.children??[],node.id); } };
   collect(nodes);
-  const focus = (id:string) => { setActive(id); [...(root.current?.querySelectorAll<HTMLElement>('[role=treeitem]')??[])].find(n=>n.dataset.nodeId===id)?.focus(); };
+  const enabled = visible.filter(({ node }) => !node.disabled);
+  const tabStop = enabled.find(({ node }) => node.id === active)?.node.id ?? enabled[0]?.node.id;
+  const focus = (id:string) => { [...(root.current?.querySelectorAll<HTMLElement>('[role=treeitem]')??[])].find(n=>n.dataset.nodeId===id)?.focus(); };
   const render = (items:readonly TreeNode[],level:number):ReactNode => items.map(node => <div key={node.id}>
-    <div role="treeitem" tabIndex={active===node.id ? 0 : -1} data-node-id={node.id} aria-level={level}
+    <div role="treeitem" tabIndex={tabStop===node.id ? 0 : -1} data-node-id={node.id} aria-level={level}
       className="pt-tree__row"
-      aria-selected={selectedId===node.id} aria-expanded={node.children?.length ? expanded.has(node.id) : undefined}
+      aria-selected={selectedId===node.id} aria-expanded={isTreeBranch(node) ? expanded.has(node.id) : undefined}
       aria-disabled={node.disabled || undefined}
-      onClick={() => { if(!node.disabled) { setActive(node.id); onSelect?.(node.id); } }}
+      onFocus={() => { if (!node.disabled) setActive(node.id); }}
+      onClick={() => { if (!node.disabled) setActive(node.id); activate(node); }}
       onKeyDown={event => {
         const index=visible.findIndex(v=>v.node.id===node.id);
         if(event.key==='ArrowDown'||event.key==='ArrowUp') {
           event.preventDefault(); const next=nextEnabledIndex(index,event.key==='ArrowDown'?1:-1,visible.length,i=>!!visible[i].node.disabled);
           if(next>=0) focus(visible[next].node.id);
-        } else if(event.key==='ArrowRight'&&node.children?.length) {
-          event.preventDefault(); if(expanded.has(node.id)) focus(node.children[0].id); else toggleExpanded(node.id);
+        } else if(event.key==='ArrowRight' && isTreeBranch(node) && !node.disabled) {
+          event.preventDefault();
+          if (!expanded.has(node.id)) toggleExpanded(node.id);
+          else {
+            const child = node.children?.find(item => !item.disabled);
+            if (child) focus(child.id);
+          }
         } else if(event.key==='ArrowLeft') {
-          event.preventDefault(); if(expanded.has(node.id)) toggleExpanded(node.id);
+          event.preventDefault(); if(expanded.has(node.id) && !node.disabled) toggleExpanded(node.id);
           else if(visible[index].parent) focus(visible[index].parent!);
-        } else if(event.key==='Enter'||event.key===' ') { event.preventDefault(); if(!node.disabled) onSelect?.(node.id); }
+        } else if(event.key==='Enter'||event.key===' ') { event.preventDefault(); activate(node); }
       }}>
-      <span className="pt-tree__chevron" aria-hidden="true">{node.children?.length
+      <span className="pt-tree__chevron" aria-hidden="true">{isTreeBranch(node)
         ? <Icon iconId={expanded.has(node.id)?'chevron-down':'chevron-right'} size={14}/> : null}</span>
       {node.icon ? <span className="pt-tree__icon">{node.icon}</span> : null}
       <span className="pt-tree__label">{node.label}</span>

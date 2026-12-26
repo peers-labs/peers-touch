@@ -21,6 +21,8 @@ export interface AgentRecord {
   pinned?: boolean;
   /** Production keeps the built-in assistant undeletable. */
   systemOwned?: boolean;
+  /** Epoch ms of the most recent task creation/use; drives recency ranking. */
+  lastUsedAt?: number;
 }
 
 export interface TopicRecord {
@@ -65,6 +67,10 @@ export interface AgentNavigationRequest {
   kind: 'agent' | 'topic' | 'profile' | 'create';
   agentId?: string;
   topicId?: string;
+  /** When opening a profile, land on the identity or extensions tab. */
+  profileTab?: 'identity' | 'extensions';
+  /** Optional stable selector of the element to breathe-highlight after landing. */
+  highlightSelector?: string;
 }
 
 /** Read-only projection for shell commands; writable state stays in AgentFeature. */

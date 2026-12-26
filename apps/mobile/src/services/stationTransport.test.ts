@@ -39,6 +39,12 @@ vi.mock('../runtimes/sessionRuntime', () => ({
   },
 }));
 
+import { mobileAuthScopeKey } from '../features/auth/mobileAuthIdentity';
+import {
+  bindMobileMutationAdmission,
+  bindMobileSessionMutationAdmission,
+} from '../runtimes/mutationAdmission';
+import { createSocialGateway } from './gateways/socialGateway';
 import {
   executeStationOperation,
   responseJson,
@@ -90,6 +96,60 @@ describe('Rust-owned Station transport bridge', () => {
     );
     expect(ports.readAdmission).toHaveBeenCalledTimes(2);
     expect(ports.writeAdmission).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['followUser', 'social_follow'],
+    ['unfollowUser', 'social_unfollow'],
+  ] as const)('routes Social %s through the fixed Station write operation', async (action, operationId) => {
+    const scopeKey = mobileAuthScopeKey(session);
+    const releaseSession = bindMobileSessionMutationAdmission(() => ({
+      scopeKey, open: true, reason: 'session_active',
+    }));
+    const releaseMutation = bindMobileMutationAdmission(scopeKey, () => ({
+      lifecycle: 'active',
+      writeAdmission: { open: true },
+      staleness: {
+        social: { stale: false },
+        group: { stale: false },
+        moments: { stale: false },
+        notification: { stale: false },
+        profile: { stale: false },
+        control: { stale: false },
+      },
+    }));
+    try {
+      const gateway = createSocialGateway(session);
+      ports.writeAdmission.mockImplementationOnce(() => {
+        throw new Error('test.sessionWriteClosed');
+      });
+      ports.invoke.mockResolvedValue({
+        status: 200,
+        contentType: 'application/json',
+        bodyBytes: Array.from(new TextEncoder().encode('{"success":true}')),
+      });
+
+      await expect(gateway[action]('ptid:bob')).resolves.toMatchObject({
+        ok: false,
+        error: { message: 'test.sessionWriteClosed' },
+      });
+      expect(ports.invoke).not.toHaveBeenCalled();
+
+      await expect(gateway[action]('ptid:bob')).resolves.toEqual({ ok: true, data: true });
+      expect(ports.writeAdmission).toHaveBeenCalledTimes(2);
+      expect(ports.invoke).toHaveBeenCalledExactlyOnceWith('station_transport_execute', {
+        input: {
+          requestId: expect.any(String),
+          stationPeerId: 'station-a',
+          actorPtid: 'ptid:alice',
+          sessionId: 'session-a',
+          operation: { operationId, target_actor_ptid: 'ptid:bob' },
+        },
+      });
+    } finally {
+      releaseMutation();
+      releaseSession();
+    }
   });
 
   it('refreshes once after an authenticated 401 and retries with the new session', async () => {

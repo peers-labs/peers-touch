@@ -142,3 +142,23 @@ hairline declared on `:root` from `--pt-text`, which is supplied only by the
 descendant UIProvider, becomes invalid and silently paints no separator.
 Derive it on `.ds-shell` and inspect the actual header-bottom pixels after
 making header and conversation surfaces the same color.
+
+2026-12-26 continuity decision (user-confirmed, prototype-parity): rail-adjacent
+directory columns (chat `.sc-sessions`, settings `.sc-settings__sidebar`, agent
+workbench root, social `.pt-social`) share the continuous L1 frame base
+transparently instead of painting opaque L2 fills (`--pt-catalog` / `--pt-subtle`
+/ antd `colorBgContainer`). White reading/content fields and selected-row washes
+carry the tonal step. `.ds-stage` therefore paints `--pt-frame`. Inner wells
+(provider menu, create-group contacts, market composite) keep their own tokens;
+the plugin-market composite is owned by parallel WIP and stays unchanged until
+it lands. Guarded by `chromeTonalStepAlignment.test.ts`.
+
+Same day, architecture chrome was banned from antd token sources entirely:
+`architectureChromeNoAntd.test.ts` forbids `from 'antd'` / `useToken` /
+`token.color*` in the shell allowlist (GlobalLayout, AppSideNav, PageHeader,
+components/shell/*, ChatPage, AgentWorkbench, TopicRail, AppletContainerShell).
+AgentWorkbench's antd Drawer migrated to `@peers-touch/ui` Drawer. Legacy
+feature pages (Tasks/Groups/Canvas/Runtime/evaluation/portal/composer/Home)
+still render antd components and remain on the component migration batch;
+the Tasks/Groups/Canvas/Runtime root paints map to `--pt-frame` so those
+pages cannot leak perimeter material.

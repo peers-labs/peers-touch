@@ -6,7 +6,6 @@ import {
   Copy,
   AlertTriangle,
   FileText,
-  Brain,
   Cpu,
   Activity,
   Download,
@@ -33,16 +32,16 @@ import {
   normalizeAgentTurnStreamError,
 } from '../../services/desktop_api';
 import { EVENT, eventBus } from '../../kernel/events';
-import { resolveStationDashboardUrl } from '../../services/stationDashboard';
 import { identityRuntime } from '../../kernel/identityRuntime';
 import { AgentMarkdown as Markdown } from './AgentMarkdown';
 import { AgentIconTile } from '../agent/AgentIconTile';
+import { CONVERSATION_USER_AVATAR_SIZE } from '../../pages/conversationLayout';
 import { ProviderIcon } from '../settings/ProviderIcon';
 import { useTranslation } from 'react-i18next';
 import { MessageActionBar } from '../messages';
 import { ForwardMessageModal } from './ForwardMessageModal';
 import { TurnArtifactBar } from './TurnArtifactBar';
-import { TurnOrderedReading } from './TurnOrderedReading';
+import { TurnOrderedReading, turnReadingHasProcess } from './TurnOrderedReading';
 import { turnReadingKey, useChatTurnReadingStore } from '../../store/chatTurnReading';
 import { orderedReadingText, splitTurnReading } from '@peers-touch/client-chat-core';
 import { useSessionStore } from '../../store/session';
@@ -50,7 +49,7 @@ import { useDocumentArtifactActions } from './actions/useDocumentArtifactActions
 import { hasUnknownToolSideEffect } from './actions/registry';
 import { resolveToolCallProjection, toolRuntime, type ToolProjectionState } from '../../runtimes/toolRuntime';
 import { readToolResultContents } from '../../services/toolResultContents';
-import { ThinkingIndicator } from './ThinkingBlock';
+import { TurnThinking } from './ThinkingBlock';
 import { timeAgo, fullTime, downloadCodeBlock, downloadArtifact } from './shared';
 import { notifySuccess, notifyError, notifyWarning } from '../../ui/feedback';
 
@@ -187,7 +186,81 @@ function DiagnosticsRow({ label, value }: { label: string; value: ReactNode }) {
   );
 }
 
-// --- Diagnostics block ---
+function diagnosticsAvailable(message: ChatMessage): boolean {
+  return !!message.thinking
+    || !!message.error
+    || message.processDuration != null
+    || (message.toolCalls?.length ?? 0) > 0
+    || (message.delegationResults?.length ?? 0) > 0;
+}
+
+// --- Diagnostics body (shared between the standalone disclosure and the
+// merged turn-record disclosure) ---
+
+function DiagnosticsBody({
+  message,
+  providerName,
+  hideError = false,
+}: {
+  message: ChatMessage;
+  providerName: string;
+  /** The merged disclosure head already carries the failure title. */
+  hideError?: boolean;
+}) {
+  const { t } = useTranslation(['chat', 'agent']);
+  const toolCalls = message.toolCalls || [];
+  const delegationResults = collectDelegationResults(message);
+  const failedTools = toolCalls.filter((tool) => tool.status === 'error' || tool.status === 'denied').length;
+  const pendingTools = toolCalls.filter((tool) => tool.pending || tool.status === 'approval_required').length;
+  const failedDelegations = delegationResults.filter((item) => item.status === 'failed' || item.status === 'timeout').length;
+  const diagnosticError = message.typedError?.error_type === 'LIFECYCLE_CANCELLED'
+    ? undefined
+    : message.error;
+  const presentedError = diagnosticError
+    ? diagnosticError.startsWith('agent.')
+      ? t(diagnosticError, { ns: 'agent', defaultValue: diagnosticError })
+      : t(diagnosticError, { defaultValue: diagnosticError })
+    : undefined;
+
+  return (
+    <div className="sc-diag__body">
+      {diagnosticError && !hideError && (
+        <div className="sc-diag__error">
+          <span className="sc-diag__error-title">{t('chat.message.diagnostics.error')}</span>
+          <span
+            className="sc-diag__error-text"
+            data-pt-agent-message-error-text={diagnosticError}
+          >
+            {presentedError}
+          </span>
+        </div>
+      )}
+      <DiagnosticsRow
+        label={t('chat.message.diagnostics.provider')}
+        value={<span className="sc-diag__provider"><Cpu size={12} />{providerName || t('chat.message.diagnostics.unknown')}</span>}
+      />
+      <DiagnosticsRow label={t('chat.message.diagnostics.model')} value={message.model || t('chat.message.diagnostics.unknown')} />
+      <DiagnosticsRow label={t('chat.message.diagnostics.tools')} value={t('chat.message.diagnostics.toolSummary', { total: toolCalls.length, pending: pendingTools, failed: failedTools })} />
+      <DiagnosticsRow
+        label={t('chat.message.diagnostics.delegation')}
+        value={delegationResults.length > 0
+          ? (
+            <span className="sc-diag__delegation">
+              <span>{t('chat.message.diagnostics.delegationSummary', { total: delegationResults.length, failed: failedDelegations })}</span>
+              {delegationResults.slice(0, 3).map((result) => (
+                <span key={result.taskId} className="sc-diag__delegation-item">
+                  {result.taskDescription} · {t(`chat.message.delegation.status.${result.status}`)}
+                </span>
+              ))}
+            </span>
+          )
+          : t('chat.message.diagnostics.none')}
+      />
+    </div>
+  );
+}
+
+// --- Diagnostics block (standalone fallback disclosure) ---
 
 function DiagnosticsBlock({
   message,
@@ -198,25 +271,11 @@ function DiagnosticsBlock({
 }) {
   const [expanded, setExpanded] = useState(false);
   const { t } = useTranslation(['chat', 'agent']);
-  const toolCalls = message.toolCalls || [];
-  const delegationResults = collectDelegationResults(message);
-  const failedTools = toolCalls.filter((tool) => tool.status === 'error' || tool.status === 'denied').length;
-  const pendingTools = toolCalls.filter((tool) => tool.pending || tool.status === 'approval_required').length;
-  const failedDelegations = delegationResults.filter((item) => item.status === 'failed' || item.status === 'timeout').length;
-  // A user-cancelled turn owns one dedicated surface (the stopped banner with
-  // retry); never render its cancellation reason as a generic failure.
   const diagnosticError = message.typedError?.error_type === 'LIFECYCLE_CANCELLED'
     ? undefined
     : message.error;
-  const presentedError = diagnosticError
-    ? diagnosticError.startsWith('agent.')
-      ? t(diagnosticError, { ns: 'agent', defaultValue: diagnosticError })
-      : t(diagnosticError, { defaultValue: diagnosticError })
-    : undefined;
-  const hasRuntimeDiagnostics = !!message.thinking || !!diagnosticError || message.processDuration != null || toolCalls.length > 0 || delegationResults.length > 0;
-  const hasDiagnostics = hasRuntimeDiagnostics;
 
-  if (!hasDiagnostics) return null;
+  if (!diagnosticsAvailable(message)) return null;
 
   return (
     <Collapsible
@@ -243,52 +302,7 @@ function DiagnosticsBlock({
         )}
       </span>}
     >
-        <div className="sc-diag__body">
-          {diagnosticError && (
-            <div className="sc-diag__error">
-              <span className="sc-diag__error-title">{t('chat.message.diagnostics.error')}</span>
-              <span
-                className="sc-diag__error-text"
-                data-pt-agent-message-error-text={diagnosticError}
-              >
-                {presentedError}
-              </span>
-            </div>
-          )}
-          {message.thinking && (
-            <div className="sc-diag__thinking">
-              <div className="sc-diag__thinking-head">
-                <Brain size={13} className="sc-diag__thinking-icon" />
-                <span className="sc-diag__thinking-title">{t('chat.message.diagnostics.thinking')}</span>
-                <span className="sc-diag__thinking-state">
-                  {message.thinkingDone ? t('chat.message.thinking.done') : t('chat.message.thinking.thinking')}
-                </span>
-              </div>
-              <pre className="sc-diag__thinking-pre">{message.thinking}</pre>
-            </div>
-          )}
-          <DiagnosticsRow
-            label={t('chat.message.diagnostics.provider')}
-            value={<span className="sc-diag__provider"><Cpu size={12} />{providerName || t('chat.message.diagnostics.unknown')}</span>}
-          />
-          <DiagnosticsRow label={t('chat.message.diagnostics.model')} value={message.model || t('chat.message.diagnostics.unknown')} />
-          <DiagnosticsRow label={t('chat.message.diagnostics.tools')} value={t('chat.message.diagnostics.toolSummary', { total: toolCalls.length, pending: pendingTools, failed: failedTools })} />
-          <DiagnosticsRow
-            label={t('chat.message.diagnostics.delegation')}
-            value={delegationResults.length > 0
-              ? (
-                <span className="sc-diag__delegation">
-                  <span>{t('chat.message.diagnostics.delegationSummary', { total: delegationResults.length, failed: failedDelegations })}</span>
-                  {delegationResults.slice(0, 3).map((result) => (
-                    <span key={result.taskId} className="sc-diag__delegation-item">
-                      {result.taskDescription} · {t(`chat.message.delegation.status.${result.status}`)}
-                    </span>
-                  ))}
-                </span>
-              )
-              : t('chat.message.diagnostics.none')}
-          />
-        </div>
+      <DiagnosticsBody message={message} providerName={providerName} />
     </Collapsible>
   );
 }
@@ -860,6 +874,85 @@ export function AssistantMessage({ message, onOpenArtifact }: AssistantMessagePr
     candidate => !candidate.error && (candidate.thinking || candidate.processDuration != null
       || candidate.toolCalls?.length || collectDelegationResults(candidate).length),
   );
+  const processDetailsNode = diagnosticMessages.length
+    ? diagnosticMessages.map(candidate => <DiagnosticsBlock key={candidate.id}
+      message={candidate} providerName={providerName} />)
+    : undefined;
+  const errorTitle = hasDiagnosticError
+    ? t('chat.message.errorTitle', { defaultValue: 'Could not complete' })
+    : undefined;
+  // Failed turns fold their diagnostics into the same turn-record disclosure
+  // as the identity row, so the failure never owns a second standalone bar.
+  const errorDetailsNode = hasDiagnosticError
+    ? <DiagnosticsBody message={message} providerName={providerName} hideError />
+    : undefined;
+  const mergedProcessDetails = processDetailsNode || errorDetailsNode
+    ? <>{processDetailsNode}{errorDetailsNode}</>
+    : undefined;
+  // Provider/model lives inside the expanded process record; the collapsed
+  // identity row only carries agent identity/time (composer owns selection).
+  const modelMetaNode = !hasDiagnosticError && message.model
+    ? (
+      <span className="sc-turn-process-model" data-pt-turn-model>
+        {messageModel && (
+          <ProviderIcon
+            providerId={messageModel.provider_id || ''}
+            providerName={messageModel.provider_name}
+            size={12}
+          />
+        )}
+        <span>{providerName || messageProvider || t('chat.message.diagnostics.unknown')}</span>
+        <span className="sc-turn-process-model__name">
+          {messageModel?.display_name || message.model}
+        </span>
+      </span>
+    )
+    : undefined;
+  const readingMessage = useOrderedReading && turnToolCalls.length
+    ? { ...message, toolCalls: turnToolCalls }
+    : message;
+  // When the turn has an expandable process record, fold the identity header
+  // into the same disclosure line as the duration/chevron (prototype parity);
+  // otherwise the header stays on its own row and no disclosure row exists.
+  const turnHasProcess = turnReadingHasProcess({
+    legacy: !useOrderedReading,
+    record: reading,
+    message: readingMessage,
+    processDetails: mergedProcessDetails,
+  });
+  const mergeIdentityIntoTurn = !message.queued && !collapsed && turnHasProcess;
+
+  // Header: avatar + name + timestamp. Rendered standalone for turns without a
+  // process record; otherwise passed as the disclosure `leading` together
+  // with the failure title.
+  const identityHead = (
+    <div
+      className={`sc-assistant-message__head${mergeIdentityIntoTurn ? ' sc-assistant-message__head--merged' : ''}`}
+    >
+      {/* Parity with the right-aligned user tile: the merged disclosure head
+          keeps the same 32px identity size instead of shrinking to 16px. */}
+      <AgentIconTile agent={activeAgent} size={CONVERSATION_USER_AVATAR_SIZE} />
+      <strong className="sc-assistant-message__name">
+        {agentDisplayName || t('chat.message.assistant')}
+      </strong>
+      <span
+        className="sc-assistant-message__time"
+        title={fullTime(message.timestamp)}
+      >
+        {timeAgo(message.timestamp, t)}
+      </span>
+    </div>
+  );
+  const mergedLeading = (
+    <>
+      {identityHead}
+      {errorTitle && (
+        <span className="sc-turn-record-error" data-pt-agent-message-error-toggle="true">
+          {errorTitle}
+        </span>
+      )}
+    </>
+  );
 
   return (
     <div
@@ -902,38 +995,14 @@ export function AssistantMessage({ message, onOpenArtifact }: AssistantMessagePr
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
     >
-      {/* Header: avatar + name + model + timestamp */}
-      <div className="sc-assistant-message__head">
-        <AgentIconTile size={32} />
-        <strong className="sc-assistant-message__name">
-          {agentDisplayName || t('chat.message.assistant')}
-        </strong>
-        {message.model && !message.loading && (
-          <span className="sc-assistant-message__model">
-            {messageModel && (
-              <ProviderIcon
-                providerId={messageModel.provider_id || ''}
-                providerName={messageModel.provider_name}
-                size={11}
-              />
-            )}
-            <span className="sc-assistant-message__model-name">
-              {messageModel?.display_name || message.model}
-            </span>
-          </span>
-        )}
-        <span
-          className="sc-assistant-message__time"
-          title={fullTime(message.timestamp)}
-        >
-          {timeAgo(message.timestamp, t)}
-        </span>
-      </div>
+      {/* Header: avatar + name + model + timestamp. Merged into the turn
+          disclosure line when a process record exists. */}
+      {!mergeIdentityIntoTurn && identityHead}
 
       {/* Message body */}
       <div className="sc-assistant-message__body">
         <div className="sc-assistant-message__content">
-          {hasDiagnosticError && <DiagnosticsBlock
+          {hasDiagnosticError && !mergeIdentityIntoTurn && <DiagnosticsBlock
             message={message}
             providerName={providerName}
           />}
@@ -1004,12 +1073,20 @@ export function AssistantMessage({ message, onOpenArtifact }: AssistantMessagePr
               indicator is also suppressed once the message or owning operation
               is terminal, so a late loading flag can never leave a permanent
               "Thinking" row after the turn has settled. */}
-          {message.loading
+          {/* Live thinking is owned by the ordered turn record (its process
+              reel auto-expands while motion is active), so the standalone block
+              only covers the legacy/non-ordered path or the brief window
+              before the ordered record exposes a process, and never duplicates
+              or jumps above the turn disclosure line. */}
+          {(!useOrderedReading || !turnHasProcess)
+            && message.loading
             && !message.queued
             && !message.terminalStatus
             && !isTerminalChatRunState(operation?.runState)
             && !awaitingToolDecision && (
-            <ThinkingIndicator
+            <TurnThinking
+              thinking={message.thinking}
+              done={false}
               runState={operation?.runState ?? 'streaming'}
               startedAt={operation?.startedAt ?? null}
             />
@@ -1048,15 +1125,16 @@ export function AssistantMessage({ message, onOpenArtifact }: AssistantMessagePr
             isTurnTail || !useOrderedReading ? <TurnOrderedReading
               record={reading}
               legacy={!useOrderedReading}
-              message={useOrderedReading && turnToolCalls.length ? { ...message, toolCalls: turnToolCalls } : message}
+              message={readingMessage}
               onRequestAgain={handleRetry}
               onExportCode={handleExportCodeBlock}
               onRunCode={handleRunCodeBlock}
               motionActive={motionActive}
               durationSeconds={operation?.endedAt != null ? (operation.endedAt - operation.startedAt) / 1000 : undefined}
-              processDetails={!hasDiagnosticError && diagnosticMessages.length
-                ? diagnosticMessages.map(candidate => <DiagnosticsBlock key={candidate.id}
-                  message={candidate} providerName={providerName} />) : undefined}
+              processDetails={mergedProcessDetails}
+              modelMeta={modelMetaNode}
+              recordLabelOverride={errorTitle}
+              metaLeading={mergeIdentityIntoTurn ? mergedLeading : undefined}
             /> : null
           )}
 
@@ -1186,12 +1264,10 @@ export function AssistantMessage({ message, onOpenArtifact }: AssistantMessagePr
                       }
                       try {
                         if (message.resolution!.type === 'openProviderSettings') {
-                          const dashboardUrl = resolveStationDashboardUrl(await api.stationList());
-                          if (!dashboardUrl) {
-                            notifyWarning(t('chat.message.resolution.dashboardUnavailable'));
-                            return;
-                          }
-                          await api.openExternalUrl(dashboardUrl);
+                          eventBus.publish(EVENT.NAVIGATION_REQUESTED, {
+                            resource: 'applet',
+                            id: 'peers.dashboard',
+                          });
                           notifySuccess(t('chat.message.resolution.dashboardRequested'));
                           return;
                         }

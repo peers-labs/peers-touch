@@ -1,4 +1,4 @@
-import { toast } from '@lobehub/ui';
+import { notifyError } from '../../../ui/feedback';
 import { useAgentStore } from '../../../store/agent';
 import i18n from '../../../i18n';
 
@@ -26,7 +26,7 @@ export function openAgentCreateFlow(openProfile: OpenCreatedAgentProfile): void 
   }).then((agent) => {
     openProfile(agent.name);
   }).catch((error: unknown) => {
-    toast.error(error instanceof Error ? error.message : String(error));
+    notifyError(error instanceof Error ? error.message : String(error));
   }).finally(() => {
     creating = false;
   });

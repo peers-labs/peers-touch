@@ -608,6 +608,15 @@ export function rememberEmail(stationId: string, email: string): string[] {
   return next;
 }
 
+export function forgetEmail(stationId: string, email: string): string[] {
+  const address = email.trim().toLowerCase();
+  const next = loadRememberedEmails(stationId).filter(value => value.trim().toLowerCase() !== address);
+  if (typeof localStorage !== 'undefined') {
+    localStorage.setItem(storageKey(stationId), JSON.stringify(next));
+  }
+  return next;
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
 }

@@ -1,7 +1,13 @@
-import { useState, type ComponentProps } from 'react';
+import { ComponentProps } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { Button, Icon } from '@peers-touch/ui';
+import { Icon } from '@peers-touch/ui';
+import {
+  AgentAttributionSurface,
+  AgentAttributionUnavailable,
+  type AgentAttributionChip,
+  type AgentAttributionDetail,
+} from '@peers-touch/ui-composite/agent-attribution';
 import {
   TurnAttributionKind,
   TurnAttributionOutcome,
@@ -95,7 +101,7 @@ export function groupAttributionEntriesByKind(
   });
 }
 
-function attributionOutcomeKey(outcome: TurnAttributionOutcome): string {
+function attributionOutcomeKey(outcome: TurnAttributionOutcome): 'included' | 'truncated' | 'omitted' {
   switch (outcome) {
     case TurnAttributionOutcome.INCLUDED:
       return 'included';
@@ -106,172 +112,101 @@ function attributionOutcomeKey(outcome: TurnAttributionOutcome): string {
   }
 }
 
+function detailTone(outcome: TurnAttributionOutcome): 'success' | 'warning' | 'neutral' {
+  if (outcome === TurnAttributionOutcome.TRUNCATED) return 'warning';
+  if (outcome === TurnAttributionOutcome.OMITTED) return 'neutral';
+  return 'success';
+}
+
 export function TurnAttribution({
   projection,
 }: {
   projection?: TurnAttributionProjection;
 }) {
   const { t } = useTranslation('chat');
-  const [open, setOpen] = useState(false);
 
   if (!projection) return null;
   if (projection.state === TurnAttributionState.UNAVAILABLE) {
-    return (
-      <span className="sc-attribution-unavailable" data-turn-attribution-state="unavailable">
-        <Icon iconId="file-text" size={12} />
-        {t('chat.message.attribution.unavailable')}
-      </span>
-    );
+    return <AgentAttributionUnavailable label={t('chat.message.attribution.unavailable')} />;
   }
   if (projection.state !== TurnAttributionState.AVAILABLE) return null;
 
   const visible = visibleAttributionEntries(projection);
   if (visible.length === 0) return null;
 
-  // Collapse entries of the same kind into one chip so two different tools
-  // do not render as two identical "Tool" labels.
   const groups = groupAttributionEntriesByKind(visible);
 
-  return (
-    <div
-      className="sc-attribution"
-      data-turn-attribution
-      data-turn-attribution-turn-id={projection.turnId}
-      data-turn-attribution-attempt-id={projection.attemptId}
-    >
-      <div
-        className="sc-attribution__chips"
-        aria-label={t('chat.message.attribution.sources')}
-      >
-        {groups.map((group) => {
-          if (group.kind === TurnAttributionKind.MEMORY) return null;
-          const meta = KIND_META.get(group.kind);
-          if (!meta) return null;
-          const kindLabel = t(`chat.message.attribution.kind.${meta.localeKey}`);
-          // The collapsed chip stays quiet and kind-level; individual tool
-          // names (which are machine identifiers) live in the expanded detail.
-          const label = group.entries.length > 1
-            ? t('chat.message.attribution.groupLabel', {
-                kind: kindLabel,
-                count: group.entries.length,
-              })
-            : kindLabel;
-          const representativeOutcome = group.truncated ? 'truncated' : 'included';
-          const outcomeLabel = t(
-            `chat.message.attribution.outcome.${representativeOutcome}`,
-          );
-          // Single chips keep the concrete source name for assistive tech;
-          // grouped chips announce kind + count with locale-correct word order.
-          const chipLabel = group.entries.length > 1
-            ? t('chat.message.attribution.groupBadgeLabel', {
-                kind: kindLabel,
-                count: group.entries.length,
-                outcome: outcomeLabel,
-              })
-            : t('chat.message.attribution.badgeLabel', {
-                kind: kindLabel,
-                name: group.entries[0]?.name || kindLabel,
-                outcome: outcomeLabel,
-              });
-          return (
-            <Button
-              key={`attribution-kind-${meta.localeKey}`}
-              actionId={`attribution-kind.${meta.localeKey}`}
-              emphasis="quiet"
-              density="compact"
-              className={`sc-attribution__chip${group.truncated ? ' is-warning' : ''}`}
-              aria-expanded={open}
-              aria-label={chipLabel}
-              data-attribution-kind={meta.localeKey}
-              data-attribution-count={group.entries.length}
-              data-attribution-outcome={representativeOutcome}
-              leading={<Icon iconId={meta.iconId} size={12} />}
-              onActivate={() => setOpen((value) => !value)}
-            >
-              <span className="sc-attribution__chip-label">{label}</span>
-            </Button>
-          );
-        })}
-        <Button
-          actionId="attribution.sources-toggle"
-          emphasis="quiet"
-          density="compact"
-          className="sc-attribution__toggle"
-          aria-expanded={open}
-          leading={<Icon iconId="file-text" size={12} />}
-          onActivate={() => setOpen((value) => !value)}
-        >
-          {t('chat.message.attribution.sources')}
-          <Icon
-            iconId="chevron-down"
-            size={12}
-            className="sc-attribution__chevron"
-            style={{ transform: open ? 'rotate(180deg)' : 'none' }}
-          />
-        </Button>
-      </div>
+  // Collapsed chips stay kind-level; memory is intentionally not surfaced as a
+  // source chip (its use is reflected elsewhere). The shared surface owns the
+  // expand/collapse and stable data-attribution-* hooks.
+  const chips: AgentAttributionChip[] = groups.flatMap((group) => {
+    if (group.kind === TurnAttributionKind.MEMORY) return [];
+    const meta = KIND_META.get(group.kind);
+    if (!meta) return [];
+    const kindLabel = t(`chat.message.attribution.kind.${meta.localeKey}`);
+    const label = group.entries.length > 1
+      ? t('chat.message.attribution.groupLabel', {
+          kind: kindLabel,
+          count: group.entries.length,
+        })
+      : kindLabel;
+    const representativeOutcome = group.truncated ? 'truncated' as const : 'included' as const;
+    const outcomeLabel = t(
+      `chat.message.attribution.outcome.${representativeOutcome}`,
+    );
+    const ariaLabel = group.entries.length > 1
+      ? t('chat.message.attribution.groupBadgeLabel', {
+          kind: kindLabel,
+          count: group.entries.length,
+          outcome: outcomeLabel,
+        })
+      : t('chat.message.attribution.badgeLabel', {
+          kind: kindLabel,
+          name: group.entries[0]?.name || kindLabel,
+          outcome: outcomeLabel,
+        });
+    return [{
+      key: `attribution-kind-${meta.localeKey}`,
+      kindKey: meta.localeKey,
+      iconId: meta.iconId,
+      label,
+      ariaLabel,
+      actionId: `attribution-kind.${meta.localeKey}`,
+      count: group.entries.length,
+      outcome: representativeOutcome,
+      warning: group.truncated,
+    }];
+  });
 
-      {open && (
-        <section
-          className="sc-attribution__detail"
-          aria-label={t('chat.message.attribution.details')}
-        >
-          <div className="sc-attribution__detail-head">
-            <strong>{t('chat.message.attribution.sources')}</strong>
-            <span>{t('chat.message.attribution.pinned')}</span>
-          </div>
-          <div className="sc-attribution__detail-list">
-            {projection.entries.map((entry) => (
-              <AttributionDetail
-                entry={entry}
-                key={entry.attributionId}
-              />
-            ))}
-          </div>
-        </section>
-      )}
-    </div>
-  );
-}
-
-function AttributionDetail({ entry }: { entry: TurnAttributionEntry }) {
-  const { t } = useTranslation('chat');
-  const meta = KIND_META.get(entry.kind);
-  if (!meta) return null;
-  const outcomeKey = attributionOutcomeKey(entry.outcome);
-  const reasonKey = REASON_KEYS[entry.reasonCode] ?? 'unknown';
-  const tone = entry.outcome === TurnAttributionOutcome.TRUNCATED
-    ? 'warning'
-    : entry.outcome === TurnAttributionOutcome.OMITTED
-      ? 'neutral'
-      : 'success';
+  const details: AgentAttributionDetail[] = projection.entries.flatMap((entry) => {
+    const meta = KIND_META.get(entry.kind);
+    if (!meta) return [];
+    const outcomeKey = attributionOutcomeKey(entry.outcome);
+    const reasonKey = REASON_KEYS[entry.reasonCode] ?? 'unknown';
+    return [{
+      key: entry.attributionId,
+      kindKey: meta.localeKey,
+      iconId: meta.iconId,
+      name: entry.name || t(`chat.message.attribution.kind.${meta.localeKey}`),
+      version: entry.version || undefined,
+      reasonLabel: t(`chat.message.attribution.reason.${reasonKey}`),
+      outcomeKey,
+      outcomeLabel: t(`chat.message.attribution.outcome.${outcomeKey}`),
+      tone: detailTone(entry.outcome),
+    }];
+  });
 
   return (
-    <div
-      className="sc-attribution__row"
-      data-attribution-detail-kind={meta.localeKey}
-      data-attribution-detail-outcome={outcomeKey}
-    >
-      <span className="sc-attribution__row-icon">
-        <Icon iconId={meta.iconId} size={13} />
-      </span>
-      <span className="sc-attribution__row-body">
-        <span className="sc-attribution__row-title">
-          <span className="sc-attribution__row-name">
-            {entry.name
-              || t(`chat.message.attribution.kind.${meta.localeKey}`)}
-          </span>
-          {entry.version && (
-            <span className="sc-attribution__row-version">v{entry.version}</span>
-          )}
-        </span>
-        <span className="sc-attribution__row-reason">
-          {t(`chat.message.attribution.reason.${reasonKey}`)}
-        </span>
-      </span>
-      <span className={`sc-attribution__outcome is-${tone}`}>
-        {t(`chat.message.attribution.outcome.${outcomeKey}`)}
-      </span>
-    </div>
+    <AgentAttributionSurface
+      turnId={projection.turnId}
+      attemptId={projection.attemptId}
+      chips={chips}
+      details={details}
+      labels={{
+        sources: t('chat.message.attribution.sources'),
+        details: t('chat.message.attribution.details'),
+        pinned: t('chat.message.attribution.pinned'),
+      }}
+    />
   );
 }

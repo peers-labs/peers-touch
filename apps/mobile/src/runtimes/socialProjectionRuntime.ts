@@ -32,6 +32,7 @@ import {
   createSocialEventIngress,
   type ControlEvent,
   type IngressReconcileRequest,
+  type IngressState,
   type MomentsDataEvent,
   type NotificationDataEvent,
   type ProfileDataEvent,
@@ -39,18 +40,12 @@ import {
   type SocialEventIngressController,
   type SocialIngressDomain,
   type SocialIngressEvent,
+  type WriteAdmission,
 } from './socialEventIngress';
 
 export type ProjectionDomain = Exclude<SocialIngressDomain, 'control'>;
 
 const PROJECTION_DOMAINS: readonly ProjectionDomain[] = [
-  'social',
-  'moments',
-  'notification',
-  'profile',
-];
-
-const BOOTSTRAP_DOMAINS: readonly ProjectionDomain[] = [
   'social',
   'moments',
   'notification',
@@ -74,7 +69,7 @@ export interface ActiveProfileRuntime {
 }
 
 export interface SocialProjectionRuntimeDependencies {
-  readonly wakeMessaging: (options?: MessagingWakeOptions) => Promise<void>;
+  readonly wakeMessaging: (options?: MessagingWakeOptions) => Promise<boolean>;
   readonly revalidateSession: () => Promise<void>;
   readonly ingestCallSignal: (
     event: Extract<RealtimeWireEvent, { kind: 'call-signal' }>,
@@ -96,6 +91,7 @@ export interface SocialProjectionRuntimeController {
   requestFriendshipStatus(targetPtid: string): Promise<void>;
   suspend(): Promise<void>;
   resume(): Promise<void>;
+  refresh(reason: 'host-wakeup' | 'periodic' | 'stream-reconnect'): Promise<void>;
   reconcile(reason: string, domains?: readonly ProjectionDomain[]): Promise<void>;
   ingestRealtimeEvent(event: RealtimeWireEvent): void;
   dispatchExternalEvent(event: SocialHostEvent): void;
@@ -168,15 +164,17 @@ export function createSocialProjectionRuntime(
   const recovery = getRecoveryProjection();
   let torn = false;
   let releaseMutationAdmission: (() => void) | null = null;
-  let reconcileTail: Promise<void> = Promise.resolve();
+  let reopenedFence: Extract<WriteAdmission, { open: false }> | null = null;
+  let sharedReconcileTail: Promise<IngressState | null> = Promise.resolve(null);
+  const projectionRepairs = new Map<ProjectionDomain, Promise<void>>();
 
   const moments = createMobileSocialFacade(session, {
     retry: async () => {
-      await scheduleReconcile(
+      await requestReconcile(
         ['moments'],
         'user-retry',
         ingress.state().streamCursor,
-      );
+      ).projections;
       return moments.owner.momentsProjection.state().availability.available;
     },
   });
@@ -196,88 +194,126 @@ export function createSocialProjectionRuntime(
     onAdmissionChange: (admission) => recovery.reportWriteAdmission(admission),
     onStaleness: () => recovery.reportIngressState(ingress.state()),
     onReconcileRequired: enqueueReconcile,
-    onSessionRevalidationRequired: enqueueSessionRevalidation,
     onHandlerError: (event, error) => {
       dependencies.reportError(`ingress:${event.domain}:${event.kind}`, error);
     },
   });
 
   function enqueueReconcile(request: IngressReconcileRequest): void {
-    void scheduleReconcile(
+    requestReconcile(
       projectionDomains(request.domains),
       request.reason,
       request.checkpointCursor,
     );
   }
 
-  function enqueueSessionRevalidation(reason: string): void {
-    reconcileTail = reconcileTail
-      .then(async () => {
-        if (torn) return;
-        await dependencies.revalidateSession();
-      })
-      .catch((error) => dependencies.reportError(`session-revalidate:${reason}`, error));
-  }
-
-  function scheduleReconcile(
-    domains: readonly ProjectionDomain[],
-    reason: string,
-    checkpointCursor: string,
-  ): Promise<void> {
-    const operation = reconcileTail.then(
-      () => reconcileDomains(domains, reason, checkpointCursor),
-    );
-    reconcileTail = operation.catch(
-      (error) => dependencies.reportError(`reconcile:${reason}`, error),
-    );
-    return operation;
-  }
-
-  async function reconcileDomains(
-    domains: readonly ProjectionDomain[],
-    reason: string,
-    checkpointCursor: string,
-  ): Promise<void> {
-    if (torn) return;
-    let messagingReady = true;
-    if (shouldReconcileMessaging(reason)) {
-      try {
-        if (reason === 'periodic') {
-          await dependencies.wakeMessaging({ onlyIfFailed: true });
-        } else {
-          await dependencies.wakeMessaging();
-        }
-      } catch (error) {
-        messagingReady = false;
-        dependencies.reportError(`reconcile:messaging:${reason}`, error);
+  function reconcileShared(reason: string): Promise<IngressState | null> {
+    const admission = ingress.state().writeAdmission;
+    const shared = sharedReconcileTail.then(async () => {
+      const state = ingress.state();
+      if (!isCurrentAdmission(state.writeAdmission)) return null;
+      // A successor fence must use its own recovery request and checkpoint.
+      if (state.writeAdmission !== admission
+        && !(state.writeAdmission.open && reopenedFence === admission)) return null;
+      const ready = shouldReconcileMessaging(reason)
+        && await reconcileSharedPrerequisites(reason, state);
+      if (!isCurrentAdmission(state.writeAdmission)) return null;
+      if (!state.writeAdmission.open && ready) {
+        reopenedFence = state.writeAdmission;
+        ingress.reopenAdmission(state.writeAdmission);
       }
+      return ingress.state();
+    }).catch((error) => {
+      dependencies.reportError(`reconcile:${reason}`, error);
+      return null;
+    });
+    sharedReconcileTail = shared;
+    return shared;
+  }
+
+  function requestReconcile(
+    domains: readonly ProjectionDomain[],
+    reason: string,
+    checkpointCursor: string,
+  ) {
+    const shared = reconcileShared(reason);
+    const projections = shared.then(async (state) => {
+      if (!state) return;
+      await Promise.all([...new Set(domains)].map((domain) => {
+        const repair = (projectionRepairs.get(domain) ?? Promise.resolve())
+          .then(() => repairProjection(domain, reason, checkpointCursor, state))
+          .catch((error) => dependencies.reportError(`reconcile:${domain}:${reason}`, error))
+          .finally(() => {
+            if (projectionRepairs.get(domain) === repair) projectionRepairs.delete(domain);
+          });
+        projectionRepairs.set(domain, repair);
+        return repair;
+      }));
+    });
+    return { shared, projections };
+  }
+
+  async function repairProjection(
+    domain: ProjectionDomain,
+    reason: string,
+    checkpointCursor: string,
+    state: IngressState,
+  ): Promise<void> {
+    const isCurrent = () => isCurrentAdmission(state.writeAdmission)
+      && ingress.state().staleness[domain] === state.staleness[domain];
+    if (!isCurrent()) return;
+    try {
+      if (await reconcileDomain(domain) && isCurrent()) {
+        ingress.repairCursor(domain, checkpointCursor);
+        if (domain === 'moments') momentsProjection.markAvailable();
+      }
+    } catch (error) {
+      if (!isCurrent()) return;
+      ingress.markStale(
+        domain,
+        `${reason}:reconcile_failed`,
+        checkpointCursor,
+        false,
+      );
+      if (domain === 'moments') momentsProjection.markUnavailable(readableError(error));
+      if (domain === 'profile') profileProjection.markUnavailable(readableError(error));
+      dependencies.reportError(`reconcile:${domain}:${reason}`, error);
     }
-    if (torn) return;
-    const uniqueDomains = [...new Set(domains)];
-    const results = await Promise.all(uniqueDomains.map(async (domain) => {
+  }
+
+  async function drainRepairs(): Promise<void> {
+    await sharedReconcileTail;
+    while (projectionRepairs.size > 0) {
+      await Promise.all(projectionRepairs.values());
+    }
+  }
+
+  function isCurrentAdmission(admission: WriteAdmission): boolean {
+    const current = ingress.state();
+    return !torn && current.lifecycle === 'active' && current.writeAdmission === admission;
+  }
+
+  async function reconcileSharedPrerequisites(
+    reason: string,
+    state: IngressState,
+  ): Promise<boolean> {
+    if (state.staleness.control.stale) {
       try {
-        if (!await reconcileDomain(domain)) return false;
-        if (!torn) ingress.repairCursor(domain, checkpointCursor);
-        return true;
+        await dependencies.revalidateSession();
       } catch (error) {
-        if (!torn) {
-          ingress.markStale(
-            domain,
-            `${reason}:reconcile_failed`,
-            checkpointCursor,
-            false,
-          );
-          if (domain === 'moments') momentsProjection.markUnavailable(readableError(error));
-          if (domain === 'profile') profileProjection.markUnavailable(readableError(error));
-          dependencies.reportError(`reconcile:${domain}:${reason}`, error);
-        }
+        dependencies.reportError(`session-revalidate:${reason}`, error);
         return false;
       }
-    }));
-    if (!torn && messagingReady && results.every(Boolean)) {
-      ingress.reopenAdmission();
     }
-    if (!torn) recovery.reportIngressState(ingress.state());
+    if (!isCurrentAdmission(state.writeAdmission)) return false;
+    try {
+      return reason === 'periodic' && state.writeAdmission.open
+        ? await dependencies.wakeMessaging({ onlyIfFailed: true })
+        : await dependencies.wakeMessaging();
+    } catch (error) {
+      dependencies.reportError(`reconcile:messaging:${reason}`, error);
+      return false;
+    }
   }
 
   async function reconcileDomain(domain: ProjectionDomain): Promise<boolean> {
@@ -296,7 +332,6 @@ export function createSocialProjectionRuntime(
         if (!reconciled) {
           throw new Error(momentsFeed.state().errorMessage || 'mobile.moments.unavailable');
         }
-        momentsProjection.markAvailable();
         return true;
       }
       case 'notification':
@@ -335,7 +370,7 @@ export function createSocialProjectionRuntime(
             postId: event.postId,
           }]);
         }
-        await scheduleReconcile(['moments'], event.kind, event.cursor);
+        await requestReconcile(['moments'], event.kind, event.cursor).projections;
         return;
       case 'notification':
         await socialStore.refreshNotifications();
@@ -351,10 +386,7 @@ export function createSocialProjectionRuntime(
       case 'control':
         if (event.kind === 'session-revalidate') {
           await dependencies.revalidateSession();
-        } else if (
-          event.kind === 'messaging-wake'
-          || event.kind === 'resync-required'
-        ) {
+        } else if (event.kind === 'messaging-wake') {
           await dependencies.wakeMessaging();
         }
     }
@@ -409,7 +441,7 @@ export function createSocialProjectionRuntime(
           peerPtid
             ? socialStore.loadFriendshipStatus(peerPtid)
             : Promise.resolve(),
-          scheduleReconcile(['moments'], graphKind, event.cursor),
+          requestReconcile(['moments'], graphKind, event.cursor).projections,
         ]);
         await dependencies.wakeMessaging();
         return;
@@ -504,7 +536,10 @@ export function createSocialProjectionRuntime(
       );
       activeRuntime = publicRuntime;
       moments.activate();
-      await scheduleReconcile(BOOTSTRAP_DOMAINS, 'bootstrap', '');
+      for (const domain of PROJECTION_DOMAINS) {
+        ingress.markStale(domain, 'bootstrap', '', false);
+      }
+      void requestReconcile(PROJECTION_DOMAINS, 'bootstrap', '');
     },
     async requestCurrentUserProfile(force = false): Promise<void> {
       await getSocialStore().loadCurrentUserProfile(force);
@@ -528,24 +563,25 @@ export function createSocialProjectionRuntime(
     async suspend(): Promise<void> {
       ingress.suspend();
       await ingress.drain();
-      await reconcileTail;
     },
     async resume(): Promise<void> {
       ingress.resume();
-      await reconcileTail;
-      recovery.reportIngressState(ingress.state());
+      await sharedReconcileTail;
+    },
+    async refresh(reason): Promise<void> {
+      await requestReconcile(PROJECTION_DOMAINS, reason, ingress.state().streamCursor).shared;
     },
     async reconcile(
       reason: string,
       domains: readonly ProjectionDomain[] = PROJECTION_DOMAINS,
     ): Promise<void> {
-      await scheduleReconcile(domains, reason, ingress.state().streamCursor);
+      await requestReconcile(domains, reason, ingress.state().streamCursor).projections;
     },
     ingestRealtimeEvent,
     dispatchExternalEvent,
     async drain(): Promise<void> {
       await ingress.drain();
-      await reconcileTail;
+      await drainRepairs();
       await getSocialStore().drainProfileCacheWrites();
     },
     async teardown(): Promise<void> {
@@ -553,7 +589,7 @@ export function createSocialProjectionRuntime(
       torn = true;
       ingress.teardown();
       await ingress.drain();
-      await reconcileTail;
+      await drainRepairs();
       await getSocialStore().drainProfileCacheWrites();
       moments.teardown();
       notificationPreferenceProjection.teardown();
@@ -567,6 +603,7 @@ export function createSocialProjectionRuntime(
 
 function shouldReconcileMessaging(reason: string): boolean {
   return reason === 'control_event_lost'
+    || reason === 'control_event_handler_failed'
     || reason === 'cursor-repair'
     || reason === 'explicit-request'
     || reason === 'host-wakeup'

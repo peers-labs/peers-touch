@@ -4,10 +4,12 @@ import (
 	"context"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"strings"
 	"unicode/utf8"
 
 	"github.com/peers-labs/peers-touch/station/app/subserver/agent/domain"
+	"github.com/peers-labs/peers-touch/station/app/subserver/agent/errcode"
 	"github.com/peers-labs/peers-touch/station/app/subserver/agent/model"
 	"gorm.io/gorm"
 )
@@ -40,6 +42,37 @@ type memoryManagementInput struct {
 	PageSize      int     `json:"page_size"`
 }
 
+// resolveMemoryReadAgentID honors the model-supplied agent id. In a delegated
+// sub-agent context the model can hallucinate the product name ("peer") instead
+// of the owned agent PTID. When the supplied id does not resolve to an agent
+// and the invocation metadata carries a verified owned AgentID, retarget the
+// read to that id. Any ownership/security failure is returned unchanged; the
+// fallback never bypasses the cross-actor isolation contract.
+func resolveMemoryReadAgentID(
+	ctx context.Context,
+	tx *gorm.DB,
+	meta *domain.ToolCallMeta,
+	requested string,
+) (string, error) {
+	requested = strings.TrimSpace(requested)
+	_, err := getOwnedAgentWithDB(ctx, tx, meta.ActorID, requested)
+	if err == nil {
+		return requested, nil
+	}
+	var bizErr *errcode.BizError
+	if !errors.As(err, &bizErr) || bizErr.Code != errcode.AgentNotFound {
+		return "", err
+	}
+	fallback := strings.TrimSpace(meta.AgentID)
+	if !boundedCapabilityIdentity(fallback) {
+		return "", err
+	}
+	if _, fallbackErr := getOwnedAgentWithDB(ctx, tx, meta.ActorID, fallback); fallbackErr != nil {
+		return "", err
+	}
+	return fallback, nil
+}
+
 func (s *MemoryService) executeMemoryManagementTool(
 	ctx context.Context, meta *domain.ToolCallMeta, name string, raw json.RawMessage,
 ) (*domain.ToolResult, error) {
@@ -57,9 +90,11 @@ func (s *MemoryService) executeMemoryManagementTool(
 	if name == "memory_list" || name == "memory_get" {
 		var result *domain.ToolResult
 		err = db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-			if _, err := getOwnedAgentWithDB(ctx, tx, meta.ActorID, input.AgentID); err != nil {
-				return err
+			effectiveAgentID, resolveErr := resolveMemoryReadAgentID(ctx, tx, meta, input.AgentID)
+			if resolveErr != nil {
+				return resolveErr
 			}
+			input.AgentID = effectiveAgentID
 			if input.ExpectedState != "" || input.Content != nil || input.Frozen != nil {
 				return capabilityInvalid("Memory inventory and read do not accept mutation fields")
 			}

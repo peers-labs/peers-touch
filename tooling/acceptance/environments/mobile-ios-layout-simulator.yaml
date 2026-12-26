@@ -11,8 +11,7 @@
   },
   "selectors": {
     "ios": {
-      "selection_policy": "Explicit Profile/name references; device_name is a layout hint, never a machine allocation key",
-      "runtime": "iOS 26.5"
+      "selection_policy": "Explicit Profile/name reference to an eligible iOS Simulator; the Gate does not pin an OS version or device model"
     }
   },
   "services": {},
@@ -24,7 +23,6 @@
       "platform": "ios",
       "role": "current-layout",
       "runtime": "tauri-ios-simulator",
-      "device_name": "iPhone 17",
       "viewport_role": "current",
       "port_roles": [
         "wda-local",
@@ -44,7 +42,7 @@
   },
   "proof_scope": {
     "proves": [
-      "iPhone 17 Simulator launch-surface layout",
+      "launch-surface layout on the selected iOS Simulator",
       "portrait and landscape bounds",
       "keyboard avoidance",
       "English and Chinese localization",
@@ -54,7 +52,7 @@
     "does_not_prove": [
       "authenticated Shell surfaces",
       "Android",
-      "older iPhone generations and alternate viewport sizes",
+      "iOS versions and simulator viewport sizes not exercised by this run",
       "physical display behavior",
       "VoiceOver or TalkBack",
       "physical-device performance"

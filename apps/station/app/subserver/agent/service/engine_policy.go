@@ -144,10 +144,7 @@ func stringSet(values ...string) map[string]struct{} {
 }
 
 func (matrix enginePolicyAuthorityMatrix) canonicalRole(raw string) string {
-	if role, err := normalizeAtelierAgentRole(raw); err == nil && strings.TrimSpace(role) != "" {
-		return role
-	}
-	return strings.ReplaceAll(strings.ToLower(strings.TrimSpace(raw)), "-", "_")
+	return canonicalCollaborationRole(raw)
 }
 
 func (matrix enginePolicyAuthorityMatrix) hasRole(set map[string]struct{}, role string) bool {

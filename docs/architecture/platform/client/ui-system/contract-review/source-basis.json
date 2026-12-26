@@ -34,7 +34,7 @@
       "commit": "879e4d51133b7372272b2cba0037f04d63e73913",
       "path": "docs/client/common/ui-identity/README.md",
       "snapshotRef": "sources/identity.md",
-      "digest": "sha256:d3314670c5bfa6dd55e83b4de4efb36107a126a9d0437c34fd148482ca604082",
+      "digest": "sha256:8a9af72e03ebf0de0a4454cade308097f2ce96afdf6ba07cc8ad04061c8550e0",
       "lines": 181
     },
     {
@@ -205,7 +205,7 @@
       "commit": "879e4d51133b7372272b2cba0037f04d63e73913",
       "path": "tooling/skills/pt-prototype-design/SKILL.md",
       "snapshotRef": "sources/prototype.md",
-      "digest": "sha256:c6b7cb9dadc8e2dc23e6f562ffce729c237d679c401e5cc89a836763fd4d8da4",
+      "digest": "sha256:a3a6c486403cf033c5ecf4ad51d5b11d6605aa7e08b5da72fdbd51a6d2248c67",
       "lines": 459
     },
     {

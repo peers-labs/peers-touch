@@ -1,4 +1,4 @@
--- Station-owned project acceptance query indexes for Atelier projection.
+-- Station-owned project acceptance query indexes for collaboration checkpoint projection.
 CREATE TABLE IF NOT EXISTS agent_project_blockers (
     blocker_id VARCHAR(64) PRIMARY KEY,
     task_id VARCHAR(36) NOT NULL,

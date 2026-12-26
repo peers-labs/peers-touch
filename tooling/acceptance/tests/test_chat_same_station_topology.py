@@ -1,20 +1,22 @@
 from __future__ import annotations
 
 import copy
+import json
+import os
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
 from tooling.acceptance.core import BlockedError, EnvironmentContract
-from tooling.acceptance.core._paths import ENVIRONMENTS_DIR
+from tooling.acceptance.core._paths import ENVIRONMENTS_DIR, REPO_ROOT
+from tooling.acceptance.gates.chat.lifecycle_mixed_client_same_station import (
+    ENTRY_ASSERTIONS, GATE_ID, REQUIRED_ASSERTIONS,
+)
 from tooling.acceptance.provisioners import get_provisioner
 from tooling.acceptance.provisioners.mobile_simulator import (
     MobileSimulatorProvisioner,
     SelectedMobileSimulatorProvisioner,
 )
-
-
-GATE_ID = "chat-lifecycle-mixed-client-same-station-e2e"
 
 
 class ChatSameStationTopologyTest(unittest.TestCase):
@@ -30,7 +32,7 @@ class ChatSameStationTopologyTest(unittest.TestCase):
         with patch(
             "tooling.acceptance.core.provisioner.EnvironmentProvisioner.prepare_fixture_authority",
             return_value={},
-        ):
+        ), patch.object(provisioner, "_git_workspace_digest", return_value="clean"):
             provisioner.prepare_fixture_authority(budget_seconds=1)
         self.assertEqual(set(provisioner.contract.services), {"station-primary"})
         self.assertEqual(
@@ -62,6 +64,38 @@ class ChatSameStationTopologyTest(unittest.TestCase):
         finally:
             provisioner.cleanup()
 
+    def test_feature_units_match_runtime_topology_and_assertions(self):
+        feature = json.loads((
+            REPO_ROOT / "tooling/acceptance/features/chat-mixed-client-same-station.yaml"
+        ).read_text(encoding="utf-8"))
+        assertions_by_case = {"entry": ENTRY_ASSERTIONS, "messaging": REQUIRED_ASSERTIONS}
+        for case in feature["execution"]["cases"]:
+            self.assertEqual(
+                {assertion.rsplit(":", 1)[-1] for assertion in case["assertions"]},
+                assertions_by_case[case["id"]],
+            )
+            for variant in case["variants"]:
+                with self.subTest(case=case["id"], variant=variant["id"]):
+                    provisioner = self.provisioner()
+                    unit = {"producerGate": case["producerGate"], **variant}
+                    with patch.dict(os.environ, {"PT_ACCEPTANCE_REQUIREMENT_UNIT": json.dumps(unit)}):
+                        provisioner._select_same_station_topology(case["producerGate"])
+                    self.assertEqual(
+                        {client.id: client.actor for client in provisioner.contract.clients},
+                        {"desktop-alice": "alice", "sim-ios-peer": "bob"},
+                    )
+
+    def test_dirty_source_blocks_before_fixture_authority(self):
+        provisioner = self.provisioner()
+        provisioner.bind_evidence_run(SimpleNamespace(gate_id=GATE_ID))
+        with (
+            patch.object(provisioner, "_git_workspace_digest", return_value="dirty"),
+            patch("tooling.acceptance.core.provisioner.EnvironmentProvisioner.prepare_fixture_authority") as authority,
+            self.assertRaisesRegex(BlockedError, "requires a clean orchestrator source"),
+        ):
+            provisioner.prepare_fixture_authority(budget_seconds=1)
+        authority.assert_not_called()
+
     def test_other_gate_keeps_existing_resource_topology(self):
         provisioner = self.provisioner()
         provisioner.bind_evidence_run(SimpleNamespace(
@@ -86,7 +120,7 @@ class ChatSameStationTopologyTest(unittest.TestCase):
         with patch(
             "tooling.acceptance.core.provisioner.EnvironmentProvisioner.prepare_fixture_authority",
             return_value={},
-        ):
+        ), patch.object(provisioner, "_git_workspace_digest", return_value="clean"):
             provisioner.prepare_fixture_authority(budget_seconds=1)
         self.assertEqual(set(provisioner.contract.services), {"station-secondary"})
         self.assertEqual(provisioner.required_mobile_client_count, 1)

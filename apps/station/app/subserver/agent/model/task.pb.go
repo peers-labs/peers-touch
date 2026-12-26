@@ -90,21 +90,25 @@ func (x *AgentSubtask) GetCompletedAt() int64 {
 }
 
 type AgentTask struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	Title         string                 `protobuf:"bytes,2,opt,name=title,proto3" json:"title,omitempty"`
-	Description   string                 `protobuf:"bytes,3,opt,name=description,proto3" json:"description,omitempty"`
-	AgentId       string                 `protobuf:"bytes,4,opt,name=agent_id,json=agentId,proto3" json:"agent_id,omitempty"`
-	Status        string                 `protobuf:"bytes,5,opt,name=status,proto3" json:"status,omitempty"`      // "pending" | "running" | "paused" | "completed" | "failed" | "cancelled"
-	Priority      string                 `protobuf:"bytes,6,opt,name=priority,proto3" json:"priority,omitempty"`  // "low" | "medium" | "high"
-	Progress      int32                  `protobuf:"varint,7,opt,name=progress,proto3" json:"progress,omitempty"` // 0-100
-	Subtasks      []*AgentSubtask        `protobuf:"bytes,8,rep,name=subtasks,proto3" json:"subtasks,omitempty"`
-	TopicKey      string                 `protobuf:"bytes,9,opt,name=topic_key,json=topicKey,proto3" json:"topic_key,omitempty"`
-	CreatedAt     int64                  `protobuf:"varint,10,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
-	UpdatedAt     int64                  `protobuf:"varint,11,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
-	CompletedAt   int64                  `protobuf:"varint,12,opt,name=completed_at,json=completedAt,proto3" json:"completed_at,omitempty"`
-	Result        string                 `protobuf:"bytes,13,opt,name=result,proto3" json:"result,omitempty"`
-	Error         string                 `protobuf:"bytes,14,opt,name=error,proto3" json:"error,omitempty"`
+	state       protoimpl.MessageState `protogen:"open.v1"`
+	Id          string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Title       string                 `protobuf:"bytes,2,opt,name=title,proto3" json:"title,omitempty"`
+	Description string                 `protobuf:"bytes,3,opt,name=description,proto3" json:"description,omitempty"`
+	AgentId     string                 `protobuf:"bytes,4,opt,name=agent_id,json=agentId,proto3" json:"agent_id,omitempty"`
+	Status      string                 `protobuf:"bytes,5,opt,name=status,proto3" json:"status,omitempty"`      // "pending" | "running" | "paused" | "completed" | "failed" | "cancelled"
+	Priority    string                 `protobuf:"bytes,6,opt,name=priority,proto3" json:"priority,omitempty"`  // "low" | "medium" | "high"
+	Progress    int32                  `protobuf:"varint,7,opt,name=progress,proto3" json:"progress,omitempty"` // 0-100
+	Subtasks    []*AgentSubtask        `protobuf:"bytes,8,rep,name=subtasks,proto3" json:"subtasks,omitempty"`
+	TopicKey    string                 `protobuf:"bytes,9,opt,name=topic_key,json=topicKey,proto3" json:"topic_key,omitempty"`
+	CreatedAt   int64                  `protobuf:"varint,10,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	UpdatedAt   int64                  `protobuf:"varint,11,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
+	CompletedAt int64                  `protobuf:"varint,12,opt,name=completed_at,json=completedAt,proto3" json:"completed_at,omitempty"`
+	Result      string                 `protobuf:"bytes,13,opt,name=result,proto3" json:"result,omitempty"`
+	Error       string                 `protobuf:"bytes,14,opt,name=error,proto3" json:"error,omitempty"`
+	// Non-zero epoch milliseconds when the task is archived (soft-hidden from
+	// the active rail). Archive is independent of execution status: archiving
+	// never changes `status`. Zero means active. Restore clears this field.
+	ArchivedAt    int64 `protobuf:"varint,15,opt,name=archived_at,json=archivedAt,proto3" json:"archived_at,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -237,6 +241,13 @@ func (x *AgentTask) GetError() string {
 	return ""
 }
 
+func (x *AgentTask) GetArchivedAt() int64 {
+	if x != nil {
+		return x.ArchivedAt
+	}
+	return 0
+}
+
 type CreateAgentTaskRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Title         string                 `protobuf:"bytes,1,opt,name=title,proto3" json:"title,omitempty"`
@@ -358,10 +369,13 @@ func (x *CreateAgentTaskResponse) GetTask() *AgentTask {
 }
 
 type ListAgentTasksRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	AgentId       string                 `protobuf:"bytes,1,opt,name=agent_id,json=agentId,proto3" json:"agent_id,omitempty"` // optional filter; empty = all owned tasks
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state   protoimpl.MessageState `protogen:"open.v1"`
+	AgentId string                 `protobuf:"bytes,1,opt,name=agent_id,json=agentId,proto3" json:"agent_id,omitempty"` // optional filter; empty = all owned tasks
+	// When false (default), archived tasks are excluded from the active rail.
+	// The archive manager sets this true to list restorable tasks.
+	IncludeArchived bool `protobuf:"varint,2,opt,name=include_archived,json=includeArchived,proto3" json:"include_archived,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *ListAgentTasksRequest) Reset() {
@@ -399,6 +413,13 @@ func (x *ListAgentTasksRequest) GetAgentId() string {
 		return x.AgentId
 	}
 	return ""
+}
+
+func (x *ListAgentTasksRequest) GetIncludeArchived() bool {
+	if x != nil {
+		return x.IncludeArchived
+	}
+	return false
 }
 
 type ListAgentTasksResponse struct {
@@ -445,6 +466,182 @@ func (x *ListAgentTasksResponse) GetTasks() []*AgentTask {
 	return nil
 }
 
+type ArchiveAgentTaskRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ArchiveAgentTaskRequest) Reset() {
+	*x = ArchiveAgentTaskRequest{}
+	mi := &file_domain_agent_task_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ArchiveAgentTaskRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ArchiveAgentTaskRequest) ProtoMessage() {}
+
+func (x *ArchiveAgentTaskRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_domain_agent_task_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ArchiveAgentTaskRequest.ProtoReflect.Descriptor instead.
+func (*ArchiveAgentTaskRequest) Descriptor() ([]byte, []int) {
+	return file_domain_agent_task_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *ArchiveAgentTaskRequest) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+type ArchiveAgentTaskResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Task          *AgentTask             `protobuf:"bytes,1,opt,name=task,proto3" json:"task,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ArchiveAgentTaskResponse) Reset() {
+	*x = ArchiveAgentTaskResponse{}
+	mi := &file_domain_agent_task_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ArchiveAgentTaskResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ArchiveAgentTaskResponse) ProtoMessage() {}
+
+func (x *ArchiveAgentTaskResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_domain_agent_task_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ArchiveAgentTaskResponse.ProtoReflect.Descriptor instead.
+func (*ArchiveAgentTaskResponse) Descriptor() ([]byte, []int) {
+	return file_domain_agent_task_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *ArchiveAgentTaskResponse) GetTask() *AgentTask {
+	if x != nil {
+		return x.Task
+	}
+	return nil
+}
+
+type RestoreAgentTaskRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RestoreAgentTaskRequest) Reset() {
+	*x = RestoreAgentTaskRequest{}
+	mi := &file_domain_agent_task_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RestoreAgentTaskRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RestoreAgentTaskRequest) ProtoMessage() {}
+
+func (x *RestoreAgentTaskRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_domain_agent_task_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RestoreAgentTaskRequest.ProtoReflect.Descriptor instead.
+func (*RestoreAgentTaskRequest) Descriptor() ([]byte, []int) {
+	return file_domain_agent_task_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *RestoreAgentTaskRequest) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+type RestoreAgentTaskResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Task          *AgentTask             `protobuf:"bytes,1,opt,name=task,proto3" json:"task,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RestoreAgentTaskResponse) Reset() {
+	*x = RestoreAgentTaskResponse{}
+	mi := &file_domain_agent_task_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RestoreAgentTaskResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RestoreAgentTaskResponse) ProtoMessage() {}
+
+func (x *RestoreAgentTaskResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_domain_agent_task_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RestoreAgentTaskResponse.ProtoReflect.Descriptor instead.
+func (*RestoreAgentTaskResponse) Descriptor() ([]byte, []int) {
+	return file_domain_agent_task_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *RestoreAgentTaskResponse) GetTask() *AgentTask {
+	if x != nil {
+		return x.Task
+	}
+	return nil
+}
+
 type UpdateAgentTaskStatusRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
@@ -457,7 +654,7 @@ type UpdateAgentTaskStatusRequest struct {
 
 func (x *UpdateAgentTaskStatusRequest) Reset() {
 	*x = UpdateAgentTaskStatusRequest{}
-	mi := &file_domain_agent_task_proto_msgTypes[6]
+	mi := &file_domain_agent_task_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -469,7 +666,7 @@ func (x *UpdateAgentTaskStatusRequest) String() string {
 func (*UpdateAgentTaskStatusRequest) ProtoMessage() {}
 
 func (x *UpdateAgentTaskStatusRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_task_proto_msgTypes[6]
+	mi := &file_domain_agent_task_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -482,7 +679,7 @@ func (x *UpdateAgentTaskStatusRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateAgentTaskStatusRequest.ProtoReflect.Descriptor instead.
 func (*UpdateAgentTaskStatusRequest) Descriptor() ([]byte, []int) {
-	return file_domain_agent_task_proto_rawDescGZIP(), []int{6}
+	return file_domain_agent_task_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *UpdateAgentTaskStatusRequest) GetId() string {
@@ -522,7 +719,7 @@ type UpdateAgentTaskStatusResponse struct {
 
 func (x *UpdateAgentTaskStatusResponse) Reset() {
 	*x = UpdateAgentTaskStatusResponse{}
-	mi := &file_domain_agent_task_proto_msgTypes[7]
+	mi := &file_domain_agent_task_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -534,7 +731,7 @@ func (x *UpdateAgentTaskStatusResponse) String() string {
 func (*UpdateAgentTaskStatusResponse) ProtoMessage() {}
 
 func (x *UpdateAgentTaskStatusResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_task_proto_msgTypes[7]
+	mi := &file_domain_agent_task_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -547,7 +744,7 @@ func (x *UpdateAgentTaskStatusResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateAgentTaskStatusResponse.ProtoReflect.Descriptor instead.
 func (*UpdateAgentTaskStatusResponse) Descriptor() ([]byte, []int) {
-	return file_domain_agent_task_proto_rawDescGZIP(), []int{7}
+	return file_domain_agent_task_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *UpdateAgentTaskStatusResponse) GetTask() *AgentTask {
@@ -566,7 +763,7 @@ type DeleteAgentTaskRequest struct {
 
 func (x *DeleteAgentTaskRequest) Reset() {
 	*x = DeleteAgentTaskRequest{}
-	mi := &file_domain_agent_task_proto_msgTypes[8]
+	mi := &file_domain_agent_task_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -578,7 +775,7 @@ func (x *DeleteAgentTaskRequest) String() string {
 func (*DeleteAgentTaskRequest) ProtoMessage() {}
 
 func (x *DeleteAgentTaskRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_task_proto_msgTypes[8]
+	mi := &file_domain_agent_task_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -591,7 +788,7 @@ func (x *DeleteAgentTaskRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteAgentTaskRequest.ProtoReflect.Descriptor instead.
 func (*DeleteAgentTaskRequest) Descriptor() ([]byte, []int) {
-	return file_domain_agent_task_proto_rawDescGZIP(), []int{8}
+	return file_domain_agent_task_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *DeleteAgentTaskRequest) GetId() string {
@@ -610,7 +807,7 @@ type DeleteAgentTaskResponse struct {
 
 func (x *DeleteAgentTaskResponse) Reset() {
 	*x = DeleteAgentTaskResponse{}
-	mi := &file_domain_agent_task_proto_msgTypes[9]
+	mi := &file_domain_agent_task_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -622,7 +819,7 @@ func (x *DeleteAgentTaskResponse) String() string {
 func (*DeleteAgentTaskResponse) ProtoMessage() {}
 
 func (x *DeleteAgentTaskResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_task_proto_msgTypes[9]
+	mi := &file_domain_agent_task_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -635,7 +832,7 @@ func (x *DeleteAgentTaskResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteAgentTaskResponse.ProtoReflect.Descriptor instead.
 func (*DeleteAgentTaskResponse) Descriptor() ([]byte, []int) {
-	return file_domain_agent_task_proto_rawDescGZIP(), []int{9}
+	return file_domain_agent_task_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *DeleteAgentTaskResponse) GetOk() bool {
@@ -655,7 +852,7 @@ type AddAgentSubtaskRequest struct {
 
 func (x *AddAgentSubtaskRequest) Reset() {
 	*x = AddAgentSubtaskRequest{}
-	mi := &file_domain_agent_task_proto_msgTypes[10]
+	mi := &file_domain_agent_task_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -667,7 +864,7 @@ func (x *AddAgentSubtaskRequest) String() string {
 func (*AddAgentSubtaskRequest) ProtoMessage() {}
 
 func (x *AddAgentSubtaskRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_task_proto_msgTypes[10]
+	mi := &file_domain_agent_task_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -680,7 +877,7 @@ func (x *AddAgentSubtaskRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AddAgentSubtaskRequest.ProtoReflect.Descriptor instead.
 func (*AddAgentSubtaskRequest) Descriptor() ([]byte, []int) {
-	return file_domain_agent_task_proto_rawDescGZIP(), []int{10}
+	return file_domain_agent_task_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *AddAgentSubtaskRequest) GetTaskId() string {
@@ -706,7 +903,7 @@ type AddAgentSubtaskResponse struct {
 
 func (x *AddAgentSubtaskResponse) Reset() {
 	*x = AddAgentSubtaskResponse{}
-	mi := &file_domain_agent_task_proto_msgTypes[11]
+	mi := &file_domain_agent_task_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -718,7 +915,7 @@ func (x *AddAgentSubtaskResponse) String() string {
 func (*AddAgentSubtaskResponse) ProtoMessage() {}
 
 func (x *AddAgentSubtaskResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_task_proto_msgTypes[11]
+	mi := &file_domain_agent_task_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -731,7 +928,7 @@ func (x *AddAgentSubtaskResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AddAgentSubtaskResponse.ProtoReflect.Descriptor instead.
 func (*AddAgentSubtaskResponse) Descriptor() ([]byte, []int) {
-	return file_domain_agent_task_proto_rawDescGZIP(), []int{11}
+	return file_domain_agent_task_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *AddAgentSubtaskResponse) GetTask() *AgentTask {
@@ -751,7 +948,7 @@ type CompleteAgentSubtaskRequest struct {
 
 func (x *CompleteAgentSubtaskRequest) Reset() {
 	*x = CompleteAgentSubtaskRequest{}
-	mi := &file_domain_agent_task_proto_msgTypes[12]
+	mi := &file_domain_agent_task_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -763,7 +960,7 @@ func (x *CompleteAgentSubtaskRequest) String() string {
 func (*CompleteAgentSubtaskRequest) ProtoMessage() {}
 
 func (x *CompleteAgentSubtaskRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_task_proto_msgTypes[12]
+	mi := &file_domain_agent_task_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -776,7 +973,7 @@ func (x *CompleteAgentSubtaskRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CompleteAgentSubtaskRequest.ProtoReflect.Descriptor instead.
 func (*CompleteAgentSubtaskRequest) Descriptor() ([]byte, []int) {
-	return file_domain_agent_task_proto_rawDescGZIP(), []int{12}
+	return file_domain_agent_task_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *CompleteAgentSubtaskRequest) GetTaskId() string {
@@ -802,7 +999,7 @@ type CompleteAgentSubtaskResponse struct {
 
 func (x *CompleteAgentSubtaskResponse) Reset() {
 	*x = CompleteAgentSubtaskResponse{}
-	mi := &file_domain_agent_task_proto_msgTypes[13]
+	mi := &file_domain_agent_task_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -814,7 +1011,7 @@ func (x *CompleteAgentSubtaskResponse) String() string {
 func (*CompleteAgentSubtaskResponse) ProtoMessage() {}
 
 func (x *CompleteAgentSubtaskResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_domain_agent_task_proto_msgTypes[13]
+	mi := &file_domain_agent_task_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -827,7 +1024,7 @@ func (x *CompleteAgentSubtaskResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CompleteAgentSubtaskResponse.ProtoReflect.Descriptor instead.
 func (*CompleteAgentSubtaskResponse) Descriptor() ([]byte, []int) {
-	return file_domain_agent_task_proto_rawDescGZIP(), []int{13}
+	return file_domain_agent_task_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *CompleteAgentSubtaskResponse) GetTask() *AgentTask {
@@ -846,7 +1043,7 @@ const file_domain_agent_task_proto_rawDesc = "" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x14\n" +
 	"\x05title\x18\x02 \x01(\tR\x05title\x12\x16\n" +
 	"\x06status\x18\x03 \x01(\tR\x06status\x12!\n" +
-	"\fcompleted_at\x18\x04 \x01(\x03R\vcompletedAt\"\xa2\x03\n" +
+	"\fcompleted_at\x18\x04 \x01(\x03R\vcompletedAt\"\xc3\x03\n" +
 	"\tAgentTask\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x14\n" +
 	"\x05title\x18\x02 \x01(\tR\x05title\x12 \n" +
@@ -864,7 +1061,9 @@ const file_domain_agent_task_proto_rawDesc = "" +
 	"updated_at\x18\v \x01(\x03R\tupdatedAt\x12!\n" +
 	"\fcompleted_at\x18\f \x01(\x03R\vcompletedAt\x12\x16\n" +
 	"\x06result\x18\r \x01(\tR\x06result\x12\x14\n" +
-	"\x05error\x18\x0e \x01(\tR\x05error\"\xa4\x01\n" +
+	"\x05error\x18\x0e \x01(\tR\x05error\x12\x1f\n" +
+	"\varchived_at\x18\x0f \x01(\x03R\n" +
+	"archivedAt\"\xa4\x01\n" +
 	"\x16CreateAgentTaskRequest\x12\x14\n" +
 	"\x05title\x18\x01 \x01(\tR\x05title\x12 \n" +
 	"\vdescription\x18\x02 \x01(\tR\vdescription\x12\x19\n" +
@@ -872,11 +1071,20 @@ const file_domain_agent_task_proto_rawDesc = "" +
 	"\bpriority\x18\x04 \x01(\tR\bpriority\x12\x1b\n" +
 	"\ttopic_key\x18\x05 \x01(\tR\btopicKey\"F\n" +
 	"\x17CreateAgentTaskResponse\x12+\n" +
-	"\x04task\x18\x01 \x01(\v2\x17.domain.agent.AgentTaskR\x04task\"2\n" +
+	"\x04task\x18\x01 \x01(\v2\x17.domain.agent.AgentTaskR\x04task\"]\n" +
 	"\x15ListAgentTasksRequest\x12\x19\n" +
-	"\bagent_id\x18\x01 \x01(\tR\aagentId\"G\n" +
+	"\bagent_id\x18\x01 \x01(\tR\aagentId\x12)\n" +
+	"\x10include_archived\x18\x02 \x01(\bR\x0fincludeArchived\"G\n" +
 	"\x16ListAgentTasksResponse\x12-\n" +
-	"\x05tasks\x18\x01 \x03(\v2\x17.domain.agent.AgentTaskR\x05tasks\"t\n" +
+	"\x05tasks\x18\x01 \x03(\v2\x17.domain.agent.AgentTaskR\x05tasks\")\n" +
+	"\x17ArchiveAgentTaskRequest\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\"G\n" +
+	"\x18ArchiveAgentTaskResponse\x12+\n" +
+	"\x04task\x18\x01 \x01(\v2\x17.domain.agent.AgentTaskR\x04task\")\n" +
+	"\x17RestoreAgentTaskRequest\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\"G\n" +
+	"\x18RestoreAgentTaskResponse\x12+\n" +
+	"\x04task\x18\x01 \x01(\v2\x17.domain.agent.AgentTaskR\x04task\"t\n" +
 	"\x1cUpdateAgentTaskStatusRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x16\n" +
 	"\x06status\x18\x02 \x01(\tR\x06status\x12\x16\n" +
@@ -912,7 +1120,7 @@ func file_domain_agent_task_proto_rawDescGZIP() []byte {
 	return file_domain_agent_task_proto_rawDescData
 }
 
-var file_domain_agent_task_proto_msgTypes = make([]protoimpl.MessageInfo, 14)
+var file_domain_agent_task_proto_msgTypes = make([]protoimpl.MessageInfo, 18)
 var file_domain_agent_task_proto_goTypes = []any{
 	(*AgentSubtask)(nil),                  // 0: domain.agent.AgentSubtask
 	(*AgentTask)(nil),                     // 1: domain.agent.AgentTask
@@ -920,27 +1128,33 @@ var file_domain_agent_task_proto_goTypes = []any{
 	(*CreateAgentTaskResponse)(nil),       // 3: domain.agent.CreateAgentTaskResponse
 	(*ListAgentTasksRequest)(nil),         // 4: domain.agent.ListAgentTasksRequest
 	(*ListAgentTasksResponse)(nil),        // 5: domain.agent.ListAgentTasksResponse
-	(*UpdateAgentTaskStatusRequest)(nil),  // 6: domain.agent.UpdateAgentTaskStatusRequest
-	(*UpdateAgentTaskStatusResponse)(nil), // 7: domain.agent.UpdateAgentTaskStatusResponse
-	(*DeleteAgentTaskRequest)(nil),        // 8: domain.agent.DeleteAgentTaskRequest
-	(*DeleteAgentTaskResponse)(nil),       // 9: domain.agent.DeleteAgentTaskResponse
-	(*AddAgentSubtaskRequest)(nil),        // 10: domain.agent.AddAgentSubtaskRequest
-	(*AddAgentSubtaskResponse)(nil),       // 11: domain.agent.AddAgentSubtaskResponse
-	(*CompleteAgentSubtaskRequest)(nil),   // 12: domain.agent.CompleteAgentSubtaskRequest
-	(*CompleteAgentSubtaskResponse)(nil),  // 13: domain.agent.CompleteAgentSubtaskResponse
+	(*ArchiveAgentTaskRequest)(nil),       // 6: domain.agent.ArchiveAgentTaskRequest
+	(*ArchiveAgentTaskResponse)(nil),      // 7: domain.agent.ArchiveAgentTaskResponse
+	(*RestoreAgentTaskRequest)(nil),       // 8: domain.agent.RestoreAgentTaskRequest
+	(*RestoreAgentTaskResponse)(nil),      // 9: domain.agent.RestoreAgentTaskResponse
+	(*UpdateAgentTaskStatusRequest)(nil),  // 10: domain.agent.UpdateAgentTaskStatusRequest
+	(*UpdateAgentTaskStatusResponse)(nil), // 11: domain.agent.UpdateAgentTaskStatusResponse
+	(*DeleteAgentTaskRequest)(nil),        // 12: domain.agent.DeleteAgentTaskRequest
+	(*DeleteAgentTaskResponse)(nil),       // 13: domain.agent.DeleteAgentTaskResponse
+	(*AddAgentSubtaskRequest)(nil),        // 14: domain.agent.AddAgentSubtaskRequest
+	(*AddAgentSubtaskResponse)(nil),       // 15: domain.agent.AddAgentSubtaskResponse
+	(*CompleteAgentSubtaskRequest)(nil),   // 16: domain.agent.CompleteAgentSubtaskRequest
+	(*CompleteAgentSubtaskResponse)(nil),  // 17: domain.agent.CompleteAgentSubtaskResponse
 }
 var file_domain_agent_task_proto_depIdxs = []int32{
 	0, // 0: domain.agent.AgentTask.subtasks:type_name -> domain.agent.AgentSubtask
 	1, // 1: domain.agent.CreateAgentTaskResponse.task:type_name -> domain.agent.AgentTask
 	1, // 2: domain.agent.ListAgentTasksResponse.tasks:type_name -> domain.agent.AgentTask
-	1, // 3: domain.agent.UpdateAgentTaskStatusResponse.task:type_name -> domain.agent.AgentTask
-	1, // 4: domain.agent.AddAgentSubtaskResponse.task:type_name -> domain.agent.AgentTask
-	1, // 5: domain.agent.CompleteAgentSubtaskResponse.task:type_name -> domain.agent.AgentTask
-	6, // [6:6] is the sub-list for method output_type
-	6, // [6:6] is the sub-list for method input_type
-	6, // [6:6] is the sub-list for extension type_name
-	6, // [6:6] is the sub-list for extension extendee
-	0, // [0:6] is the sub-list for field type_name
+	1, // 3: domain.agent.ArchiveAgentTaskResponse.task:type_name -> domain.agent.AgentTask
+	1, // 4: domain.agent.RestoreAgentTaskResponse.task:type_name -> domain.agent.AgentTask
+	1, // 5: domain.agent.UpdateAgentTaskStatusResponse.task:type_name -> domain.agent.AgentTask
+	1, // 6: domain.agent.AddAgentSubtaskResponse.task:type_name -> domain.agent.AgentTask
+	1, // 7: domain.agent.CompleteAgentSubtaskResponse.task:type_name -> domain.agent.AgentTask
+	8, // [8:8] is the sub-list for method output_type
+	8, // [8:8] is the sub-list for method input_type
+	8, // [8:8] is the sub-list for extension type_name
+	8, // [8:8] is the sub-list for extension extendee
+	0, // [0:8] is the sub-list for field type_name
 }
 
 func init() { file_domain_agent_task_proto_init() }
@@ -954,7 +1168,7 @@ func file_domain_agent_task_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_domain_agent_task_proto_rawDesc), len(file_domain_agent_task_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   14,
+			NumMessages:   18,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

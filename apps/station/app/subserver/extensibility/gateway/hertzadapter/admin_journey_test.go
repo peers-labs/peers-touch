@@ -22,7 +22,11 @@ func setupAdmin(t *testing.T) (*Handler, *server.Hertz, *gateway.MemoryRevocatio
 	catalog := gateway.NewMemoryCatalog()
 	adminCaps := []string{
 		"admin.overview.read", "admin.plugins.read", "admin.plugins.install",
-		"admin.plugins.uninstall", "admin.gateway.revoke",
+		"admin.plugins.uninstall", "admin.gateway.revoke", "admin.dashboard.read",
+		"admin.dashboard.actor.repair", "admin.dashboard.relay.manage",
+		"admin.dashboard.access_gate.manage", "admin.dashboard.security.manage",
+		"admin.dashboard.federation.manage", "admin.dashboard.ai.manage",
+		"admin.dashboard.oss.manage",
 	}
 	declared := map[string]bool{}
 	roles := map[string]gateway.Role{}
@@ -58,7 +62,7 @@ func setupAdmin(t *testing.T) (*Handler, *server.Hertz, *gateway.MemoryRevocatio
 
 func issueAdminToken(t *testing.T, engine *server.Hertz, role string) string {
 	t.Helper()
-	body := `{"pluginId":"peers.dashboard","pluginVersion":"0.1.0","installationId":"inst-d","scopes":["admin.overview.read","admin.plugins.read","admin.gateway.revoke"],"ttlSeconds":300}`
+	body := `{"pluginId":"peers.dashboard","pluginVersion":"0.1.0","installationId":"inst-d","scopes":["admin.overview.read","admin.plugins.read","admin.gateway.revoke","admin.dashboard.read"],"ttlSeconds":300}`
 	w := ut.PerformRequest(engine.Engine, "POST", PathIssue,
 		&ut.Body{Body: strings.NewReader(body), Len: len(body)},
 		ut.Header{Key: "Content-Type", Value: "application/json"},

@@ -9,7 +9,7 @@ interface PanelToggleDockProps {
 /**
  * Absolute-positioned single 28px rail collapse/expand tile.
  *
- * Migrated from a raw lucide <button> + antd theme token to a peers-ui
+ * Migrated from a raw lucide <button> + legacy theme token to a peers-ui
  * IconButton: the icon ids resolve to the same lucide 0.577 glyphs through
  * @peers-touch/ui-assets, and the quiet emphasis supplies the transparent
  * hover treatment without hand-rolled colors. The outer wrapper keeps the

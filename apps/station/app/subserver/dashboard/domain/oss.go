@@ -125,6 +125,11 @@ type OSSObjectAdminDetail struct {
 	UpdatedAt     time.Time  `json:"updated_at"`
 }
 
+// OSSObjectPathRequest carries the :id path parameter for object admin routes.
+type OSSObjectPathRequest struct {
+	ID string `json:"id"`
+}
+
 // OSSObjectAdminPatchRequest is the JSON body of
 // `PATCH /dashboard/api/oss/objects/:id`.
 //
@@ -142,6 +147,7 @@ type OSSObjectAdminDetail struct {
 //     regardless of ExpiresAt. Used because *time.Time has no
 //     natural "cleared" sentinel that survives JSON round-trips.
 type OSSObjectAdminPatchRequest struct {
+	ID             string     `json:"id,omitempty"`
 	Visibility     *string    `json:"visibility,omitempty"`
 	ChatSessionID  *string    `json:"chat_session_id,omitempty"`
 	ExpiresAt      *time.Time `json:"expires_at,omitempty"`

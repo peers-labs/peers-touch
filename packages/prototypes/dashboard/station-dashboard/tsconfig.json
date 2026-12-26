@@ -10,7 +10,7 @@
       "react/*": ["./node_modules/@types/react/*"],
       "react-dom": ["./node_modules/@types/react-dom"],
       "react-dom/*": ["./node_modules/@types/react-dom/*"],
-      "antd": ["./node_modules/antd"]
+      "@peers-touch/ui": ["./node_modules/@peers-touch/ui/src/index.ts"]
     },
     "skipLibCheck": true,
     "moduleResolution": "bundler",

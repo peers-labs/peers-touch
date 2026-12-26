@@ -17,37 +17,69 @@ use crate::platform::lifecycle_bridge::{
     NativeLifecycleSignal, NativeLifecycleState, ResumeReconciliationReport,
 };
 use crate::platform::media_picker::{
-    self, MediaPickInput, MediaPickProjection, StagedMomentMediaInput,
+    self, MediaPickInput, MediaPickProjection, StagedImageInput, StagedImagePreview,
+    StagedImageRuntime, StagedImageSurface, StagedMomentMediaInput,
 };
-use crate::platform::media_picker::{ProfileImageInput, ProfileImagePreview, ProfileImageRuntime};
 
 #[command]
 pub fn profile_image_preview<R: Runtime>(
-    app: AppHandle<R>, storage: State<'_, SecureStorage>, runtime: State<'_, ProfileImageRuntime>,
-    webview: tauri::Webview<R>, input: ProfileImageInput,
-) -> MobileResult<ProfileImagePreview> {
-    media_picker::preview_profile_image(&app, &storage, &runtime, webview.label(), input)
+    app: AppHandle<R>,
+    storage: State<'_, SecureStorage>,
+    runtime: State<'_, StagedImageRuntime>,
+    webview: tauri::Webview<R>,
+    input: StagedImageInput,
+) -> MobileResult<StagedImagePreview> {
+    media_picker::preview_staged_image(
+        &app, &storage, &runtime, StagedImageSurface::Profile, webview.label(), input,
+    )
 }
 
 #[command]
 pub async fn profile_image_upload<R: Runtime>(
-    app: AppHandle<R>, storage: State<'_, SecureStorage>, input: ProfileImageInput,
+    app: AppHandle<R>, storage: State<'_, SecureStorage>, input: StagedImageInput,
 ) -> MobileResult<String> {
     media_picker::upload_profile_image(&app, &storage, input).await
 }
 
 #[command]
 pub fn profile_image_discard<R: Runtime>(
-    app: AppHandle<R>, storage: State<'_, SecureStorage>, input: ProfileImageInput,
+    app: AppHandle<R>, storage: State<'_, SecureStorage>, input: StagedImageInput,
 ) -> MobileResult<()> {
     media_picker::discard_profile_image(&app, &storage, input)
 }
 
 #[command]
 pub fn profile_image_preview_release<R: Runtime>(
-    runtime: State<'_, ProfileImageRuntime>, webview: tauri::Webview<R>, access_handle: String,
+    runtime: State<'_, StagedImageRuntime>, webview: tauri::Webview<R>, access_handle: String,
 ) {
-    runtime.release(webview.label(), &access_handle);
+    runtime.release(StagedImageSurface::Profile, webview.label(), &access_handle);
+}
+
+#[command]
+pub async fn moment_media_preview<R: Runtime>(
+    app: AppHandle<R>,
+    webview: tauri::Webview<R>,
+    input: StagedImageInput,
+) -> MobileResult<StagedImagePreview> {
+    let owner = webview.label().to_owned();
+    tauri::async_runtime::spawn_blocking(move || {
+        let storage = app.state::<SecureStorage>();
+        let runtime = app.state::<StagedImageRuntime>();
+        media_picker::preview_staged_image(
+            &app, &storage, &runtime, StagedImageSurface::Moment, &owner, input,
+        )
+    })
+    .await
+    .map_err(|error| {
+        crate::error::MobileError::coded("MOBILE_MEDIA_PICKER", format!("moment preview task failed: {error}"))
+    })?
+}
+
+#[command]
+pub fn moment_media_preview_release<R: Runtime>(
+    runtime: State<'_, StagedImageRuntime>, webview: tauri::Webview<R>, access_handle: String,
+) {
+    runtime.release(StagedImageSurface::Moment, webview.label(), &access_handle);
 }
 use crate::platform::network_bridge::{
     self, NativeNetworkIngestResult, NativeNetworkPlatform, NativeNetworkSignal, NetworkState,

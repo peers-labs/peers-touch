@@ -6,7 +6,7 @@
  */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { MessagesSquare } from 'lucide-react';
-import { Empty, geometry, useDrawerAssembly, drawerPolicy, DrawerRailResizer } from '@peers-touch/ui';
+import { Empty, geometry, useDrawerAssembly, drawerPolicy, ResizeHandle } from '@peers-touch/ui';
 import { ChatRail } from './ChatRail';
 import { ConversationWorkingSet } from './conversation-working-state';
 import { ConversationView } from './ConversationView';
@@ -579,8 +579,26 @@ export function ChatFeature({ navigation, newChatSignal = 0, onUnreadTotal,
         onOpenSelf={openSelfDirect}
       />
       </div>
-      <DrawerRailResizer assembly={assembly} label={t('rail.aria')}
-        className="sk-chat-rail-resizer" lineClassName="sk-chat-rail-resizer-line" />
+      <ResizeHandle
+        controller={{
+          value: pose.visibleCatalog,
+          min: pose.catalogResizeMin,
+          max: pose.catalogResizeMax,
+          interactive: pose.catalogInteractive,
+          dragging: assembly.dragging,
+          begin: assembly.beginDrag,
+          move: assembly.moveDrag,
+          end: cancelled => { if (cancelled) assembly.cancelDrag(); else assembly.finishDrag(); },
+          commitBoundary: (next, direction) => assembly.setCatalogBoundary(next, direction),
+          reset: () => assembly.setCatalog(drawerPolicy.catalog.default),
+        }}
+        label={t('rail.aria')}
+        hitWidth={geometry.chatRail.resizeHitWidth}
+        trackValue={pose.visibleCatalog}
+        trackContainerSize={pose.width}
+        className="sk-chat-rail-resizer"
+        lineClassName="sk-chat-rail-resizer-line"
+      />
 
       <div className="sk-chat-main" data-drawer-work data-conversation-visible={showConversation}
         aria-hidden={!assembly.open}

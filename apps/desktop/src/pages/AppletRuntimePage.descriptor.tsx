@@ -12,6 +12,9 @@ export function registerAppletRuntimePage(): void {
     id: 'applet:*',
     title: 'Applet Runtime',
     match: (pageId) => pageId.startsWith('applet:') && pageId.length > 'applet:'.length,
+    // Visibility of URL-backed native surfaces is driven by the active-page
+    // lifecycle bridge (notifyActiveAppletPage -> nativeSurfaceRegistry), not by
+    // a per-page active prop or DOM intersection.
     factory: ({ pageId }) => <AppletRuntimeRoute pageId={pageId} />,
     preload: 'on-visit',
     // Kernel-single-authority (§6.1): the applet page frame stays resident; the

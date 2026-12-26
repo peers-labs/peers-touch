@@ -154,4 +154,15 @@ describe('Compact Topic menu and toolbar affordances', () => {
     expect(host.querySelector('.ptc-agent-topic-rail--embedded')).not.toBeNull();
     expect(host.querySelector('[data-action-id="agent.topic.collapse"]')).toBeNull();
   });
+
+  it('fills a flex-column body via --fill while retaining the inline collapse dock', async () => {
+    await render(rows, undefined, { collapsed: false, fullWidth: false, fill: true });
+    const rail = host.querySelector('.ptc-agent-topic-rail');
+    expect(rail?.classList.contains('ptc-agent-topic-rail--fill')).toBe(true);
+    expect(rail?.classList.contains('ptc-agent-topic-rail--embedded')).toBe(false);
+    // The fixed 238px width contract is dropped so the owner --fill width wins.
+    expect(rail?.getAttribute('style') ?? '').not.toContain('width: 238');
+    // fill is not the Drawer contract: the expanded bottom collapse dock stays mounted.
+    expect(host.querySelector('[data-action-id="agent.topic.collapse"]')).not.toBeNull();
+  });
 });

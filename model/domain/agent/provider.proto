@@ -398,6 +398,27 @@ message SetRuntimeDefaultRequest {
 }
 message SetRuntimeDefaultResponse { RuntimeDefault runtime_default = 1; }
 
+// Actor-scoped manual ordering for the unified work rail (L1 cross-device
+// sync). Both perspectives share one revision so a drag on either list is a
+// single optimistic-concurrency unit. task_keys are UnifiedWorkItem keys
+// ("task:<id>" / "topic:<id>"); agent_ids are agent ids.
+message RailOrder {
+  repeated string task_keys = 1;
+  repeated string agent_ids = 2;
+  int64 revision = 3;
+}
+
+message GetRailOrderRequest {}
+message GetRailOrderResponse { RailOrder rail_order = 1; }
+
+message SetRailOrderRequest {
+  repeated string task_keys = 1;
+  repeated string agent_ids = 2;
+  // 0 creates the first row; any other value must match the current revision.
+  int64 expected_revision = 3;
+}
+message SetRailOrderResponse { RailOrder rail_order = 1; }
+
 // ---------------------------------------------------------------------------
 // Managed external Provider plugin lifecycle (Dashboard admin control plane).
 //

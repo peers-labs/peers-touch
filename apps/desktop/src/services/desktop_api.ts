@@ -212,6 +212,11 @@ import {
   WaitCapabilityAcceptanceBarrierRequestSchema,
   WaitCapabilityAcceptanceBarrierResponseSchema,
 } from '../gen/proto/domain/agent/capability_pb';
+import {
+  ListToolGrantsResponseSchema,
+  RevokeToolGrantResponseSchema,
+} from '../gen/proto/domain/agent/agent_config_pb';
+import type { AgentToolGrantInfo } from '../gen/proto/domain/agent/agent_config_pb';
 import type {
   ReadSkillResourceRequest,
 } from '../gen/proto/domain/agent/skill_pb';
@@ -2768,6 +2773,8 @@ export interface AgentToolDecisionIntentInput {
   approved: boolean;
   idempotency_key: string;
   answer?: string;
+  /** Durable remember scope for an approval: SESSION/WORKSPACE; absent/ONCE = once. */
+  grant_scope?: string;
   recovery?: AgentToolApprovalRecoveryIntent;
 }
 
@@ -4022,7 +4029,13 @@ export interface AgentTurnQueueListOutput {
   paused: boolean;
 }
 
-export type AgentTurnQueueControlAction = 'pause' | 'resume' | 'reorder' | 'stop_all';
+export type AgentTurnQueueControlAction =
+  | 'pause'
+  | 'resume'
+  | 'reorder'
+  | 'run_now'
+  | 'stop_current'
+  | 'stop_all';
 
 export interface AgentTurnQueueControlInput {
   conversation_id: string;
@@ -4041,7 +4054,7 @@ export interface AgentTurnQueueControlOutput {
   stopped_turn_id?: string;
   stopped_turn_status?: string;
   replayed: boolean;
-  queue?: AgentTurnQueueListOutput;
+  queue?: AgentTurnQueueListOutput & { run_next_queue_entry_id?: string };
 }
 
 export interface AgentTurnQueueCancelInput {
@@ -4334,6 +4347,9 @@ export interface AgentWorkspaceChoice {
   worktreeBase: string | null;
   createdAtMs: number;
   lastUsedMs: number;
+  // Permission mode remembered for this root ("ASK" | "ACCEPT_EDITS" |
+  // "TRUSTED_WORKSPACE" | "PLAN"); empty means legacy/unset.
+  permissionMode: string;
 }
 
 export interface AgentWorkspaceState {
@@ -4342,6 +4358,8 @@ export interface AgentWorkspaceState {
   currentRoot: string | null;
   // Machine-local shell authorization: "standard" (allowlist) | "full".
   shellAccess: 'standard' | 'full';
+  // Active workspace permission mode; empty = legacy/unset.
+  permissionMode: string;
   choices: AgentWorkspaceChoice[];
 }
 
@@ -4750,6 +4768,8 @@ export interface AgentTaskCreateInput {
 
 export interface AgentTaskListInput {
   agent_id?: string;
+  /** Include soft-archived tasks (archive manager). Defaults to false. */
+  include_archived?: boolean;
 }
 
 export interface AgentTaskStatusInput {
@@ -4761,6 +4781,76 @@ export interface AgentTaskStatusInput {
 
 export interface AgentTaskDeleteInput {
   id: string;
+}
+
+/** Id-only payload for the archive / restore soft-delete transitions. */
+export interface AgentTaskArchiveInput {
+  id: string;
+}
+
+/** Cross-agent unified work rail row (D2-B feed). */
+export interface UnifiedWorkRow {
+  key: string;
+  kind: 'task' | 'topic' | string;
+  id: string;
+  agent_id: string;
+  title: string;
+  status: string;
+  tone: string;
+  rank: number;
+  updated_at: number;
+  progress?: number;
+  message_count?: number;
+  archived?: boolean;
+  workspace_id?: string;
+  /** Conversation optimistic-lock version (topics only). */
+  version?: number;
+  /** Parent conversation id for delegated sub-sessions. */
+  parent_id?: string;
+  /** Direct delegated child conversation count. */
+  child_count?: number;
+  /** Durable ExecutionStep totals for the topic's chat TaskRun. */
+  step_count?: number;
+  completed_steps?: number;
+  running_steps?: number;
+  /** Derived live execution state: idle | running | completed | failed. */
+  execution_state?: string;
+}
+
+export interface UnifiedWorkListInput {
+  include_archived?: boolean;
+  conversation_limit_per_agent?: number;
+}
+
+/**
+ * Actor-scoped cross-device manual order for the unified work rail. Mirrors
+ * the Station `RailOrder` proto (snake_case JSON via the Rust gateway).
+ */
+export interface RailOrderState {
+  task_keys: string[];
+  agent_ids: string[];
+  revision: number;
+}
+
+export interface RailOrderSetInput {
+  task_keys: string[];
+  agent_ids: string[];
+  expected_revision: number;
+}
+
+/** Defensive normalization for the Rust/Station rail-order payload. */
+export function normalizeRailOrderState(raw: unknown): RailOrderState {
+  const record = (raw ?? {}) as Record<string, unknown>;
+  const toStringList = (value: unknown): string[] =>
+    Array.isArray(value) ? value.filter((x): x is string => typeof x === 'string') : [];
+  const revision = typeof record.revision === 'number' && Number.isFinite(record.revision)
+    ? record.revision
+    : 0;
+  return {
+    task_keys: toStringList(record.task_keys),
+    agent_ids: toStringList(record.agent_ids),
+    revision,
+  };
 }
 
 export interface AgentTaskSubtaskAddInput {
@@ -4800,6 +4890,8 @@ export interface StationAgentTaskRow {
   created_at: string;
   updated_at: string;
   completed_at?: string;
+  /** RFC3339 timestamp when soft-archived; absent/empty while active. */
+  archived_at?: string;
 }
 
 export interface AgentTurnStreamPayload {
@@ -7397,6 +7489,26 @@ export const api = {
       return response.binding;
     }),
 
+  listToolGrants: (input: {
+    conversationId?: string;
+    activeOnly?: boolean;
+  } = {}): Promise<AgentToolGrantInfo[]> =>
+    invokeRustProto(
+      'agent_tool_grant_list',
+      ListToolGrantsResponseSchema,
+      {
+        conversationId: input.conversationId ?? '',
+        activeOnly: input.activeOnly ?? true,
+      },
+    ).then((response) => response.grants),
+
+  revokeToolGrant: (grantId: string) =>
+    invokeRustProto(
+      'agent_tool_grant_revoke',
+      RevokeToolGrantResponseSchema,
+      { grantId },
+    ),
+
   createKnowledgeResourceDescriptor: (
     request: CreateKnowledgeResourceDescriptorRequest,
   ) => invokeRustProtoRequest(
@@ -7607,6 +7719,14 @@ export const api = {
       { fullAccess },
     ),
 
+  // Persist the active workspace's permission mode (ASK / ACCEPT_EDITS /
+  // TRUSTED_WORKSPACE / PLAN) in workspace-choices.json.
+  agentWorkspaceSetPermissionMode: (permissionMode: string) =>
+    invokeRustData<{ permissionMode: string }, AgentWorkspaceState>(
+      'agent_workspace_set_permission_mode',
+      { permissionMode },
+    ),
+
   // Read-only browsing of the active local workspace. Unsupported for the
   // remote Station sandbox (code agent.workspaceRemoteSandbox).
   agentWorkspaceFsList: (path: string) =>
@@ -7806,10 +7926,10 @@ export const api = {
       input,
     ).then((r) => r.task),
 
-  listAgentTasksRemote: (agentId?: string) =>
+  listAgentTasksRemote: (agentId?: string, includeArchived = false) =>
     invokeRustDataFromStatus<AgentTaskListInput, { ok: boolean; tasks: StationAgentTaskRow[] | null }>(
       'agent_task_list',
-      { agent_id: agentId },
+      { agent_id: agentId, include_archived: includeArchived },
     ).then((r) => r.tasks ?? []),
 
   updateAgentTaskStatusRemote: (input: AgentTaskStatusInput) =>
@@ -7817,6 +7937,46 @@ export const api = {
       'agent_task_status',
       input,
     ).then((r) => r.task),
+
+  archiveAgentTaskRemote: (id: string) =>
+    invokeRustDataFromStatus<AgentTaskArchiveInput, { ok: boolean; task: StationAgentTaskRow }>(
+      'agent_task_archive',
+      { id },
+    ).then((r) => r.task),
+
+  restoreAgentTaskRemote: (id: string) =>
+    invokeRustDataFromStatus<AgentTaskArchiveInput, { ok: boolean; task: StationAgentTaskRow }>(
+      'agent_task_restore',
+      { id },
+    ).then((r) => r.task),
+
+  listUnifiedWorkRemote: (input: UnifiedWorkListInput = {}) =>
+    invokeRustDataFromStatus<UnifiedWorkListInput, { ok: boolean; items: UnifiedWorkRow[] | null }>(
+      'agent_unified_work_list',
+      {
+        include_archived: input.include_archived ?? false,
+        conversation_limit_per_agent: input.conversation_limit_per_agent ?? 20,
+      },
+    ).then((r) => r.items ?? []),
+
+  agentRailOrderGet: () =>
+    invokeRustDataFromStatus<void, { rail_order?: RailOrderState | null }>(
+      'agent_rail_order_get',
+    ).then((r) => normalizeRailOrderState(r.rail_order)),
+
+  agentRailOrderSet: (
+    taskKeys: string[],
+    agentIds: string[],
+    expectedRevision: number,
+  ) =>
+    invokeRustDataFromStatus<RailOrderSetInput, { rail_order?: RailOrderState | null }>(
+      'agent_rail_order_set',
+      {
+        task_keys: taskKeys,
+        agent_ids: agentIds,
+        expected_revision: expectedRevision,
+      },
+    ).then((r) => normalizeRailOrderState(r.rail_order)),
 
   deleteAgentTaskRemote: (id: string) =>
     invokeRustDataFromStatus<AgentTaskDeleteInput, { ok: boolean }>('agent_task_delete', { id }),

@@ -5,6 +5,8 @@ import type { BridgeAdapter } from './adapter.js';
 import { detectAdapter } from './detect.js';
 import { createStorageAPI } from './capabilities/storage.js';
 import { createNetworkAPI } from './capabilities/network.js';
+import { createIdentityAPI } from './capabilities/identity.js';
+import type { IdentityAPI, IdentityInfo } from './capabilities/identity.js';
 import { createConfigAPI } from './capabilities/config.js';
 import { createSystemAPI } from './capabilities/system.js';
 import { createDeviceAPI, type DeviceAPI } from './capabilities/device.js';
@@ -35,7 +37,7 @@ import {
 } from './capabilities/core.js';
 
 import type { StorageAPI } from './capabilities/storage.js';
-import type { NetworkAPI, NetworkDownloadOptions, NetworkDownloadResult, NetworkRequestOptions, NetworkResponse, NetworkUploadOptions, NetworkUploadResult } from './capabilities/network.js';
+import type { NetworkAPI, NetworkBinaryUploadOptions, NetworkBinaryUploadResult, NetworkDownloadOptions, NetworkDownloadResult, NetworkRequestOptions, NetworkResponse, NetworkUploadOptions, NetworkUploadResult } from './capabilities/network.js';
 import type { ConfigAPI } from './capabilities/config.js';
 import type { SystemAPI, SystemInfo } from './capabilities/system.js';
 
@@ -48,6 +50,7 @@ export class AppletSDK {
 
   readonly storage: StorageAPI;
   readonly network: NetworkAPI;
+  readonly identity: IdentityAPI;
   readonly config: ConfigAPI;
   readonly system: SystemAPI;
   readonly device: DeviceAPI;
@@ -71,6 +74,7 @@ export class AppletSDK {
     this.events = createEventAPI(this.adapter, subscriptions, addLocalHandler);
     this.storage = createStorageAPI(this.adapter);
     this.network = createNetworkAPI(this.adapter);
+    this.identity = createIdentityAPI(this.adapter);
     this.config = createConfigAPI(this.adapter);
     this.system = createSystemAPI(this.adapter);
     this.device = createDeviceAPI(this.adapter);
@@ -158,12 +162,13 @@ export const sdk = new AppletSDK();
 // Re-export types and constructs
 export type { BridgeAdapter } from './adapter.js';
 export type { StorageAPI } from './capabilities/storage.js';
-export type { NetworkAPI, NetworkDownloadOptions, NetworkDownloadResult, NetworkRequestOptions, NetworkResponse, NetworkUploadOptions, NetworkUploadResult } from './capabilities/network.js';
+export type { NetworkAPI, NetworkBinaryUploadOptions, NetworkBinaryUploadResult, NetworkDownloadOptions, NetworkDownloadResult, NetworkRequestOptions, NetworkResponse, NetworkUploadOptions, NetworkUploadResult } from './capabilities/network.js';
+export type { IdentityAPI, IdentityInfo } from './capabilities/identity.js';
 export type { ConfigAPI } from './capabilities/config.js';
 export type { SystemAPI, SystemInfo } from './capabilities/system.js';
 export type { DeviceAPI, SafeArea, VibrationOptions, WindowInfo } from './capabilities/device.js';
 export type { ClipboardAPI, ClipboardSetTextOptions } from './capabilities/clipboard.js';
-export type { FileAPI, FileEntry, FileInfo, FileListOptions, FileReadOptions, FileReadResult, FileWriteOptions, FileWriteResult } from './capabilities/file.js';
+export type { FileAPI, FileEntry, FileInfo, FileListOptions, FilePickFilter, FilePickOptions, FilePickResult, FileReadOptions, FileReadResult, FileWriteOptions, FileWriteResult, PickedFile } from './capabilities/file.js';
 export type {
   AgentAPI,
   AIAPI,

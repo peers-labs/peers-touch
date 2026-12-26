@@ -627,9 +627,9 @@ def machine_lease_reset_profile() -> str:
         raise RuntimeError("Chat Acceptance reset lease scope is invalid")
     require_station_reset_authority(scope)
     profile = active_profile_environment().get("PT_DEV_PROFILE", "").strip()
-    if not profile or profile.lower().endswith("stable"):
+    if not profile:
         raise RuntimeError(
-            "Chat Acceptance reset requires an Agent-resettable Profile"
+            "Chat Acceptance reset requires an active reviewed Profile"
         )
     return profile
 

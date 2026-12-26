@@ -15,7 +15,7 @@
     "product_truths": [
       "Desktop and Mobile select the exact Station, authenticate their isolated Fixture actors through native UI, and enter Chat once per Suite",
       "Desktop and Mobile exchange canonical Direct and Group messages on the same Station",
-      "The original six mixed Chat assertions remain mandatory and keep their HARNESS evidence class"
+      "All mixed Chat assertions, including Desktop draft isolation, remain mandatory and keep their HARNESS evidence class"
     ],
     "surfaces": [
       {"type": "native-desktop", "selector": "[data-social-chat-layout]"},
@@ -50,10 +50,10 @@
             "stations": ["station-primary"],
             "federations": [{"id": "chat-fixture", "members": {"station-primary": "active"}}],
             "relays": [],
-            "actors": ["alice", "charlie"],
+            "actors": ["alice", "bob"],
             "clients": [
               {"id": "desktop-alice", "kind": "desktop", "platform": "macos", "deviceKind": "native", "device": "desktop-alice", "actor": "alice", "station": "station-primary"},
-              {"id": "sim-ios-peer", "kind": "mobile", "platform": "ios", "deviceKind": "simulator", "device": "sim-ios-peer", "actor": "charlie", "station": "station-primary"}
+              {"id": "sim-ios-peer", "kind": "mobile", "platform": "ios", "deviceKind": "simulator", "device": "sim-ios-peer", "actor": "bob", "station": "station-primary"}
             ]
           }
         }]
@@ -69,7 +69,8 @@
           "tooling/acceptance/gates/chat/lifecycle_mixed_client_same_station.py#REQUIRED_ASSERTIONS:read_receipt_convergence",
           "tooling/acceptance/gates/chat/lifecycle_mixed_client_same_station.py#REQUIRED_ASSERTIONS:typing_indicator_cross_client",
           "tooling/acceptance/gates/chat/lifecycle_mixed_client_same_station.py#REQUIRED_ASSERTIONS:attachment_preview_parity",
-          "tooling/acceptance/gates/chat/lifecycle_mixed_client_same_station.py#REQUIRED_ASSERTIONS:conversation_list_sync"
+          "tooling/acceptance/gates/chat/lifecycle_mixed_client_same_station.py#REQUIRED_ASSERTIONS:conversation_list_sync",
+          "tooling/acceptance/gates/chat/lifecycle_mixed_client_same_station.py#REQUIRED_ASSERTIONS:desktop_drafts_isolated"
         ],
         "dependencies": [{"kind": "temporal", "case": "chat-mixed-client-same-station/entry"}],
         "unitVariants": ["macos-ios"],
@@ -83,10 +84,10 @@
             "stations": ["station-primary"],
             "federations": [{"id": "chat-fixture", "members": {"station-primary": "active"}}],
             "relays": [],
-            "actors": ["alice", "charlie"],
+            "actors": ["alice", "bob"],
             "clients": [
               {"id": "desktop-alice", "kind": "desktop", "platform": "macos", "deviceKind": "native", "device": "desktop-alice", "actor": "alice", "station": "station-primary"},
-              {"id": "sim-ios-peer", "kind": "mobile", "platform": "ios", "deviceKind": "simulator", "device": "sim-ios-peer", "actor": "charlie", "station": "station-primary"}
+              {"id": "sim-ios-peer", "kind": "mobile", "platform": "ios", "deviceKind": "simulator", "device": "sim-ios-peer", "actor": "bob", "station": "station-primary"}
             ]
           }
         }]

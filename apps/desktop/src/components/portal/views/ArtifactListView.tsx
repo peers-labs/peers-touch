@@ -1,6 +1,4 @@
-import { Flexbox } from 'react-layout-kit';
-import { Empty } from '@lobehub/ui';
-import { theme, Typography } from 'antd';
+import { Empty, Text, Flex} from '@peers-touch/ui';
 import { Cloud, FileText, HardDrive } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
@@ -12,43 +10,48 @@ interface ArtifactListViewProps {
 }
 
 export function ArtifactListView({ artifacts }: ArtifactListViewProps) {
-  const { token } = theme.useToken();
   const { t } = useTranslation('agent');
 
   if (artifacts.length === 0) {
-    return <Empty icon={FileText} title={t('agent.portal.artifact.empty')} padding="48px 16px" />;
+    return (
+      <Empty
+        icon={<FileText size={24} />}
+        description={t('agent.portal.artifact.empty')}
+        style={{ padding: '48px 16px' }}
+      />
+    );
   }
 
   return (
-    <Flexbox gap={8}>
+    <Flex gap={8}>
       {artifacts.map((artifact) => {
         return (
-          <Flexbox
+          <Flex
             key={artifact.id}
-            horizontal
+            direction="row"
             align="center"
             gap={10}
             style={{
               padding: '10px 12px',
-              borderRadius: token.borderRadius,
-              border: `1px solid ${token.colorBorderSecondary}`,
+              borderRadius: 'var(--pt-radius-sm)',
+              border: '1px solid var(--pt-border)',
               cursor: 'pointer',
               transition: 'background 0.15s',
             }}
             onClick={() => usePortalStore.getState().openArtifact(artifact)}
             onMouseEnter={(e) => {
-              (e.currentTarget as HTMLElement).style.background = token.colorFillQuaternary;
+              (e.currentTarget as HTMLElement).style.background = 'var(--pt-subtle)';
             }}
             onMouseLeave={(e) => {
               (e.currentTarget as HTMLElement).style.background = 'transparent';
             }}
           >
-            <FileText size={16} color={token.colorTextSecondary} />
-            <Flexbox style={{ flex: 1, overflow: 'hidden' }}>
-              <Typography.Text ellipsis style={{ fontSize: 13, fontWeight: 500 }}>
+            <FileText size={16} color="var(--pt-secondary)" />
+            <Flex style={{ flex: 1, overflow: 'hidden' }}>
+              <Text truncate style={{ fontSize: 13, fontWeight: 500 }}>
                 {artifact.name}
-              </Typography.Text>
-              <Typography.Text type="secondary" style={{ fontSize: 11 }}>
+              </Text>
+              <Text tone="secondary" style={{ fontSize: 11 }}>
                 {artifact.localAvailable ? <HardDrive size={11} /> : <Cloud size={11} />}
                 {' '}
                 {artifact.localAvailable
@@ -56,11 +59,11 @@ export function ArtifactListView({ artifacts }: ArtifactListViewProps) {
                   : artifact.stationObjectRef
                     ? t('agent.portal.artifact.stationCopy')
                     : t('agent.portal.artifact.originalDevice')}
-              </Typography.Text>
-            </Flexbox>
-          </Flexbox>
+              </Text>
+            </Flex>
+          </Flex>
         );
       })}
-    </Flexbox>
+    </Flex>
   );
 }

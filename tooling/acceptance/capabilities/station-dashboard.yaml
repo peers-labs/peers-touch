@@ -6,10 +6,10 @@
       "domain": "station-dashboard",
       "direction": "acceptance_validates_product",
       "features": ["station-dashboard-auth"],
-      "required_gates": ["station-dashboard-unit", "station-dashboard-web-check"],
+      "required_gates": ["station-dashboard-unit"],
       "synthetic_paths": [
         "apps/station/app/subserver/dashboard/application/auth_service.go",
-        "apps/station/app/subserver/dashboard/web/src/pages/LoginPage.tsx"
+        "apps/station/app/subserver/dashboard/handler.go"
       ],
       "evidence": {
         "truth_sources": [
@@ -17,16 +17,16 @@
           "dashboard session token"
         ],
         "surfaces": [
-          "/dashboard/#/login",
+          "peers.dashboard#/login",
           "/dashboard/api/auth/login"
         ],
-        "proven_by": ["station-dashboard-unit", "station-dashboard-web-check"],
+        "proven_by": ["station-dashboard-unit"],
         "proven_scope": [
           "Dashboard auth service unit tests cover admin login behavior",
-          "Dashboard web type-check proves login surface and auth store contract are compile-safe"
+          "Backend login and session handlers are covered by station-dashboard-unit; the peers.dashboard applet's own check, test and parity verifier in the separate peers-plugins repository proves the login UI and its API contract"
         ],
         "unproven_scope": [
-          "Browser-level authenticated login flow outside Federation visible-surface gates",
+          "Browser-level authenticated login flow for the peers.dashboard applet outside Federation visible-surface gates",
           "Role-specific authorization matrix beyond current Dashboard admin model"
         ]
       }
@@ -36,12 +36,12 @@
       "domain": "station-dashboard",
       "direction": "acceptance_validates_product",
       "features": ["station-dashboard-operations"],
-      "required_gates": ["station-dashboard-unit", "station-dashboard-web-check"],
+      "required_gates": ["station-dashboard-unit"],
       "synthetic_paths": [
         "apps/station/app/subserver/dashboard/application/overview_service.go",
         "apps/station/app/subserver/dashboard/handler.go",
-        "apps/station/app/subserver/dashboard/web/src/components/DashboardLayout.tsx",
-        "apps/station/app/subserver/dashboard/web/src/pages/OverviewPage.tsx"
+        "apps/station/app/subserver/extensibility/gateway/hertzadapter/dashboard_*.go",
+        "apps/station/app/subserver/extensibility/gateway/hertzadapter/dashboard_query.go"
       ],
       "evidence": {
         "truth_sources": [
@@ -49,20 +49,24 @@
           "dashboard read-only service projections"
         ],
         "surfaces": [
-          "/dashboard/#/overview",
-          "/dashboard/#/system",
-          "/dashboard/#/nodes",
-          "/dashboard/#/storage",
-          "/dashboard/#/security"
+          "peers.dashboard#/overview",
+          "peers.dashboard#/system",
+          "peers.dashboard#/nodes",
+          "peers.dashboard#/storage",
+          "peers.dashboard#/security",
+          "/dashboard/api/overview/stats",
+          "/dashboard/api/system/info",
+          "/dashboard/api/nodes",
+          "/dashboard/api/storage/info"
         ],
-        "proven_by": ["station-dashboard-unit", "station-dashboard-web-check"],
+        "proven_by": ["station-dashboard-unit"],
         "proven_scope": [
           "Dashboard backend package tests pass for management-plane services",
-          "Dashboard web type-check proves route, layout, API client and page contracts compile together",
+          "The station-dashboard-unit gate covers the Go dashboard handlers and the hertzadapter dashboard BFF seams; the peers.dashboard applet's own check, test and parity verifier in the separate peers-plugins repository proves route, layout, API client and page contracts together",
           "Dashboard remains a management projection surface instead of a product truth source"
         ],
         "unproven_scope": [
-          "Dashboard-wide browser visible-surface gate for all management pages",
+          "Dashboard-wide browser visible-surface gate for all peers.dashboard applet management pages",
           "Remote authenticated Dashboard smoke"
         ]
       }

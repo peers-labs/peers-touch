@@ -773,18 +773,18 @@ class MobileSimulatorContractTests(unittest.TestCase):
             BASE_SIMULATOR_HARNESS_ACTIONS,
         )
 
-    def test_ios_layout_contract_pins_current_iphone_cell(self) -> None:
+    def test_ios_layout_contract_selects_ios_without_version_or_model_pins(self) -> None:
         path = ENVIRONMENTS_DIR / "mobile-ios-layout-simulator.yaml"
         contract = EnvironmentContract.from_yaml(path)
         spec = load_mobile_ios_layout_simulator_spec(path)
+        payload = json.loads(path.read_text(encoding="utf-8"))
 
         self.assertEqual(contract.id, "mobile-ios-layout-simulator")
         self.assertFalse(contract.profile.required)
+        self.assertNotIn("runtime", payload["selectors"]["ios"])
+        self.assertNotIn("device_name", payload["clients"][0])
         self.assertEqual(
-            {
-                client.id: (client.device_name, client.viewport_role)
-                for client in spec.clients
-            },
+            {client.id: client.viewport_role for client in spec.clients},
             IOS_LAYOUT_CLIENTS,
         )
         self.assertEqual(
@@ -1185,7 +1185,6 @@ class MobileSimulatorContractTests(unittest.TestCase):
             ("binding", "allowedCapabilities", ["station.connect", "station.reset"]),
             ("binding", "allowedCapabilities", "station.deploy"),
             ("profile", "profile", "other-profile"),
-            ("profile", "resetPolicy", "stable-protected"),
             ("profile", "sourceState", "tracked-dirty"),
             ("profile", "stationMode", "local"),
             ("profile", "stationUrl", ""),
@@ -4340,10 +4339,8 @@ class FakeIOSResources:
         self.bindings = {}
 
     def acquire(self, clients):
-        for index, client in enumerate(clients):
+        for client in clients:
             device_name = IOS_PEER_DEVICE_NAME if client.endswith("peer") else IOS_DEVICE_NAME
-            if client in IOS_LAYOUT_CLIENTS:
-                device_name = IOS_LAYOUT_CLIENTS[client][0]
             self.bindings[client] = {
                 "id": f"fixture-resource-{client}", "providerId": f"fixture-udid-{client}",
                 "udid": f"fixture-udid-{client}", "name": device_name, "runtime": IOS_RUNTIME,
@@ -5511,6 +5508,33 @@ class MobileIOSLayoutSimulatorProvisionerTests(unittest.TestCase):
             MobileIOSLayoutSimulatorProvisioner,
         )
 
+    def test_layout_uses_simulator_from_explicit_binding_even_when_base_runtime_differs(self) -> None:
+        acquire = FakeIOSResources.acquire
+
+        def acquire_selected_runtime(resources, clients):
+            self.assertEqual(clients, ["sim-ios-current"])
+            bindings = acquire(resources, clients)
+            bindings["sim-ios-current"].update(runtime="iOS 27.0", name="Selected iOS simulator")
+            return bindings
+
+        with patch.object(FakeIOSResources, "acquire", acquire_selected_runtime):
+            manifest = self.provisioner.provision(
+                "mobile-ios-simulator-layout-accessibility-e2e"
+            )
+        completed = self.provisioner.cleanup()
+
+        self.assertEqual(manifest.state, ProvisioningState.FIXTURE_READY)
+        client = manifest.to_dict()["mobileSimulator"]["clients"]["sim-ios-current"]
+        self.assertEqual(client["runtimeName"], "iOS 27.0")
+        self.assertEqual(client["deviceName"], "Selected iOS simulator")
+        self.assertIn(("xcrun", "simctl", "boot", client["device"]), self.executor.commands)
+        self.assertTrue(any(command[:1] == ("xcodebuild",) for command in self.executor.commands))
+        self.assertTrue(any(command[:4] == ("xcrun", "simctl", "install", client["device"])
+                            for command in self.executor.commands))
+        self.assertIn("machine-resources:ios-leases", completed)
+        self.assertIn("release:ios-physical-leases", self.executor.events)
+        self.assertIn("release:environment-lease", self.executor.events)
+
     def test_layout_reuses_exact_source_bound_application_after_cleanup(self) -> None:
         gate = "mobile-ios-simulator-layout-accessibility-e2e"
         first = self.provisioner.provision(gate)
@@ -5531,7 +5555,7 @@ class MobileIOSLayoutSimulatorProvisionerTests(unittest.TestCase):
         self.assertNotEqual(second_application["artifact"], first_application["artifact"])
         self.provisioner.cleanup()
 
-    def test_provision_emits_current_iphone_cell_without_android_resources(
+    def test_provision_emits_current_ios_cell_without_android_resources(
         self,
     ) -> None:
         manifest = self.provisioner.provision(
@@ -5545,10 +5569,7 @@ class MobileIOSLayoutSimulatorProvisionerTests(unittest.TestCase):
         self.assertEqual(set(resources["appium"]["drivers"]), {"ios"})
         self.assertEqual(
             {
-                client_id: (
-                    client["deviceName"],
-                    client["viewportRole"],
-                )
+                client_id: client["viewportRole"]
                 for client_id, client in resources["clients"].items()
             },
             IOS_LAYOUT_CLIENTS,

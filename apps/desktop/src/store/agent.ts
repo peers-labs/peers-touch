@@ -20,9 +20,8 @@ import {
 } from '../utils/modelIdentity';
 
 // Sub-surfaces of the Agent workbench (hash stays on the `agent` page):
-// chat = conversation work area, profile = agent configuration, atelier =
-// placeholder for the former top-level Atelier module (no applet kernel).
-type AgentSurface = 'chat' | 'profile' | 'atelier';
+// chat = conversation work area, profile = agent configuration.
+type AgentSurface = 'chat' | 'profile';
 export type AgentSaveState = 'idle' | 'dirty' | 'saving' | 'saved' | 'failed' | 'conflict';
 export interface AgentCapabilityFocus {
   capabilityId: string;
@@ -37,6 +36,10 @@ interface AgentState extends RevalidationState {
   defaultModel: string;
   defaultProviderId: string;
   defaultExecutionSelection?: ExecutionSelection;
+  // Catalog/default load lifecycle. The composer suppresses model-unavailable
+  // errors until the first load settles so a cold render never flashes them.
+  modelsLoading: boolean;
+  modelsLoaded: boolean;
   agents: Agent[];
   applets: AppletInfo[];
   enabledAppletIds: string[];
@@ -161,6 +164,8 @@ export const useAgentStore = createDesktopStore<AgentState>('agent', (set, get) 
   availableModels: [],
   defaultModel: '',
   defaultProviderId: '',
+  modelsLoading: false,
+  modelsLoaded: false,
   agents: [],
   applets: [],
   enabledAppletIds: [],
@@ -226,7 +231,7 @@ export const useAgentStore = createDesktopStore<AgentState>('agent', (set, get) 
 
   loadModels: async () => {
     const epoch = useSessionStore.getState().sessionEpoch;
-    set({ loading: true, error: null });
+    set({ loading: true, error: null, modelsLoading: true });
     try {
       const [res, runtimeDefault] = await Promise.all([
         api.listAvailableModels(),
@@ -247,15 +252,18 @@ export const useAgentStore = createDesktopStore<AgentState>('agent', (set, get) 
         defaultModel: runtimeDefault?.modelId || '',
         defaultProviderId: runtimeDefault?.providerId || '',
         defaultExecutionSelection: runtimeDefault?.executionSelection,
+        modelsLoaded: true,
         lastLoadedAt: Date.now(),
       }));
     } catch (error) {
       if (epoch !== useSessionStore.getState().sessionEpoch) return;
       const message = toStoreError(error);
       log.error('agent', 'Failed to load models', { error: message });
-      set({ error: message });
+      set({ error: message, modelsLoaded: true });
     } finally {
-      if (epoch === useSessionStore.getState().sessionEpoch) set({ loading: false });
+      if (epoch === useSessionStore.getState().sessionEpoch) {
+        set({ loading: false, modelsLoading: false });
+      }
     }
   },
 

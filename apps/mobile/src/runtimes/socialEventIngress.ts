@@ -175,7 +175,6 @@ export interface IngressHandlers {
   readonly onStaleness?: IngressStalenessHandler;
   readonly onAdmissionChange?: IngressAdmissionHandler;
   readonly onReconcileRequired?: IngressReconcileHandler;
-  readonly onSessionRevalidationRequired?: (reason: string) => void;
   readonly onHandlerError?: (event: SocialIngressEvent, error: unknown) => void;
 }
 
@@ -204,8 +203,8 @@ export interface SocialEventIngressController {
     requestReconcile?: boolean,
   ) => void;
 
-  /** Reopen write admission after successful session revalidation */
-  reopenAdmission: () => void;
+  /** Release only the shared fence whose prerequisites the runtime reconciled. */
+  reopenAdmission: (fence: Extract<WriteAdmission, { open: false }>) => void;
 
   /** Pause data delivery and close writes until resume reconciliation succeeds. */
   suspend: () => void;
@@ -340,7 +339,6 @@ export function createSocialEventIngress(
   }
 
   function closeWriteAdmission(reason: string, detail?: unknown): void {
-    if (!writeAdmission.open) return;
     const next: WriteAdmission = {
       open: false,
       reason,
@@ -353,6 +351,14 @@ export function createSocialEventIngress(
         ? { ...next, detail: detailMessage }
         : next;
     handlers.onAdmissionChange?.(writeAdmission);
+  }
+
+  function recoverAfterControlLoss(reason: string, cursor: string, detail?: unknown): void {
+    closeWriteAdmission(reason, detail);
+    for (const domain of ALL_DOMAINS) {
+      markStale(domain, reason, cursor, false);
+    }
+    requestReconcile(DATA_DOMAINS, reason, cursor);
   }
 
   function enqueueDrain(): void {
@@ -384,9 +390,7 @@ export function createSocialEventIngress(
       } catch (error) {
         handlers.onHandlerError?.(event, error);
         if (event.domain === 'control') {
-          closeWriteAdmission('control_event_handler_failed', error);
-          handlers.onSessionRevalidationRequired?.('control_event_handler_failed');
-          requestReconcile(DATA_DOMAINS, 'control_event_handler_failed', event.cursor);
+          recoverAfterControlLoss('control_event_handler_failed', event.cursor, error);
         } else {
           markStale(event.domain, 'event_handler_failed', event.cursor);
         }
@@ -419,9 +423,7 @@ export function createSocialEventIngress(
 
     if (controlQueue.length >= controlCapacity) {
       consecutiveControlLosses += 1;
-      closeWriteAdmission('control_event_lost');
-      handlers.onSessionRevalidationRequired?.('control_event_lost');
-      requestReconcile(DATA_DOMAINS, 'control_event_lost', event.cursor);
+      recoverAfterControlLoss('control_event_lost', event.cursor);
       return false;
     }
 
@@ -460,15 +462,13 @@ export function createSocialEventIngress(
       lastTimestampMs: Date.now(),
       gapDetected: false,
     };
-    if (repairedCursor) streamCursor = repairedCursor;
+    // Domain readbacks may complete out of order and must not rewind the stream.
     clearStaleness(domain);
   }
 
-  function reopenAdmission(): void {
-    if (
-      lifecycle !== 'active'
-      || DATA_DOMAINS.some((domain) => staleness[domain].stale)
-    ) return;
+  function reopenAdmission(fence: Extract<WriteAdmission, { open: false }>): void {
+    if (lifecycle !== 'active' || writeAdmission !== fence) return;
+    clearStaleness('control');
     consecutiveControlLosses = 0;
     writeAdmission = { open: true };
     handlers.onAdmissionChange?.(writeAdmission);

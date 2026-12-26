@@ -132,8 +132,8 @@ func TestProductionMountIssueAdjudicateRevokeJourney(t *testing.T) {
 func TestNewServerHandlersShape(t *testing.T) {
 	svc := gateway.NewService(nil, gateway.NewMemoryCatalog(), nil, nil, nil)
 	handlers := NewServerHandlers(svc, journeyUserProvider{})
-	if len(handlers) != 8 {
-		t.Fatalf("expected 8 handlers, got %d", len(handlers))
+	if len(handlers) != 69 {
+		t.Fatalf("expected 69 handlers, got %d", len(handlers))
 	}
 	byPath := map[string]frameserver.Handler{}
 	for _, h := range handlers {
@@ -177,7 +177,7 @@ func TestProductionServerHandlersEnvGate(t *testing.T) {
 	t.Setenv(gateway.EnvGatewayKey, "0123456789abcdef0123456789abcdef")
 	t.Setenv("PEERS_AUTH_SECRET", "test-auth-secret-at-least-32-bytes!!")
 	handlers, enabled, err := ProductionServerHandlers()
-	if err != nil || !enabled || len(handlers) != 8 {
-		t.Fatalf("valid env expect 8 enabled handlers, got enabled=%v n=%d err=%v", enabled, len(handlers), err)
+	if err != nil || !enabled || len(handlers) != 69 {
+		t.Fatalf("valid env expect 69 enabled handlers, got enabled=%v n=%d err=%v", enabled, len(handlers), err)
 	}
 }

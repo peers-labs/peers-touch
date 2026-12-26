@@ -365,9 +365,9 @@ not-required，再进入同一个 aggregate/Session 封存流程；实际 dispat
 引用，继续执行仍须通过原有完整 inventory、状态和清理复验。
 
 Environment Fixture 注入 `station.reset:<scope>` 后，Runner 在资源准备前
-执行 `fixture-authority` 阶段。Machine Dev 验证当前 binding、非 stable
-Profile、capability、scope、Git identity 与 tracked-clean topology，再由
-`tooling/scripts/local-dev/machine-dev-lease.py::MachineLease` 取得真实 OS 锁，
+执行 `fixture-authority` 阶段。Machine Dev 验证当前 binding、Profile 身份、
+capability、scope、Git identity 与 tracked-clean topology（Profile 名称不参与
+判定），再由 `tooling/scripts/local-dev/machine-dev-lease.py::MachineLease` 取得真实 OS 锁，
 锁内复验同一身份。CLI 与 Runner 共用这一实现，Core 不复制 flock 或
 Profile reset policy，也不实现业务删除。
 
@@ -398,14 +398,15 @@ Chat Fixture 子进程保留八个租约字段并使用 `pass_fds` 继承真实 
 远端 reset 必须先通过租约校验，再触碰本地 client storage。
 多 Station Fixture 由业务 Provisioner 将已选择的 Profile 映射为精确部署目标；
 每个目标重新调用 Machine Dev 的公开 Profile definition owner，
-核对 tracked-clean Profile/部署定义、非 stable policy、deployment environment
-和完整 Station URL。此映射是运行输入，不是第二份授权，也不要求先把每个
+核对 tracked-clean Profile/部署定义、Journey 目标资格（Social Relay/通知与
+Native Chat disposable 覆盖等特定 Journey 仍要求评审过的一次性非 stable 目标）、
+deployment environment 和完整 Station URL。此映射是运行输入，不是第二份授权，也不要求先把每个
 目标设为共享 active Profile。作用域退出后恢复映射，子进程沿用相同映射。
 在已绑定多个 Profile 的 Fixture 中，未显式指定 deployment 的操作先按完整
 Station URL 唯一匹配 reviewed target，再加载该 deployment；不得用 active
 Profile 推断另一个 URL 的归属。显式 deployment 仍须通过原有精确目标校验。
-空 URL、未知 URL、歧义匹配、binding 漂移、stable policy 与缺失 live lease
-均保持拒绝。Chat Fixture target owner 为这些拒绝附上实际 expected/observed
+空 URL、未知 URL、歧义匹配、binding 漂移、Journey 目标资格不符（如 disposable
+要求未满足）与缺失 live lease 均保持拒绝。Chat Fixture target owner 为这些拒绝附上实际 expected/observed
 资源检查与恢复动作；没有执行的检查不得补写为通过。
 本地源码分支先按真实 URL 判断是否为 loopback 候选；非本地 URL 不查询
 无关 active Profile，直接进入同一次 reviewed deployment 解析。显式 `local`

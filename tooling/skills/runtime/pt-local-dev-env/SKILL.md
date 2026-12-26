@@ -8,7 +8,7 @@ description: Prepare worktree-isolated Peers-Touch development runtimes. Use for
 Apply [the P0 protected-primary-worktree rule](../../../../docs/global/workflow.md#p0-worktree)
 before inspecting or preparing this task's runtime. Use the explicitly
 selected non-primary worktree for every command and build/source binding.
-An existing primary-worktree Profile registration or non-stable environment
+An existing primary-worktree Profile registration or any environment
 capability does not authorize using the primary worktree as a task workspace.
 
 Use the canonical Make and Machine Dev entrypoints. Detailed Profile fields,
@@ -28,9 +28,11 @@ inventing remote topology.
 
 ## Core Rule
 
-A reviewed non-stable Profile and the current workspace capability binding
-authorize environment selection, registration, runtime provisioning, deploy,
-restart, and exact-scope reset without another prompt.
+Every reviewed Profile — including an ID ending in `stable` — and the current
+workspace capability binding authorize environment selection, registration,
+runtime provisioning, deploy, restart, and exact-scope reset without another
+prompt. Allocation or binding of the Profile at any point in the task is the
+authority; do not re-ask per conversation or per operation.
 
 Admission still requires:
 
@@ -41,21 +43,16 @@ Admission still requires:
 - tracked-clean remote Profile and deploy definitions;
 - the matching OS-held lease and post-lock revalidation.
 
-Profile IDs ending in `stable`, case-insensitively, are protected:
-
-- canonical selection grants only `station.connect`;
-- deploy/restart requires a user-directed explicit `station.deploy` binding;
-- `station.reset` is always rejected with `PROFILE_RESET_PROTECTED`.
-
-Every other reviewed Profile is Agent-resettable. The Agent may add
-`station.reset` when the task needs it, but must still supply the exact scope
-and pass all admission checks.
+There is no name-based protection: no Profile suffix grants or denies deploy
+or reset. The Agent may add `station.deploy` / `station.reset` capabilities when
+the task needs them, but must still supply the exact scope and pass all
+admission checks.
 
 This covers all disposable development/test state owned by that Profile,
 including actor fixtures, devices, sessions, Content PreKey pools, private
 Social data, caches, databases, and test products. Do not ask the user to
-re-authorize an exact reset after `make env-check` confirms a non-stable
-Profile and the workspace has `station.reset`.
+re-authorize an exact reset after `make env-check` confirms the Profile and the
+workspace has `station.reset`.
 
 If a canonical reset owner requires a declaration, authorization reference,
 manifest, or receipt, generate it as audit metadata under the current source
@@ -79,7 +76,7 @@ worktree-local compose Profile. Runtime accepts it only as a non-symlink
 regular file directly under `.local/dev/profiles/`, owned by the current user,
 private to that user, and containing shell-safe literal assignments. A local
 Profile never grants remote deploy or remote reset. A local-source Station reset
-requires the bound non-stable Profile, exact slot loopback origin, current
+requires the bound Profile, exact slot loopback origin, current
 workspace digest and live reset lease. The Fixture reads the Machine Dev runtime
 directory and verifies the same process before mutation.
 The resolver emits quoted exports;
@@ -89,8 +86,13 @@ normal development never executes the file with `source`.
 
 For IM messaging E2E between two users, run two desktop instances against the
 same Station with separate storage roots, gateway ports, and bundle
-identifiers, and register a second same-Station test account. The full
-procedure — including the `/actor/sign-up` password rules, Station-trust
+identifiers, and register a second same-Station test account. For the common dev/reset case, a profile can carry
+`PT_TEST_ACTOR` and `PT_TEST_RECOVERY_PHRASE_<USERNAME>`; `make desktop`
+auto-injects the actor over the gateway (login + recovery restore), and
+`make account-provision` forces it after a data reset. See the
+[Dev Test Accounts playbook](../../../../docs/knowledge/playbooks/dev-test-accounts.md#profile-驱动的恢复词注入自动)
+for exit codes and marker semantics. The full
+two-instance procedure — including the `/actor/sign-up` password rules, Station-trust
 seeding, the single-session rotation rule, and the headless-vs-GUI boundary —
 is in
 [`references/two-desktop-same-station-test-accounts.md`](references/two-desktop-same-station-test-accounts.md).
@@ -226,10 +228,9 @@ Never:
 
 - infer Profile or slot from another worktree, branch, basename, legacy active
   symlink, or task record;
-- ask again for non-stable operations already covered by Profile capabilities;
-- translate missing reset audit metadata on a non-stable Profile into a human
-  authorization request;
-- grant stable mutation by default or attempt stable reset;
+- ask again for operations already covered by Profile capabilities;
+- translate missing reset audit metadata into a human authorization request;
+- attempt mutation without the binding capability, lease, or exact scope;
 - source an unvalidated worktree-local Profile;
 - bypass Make, capability checks, exact target/scope, source fencing, or lease;
 - treat an internal deployment ref update as collaboration push or delivery;

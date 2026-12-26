@@ -24,6 +24,7 @@ from tooling.acceptance.gates.chat.native_support import is_native_tauri_url, wa
 
 LEAF = '[data-drawer-leaf][data-leaf-kind="detail"]'
 TOGGLE = "[data-chat-detail-toggle]"
+CLOSE = '[data-chat-detail-header-action="close"]'
 # Logical CSS viewport the docked detail contract is qualified at.  The window
 # outer size is compensated for the platform chrome by the resize contract.
 DETAIL_VIEWPORT_WIDTH = 1280
@@ -71,6 +72,7 @@ return {
   leafKind: leaf.dataset.leafKind || null,
   docked: leaf.dataset.docked === 'true',
   visibleAttr: leaf.dataset.visible || null,
+  rootProgress: root ? (root.dataset.leafProgress ?? null) : null,
   rect: r,
   stage: root ? rect(root) : null,
   viewport: {width: innerWidth, height: innerHeight},
@@ -131,6 +133,11 @@ def boundary_geometry_valid(observation: Any) -> bool:
         rect, viewport, stage = (
             observation.get("rect"), observation.get("viewport"), observation.get("stage"),
         )
+        # The leaf is absolutely positioned with ``right: 0`` inside the chat
+        # layout root (the stage), which itself carries the window/rail inset.
+        # Anchor to that containing block; the viewport edge is only an outer
+        # bound and may be a few px wider than the stage.
+        right_anchor = stage["right"] if isinstance(stage, dict) and "right" in stage else viewport["width"]
         valid = (
             observation.get("exposed") is True
             and bool(observation.get("conversationId"))
@@ -138,7 +145,8 @@ def boundary_geometry_valid(observation: Any) -> bool:
             and observation.get("borderWidth") == 1
             and border == observation.get("expectedColor", border)
             and max(abs(rendered[i] - background[i]) for i in range(3)) > 6
-            and abs(rect["right"] - viewport["width"]) <= 1.5
+            and abs(rect["right"] - right_anchor) <= 1.5
+            and rect["right"] <= viewport["width"] + 1.5
         )
         if isinstance(stage, dict):
             valid = valid and (
@@ -219,6 +227,43 @@ def _ensure_open(client: TauriSession) -> dict[str, Any]:
     return wait_for_settled_leaf(client)
 
 
+def _leaf_is_closed(observation: Any) -> bool:
+    if observation is None:
+        return True
+    if not isinstance(observation, dict):
+        return False
+    # The root progress is the authoritative lifecycle signal; the leaf may
+    # retain data-docked=true during the close motion, so docked alone is wrong.
+    progress = observation.get("rootProgress")
+    if progress is not None:
+        return str(progress) == "0"
+    return observation.get("visible") is False
+
+
+def wait_for_leaf_closed(client: TauriSession, *, timeout: float = 10, interval: float = 0.1) -> None:
+    deadline = time.monotonic() + timeout
+    last: Any = None
+    while time.monotonic() < deadline:
+        last = _snapshot(client)
+        if _leaf_is_closed(last):
+            return
+        time.sleep(interval)
+    raise GateError(
+        "timed out waiting for Details leaf to close; "
+        f"last observation={json.dumps(last, sort_keys=True)[:500]}"
+    )
+
+
+def _close_leaf(client: TauriSession) -> None:
+    # Prefer the canonical header close control (proven reachable by the
+    # profile layout); fall back to the toolbar toggle for older shells.
+    try:
+        client.find_element(CLOSE, 2).click()
+    except Exception:  # noqa: BLE001
+        client.find_element(TOGGLE, 10).click()
+    wait_for_leaf_closed(client)
+
+
 def boundary_pixels(image: Any, observation: dict[str, Any]) -> dict[str, Any]:
     """Require the rendered hairline, including the body below the header."""
     if not boundary_geometry_valid(observation):
@@ -266,11 +311,7 @@ def prove_detail_panel_boundary(
     samples: dict[str, Any] = {}
     for state in ("opened", "reopened"):
         if state == "reopened":
-            client.find_element(TOGGLE, 10).click()
-            wait_until(
-                lambda: (lambda o: not (isinstance(o, dict) and o.get("docked")))(_snapshot(client)),
-                "Details leaf closed", timeout=10, interval=0.1,
-            )
+            _close_leaf(client)
             client.find_element(TOGGLE, 10).click()
         observation = wait_for_settled_leaf(client)
         with tempfile.TemporaryDirectory(prefix="chat-divider-") as directory:

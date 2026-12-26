@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Alert, Button, Card, ConfirmAction, FilePickButton, Progress, Spin, Tag, Tooltip, UIProvider } from '@peers-touch/ui';
+import { Alert, Button, Card, ConfirmAction, FilePickButton, LoadingLine, Progress, Spin, Tag, Tooltip, UIProvider } from '@peers-touch/ui';
 import {
   ProviderPluginEnrollmentState, ProviderPluginErrorCategory, ProviderPluginStatus,
   enrollmentReasonKey,
@@ -194,7 +194,7 @@ function ProviderPluginManagerPanel({ state, actions, t, EnrollmentPanel }: {
       <span>{t('ai.plugins.uploadNote')}</span>
     </div>
     <div className="ptc-provider-plugins-groups">
-      {loading && !groups.length ? <Spin label={t('ai.pending')} /> : !groups.length
+      {loading && !groups.length ? <LoadingLine label={t('ai.pending')} /> : !groups.length
         ? <p className="ptc-provider-plugins-empty">{t('ai.plugins.empty')}</p>
         : groups.map(group => <section className="ptc-provider-plugins-group" key={group.plugin_id}
           aria-label={group.plugin_id}>

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Alert, Button, Dialog, Empty, MomentCircleCard, MomentCircleEditor, TextField,
-  type MomentCircleDraft, type MomentCirclePerson } from '@peers-touch/ui';
+import { Alert, Button, Dialog, Empty, TextField } from '@peers-touch/ui';
+import { MomentCircleCard, MomentCircleEditor, MomentCircleDraft, MomentCirclePerson } from '@peers-touch/ui-composite';
 import { useScopedFeedback } from '../../hooks/useAppFeedback';
 import { useActiveDiscoverySlice, useActiveMomentsSlice, useActiveRelationshipsSlice } from '../../components/moments/useActiveMomentsStore';
 import { UserSquareAvatar } from '../../components/common/UserSquareAvatar';

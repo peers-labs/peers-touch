@@ -4,7 +4,8 @@ import {
   useState,
 } from 'react';
 import { useScopedFeedback } from '../../hooks/useAppFeedback';
-import { Button, Dialog, IconButton, MomentCommentComposer, MomentCommentRow as PeerCommentRow, Spin, TextArea } from '@peers-touch/ui';
+import { Button, Dialog, IconButton, LoadingLine, TextArea } from '@peers-touch/ui';
+import { MomentCommentComposer, MomentCommentRow as PeerCommentRow } from '@peers-touch/ui-composite';
 import { useTranslation } from 'react-i18next';
 import type { PrivateCommentPublicationState, PrivateCommentState } from '../../services/privateCommentsNative';
 import { publicFeedErrorKey } from '../../services/publicFeedNative';
@@ -417,7 +418,7 @@ export function CommentList({
   </>;
   return <div data-moments-comment-thread={postId} className="pt-mom-comment-list">
       {comments.length === 0 && loaded && <span className="pt-mom-comment-status">{t('moments.comment.empty')}</span>}
-      {loading && !loaded && <Spin label={t('moments.follow.loading')} />}
+      {loading && !loaded && <LoadingLine label={t('moments.follow.loading')} />}
       <ul className="pt-mom-comment-list">
         {threads.map(thread => row(thread.comment, 0,
           thread.replies.length > 0 ? thread.replies.map(reply => row(reply, 1)) : undefined))}
