@@ -201,7 +201,7 @@ AgentChatPage                           # pure Page renderer
 
 Rules:
 
-- Desktop Shell owns the Agent/Atelier/Orchestration module navigation.
+- Desktop Shell owns the Agent/Orchestration module navigation.
 - `AgentWorkbench` owns no durable business truth.
 - Agent and Topic rails are adjacent layout rails with hairline boundaries,
   not floating cards.

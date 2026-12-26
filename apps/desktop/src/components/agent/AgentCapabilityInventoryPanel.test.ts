@@ -1,10 +1,5 @@
 import { create } from '@bufbuild/protobuf';
-import { describe, expect, it, vi } from 'vitest';
-
-vi.mock('@lobehub/ui', () => ({
-  Button: () => null,
-  Tag: () => null,
-}));
+import { describe, expect, it } from 'vitest';
 
 import {
   AgentCapabilityBindingSchema,

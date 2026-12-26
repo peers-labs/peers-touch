@@ -215,6 +215,24 @@ Rules:
   gate coverage; the live product path filters entity-scoped draft aggregation
   out of `visibleRecoveryStates`.
 
+### 2.11 Every Specimen Must Carry Information
+
+A prototype is a communication artifact, not a scroll-height filler. Long
+lists and many conversations are a legitimate UI need (density, rhythm,
+overflow and geometry must be demonstrable), but the data inside them must
+still earn its place: every rendered datum should communicate a capability,
+state, decision or edge that the design needs reviewed.
+
+Rule (Chinese):
+
+- **信息量最大化，拒绝充数文案。** 原型要把功能设计表达全，而不是堆叠一堆放之四海皆准的话术。每条会话、每条消息、每个工具/字段/元信息都必须至少承担一个作用：证明一种能力、一种状态、一种边界或一个设计决定。
+- **一个会话一个主场景；一个会话内的多个 query 要分别表达不同特性。** 能用一条会话讲清的差异，不要复制成多条同构会话；需要多条时，每条（或每个 turn）对应不同的工具族、状态、运行时（DM / CLI）、审批、归因或产物。
+- **禁止通用应答。** 类似「第 N 步：X——已按证据核对，给出可执行结论」这种替换任何 prompt 都成立的句子是注水；答案必须包含该场景独有的证据、取值、路径、错误码或结论。
+- **撑开内容区也要用真实数据。** 密度/压力样本可以保留几十上百个 turn，但每个 turn 必须是一个独立、具体、可核对的检查点或判定，而不是同一模板加序号。几何样本同时是信息样本。
+- **状态与计数必须真实自洽。** 列表上的条数、时间、状态要与点开后的内容一致；不为了显得丰富而虚构与内容不符的计数。
+- **用场景矩阵管理覆盖。** 一批原型样本应能映射到一张「场景 → 证明的特性」矩阵，并由测试守护：每个话题都有真实内容、每个 assistant turn 都有完整 reasoning、关键词汇（工具族/状态/归因/运行时）被覆盖、且不存在跨样本重复文案。
+- **信息完整优先于篇幅克制。** 在需要评审复杂流程时，宁可在一条会话里把思考、工具、审批、失败、产物、后续动作表达完整，也不要用多条空泛会话制造「内容很多」的假象。
+
 ## 3. UX Dimension Matrix
 
 Every reusable UX contract must declare which dimensions it covers and which dimensions are intentionally out of scope.

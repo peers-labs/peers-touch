@@ -1,58 +1,46 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import {
-  ArrowLeft,
-  ArrowLeftRight,
-  BadgeCheck,
-  Bot,
-  Check,
-  Link2,
-  Maximize2,
-  Minimize2,
-  PackageOpen,
-  Pin,
-  PinOff,
-  Plus,
-  Search,
-  ShieldCheck,
-  X,
-} from 'lucide-react';
-import {
-  Button,
-  Dialog,
-  Menu,
-  Popover,
-  Radio,
-  Segmented,
-  SubBar,
-  TextField,
-  Tooltip,
-  UIProvider,
-} from '@peers-touch/ui';
+import { UIProvider } from '@peers-touch/ui';
 import '@peers-touch/ui/styles.css';
-import { PluginMarket, KindTabs, IconMark } from './Market';
+import {
+  PluginMarketSurface,
+  AddSourceDialog,
+  AppRunView,
+  createPluginMarketTranslate,
+  type PluginMarketModel,
+  type PluginMarketIntents,
+  type MarketPluginRow,
+  type MarketSourceOption,
+  type PluginMarketCopyKey,
+} from '@peers-touch/ui-composite';
 import {
   DEFAULT_SOURCES,
   catalogForSource,
   customSourceLogo,
   findPluginById,
-  type KindTabId,
   type MarketSource,
 } from './catalog';
 import { MARKET_SPEC } from './spec';
-import type { InstalledMap, MarketBridge, MarketPlugin } from './bridge';
-import { subscribeOpenRailPin, toggleRailPin, useIsRailPinned } from './railPins';
+import type { InstalledMap, MarketPlugin } from './bridge';
+import {
+  subscribeOpenRailPin,
+  toggleRailPin,
+  useRailPins,
+} from './railPins';
 
-// Desktop Shell host for the plugin market.
+// Desktop Shell host adapter for the plugin market.
 //
-// Peers owns the FIXED interface chrome and renders it with @peers-touch/ui
-// native primitives: icon-only back, brand logo (click -> left About card),
-// search slot, source switch icon (click -> animated option popover) and the
-// add-source Dialog. The market implementer supplies MARKET_SPEC copy/element
-// specs and the catalogue surface; the chrome is read after install.
+// This file is the PROTOTYPE ASSEMBLY LAYER for the promoted composite
+// `PluginMarketSurface`: it owns seed catalogs, localStorage persistence, the
+// mock Host Proxy fetch, the rail-pin store and the skin/theme bridge, and
+// maps them into the composite view-model + intents. All DOM/presentation now
+// lives in @peers-touch/ui-composite/plugin-market; this file must not
+// duplicate market markup or styles.
 
 const HOST_STORAGE_KEY = 'pt.prototype.shell.market-installed';
 const SOURCES_STORAGE_KEY = 'pt.prototype.shell.market-sources';
 const ACTIVE_SOURCE_KEY = 'pt.prototype.shell.market-active-source';
+export const PROTOTYPE_MARKET_SOURCES_CHANGED = 'pt:prototype-market-sources-changed';
+const SOURCES_CHANGED = PROTOTYPE_MARKET_SOURCES_CHANGED;
 
 function loadInstalled(): InstalledMap {
   try {
@@ -62,7 +50,7 @@ function loadInstalled(): InstalledMap {
   }
 }
 
-function loadCustomSources(): MarketSource[] {
+export function loadPrototypeCustomSources(): MarketSource[] {
   try {
     const raw = JSON.parse(localStorage.getItem(SOURCES_STORAGE_KEY) ?? '[]') as MarketSource[];
     return Array.isArray(raw) ? raw.filter((s) => s && s.id && s.url && s.logo) : [];
@@ -71,10 +59,43 @@ function loadCustomSources(): MarketSource[] {
   }
 }
 
+export function removePrototypeCustomSource(id: string): MarketSource[] {
+  const next = loadPrototypeCustomSources().filter((source) => source.id !== id);
+  try {
+    localStorage.setItem(SOURCES_STORAGE_KEY, JSON.stringify(next));
+    window.dispatchEvent(new Event(PROTOTYPE_MARKET_SOURCES_CHANGED));
+  } catch {
+    // Storage unavailable: the in-memory list still updates for this session.
+  }
+  return next;
+}
+
+export function addPrototypeCustomSource(name: string, rawUrl: string): MarketSource {
+  const url = new URL(rawUrl);
+  if (!['http:', 'https:'].includes(url.protocol)) throw new Error('Unsupported source protocol');
+  const normalizedUrl = url.toString().replace(/\/+$/, '');
+  const id = `custom-${url.hostname.replace(/[^a-z0-9]+/gi, '-').toLowerCase()}-${Date.now().toString(36)}`;
+  const source: MarketSource = {
+    id,
+    name: name.trim() || url.hostname,
+    url: normalizedUrl,
+    kind: 'custom',
+    trusted: false,
+    logo: customSourceLogo(name || url.hostname),
+  };
+  try {
+    localStorage.setItem(SOURCES_STORAGE_KEY, JSON.stringify([...loadPrototypeCustomSources(), source]));
+    localStorage.setItem(ACTIVE_SOURCE_KEY, id);
+    window.dispatchEvent(new Event(PROTOTYPE_MARKET_SOURCES_CHANGED));
+  } catch {
+    // Storage unavailable: callers still receive the in-memory source.
+  }
+  return source;
+}
+
 const APP_META: Record<string, { name: string; version: string }> = {
   'peers.hello': { name: 'Hello', version: '0.1.0' },
   'peers.note': { name: 'Note 笔记', version: '0.1.0' },
-  'peers.atelier': { name: 'Atelier 工作台', version: '0.4.0' },
   'peers.web-search': { name: '网页搜索', version: '0.2.1' },
   'peers.files': { name: '文件柜', version: '0.3.2' },
   'peers.calendar': { name: '日程', version: '0.2.0' },
@@ -83,477 +104,131 @@ const APP_META: Record<string, { name: string; version: string }> = {
   'community.remote-cli': { name: 'Remote CLI', version: '0.1.3' },
 };
 
-function BrandMark({ source, size = 38 }: { source: MarketSource; size?: number }) {
-  const { label, hue } = source.logo;
-  return (
-    <span
-      aria-hidden
-      className="pm-brand-mark"
-      style={{
-        width: size,
-        height: size,
-        borderRadius: size / 3.4,
-        fontSize: size * 0.42,
-        fontWeight: 700,
-        color: '#fff',
-        display: 'inline-flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        background: `linear-gradient(135deg, hsl(${hue} 38% 44%), hsl(${hue} 32% 31%))`,
-        flex: '0 0 auto',
-      }}
-    >
-      {label}
-    </span>
-  );
-}
-
-/** About quick card, opened to the LEFT of the logo; head top-aligns with logo. */
-function AboutCard({ source }: { source: MarketSource }) {
-  return (
-    <div className="pm-about-card">
-      <div className="pm-about-card-head">
-        <BrandMark source={source} size={38} />
-        <div style={{ minWidth: 0 }}>
-          <div className="pm-about-card-name">{MARKET_SPEC.name}</div>
-          <div className="pm-about-card-ver">
-            v{MARKET_SPEC.version} · {MARKET_SPEC.author}
-          </div>
-        </div>
-      </div>
-      <p className="pm-about-card-tag">{MARKET_SPEC.tagline}</p>
-      <div className="pm-about-card-source">
-        <span className="pm-about-card-srcname">{source.name}</span>
-      </div>
-      <div className="pm-about-card-url">{source.url}</div>
-      <div className="pm-about-card-proxy">
-        <ShieldCheck size={14} />
-        网络经 Host Proxy · 安装由 Host 执行
-      </div>
-    </div>
-  );
-}
-
-/** Hover detail card for a name-only source menu row. */
-function SourceHoverCard({ source }: { source: MarketSource }) {
-  return (
-    <div className="pm-source-tip-card">
-      <div className="pm-source-tip-head">
-        <BrandMark source={source} size={28} />
-        <span className="pm-source-tip-name">{source.name}</span>
-      </div>
-      <div className="pm-source-tip-url">{source.url}</div>
-      <div className="pm-source-tip-proxy">
-        <ShieldCheck size={12} />
-        网络经 Host Proxy · 安装由 Host 执行
-      </div>
-    </div>
-  );
-}
-
-const SOURCE_MENU_WIDTH = 232;
-
 /**
- * Name-only menu row with a hover detail card. The card is a symmetric
- * master–detail companion to the whole menu panel: it shares the menu's TOP
- * edge and sits exactly 8px to its left (anchored to the menu rectangle, not
- * the inner name span), so the derivative never hangs below or drifts from
- * its owner.
+ * Prototype Chinese copy — the confirmed strings of the promoted surface.
+ * The composite itself only ships English fallbacks; hosts own their locale.
  */
-function SourceMenuLabel({ source, active }: { source: MarketSource; active: boolean }) {
-  const [point, setPoint] = useState<{ x: number; y: number } | undefined>(undefined);
-  // Caret center offset from the panel's outer top edge, tracked to the live
-  // hovered row so the primitive arrow always points at its owner row.
-  const [arrowOffset, setArrowOffset] = useState(30);
-  return (
-    <span className="pm-source-menu-label">
-      <Tooltip
-        placement="left"
-        gap={8}
-        anchorPoint={point}
-        contentClassName="pm-source-tip"
-        arrow
-        arrowOffset={arrowOffset}
-        label={<SourceHoverCard source={source} />}
-        onPointerEnter={(event) => {
-          const trigger = event.currentTarget as HTMLElement;
-          const menu = trigger.closest('.pm-source-menu') as HTMLElement | null;
-          const row = trigger.closest('.pt-menu-item') as HTMLElement | null;
-          const rect = menu?.getBoundingClientRect();
-          const rowRect = row?.getBoundingClientRect();
-          if (rect) {
-            // Shared top edge + outer left edge of the owner panel.
-            setPoint({ x: rect.left, y: rect.top });
-            if (rowRect) {
-              setArrowOffset(rowRect.top + rowRect.height / 2 - rect.top);
-            }
-          }
-        }}
-      >
-        <span className="pm-source-menu-name">{source.name}</span>
-      </Tooltip>
-      {active && <Check size={16} className="pm-source-menu-check" />}
-    </span>
-  );
-}
+const MARKET_ZH_COPY: Partial<Record<PluginMarketCopyKey, string>> = {
+  'market.backApps': '返回插件',
+  'market.about.label': '关于插件市场',
+  'market.about.title': '关于{name}',
+  'market.about.proxy': '网络经 Host Proxy · 安装由 Host 执行',
+  'market.source.switch': '切换插件源',
+  'market.source.addMenu': '新增插件源',
+  'market.source.addTitle': '新增插件源',
+  'market.source.addDesc': '添加符合规范的 Git 源，目录经 Host Proxy 拉取并校验。',
+  'market.source.addNameLabel': '源名称（可选）',
+  'market.source.addNamePlaceholder': '例如：我的团队源',
+  'market.source.addUrlLabel': 'Git 仓库地址',
+  'market.source.addUrlPlaceholder': 'https://github.com/owner/plugins',
+  'market.source.addInvalid': '请输入合法的 http(s) 源地址，例如 https://github.com/owner/plugins',
+  'market.source.addNote':
+    '原型仅校验地址并返回示例目录；真实实现由 Host 的 plugin_sources 经代理拉取并校验 apps/ 目录与产物完整性。',
+  'market.source.addCancel': '取消',
+  'market.source.addConfirm': '添加',
+  'market.search.expand': '搜索插件',
+  'market.search.aria': '搜索插件',
+  'market.kind.aria': '插件类型，可横向滚动',
+  'market.kind.tabsAria': '插件类型',
+  'market.kind.applet': '应用',
+  'market.kind.agent': 'Agent 插件',
+  'market.kind.soon': '即将',
+  'apps.kindAria': '已安装插件类型',
+  'apps.scopeApplet': '应用',
+  'apps.scopeAgent': 'Agent',
+  'apps.add': '添加插件',
+  'apps.addAria': '添加插件',
+  'apps.emptyAppletTitle': '还没有安装应用插件',
+  'apps.emptyAppletDesc': '从插件市场添加应用，安装后会以图标出现在这里，点击即可打开使用。',
+  'apps.emptyAgentTitle': '还没有安装 Agent 插件',
+  'apps.emptyAgentDesc': '技能、MCP、知识包与工作区等 Agent 能力，从插件市场的 Agent 分类植入后在这里查看。',
+  'apps.browseMarket': '浏览插件市场',
+  'apps.browseAgent': '浏览 Agent 插件',
+  'apps.launchScrollAria': '已安装插件，可横向滚动；长按图标可拖动排序',
+  'apps.openAria': '打开 {name}',
+  'apps.agentAria': '前往 Agent 装配 {name}',
+  'apps.removeAria': '卸载 {name}',
+  'apps.officialTitle': '官方源认证',
+  'apps.installedFallbackTagline': '已安装插件',
+  'apps.uninstall.title': '卸载「{name}」？',
+  'apps.uninstall.fallbackTitle': '卸载插件',
+  'apps.uninstall.cancel': '取消',
+  'apps.uninstall.confirm': '确认卸载',
+  'apps.uninstall.desc': '{target}将从「我的插件」移除，卸载后需要重新安装才能使用。',
+  'apps.uninstall.kindApp': '该应用插件',
+  'apps.uninstall.kindAgent': '该 Agent 插件',
+  'apps.uninstall.dataAria': '卸载后是否保留数据',
+  'apps.uninstall.keepTitle': '保留本地数据',
+  'apps.uninstall.keepDesc': '配置、计数等保留，重新安装后可恢复。',
+  'apps.uninstall.deleteTitle': '同时删除数据',
+  'apps.uninstall.deleteDesc': '清除该插件的全部本地数据，删除后不可恢复。',
+  'market.retry': '重试',
+  'market.errorTitle': '无法通过代理加载插件源',
+  'market.errorDesc': 'Host Proxy 暂时不可达或源被拒绝。请检查网络与源授权后重试；市场不会直连源地址。',
+  'market.loadingAria': '正在通过代理加载目录',
+  'market.emptyTitle': '没有匹配的插件',
+  'market.emptyAppletDesc': '换个关键词，或清空搜索查看全部应用。',
+  'market.emptyAgentDesc': '换个关键词，或清空搜索查看全部 Agent 插件。',
+  'market.clearSearch': '清空搜索',
+  'market.countApplet': '{count} 个应用',
+  'market.countAgent': '{count} 个 Agent 插件',
+  'market.countInstalledApplet': ' · 已安装 {installed}',
+  'market.countInstalledAgent': ' · 已植入 {installed}',
+  'market.officialTitle': '官方源认证',
+  'market.compAria': 'Agent 插件组成',
+  'market.comp.skill': '技能',
+  'market.comp.mcp': 'MCP',
+  'market.comp.knowledge': '知识',
+  'market.comp.workspace': '配置',
+  'market.installedAgent': '已植入',
+  'market.open': '打开',
+  'market.install': '安装',
+  'market.implant': '植入',
+  'market.installing': '正在安装',
+  'market.implanting': '正在植入',
+  'market.uninstallAria': '卸载 {name}',
+  'market.removeAria': '移除 {name}',
+  'market.infoAria': '查看 {name} 的摘要与技术信息',
+  'market.infoTitle': '摘要与技术信息',
+  'market.detail.composition': '插件组成',
+  'market.detail.requirements': '系统要求',
+  'market.detail.steps': '安装过程',
+  'market.detail.network': '网络',
+  'market.detail.security': '安全与权限',
+  'market.net.required': '需要联网',
+  'market.net.offline': '可离线',
+  'market.confirm.installTitle': '安装 {name}',
+  'market.confirm.implantTitle': '植入 {name}',
+  'market.confirm.cancel': '取消',
+  'market.confirm.acceptInstall': '确认安装',
+  'market.confirm.acceptImplant': '确认植入',
+  'market.confirm.componentsTitle': '将注册以下组件：',
+  'market.confirm.permissionsAgent': '该 Agent 插件将获得以下能力：',
+  'market.confirm.permissionsApp': '该应用将获得以下能力：',
+  'market.confirm.note':
+    '原型使用模拟数据与安装/植入过程；落地后此处由 Host Gateway 按 manifest 实际授权，MCP / 网络 / 脚本等高风险组件会逐项确认。',
+  'market.toast.installed': '已安装 {name}',
+  'market.toast.implanted': '已植入 {name}',
+  'market.toast.installFailed': '{verb}失败，请重试',
+  'apprun.back': '返回插件',
+  'apprun.fullscreenEnter': '桌面内全屏（保留一级菜单）',
+  'apprun.fullscreenExit': '退出桌面内全屏',
+  'apprun.fullscreenAria': '桌面内全屏（保留一级菜单）',
+  'apprun.pin': 'Pin 到一级菜单栏',
+  'apprun.unpin': '取消固定到一级菜单栏',
+  'apprun.pinAria': 'Pin 到一级菜单栏',
+  'apprun.innerExitAria': '退出内全屏',
+  'apprun.systemFsEnter': '进入系统全屏',
+  'apprun.systemFsExit': '退出系统全屏',
+  'apprun.close': '关闭',
+  'apprun.title': '应用运行占位',
+  'apprun.desc':
+    '真实落地后此处由 Lynx 运行时加载对应 applet bundle；这里用一个计数与本地存储证明「安装 → 打开 → 交互 → 持久化」链路成立。',
+  'apprun.count': '点我计数：{count}',
+  'apprun.foot': '{id}',
+};
 
-/**
- * Source switch menu. Name-only rows with a hover detail card; the menu's
- * right edge is pinned to the trigger's right edge via anchorPoint (the peers
- * placement engine only supports left/bottom anchoring, so we supply the
- * computed top-left point).
- */
-function SourceSwitchMenu({ sources, activeId, onSelect }: {
-  sources: MarketSource[];
-  activeId: string;
-  onSelect: (id: string) => void;
-}) {
-  const triggerRef = useRef<HTMLButtonElement>(null);
-  const [anchorPoint, setAnchorPoint] = useState<{ x: number; y: number } | undefined>(undefined);
-
-  const pinAnchor = () => {
-    const rect = triggerRef.current?.getBoundingClientRect();
-    if (rect) setAnchorPoint({ x: rect.right - SOURCE_MENU_WIDTH, y: rect.bottom });
-  };
-
-  return (
-    <Menu
-      label="切换插件源"
-      placement="bottom"
-      className="pm-source-menu"
-      anchorPoint={anchorPoint}
-      actions={sources.map((s) => ({
-        id: s.id,
-        leading: <BrandMark source={s} size={28} />,
-        label: <SourceMenuLabel source={s} active={s.id === activeId} />,
-        onActivate: () => onSelect(s.id),
-      }))}
-    >
-      <Button ref={triggerRef} actionId="market.source.switch" emphasis="secondary"
-        className="pt-icon-button pm-tile-icon"
-        aria-label="切换插件源" title="切换插件源" onPointerDown={pinAnchor}>
-        <ArrowLeftRight size={18} />
-      </Button>
-    </Menu>
-  );
-}
-
-/**
- * Horizontally scrollable kind strip with edge fade masks. The strip never
- * wraps; fades appear only on edges that hide overflow content, so the user
- * sees both the affordance and the scroll position.
- */
-function KindScroller({ children, className = 'pm-kind-scroll', ariaLabel = '插件类型，可横向滚动' }: {
-  children: ReactNode;
-  className?: string;
-  ariaLabel?: string;
-}) {
-  const ref = useRef<HTMLDivElement>(null);
-  const [edges, setEdges] = useState({ start: true, end: true, scrollable: false });
-
-  const update = () => {
-    const el = ref.current;
-    if (!el) return;
-    const max = el.scrollWidth - el.clientWidth;
-    setEdges({
-      start: el.scrollLeft <= 2,
-      end: el.scrollLeft >= max - 2,
-      scrollable: max > 2,
-    });
-  };
-
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    update();
-    el.addEventListener('scroll', update, { passive: true });
-    const ro = new ResizeObserver(update);
-    ro.observe(el);
-    if (el.firstElementChild) ro.observe(el.firstElementChild);
-    return () => {
-      el.removeEventListener('scroll', update);
-      ro.disconnect();
-    };
-  }, [children]);
-
-  const fade = 22;
-  const mask = !edges.scrollable || (edges.start && edges.end)
-    ? undefined
-    : edges.start
-      ? `linear-gradient(to right, #000 0, #000 calc(100% - ${fade}px), transparent 100%)`
-      : edges.end
-        ? `linear-gradient(to right, transparent 0, #000 ${fade}px, #000 100%)`
-        : `linear-gradient(to right, transparent 0, #000 ${fade}px, #000 calc(100% - ${fade}px), transparent 100%)`;
-
-  return (
-    <div ref={ref} className={className} style={{ WebkitMaskImage: mask, maskImage: mask }}
-      onScroll={update} aria-label={ariaLabel}>
-      {children}
-    </div>
-  );
-}
-
-/**
- * Search slot that collapses to a 36px rounded-square icon when the header is
- * too narrow. Clicking the icon expands an in-place field (the kind strip
- * absorbs the shrink and keeps scrolling); blur/Escape collapses it again.
- */
-function ResponsiveSearch({ compact, query, onQueryChange }: {
-  compact: boolean;
-  query: string;
-  onQueryChange: (q: string) => void;
-}) {
-  const [open, setOpen] = useState(false);
-  const inputRef = useRef<HTMLInputElement>(null);
-  const expanded = !compact || open || query.length > 0;
-
-  useEffect(() => {
-    if (open) inputRef.current?.focus();
-  }, [open]);
-
-  if (!expanded) {
-    return (
-      <Button actionId="market.search.expand" emphasis="secondary"
-        className="pt-icon-button pm-tile-icon"
-        aria-label="搜索插件" title="搜索插件" onActivate={() => setOpen(true)}>
-        <Search size={17} />
-      </Button>
-    );
-  }
-
-  return (
-    <label className="pm-search-wrap" data-compact={compact ? 'true' : 'false'}>
-      <TextField
-        ref={inputRef}
-        className="pm-search-field"
-        appearance="search"
-        leading={<Search size={15} />}
-        value={query}
-        onValueChange={onQueryChange}
-        placeholder={MARKET_SPEC.searchPlaceholder}
-        aria-label="搜索插件"
-        onKeyDown={(e) => {
-          if (e.key === 'Escape') {
-            onQueryChange('');
-            setOpen(false);
-          }
-        }}
-        onBlur={() => { if (!query) setOpen(false); }}
-      />
-    </label>
-  );
-}
-
-function MarketHostInner({ onBack, onOpenApp, installed, onInstall, onUninstall }: {
-  onBack?: () => void;
-  onOpenApp: (id: string) => void;
-  installed: InstalledMap;
-  onInstall: (plugin: MarketPlugin) => void;
-  onUninstall: (id: string) => void;
-}) {
-  const [query, setQuery] = useState('');
-  const [tab, setTab] = useState<KindTabId>('applet');
-  const [customSources, setCustomSources] = useState<MarketSource[]>(loadCustomSources);
-  const [activeSourceId, setActiveSourceId] = useState<string>(
-    () => localStorage.getItem(ACTIVE_SOURCE_KEY) || DEFAULT_SOURCES[0].id,
-  );
-  const [aboutOpen, setAboutOpen] = useState(false);
-  const [addOpen, setAddOpen] = useState(false);
-  const [newName, setNewName] = useState('');
-  const [newUrl, setNewUrl] = useState('');
-  const [addError, setAddError] = useState('');
-
-  // Adaptive header: collapse search to an icon when the row cannot keep the
-  // kind strip usable. Measured from the real bar width (no hard-coded page).
-  const barRef = useRef<HTMLDivElement>(null);
-  const [compactSearch, setCompactSearch] = useState(false);
-  useLayoutEffect(() => {
-    const el = barRef.current;
-    if (!el) return;
-    const compute = () => {
-      // 32 (bar padding) + 36 back + 36 brand + 36 source + 36 add + ~66 gaps +
-      // 220 expanded search + 176 minimum kind visibility.
-      setCompactSearch(el.clientWidth < 740);
-    };
-    compute();
-    const ro = new ResizeObserver(compute);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
-
-  const sources = useMemo(() => [...DEFAULT_SOURCES, ...customSources], [customSources]);
-  const activeSource = sources.find((s) => s.id === activeSourceId) ?? sources[0];
-
-  useEffect(() => {
-    localStorage.setItem(SOURCES_STORAGE_KEY, JSON.stringify(customSources));
-  }, [customSources]);
-  useEffect(() => {
-    localStorage.setItem(ACTIVE_SOURCE_KEY, activeSourceId);
-  }, [activeSourceId]);
-
-  const bridge: MarketBridge = {
-    sourceName: activeSource.name,
-    installed,
-    fetchSourceCatalog: async (sourceId: string) => {
-      // Mock Host Proxy; production -> sdk.network.request market-source.
-      await new Promise((r) => setTimeout(r, 320));
-      return catalogForSource(sourceId);
-    },
-    install: async (plugin: MarketPlugin) => {
-      onInstall(plugin);
-    },
-    uninstall(id: string) {
-      onUninstall(id);
-    },
-    open(id: string) {
-      onOpenApp(id);
-    },
-  };
-
-  const submitAddSource = () => {
-    const url = newUrl.trim();
-    let parsed: URL;
-    try {
-      parsed = new URL(url);
-      if (!['http:', 'https:'].includes(parsed.protocol)) throw new Error('bad protocol');
-    } catch {
-      setAddError('请输入合法的 http(s) 源地址，例如 https://github.com/owner/plugins');
-      return;
-    }
-    const id = `custom-${parsed.hostname.replace(/[^a-z0-9]+/gi, '-').toLowerCase()}-${Date.now().toString(36)}`;
-    const source: MarketSource = {
-      id,
-      name: newName.trim() || parsed.hostname,
-      url: url.replace(/\/+$/, ''),
-      kind: 'custom',
-      trusted: false,
-      logo: customSourceLogo(newName.trim() || parsed.hostname),
-    };
-    setCustomSources((prev) => [...prev, source]);
-    setActiveSourceId(id);
-    setAddOpen(false);
-    setNewName('');
-    setNewUrl('');
-    setAddError('');
-  };
-
-  return (
-    <div className="pm-host-shell">
-      {/* Adaptive single-row sub-bar sharing the canonical SubBar geometry.
-          Never wraps: the kind strip scrolls with edge fades, search collapses
-          to an icon when narrow, and the icon actions are fixed 36px tiles. */}
-      <SubBar ref={barRef} className="pm-subbar" containerName="pm-subbar"
-        leading={
-          <>
-            {/* Back to the installed-plugins launcher (Apps home). */}
-            {onBack && (
-              <Button actionId="market.back-apps" emphasis="secondary"
-                className="pt-icon-button pm-tile-icon pm-back-tile"
-                aria-label="返回插件" title="返回插件" onActivate={onBack}>
-                <ArrowLeft size={18} />
-              </Button>
-            )}
-            {/* Source identity / About. */}
-            <Popover
-              open={aboutOpen}
-              onOpenChange={setAboutOpen}
-              placement="bottom"
-              gap={8}
-              className="pm-about-pop"
-              label="关于插件市场"
-              content={<AboutCard source={activeSource} />}
-            >
-              <Button actionId="market.about" emphasis="quiet" className="pm-logo-btn pm-subbar-brand"
-                aria-label="关于插件市场" title={`关于${MARKET_SPEC.name}`}>
-                <BrandMark source={activeSource} size={32} />
-              </Button>
-            </Popover>
-
-            {/* Kind scope: own scroll + fade algorithm, never wraps. */}
-            <KindScroller>
-              <KindTabs value={tab} onChange={setTab} className="pm-kind-track" />
-            </KindScroller>
-          </>
-        }
-        trailing={
-          <>
-            <ResponsiveSearch compact={compactSearch} query={query} onQueryChange={setQuery} />
-
-            {/* Source switch: name-only menu + hover detail, right-aligned. */}
-            <SourceSwitchMenu sources={sources} activeId={activeSource.id} onSelect={setActiveSourceId} />
-
-            {/* Add source: canonical 36px rounded-square header icon tile. */}
-            <Button actionId="market.source.add" emphasis="secondary"
-              className="pt-icon-button pm-tile-icon"
-              aria-label="新增源" title="新增源" onActivate={() => setAddOpen(true)}>
-              <Plus size={18} />
-            </Button>
-          </>
-        }
-      />
-
-      <div className="pm-host-content">
-        <PluginMarket bridge={bridge} sourceId={activeSource.id} query={query} onQueryChange={setQuery}
-          tab={tab} onTabChange={setTab} showTabBar={false} />
-      </div>
-
-      <Dialog
-        open={addOpen}
-        width={520}
-        title="新增插件源"
-        onDismiss={() => setAddOpen(false)}
-        footer={
-          <>
-            <Button actionId="market.source.add.cancel" emphasis="secondary" onActivate={() => setAddOpen(false)}>
-              取消
-            </Button>
-            <Button actionId="market.source.add.confirm" emphasis="primary" leading={<Plus size={15} />}
-              onActivate={submitAddSource}>
-              添加并切换
-            </Button>
-          </>
-        }
-      >
-        <div className="pm-add-head">
-          <span className="pm-add-icon">
-            <Link2 size={20} />
-          </span>
-          <div>
-            <div className="pm-add-desc">添加符合规范的 Git 源，目录经 Host Proxy 拉取并校验。</div>
-          </div>
-        </div>
-        <div className="pm-field">
-          <label htmlFor="pm-src-name">源名称（可选）</label>
-          <TextField
-            id="pm-src-name"
-            value={newName}
-            onValueChange={setNewName}
-            placeholder="例如：我的团队源"
-          />
-        </div>
-        <div className="pm-field">
-          <label htmlFor="pm-src-url">Git 仓库地址</label>
-          <TextField
-            id="pm-src-url"
-            value={newUrl}
-            onValueChange={(v) => {
-              setNewUrl(v);
-              setAddError('');
-            }}
-            placeholder="https://github.com/owner/plugins"
-            onEnter={submitAddSource}
-            aria-invalid={addError ? true : undefined}
-          />
-          {addError && <div className="pm-field-error" role="alert">{addError}</div>}
-        </div>
-        <p className="pm-modal-note">
-          原型仅校验地址并返回示例目录；真实实现由 Host 的 plugin_sources 经代理拉取并校验
-          apps/ 目录与产物完整性。
-        </p>
-      </Dialog>
-    </div>
-  );
-}
+const marketT = createPluginMarketTranslate(MARKET_ZH_COPY);
 
 // Fallback brand action color for the standalone harness (no host skin).
 const PINE = '#2f6a50';
@@ -563,13 +238,9 @@ function mixColor(color: string, percent: number, target: string): string {
 }
 
 /**
- * Theme bridge: the market must never be a visual island when the host switches
- * skin/theme. It reads the host skin's RESOLVED tokens from a probe inside the
- * `.sk-theme` subtree (single source of truth = design-directions.css skins) and
- * returns concrete values. Concrete values are required because overlays portal
- * to document.body and no longer inherit the skin class; the UIProvider forwards
- * every `--*` custom property to that body overlay host. Re-runs on skin/theme
- * change (the host passes these as props).
+ * Theme bridge: reads the host skin's RESOLVED tokens from a probe inside the
+ * `.sk-theme` subtree and forwards concrete --pt-* values to the UIProvider
+ * overlay host. Unchanged from the promoted prototype.
  */
 function useHostThemeBridge(skinId?: string, theme?: 'light' | 'dark') {
   const probeRef = useRef<HTMLDivElement | null>(null);
@@ -580,8 +251,6 @@ function useHostThemeBridge(skinId?: string, theme?: 'light' | 'dark') {
     if (!el) return;
     const cs = getComputedStyle(el);
     const get = (name: string) => cs.getPropertyValue(name).trim();
-    // Brand action follows the skin accent — the same role the rail active tile
-    // uses (pine in 松绿·北极星, terracotta in 亲密·暖, amber in 当前默认).
     const accent = get('--sk-accent') || get('--pt-accent') || PINE;
     const onAccent = get('--sk-on-accent') || '#ffffff';
     const text = get('--sk-text') || '#171a1c';
@@ -599,7 +268,6 @@ function useHostThemeBridge(skinId?: string, theme?: 'light' | 'dark') {
 
     setBridge({
       height: '100%',
-      // peers-ui primary action = skin accent so every CTA tracks the theme.
       '--pt-primary': accent,
       '--pt-primaryHover': mixColor(accent, 88, '#000000'),
       '--pt-onPrimary': onAccent,
@@ -611,12 +279,10 @@ function useHostThemeBridge(skinId?: string, theme?: 'light' | 'dark') {
       '--pt-raised': raised,
       '--pt-subtle': subtle,
       '--pt-border': border,
-      // Brand-tinted strong border for 36px icon tiles; hover solidifies to primary.
       '--pt-borderStrong': mixColor(accent, 45, 'transparent'),
       '--pt-focus-ring': get('--sk-focus-ring') || mixColor(accent, 34, 'transparent'),
       '--pt-focus': accent,
       '--pt-danger': danger,
-      // Market semantic aliases consumed by market.css.
       '--pine': accent,
       '--pine-wash': mixColor(accent, 12, raised),
       '--ink': text,
@@ -639,8 +305,7 @@ function useHostThemeBridge(skinId?: string, theme?: 'light' | 'dark') {
   return { probeRef, bridge };
 }
 
-/** Single source of truth for installed plugins, shared by the Apps launcher
- *  and the market so install/uninstall stay symmetric and persisted. */
+/** Single source of truth for installed plugins, persisted to localStorage. */
 function useInstalledPlugins() {
   const [installed, setInstalled] = useState<InstalledMap>(loadInstalled);
   useEffect(() => {
@@ -671,10 +336,11 @@ interface ResolvedInstalled {
   plugin?: MarketPlugin;
 }
 
-/** Split installed ids into direct-launch applets vs Agent bundles using the
- *  same catalogue resolver the market uses (single data rule). */
-function resolveInstalled(installed: InstalledMap): { apps: ResolvedInstalled[]; agents: ResolvedInstalled[] } {
-  const sources = [...DEFAULT_SOURCES, ...loadCustomSources()];
+/** Split installed ids into direct-launch applets vs Agent bundles. */
+function resolveInstalled(installed: InstalledMap, sources: readonly MarketSource[]): {
+  apps: ResolvedInstalled[];
+  agents: ResolvedInstalled[];
+} {
   const entries: ResolvedInstalled[] = Object.keys(installed).map((id) => ({
     id,
     plugin: findPluginById(id, sources),
@@ -685,7 +351,7 @@ function resolveInstalled(installed: InstalledMap): { apps: ResolvedInstalled[];
   };
 }
 
-/** Display model for an installed launcher card, tolerant of catalogue drift. */
+/** Display model for an installed launcher card, tolerant of catalog drift. */
 function installedCardModel(entry: ResolvedInstalled, version: string) {
   const { plugin, id } = entry;
   if (plugin) {
@@ -696,7 +362,7 @@ function installedCardModel(entry: ResolvedInstalled, version: string) {
   return {
     id,
     name,
-    tagline: '已安装插件',
+    tagline: MARKET_ZH_COPY['apps.installedFallbackTagline'] ?? '已安装插件',
     mark: { label: (name.trim().charAt(0) || 'A').toUpperCase(), hue: 152 },
     official: false,
     version: meta?.version ?? version,
@@ -704,9 +370,19 @@ function installedCardModel(entry: ResolvedInstalled, version: string) {
 }
 
 type InstalledKindTab = 'applet' | 'agent';
+const LAUNCHER_ORDER_KEY = 'pt.prototype.launcher.order.v1';
+type LauncherOrderMap = Partial<Record<InstalledKindTab, string[]>>;
 
-/** Remove every prototype data key owned by one plugin (count demo + future
- *  per-app keys). The installed-record map entry is removed separately. */
+function loadLauncherOrder(): LauncherOrderMap {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(LAUNCHER_ORDER_KEY) ?? '{}');
+    return parsed && typeof parsed === 'object' ? parsed as LauncherOrderMap : {};
+  } catch {
+    return {};
+  }
+}
+
+/** Remove every prototype data key owned by one plugin. */
 function clearPluginData(id: string) {
   const prefix = `pt.prototype.market-app.${id}`;
   try {
@@ -721,476 +397,341 @@ function clearPluginData(id: string) {
   }
 }
 
-/** Persisted launcher order per kind (long-press drag reorder). */
-const LAUNCHER_ORDER_KEY = 'pt.prototype.launcher.order.v1';
-type LauncherOrderMap = Partial<Record<InstalledKindTab, string[]>>;
-function loadLauncherOrder(): LauncherOrderMap {
+/** Enumerate persisted demo counters for all market apps. */
+function loadAppCounts(): Record<string, number> {
+  const counts: Record<string, number> = {};
   try {
-    const parsed = JSON.parse(localStorage.getItem(LAUNCHER_ORDER_KEY) ?? '{}');
-    return parsed && typeof parsed === 'object' ? parsed as LauncherOrderMap : {};
+    for (let i = 0; i < localStorage.length; i += 1) {
+      const key = localStorage.key(i);
+      if (!key || !key.startsWith('pt.prototype.market-app.') || !key.endsWith('.count')) continue;
+      const id = key.slice('pt.prototype.market-app.'.length, -'.count'.length);
+      const value = Number(localStorage.getItem(key));
+      if (Number.isFinite(value)) counts[id] = value;
+    }
   } catch {
-    return {};
+    /* ignore */
   }
+  return counts;
 }
 
-/** Fixed-cell label: one line, tail fades when it overflows; the full name is
- *  revealed by a themed tooltip on hover/focus. The trigger span stays mounted
- *  across the faded state so the ResizeObserver keeps observing one node. */
-function LaunchName({ name }: { name: string }) {
-  const ref = useRef<HTMLSpanElement>(null);
-  const [faded, setFaded] = useState(false);
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const update = () => setFaded(el.scrollWidth > el.clientWidth + 1);
-    update();
-    const frame = requestAnimationFrame(update);
-    const observer = new ResizeObserver(update);
-    observer.observe(el);
-    let cancelled = false;
-    document.fonts?.ready.then(() => { if (!cancelled) update(); }).catch(() => undefined);
-    return () => { cancelled = true; cancelAnimationFrame(frame); observer.disconnect(); };
-  }, [name]);
-
-  return (
-    <Tooltip label={name} placement="bottom" className="pm-launch-name-tip">
-      <span ref={ref} className={`pm-launch-name${faded ? ' is-faded' : ''}`}>{name}</span>
-    </Tooltip>
-  );
+function useAppCounts() {
+  const [counts, setCounts] = useState<Record<string, number>>(loadAppCounts);
+  const increment = useCallback((id: string) => {
+    const key = `pt.prototype.market-app.${id}.count`;
+    setCounts((prev) => {
+      const next = (prev[id] ?? 0) + 1;
+      try { localStorage.setItem(key, String(next)); } catch { /* ignore */ }
+      return { ...prev, [id]: next };
+    });
+  }, []);
+  return { counts, increment };
 }
 
 /**
- * First-level "插件" entry: a single-row desktop launcher for every installed
- * plugin. The 应用 / Agent scope Segmented mirrors the social 动态/圈友
- * grammar. Tiles carry only logo + one-line title; the row never wraps and
- * overflows into a scrollable, edge-faded strip. Clicking a tile performs the
- * type's primary action directly (applet -> open; agent -> Agent assembly);
- * removal is a hover/focus-revealed corner control, so no detail dialog pops
- * per click.
+ * Assemble the full composite model + intents from prototype seed/storage.
+ * This is the only place the prototype touches catalog/storage/rail state.
  */
-function AppsHome({ installed, onOpen, onUninstall, onBrowse, onOpenAgent }: {
-  installed: InstalledMap;
-  onOpen: (id: string) => void;
-  onUninstall: (id: string) => void;
-  onBrowse: () => void;
-  onOpenAgent?: () => void;
-}) {
-  const { apps, agents } = useMemo(() => resolveInstalled(installed), [installed]);
-  const [kindTab, setKindTab] = useState<InstalledKindTab>('applet');
-  const sourceList = kindTab === 'applet' ? apps : agents;
+function usePrototypeMarketAdapter(onOpenAgent?: () => void, onAddSourceInSettings?: () => void) {
+  const { installed, install, uninstall } = useInstalledPlugins();
+  const { counts, increment: incrementCount } = useAppCounts();
+  const railPins = useRailPins();
 
-  // Persisted per-kind order; newly installed plugins append, uninstalled ids
-  // are pruned by the derivation below.
+  const [customSources, setCustomSources] = useState<MarketSource[]>(loadPrototypeCustomSources);
+  const [activeSourceId, setActiveSourceId] = useState<string>(
+    () => localStorage.getItem(ACTIVE_SOURCE_KEY) || DEFAULT_SOURCES[0].id,
+  );
+  const [catalogSourceId, setCatalogSourceId] = useState(activeSourceId);
+  const [catalogStatus, setCatalogStatus] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [catalogPlugins, setCatalogPlugins] = useState<MarketPlugin[]>([]);
+  const [loadTick, setLoadTick] = useState(0);
   const [orderMap, setOrderMap] = useState<LauncherOrderMap>(loadLauncherOrder);
+  const [openRequest, setOpenRequest] = useState<{ id: string; nonce: number } | null>(null);
+
+  useEffect(() => {
+    const refreshSources = () => {
+      setCustomSources(loadPrototypeCustomSources());
+      const nextId = localStorage.getItem(ACTIVE_SOURCE_KEY) || DEFAULT_SOURCES[0].id;
+      setActiveSourceId(nextId);
+      setCatalogSourceId(nextId);
+    };
+    window.addEventListener(SOURCES_CHANGED, refreshSources);
+    return () => window.removeEventListener(SOURCES_CHANGED, refreshSources);
+  }, []);
+
+  useEffect(() => {
+    try { localStorage.setItem(ACTIVE_SOURCE_KEY, activeSourceId); } catch { /* ignore */ }
+  }, [activeSourceId]);
+
   useEffect(() => {
     try { localStorage.setItem(LAUNCHER_ORDER_KEY, JSON.stringify(orderMap)); } catch { /* ignore */ }
   }, [orderMap]);
 
-  const orderedList = useMemo(() => {
-    const saved = orderMap[kindTab] ?? [];
-    const byId = new Map(sourceList.map((entry) => [entry.id, entry]));
-    const ordered: ResolvedInstalled[] = [];
-    const seen = new Set<string>();
-    for (const id of saved) {
-      const entry = byId.get(id);
-      if (entry && !seen.has(id)) { ordered.push(entry); seen.add(id); }
-    }
-    for (const entry of sourceList) {
-      if (!seen.has(entry.id)) ordered.push(entry);
-    }
-    return ordered;
-  }, [sourceList, orderMap, kindTab]);
+  // A pinned rail icon asks the mounted pane to open that app directly.
+  useEffect(() => subscribeOpenRailPin((id) => setOpenRequest({ id, nonce: Date.now() })), []);
 
-  const orderedIdsRef = useRef<string[]>(orderedList.map((e) => e.id));
-  orderedIdsRef.current = orderedList.map((e) => e.id);
-  const trackRef = useRef<HTMLDivElement>(null);
+  const sources = useMemo<MarketSourceOption[]>(
+    () => [...DEFAULT_SOURCES, ...customSources],
+    [customSources],
+  );
 
-  // Long-press drag state.
-  const LONG_PRESS_MS = 420;
-  const MOVE_CANCEL_PX = 10;
-  const pressTimer = useRef<number | null>(null);
-  const pressOrigin = useRef<{ x: number; y: number } | null>(null);
-  const pressId = useRef<string | null>(null);
-  const dragIdRef = useRef<string | null>(null);
-  const suppressClickRef = useRef(false);
-  const [dragId, setDragId] = useState<string | null>(null);
+  // Effective source for catalog fetch (falls back when a custom source was
+  // removed from Settings while the pane is mounted).
+  const effectiveSourceId = sources.some((s) => s.id === catalogSourceId)
+    ? catalogSourceId
+    : sources[0]?.id ?? DEFAULT_SOURCES[0].id;
 
-  const clearPressTimer = () => {
-    if (pressTimer.current !== null) { window.clearTimeout(pressTimer.current); pressTimer.current = null; }
-  };
+  // Mock Host Proxy catalog fetch (320ms latency preserved from the bridge).
+  useEffect(() => {
+    let cancelled = false;
+    setCatalogStatus('loading');
+    const timer = window.setTimeout(() => {
+      try {
+        const data = catalogForSource(effectiveSourceId);
+        if (!cancelled) {
+          setCatalogPlugins(data);
+          setCatalogStatus('ready');
+        }
+      } catch {
+        if (!cancelled) setCatalogStatus('error');
+      }
+    }, 320);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [effectiveSourceId, loadTick]);
 
-  const reorderTo = useCallback((overId: string) => {
-    const id = dragIdRef.current;
-    if (!id || id === overId) return;
-    setOrderMap((prev) => {
-      const base = prev[kindTab] && prev[kindTab]!.length ? prev[kindTab]! : orderedIdsRef.current;
-      const from = base.indexOf(id);
-      const to = base.indexOf(overId);
-      if (from < 0 || to < 0) return prev;
-      const next = [...base];
-      const [moved] = next.splice(from, 1);
-      next.splice(to, 0, moved);
-      return { ...prev, [kindTab]: next };
+  // Resolve + order installed launcher cards per kind.
+  const launcher = useMemo(() => {
+    const allSources = [...DEFAULT_SOURCES, ...customSources];
+    const { apps, agents } = resolveInstalled(installed, allSources);
+    const build = (entries: ResolvedInstalled[], kind: InstalledKindTab) => {
+      const byId = new Map(entries.map((entry) => [entry.id, entry]));
+      const saved = orderMap[kind] ?? [];
+      const ordered: ResolvedInstalled[] = [];
+      const seen = new Set<string>();
+      for (const id of saved) {
+        const entry = byId.get(id);
+        if (entry && !seen.has(id)) { ordered.push(entry); seen.add(id); }
+      }
+      for (const entry of entries) {
+        if (!seen.has(entry.id)) ordered.push(entry);
+      }
+      return ordered.map((entry) => {
+        const version = installed[entry.id]?.version ?? APP_META[entry.id]?.version ?? '0.0.0';
+        return { ...installedCardModel(entry, version), category: entry.plugin?.category ?? ('applet' as const) };
+      });
+    };
+    return { applets: build(apps, 'applet'), agents: build(agents, 'agent') };
+  }, [installed, customSources, orderMap]);
+
+  const pinnedIds = useMemo(() => new Set(railPins.map((p) => p.id)), [railPins]);
+  const appRuntime = useMemo<PluginMarketModel['appRuntime']>(() => {
+    const ids = new Set<string>([
+      ...Object.keys(installed),
+      ...Object.keys(counts),
+      ...railPins.map((p) => p.id),
+    ]);
+    const map: NonNullable<PluginMarketModel['appRuntime']> = {};
+    ids.forEach((id) => {
+      map[id] = { count: counts[id] ?? 0, pinned: pinnedIds.has(id) };
     });
-  }, [kindTab]);
+    return map;
+  }, [installed, counts, railPins, pinnedIds]);
 
-  const handlePointerMove = useCallback((event: PointerEvent) => {
-    if (dragIdRef.current) {
-      const el = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>('.pm-launch-tile[data-id]');
-      const overId = el?.dataset.id;
-      if (overId) reorderTo(overId);
-      return;
-    }
-    const origin = pressOrigin.current;
-    if (origin && Math.hypot(event.clientX - origin.x, event.clientY - origin.y) > MOVE_CANCEL_PX) {
-      clearPressTimer();
-      pressOrigin.current = null;
-    }
-  }, [reorderTo]);
+  const model: PluginMarketModel = useMemo(() => ({
+    spec: {
+      name: MARKET_SPEC.name,
+      version: MARKET_SPEC.version,
+      author: MARKET_SPEC.author,
+      tagline: MARKET_SPEC.tagline,
+      searchPlaceholder: MARKET_SPEC.searchPlaceholder,
+    },
+    sources,
+    defaultSourceId: localStorage.getItem(ACTIVE_SOURCE_KEY) || DEFAULT_SOURCES[0].id,
+    activeSourceId,
+    catalog: { status: catalogStatus, plugins: catalogPlugins as MarketPluginRow[] },
+    installed,
+    launcher,
+    appRuntime,
+    openRequest,
+  }), [sources, activeSourceId, catalogStatus, catalogPlugins, installed, launcher, appRuntime, openRequest]);
 
-  const handlePointerUp = useCallback(() => {
-    const wasDragging = dragIdRef.current !== null;
-    clearPressTimer();
-    window.removeEventListener('pointermove', handlePointerMove);
-    window.removeEventListener('pointerup', handlePointerUp);
-    window.removeEventListener('pointercancel', handlePointerUp);
-    if (wasDragging) suppressClickRef.current = true;
-    dragIdRef.current = null;
-    pressId.current = null;
-    pressOrigin.current = null;
-    setDragId(null);
-  }, [handlePointerMove]);
+  const intents: PluginMarketIntents = useMemo(() => ({
+    onOpenAgentHome: onOpenAgent,
+    onSourceChange: (id) => {
+      setActiveSourceId(id);
+      setCatalogSourceId(id);
+    },
+    onRetryCatalog: () => setLoadTick((tick) => tick + 1),
+    onInstall: (plugin) => install(plugin as MarketPlugin),
+    onUninstall: (id, { deleteData: removeData }) => {
+      uninstall(id);
+      if (removeData) clearPluginData(id);
+    },
+    onAddSource: (name, rawUrl) => {
+      try {
+        const source = addPrototypeCustomSource(name, rawUrl);
+        return { ok: true as const, source: source as MarketSourceOption };
+      } catch {
+        return { ok: false as const };
+      }
+    },
+    onAddSourceInSettings,
+    onReorderLauncher: (kind, activeId, overId) => {
+      setOrderMap((prev) => {
+        const base = prev[kind] && prev[kind]!.length
+          ? prev[kind]!
+          : [...launcher[kind === 'applet' ? 'applets' : 'agents'].map((entry) => entry.id)];
+        const from = base.indexOf(activeId);
+        const to = base.indexOf(overId);
+        if (from < 0 || to < 0) return prev;
+        const next = [...base];
+        const [moved] = next.splice(from, 1);
+        next.splice(to, 0, moved);
+        return { ...prev, [kind]: next };
+      });
+    },
+    onIncrementAppCount: incrementCount,
+    onTogglePin: (pin) => toggleRailPin(pin),
+  }), [onOpenAgent, onAddSourceInSettings, install, uninstall, incrementCount, launcher]);
 
-  useEffect(() => () => {
-    clearPressTimer();
-    window.removeEventListener('pointermove', handlePointerMove);
-    window.removeEventListener('pointerup', handlePointerUp);
-    window.removeEventListener('pointercancel', handlePointerUp);
-  }, [handlePointerMove, handlePointerUp]);
+  return { model, intents, t: marketT };
+}
 
-  const onTilePointerDown = (event: React.PointerEvent<HTMLButtonElement>, id: string) => {
-    if (event.pointerType === 'mouse' && event.button !== 0) return;
-    suppressClickRef.current = false;
-    pressId.current = id;
-    pressOrigin.current = { x: event.clientX, y: event.clientY };
-    clearPressTimer();
-    window.addEventListener('pointermove', handlePointerMove, { passive: true });
-    window.addEventListener('pointerup', handlePointerUp);
-    window.addEventListener('pointercancel', handlePointerUp);
-    pressTimer.current = window.setTimeout(() => {
-      dragIdRef.current = id;
-      setDragId(id);
-      suppressClickRef.current = true;
-      try { navigator.vibrate?.(12); } catch { /* unsupported */ }
-    }, LONG_PRESS_MS);
-  };
-
-  const activate = (entry: ResolvedInstalled) => {
-    if (suppressClickRef.current) { suppressClickRef.current = false; return; }
-    if (entry.plugin?.category === 'agent') onOpenAgent?.();
-    else onOpen(entry.id);
-  };
-
+/** Source creation dialog mounted by the prototype's existing plugin settings. */
+export function PluginSourceAddDialog({ onDismiss }: { onDismiss: () => void }) {
   return (
-    <div className="pm-root pm-apps-root">
-      <SubBar className="pm-apps-bar"
-        leading={
-          <Segmented<InstalledKindTab>
-            density="compact"
-            aria-label="已安装插件类型"
-            value={kindTab}
-            onValueChange={(value) => { if (value) setKindTab(value); }}
-            className="pm-apps-kind"
-            options={[
-              {
-                value: 'applet',
-                label: (
-                  <span className="pm-kind-label">应用<span className="pm-kind-count">{apps.length}</span></span>
-                ),
-              },
-              {
-                value: 'agent',
-                label: (
-                  <span className="pm-kind-label">Agent<span className="pm-kind-count">{agents.length}</span></span>
-                ),
-              },
-            ]}
-          />
+    <AddSourceDialog
+      t={marketT}
+      onDismiss={onDismiss}
+      onSubmit={(name, url) => {
+        try {
+          addPrototypeCustomSource(name, url);
+          return { ok: true as const };
+        } catch {
+          return { ok: false as const };
         }
-        trailing={
-          <Button actionId="apps.add" emphasis="secondary"
-            className="pt-icon-button pm-tile-icon"
-            aria-label="添加插件" title="添加插件" onActivate={onBrowse}>
-            <Plus size={18} />
-          </Button>
-        }
-      />
-
-      <main className="pm-body pm-apps-body">
-        {sourceList.length === 0 ? (
-          kindTab === 'applet' ? (
-            <div className="pm-state pm-apps-empty">
-              <div className="pm-state-icon"><PackageOpen size={26} /></div>
-              <div className="pm-state-title">还没有安装应用插件</div>
-              <div className="pm-state-desc">
-                从插件市场添加应用，安装后会以图标出现在这里，点击即可打开使用。
-              </div>
-              <Button actionId="apps.browse-empty" emphasis="primary" leading={<Plus size={15} />} onActivate={onBrowse}>
-                浏览插件市场
-              </Button>
-            </div>
-          ) : (
-            <div className="pm-state pm-apps-empty">
-              <div className="pm-state-icon"><Bot size={26} /></div>
-              <div className="pm-state-title">还没有安装 Agent 插件</div>
-              <div className="pm-state-desc">
-                技能、MCP、知识包与工作区等 Agent 能力，从插件市场的 Agent 分类植入后在这里查看。
-              </div>
-              <Button actionId="apps.browse-agent-empty" emphasis="primary" leading={<Plus size={15} />} onActivate={onBrowse}>
-                浏览 Agent 插件
-              </Button>
-            </div>
-          )
-        ) : (
-          <KindScroller className="pm-launch-scroll" ariaLabel="已安装插件，可横向滚动；长按图标可拖动排序">
-            <div className="pm-launch-track" ref={trackRef}>
-              {orderedList.map((entry) => {
-                const model = installedCardModel(entry, installed[entry.id]?.version ?? '0.0.0');
-                const isAgent = entry.plugin?.category === 'agent';
-                const isDragging = dragId === entry.id;
-                return (
-                  <div
-                    className={`pm-launch-tile${isDragging ? ' is-dragging' : ''}`}
-                    key={entry.id}
-                    data-id={entry.id}
-                  >
-                    <Button
-                      actionId={`apps.${isAgent ? 'agent' : 'open'}.${entry.id}`}
-                      className="pm-launch-open"
-                      aria-label={isAgent ? `前往 Agent 装配 ${model.name}` : `打开 ${model.name}`}
-                      aria-grabbed={isDragging || undefined}
-                      onPointerDown={(event) => onTilePointerDown(event, entry.id)}
-                      onClick={() => activate(entry)}
-                    >
-                      <span className="pm-launch-mark">
-                        <IconMark plugin={{ mark: model.mark } as MarketPlugin} size={52} />
-                        {model.official && (
-                          <span className="pm-launch-badge" title="官方源认证"><BadgeCheck size={13} /></span>
-                        )}
-                      </span>
-                      <LaunchName name={model.name} />
-                    </Button>
-                    <Button
-                      actionId={`apps.remove.${entry.id}`}
-                      className="pm-launch-remove"
-                      aria-label={`卸载 ${model.name}`}
-                      onClick={(event) => { event.stopPropagation(); onUninstall(entry.id); }}
-                    >
-                      <X size={14} />
-                    </Button>
-                  </div>
-                );
-              })}
-            </div>
-          </KindScroller>
-        )}
-      </main>
-    </div>
+      }}
+    />
   );
 }
 
 /**
- * Opened applet runtime surface. It follows the same container contract as the
- * market/launcher panes: a canonical SubBar (back + app identity) over a
- * scrollable token-themed body. The real build mounts the Lynx bundle in the
- * content region; this placeholder keeps the install -> open -> interact ->
- * persist loop observable.
+ * Opened applet runtime surface compat export. Canonical entry is MarketPane;
+ * retained for module/tooling compatibility.
  */
 export function MarketAppSurface({ id, installed, onBack }: {
   id: string;
   installed: InstalledMap;
   onBack: () => void;
 }) {
-  const [count, setCount] = useStateCount(id);
-  const [innerFs, setInnerFs] = useState(false);
-  const pinned = useIsRailPinned(id);
-  const model = useMemo(() => {
-    const sources = [...DEFAULT_SOURCES, ...loadCustomSources()];
-    const plugin = findPluginById(id, sources);
-    const version = installed[id]?.version ?? APP_META[id]?.version ?? '0.0.0';
-    return { ...installedCardModel({ id, plugin }, version), category: plugin?.category ?? 'applet' };
-  }, [id, installed]);
-
-  // A different app starts in normal layout.
-  useEffect(() => { setInnerFs(false); }, [id]);
-
-  // Escape exits inner fullscreen; the primary rail stays mounted throughout.
-  useEffect(() => {
-    if (!innerFs) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setInnerFs(false);
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [innerFs]);
-
-  const onTogglePin = () => {
-    toggleRailPin({ id, name: model.name, label: model.mark.label, hue: model.mark.hue, category: model.category });
-  };
-
+  const { counts, increment } = useAppCounts();
+  const railPins = useRailPins();
+  const pinned = railPins.some((p) => p.id === id);
+  const sources = [...DEFAULT_SOURCES, ...loadPrototypeCustomSources()];
+  const plugin = findPluginById(id, sources);
+  const version = installed[id]?.version ?? APP_META[id]?.version ?? '0.0.0';
+  const card = installedCardModel({ id, plugin }, version);
   return (
-    <div className={`pm-host-shell pm-apprun-shell${innerFs ? ' is-inner-fs' : ''}`}>
-      <SubBar className="pm-subbar pm-apprun-bar"
-        leading={
-          <>
-            <Button
-              actionId="market.app.back"
-              emphasis="secondary"
-              className="pt-icon-button pm-tile-icon"
-              aria-label="返回插件"
-              title="返回插件"
-              onActivate={onBack}
-            >
-              <ArrowLeft size={18} />
-            </Button>
-            <IconMark plugin={{ mark: model.mark } as MarketPlugin} size={32} />
-            <div className="pm-apprun-id">
-              <span className="pm-apprun-name">{model.name}</span>
-              <span className="pm-apprun-meta">v{model.version}</span>
-            </div>
-          </>
-        }
-        trailing={
-          <>
-            <Tooltip label={innerFs ? '退出桌面内全屏' : '桌面内全屏（保留一级菜单）'} placement="bottom">
-              <Button
-                actionId="market.app.inner-fullscreen"
-                emphasis="secondary"
-                className="pt-icon-button pm-tile-icon"
-                aria-label="桌面内全屏（保留一级菜单）"
-                aria-pressed={innerFs}
-                onActivate={() => setInnerFs((v) => !v)}
-              >
-                {innerFs ? <Minimize2 size={18} /> : <Maximize2 size={18} />}
-              </Button>
-            </Tooltip>
-            <Tooltip label={pinned ? '取消固定到一级菜单栏' : 'Pin 到一级菜单栏'} placement="bottom">
-              <Button
-                actionId="market.app.pin"
-                emphasis={pinned ? 'primary' : 'secondary'}
-                className="pt-icon-button pm-tile-icon"
-                aria-label={pinned ? '取消固定到一级菜单栏' : 'Pin 到一级菜单栏'}
-                aria-pressed={pinned}
-                onActivate={onTogglePin}
-              >
-                {pinned ? <PinOff size={18} /> : <Pin size={18} />}
-              </Button>
-            </Tooltip>
-          </>
-        }
+    <UIProvider>
+      <AppRunView
+        meta={{ id, name: card.name, version: card.version, mark: card.mark, category: (plugin?.category ?? 'applet') as 'applet' | 'agent' }}
+        runtime={{ count: counts[id] ?? 0, pinned }}
+        t={marketT}
+        onBack={onBack}
+        onIncrementCount={increment}
+        onTogglePin={(pin) => toggleRailPin(pin)}
+        onSystemFullscreenChange={(active) => {
+          // Prototype demo of the system-fullscreen tier via the Browser
+          // Fullscreen API. The Desktop host overrides this with Tauri.
+          try {
+            if (active) void document.documentElement.requestFullscreen?.();
+            else if (document.fullscreenElement) void document.exitFullscreen?.();
+          } catch {
+            // Fullscreen unavailable (embedded preview); the local tier still works.
+          }
+        }}
       />
-
-      <div className="pm-host-content pm-apprun-content">
-        <div className="pm-apprun-stage">
-          <div className="pm-apprun-runtime">
-            <div className="pm-apprun-runtime-mark">
-              <IconMark plugin={{ mark: model.mark } as MarketPlugin} size={56} />
-            </div>
-            <div className="pm-apprun-runtime-title">应用运行占位</div>
-            <p className="pm-apprun-desc">
-              真实落地后此处由 Lynx 运行时加载对应 applet bundle；这里用一个计数与本地存储证明
-              「安装 → 打开 → 交互 → 持久化」链路成立。
-            </p>
-            <Button actionId="market.app.count" emphasis="primary" onActivate={() => setCount((c) => c + 1)}>
-              点我计数：{count}
-            </Button>
-          </div>
-          <div className="pm-apprun-foot">{id}</div>
-        </div>
-      </div>
-
-      {innerFs && (
-        <Tooltip label="退出内全屏（Esc）" placement="bottom" className="pm-apprun-fs-exit">
-          <Button
-            actionId="market.app.inner-fs-exit"
-            emphasis="secondary"
-            className="pt-icon-button pm-tile-icon"
-            aria-label="退出内全屏"
-            onClick={() => setInnerFs(false)}
-          >
-            <Minimize2 size={18} />
-          </Button>
-        </Tooltip>
-      )}
-    </div>
+    </UIProvider>
   );
-}
-
-function useStateCount(id: string): [number, (updater: (c: number) => number) => void] {
-  const key = `pt.prototype.market-app.${id}.count`;
-  const [count, setCount] = useState<number>(() => {
-    try {
-      return Number(localStorage.getItem(key)) || 0;
-    } catch {
-      return 0;
-    }
-  });
-  const update = (updater: (c: number) => number) => {
-    setCount((c) => {
-      const next = updater(c);
-      try {
-        localStorage.setItem(key, String(next));
-      } catch {
-        /* ignore */
-      }
-      return next;
-    });
-  };
-  return [count, update];
 }
 
 /**
- * Root pane for the North Star desktop host "应用" rail entry. It separates
- * two responsibilities with one shared installed-state source:
- *   - apps home  : the installed-app launcher (open / remove applets);
- *   - market     : discovery + install, opened via 添加应用 and back here.
- * Agent bundles are not launched here; the Apps home routes to Agent.
+ * Framework-provided applet that ships with the prototype host (rather than
+ * being installed from a catalog). It appears in the AppsHome launcher and,
+ * when opened, the host renders its real runtime via `renderAppRuntime`.
  */
-export function MarketPane({ skinId, theme = 'light', onOpenAgent }: {
+export interface InjectedAppletSeed {
+  id: string;
+  name: string;
+  version: string;
+  tagline?: string;
+  /** One-letter glyph when no brand mark is supplied. */
+  glyph?: string;
+  hue?: number;
+}
+
+export type AppRuntimeRenderer = (meta: {
+  id: string;
+  name: string;
+  version: string;
+}) => ReactNode;
+
+/**
+ * Root pane for the North Star desktop host "应用" rail entry.
+ *
+ * Compatibility signature kept identical to the promoted prototype:
+ * skinId/theme drive the token bridge; onOpenAgent routes Agent tiles to the
+ * host Agent surface; onAddSourceInSettings delegates source creation to
+ * Settings when supplied.
+ */
+export function MarketPane({
+  skinId,
+  theme = 'light',
+  onOpenAgent,
+  onAddSourceInSettings,
+  injectedApplets = [],
+  renderAppRuntime,
+}: {
   skinId?: string;
   theme?: 'light' | 'dark';
   onOpenAgent?: () => void;
+  onAddSourceInSettings?: () => void;
+  injectedApplets?: InjectedAppletSeed[];
+  renderAppRuntime?: AppRuntimeRenderer;
 }) {
-  const { installed, install, uninstall: removeInstalled } = useInstalledPlugins();
-  const [view, setView] = useState<'apps' | 'market'>('apps');
-  const [appId, setAppId] = useState<string | null>(null);
-  const [uninstallTarget, setUninstallTarget] = useState<{ id: string; name: string; isAgent: boolean } | null>(null);
-  const [deleteData, setDeleteData] = useState(false);
+  const { model, intents, t } = usePrototypeMarketAdapter(onOpenAgent, onAddSourceInSettings);
+  const { probeRef, bridge } = useHostThemeBridge(skinId, theme);
   const [overlayContainer] = useState<HTMLElement | null>(
     () => (typeof document === 'undefined' ? null : document.body),
   );
-  const { probeRef, bridge } = useHostThemeBridge(skinId, theme);
 
-  // A pinned rail icon asks the mounted pane to open that app directly.
-  useEffect(() => subscribeOpenRailPin((id) => setAppId(id)), []);
-
-  // The launcher × and the market uninstall action both ask for confirmation
-  // here: removing the installed record is an uninstall, not a panel-only hide.
-  const requestUninstall = useCallback((id: string) => {
-    const sources = [...DEFAULT_SOURCES, ...loadCustomSources()];
-    const plugin = findPluginById(id, sources);
-    const version = installed[id]?.version ?? APP_META[id]?.version ?? '0.0.0';
-    const model = installedCardModel({ id, plugin }, version);
-    setDeleteData(false);
-    setUninstallTarget({ id, name: model.name, isAgent: plugin?.category === 'agent' });
-  }, [installed]);
-
-  const confirmUninstall = useCallback(() => {
-    if (!uninstallTarget) return;
-    removeInstalled(uninstallTarget.id);
-    if (deleteData) clearPluginData(uninstallTarget.id);
-    setUninstallTarget(null);
-  }, [uninstallTarget, deleteData, removeInstalled]);
+  // Merge host-injected applets into the launcher without touching the
+  // persisted install state or catalog model.
+  const mergedModel = useMemo(() => {
+    if (injectedApplets.length === 0) return model;
+    const existing = new Set(model.launcher.applets.map((card) => card.id));
+    const cards = injectedApplets
+      .filter((seed) => !existing.has(seed.id))
+      .map((seed) => ({
+        id: seed.id,
+        name: seed.name,
+        tagline: seed.tagline ?? MARKET_ZH_COPY['apps.installedFallbackTagline'] ?? '已安装插件',
+        mark: { label: seed.glyph ?? (seed.name.trim().charAt(0).toUpperCase() || 'A'), hue: seed.hue ?? 152 },
+        official: true,
+        version: seed.version,
+        category: 'applet' as const,
+      }));
+    if (cards.length === 0) return model;
+    return {
+      ...model,
+      launcher: {
+        ...model.launcher,
+        applets: [...cards, ...model.launcher.applets],
+      },
+    };
+  }, [model, injectedApplets]);
 
   const provider = (children: ReactNode) => (
     <div ref={probeRef} style={{ display: 'contents' }}>
@@ -1200,69 +741,38 @@ export function MarketPane({ skinId, theme = 'light', onOpenAgent }: {
     </div>
   );
 
-  const uninstallDialog = (
-    <Dialog
-      open={uninstallTarget !== null}
-      width={440}
-      title={uninstallTarget ? `卸载「${uninstallTarget.name}」？` : '卸载插件'}
-      onDismiss={() => setUninstallTarget(null)}
-      footer={
-        <>
-          <Button actionId="apps.uninstall.cancel" emphasis="secondary" onActivate={() => setUninstallTarget(null)}>取消</Button>
-          <Button actionId="apps.uninstall.confirm" emphasis="primary" tone="danger" onActivate={confirmUninstall}>确认卸载</Button>
-        </>
-      }
-    >
-      <div className="pm-uninstall">
-        <p className="pm-uninstall-desc">
-          {uninstallTarget?.isAgent ? '该 Agent 插件' : '该应用插件'}
-          将从「我的插件」移除，卸载后需要重新安装才能使用。
-        </p>
-        <div className="pm-uninstall-data" role="radiogroup" aria-label="卸载后是否保留数据">
-          <Radio
-            name="pm-uninstall-data"
-            checked={!deleteData}
-            onChange={() => setDeleteData(false)}
-            label={<span><b>保留本地数据</b><small>配置、计数等保留，重新安装后可恢复。</small></span>}
-          />
-          <Radio
-            name="pm-uninstall-data"
-            checked={deleteData}
-            onChange={() => setDeleteData(true)}
-            label={<span><b>同时删除数据</b><small>清除该插件的全部本地数据，删除后不可恢复。</small></span>}
-          />
-        </div>
-      </div>
-    </Dialog>
-  );
-
-  if (appId) {
-    return provider(<MarketAppSurface id={appId} installed={installed} onBack={() => setAppId(null)} />);
-  }
-  if (view === 'market') {
-    return provider(
-      <>
-        <MarketHostInner
-          installed={installed}
-          onInstall={install}
-          onUninstall={requestUninstall}
-          onBack={() => setView('apps')}
-          onOpenApp={setAppId}
-        />
-        {uninstallDialog}
-      </>,
-    );
-  }
   return provider(
-    <>
-      <AppsHome
-        installed={installed}
-        onOpen={setAppId}
-        onUninstall={requestUninstall}
-        onBrowse={() => setView('market')}
-        onOpenAgent={onOpenAgent}
-      />
-      {uninstallDialog}
-    </>,
+    <PluginMarketSurface
+      model={mergedModel}
+      intents={intents}
+      t={t}
+      renderAppRuntime={renderAppRuntime}
+    />,
   );
+}
+
+/**
+ * Legacy market-host inner compatibility export. The composite owns the
+ * chrome/content split now; this keeps the historical named export available
+ * as a market-view adapter for tooling that still references it.
+ */
+export function MarketHostInner(props: {
+  onBack?: () => void;
+  onOpenApp?: (id: string) => void;
+  installed?: InstalledMap;
+  onInstall?: (plugin: MarketPlugin) => void;
+  onUninstall?: (id: string) => void;
+  onAddSourceInSettings?: () => void;
+}) {
+  const { model, intents, t } = usePrototypeMarketAdapter();
+  const adaptedIntents: PluginMarketIntents = {
+    ...intents,
+    onBackToApps: props.onBack,
+    onOpenApp: props.onOpenApp,
+    onInstall: props.onInstall ? ((plugin: MarketPluginRow) => props.onInstall?.(plugin as MarketPlugin)) : intents.onInstall,
+    onUninstall: props.onUninstall ? ((id: string) => props.onUninstall?.(id)) : intents.onUninstall,
+    onAddSourceInSettings: props.onAddSourceInSettings ?? intents.onAddSourceInSettings,
+  };
+  const adaptedModel: PluginMarketModel = props.installed ? { ...model, installed: props.installed } : model;
+  return <PluginMarketSurface model={adaptedModel} intents={adaptedIntents} t={t} initialView="market" />;
 }

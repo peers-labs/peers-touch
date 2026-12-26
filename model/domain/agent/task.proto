@@ -32,6 +32,10 @@ message AgentTask {
   int64 completed_at = 12;
   string result = 13;
   string error = 14;
+  // Non-zero epoch milliseconds when the task is archived (soft-hidden from
+  // the active rail). Archive is independent of execution status: archiving
+  // never changes `status`. Zero means active. Restore clears this field.
+  int64 archived_at = 15;
 }
 
 message CreateAgentTaskRequest {
@@ -48,10 +52,29 @@ message CreateAgentTaskResponse {
 
 message ListAgentTasksRequest {
   string agent_id = 1; // optional filter; empty = all owned tasks
+  // When false (default), archived tasks are excluded from the active rail.
+  // The archive manager sets this true to list restorable tasks.
+  bool include_archived = 2;
 }
 
 message ListAgentTasksResponse {
   repeated AgentTask tasks = 1;
+}
+
+message ArchiveAgentTaskRequest {
+  string id = 1;
+}
+
+message ArchiveAgentTaskResponse {
+  AgentTask task = 1;
+}
+
+message RestoreAgentTaskRequest {
+  string id = 1;
+}
+
+message RestoreAgentTaskResponse {
+  AgentTask task = 1;
 }
 
 message UpdateAgentTaskStatusRequest {

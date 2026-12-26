@@ -1817,9 +1817,16 @@ process.stdout.write(JSON.stringify(observed));
         self.assertNotIn("ptidDisplay", settings)
         self.assertIn("<MeIdentityHeader", settings)
         self.assertIn("<AccountCredentialsSection", settings)
-        hero = (REPO_ROOT / "apps/mobile/src/pages/settings/MeIdentityHeader.tsx").read_text(encoding="utf-8")
-        self.assertIn("data-hero-stats", hero)
-        self.assertNotIn("credentialUsername", hero)
+        settings_identity = (REPO_ROOT / "apps/mobile/src/pages/settings/MeIdentityHeader.tsx").read_text(encoding="utf-8")
+        mobile_identity = (REPO_ROOT / "apps/mobile/src/components/ProfileIdentityHeader.tsx").read_text(encoding="utf-8")
+        shared_identity = (
+            REPO_ROOT / "packages/ui/composite/src/mobile-profile/MobileProfileIdentity.tsx"
+        ).read_text(encoding="utf-8")
+        self.assertIn("<ProfileIdentityHeader", settings_identity)
+        self.assertIn("<MobileProfileIdentity", mobile_identity)
+        self.assertIn("data-hero-stats", shared_identity)
+        for source in (settings_identity, mobile_identity, shared_identity):
+            self.assertNotIn("credentialUsername", source)
         self.assertIn(
             "renderedLaunchState === 'background'",
             app,
@@ -2144,11 +2151,15 @@ process.stdout.write(JSON.stringify(observed));
                     )
 
     def test_landscape_moments_composer_preserves_top_safe_area(self) -> None:
-        composer_styles = (
-            REPO_ROOT / "apps/mobile/src/pages/moments/MomentComposer.css"
-        ).read_text(encoding="utf-8")
+        composer_dir = REPO_ROOT / "apps/mobile/src/pages/moments"
+        composer_styles = (composer_dir / "MomentComposer.css").read_text(
+            encoding="utf-8"
+        )
+        composer_source = (composer_dir / "MomentComposer.tsx").read_text(
+            encoding="utf-8"
+        )
         fixture_styles = (
-            REPO_ROOT / "apps/mobile/src/pages/moments/Moments.css"
+            composer_dir / "Moments.css"
         ).read_text(encoding="utf-8")
 
         self.assertIn(
@@ -2159,9 +2170,19 @@ process.stdout.write(JSON.stringify(observed));
             "max-height: calc(100dvh - var(--safe-area-top));",
             fixture_styles,
         )
+        # The production header stays outside the only vertical scroll region.
+        self.assertRegex(
+            composer_source,
+            r'(?s)<header className="moments-sheet-header moment-composer-header">'
+            r'.*?</header>\s*<div className="moment-composer-content">',
+        )
         self.assertRegex(
             composer_styles,
-            r"\.moment-composer-header\s*\{[^}]*position:\s*sticky;",
+            r"\.moment-composer-header\s*\{[^}]*flex:\s*0 0 auto;",
+        )
+        self.assertRegex(
+            composer_styles,
+            r"\.moment-composer-content\s*\{[^}]*overflow-y:\s*auto;",
         )
         self.assertRegex(
             fixture_styles,

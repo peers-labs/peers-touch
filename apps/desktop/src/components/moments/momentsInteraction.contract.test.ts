@@ -8,14 +8,15 @@ function source(relativePath: string): string {
 
 const composerSource = source('./MomentComposer.tsx');
 const audiencePickerSource = source('./AudiencePicker.tsx');
-const sharedAudienceSource = source('../../../../../packages/ui/web/src/moment-composer.tsx');
-const sharedMomentsCss = source('../../../../../packages/ui/web/src/moments.css');
+const sharedAudienceSource = source('../../../../../packages/ui/composite/src/moments/moment-composer.tsx');
+const sharedMomentsCss = source('../../../../../packages/ui/composite/src/moments/moments.css');
 const commentListSource = source('./CommentList.tsx');
 const commentsSectionSource = source('./MomentCommentsSection.tsx');
 const detailSource = source('../../pages/moments/MomentDetailPage.tsx');
 const appSource = source('../../pages/moments/MomentsApp.tsx');
-const sharedCardSource = source('../../../../../packages/ui/web/src/moment-card.tsx');
-const scopeSource = source('../../../../../packages/ui/web/src/moment-scope-bar.tsx');
+const sharedCardSource = source('../../../../../packages/ui/composite/src/moments/moment-card.tsx');
+const scopeSource = source('../../../../../packages/ui/composite/src/frame/ModuleGantry.tsx');
+const scopeBarSource = source('../../../../../packages/ui/composite/src/frame/ModuleGantry.tsx');
 const navigationSource = source('../../store/momentsNavigation.ts');
 const userSource = source('../../pages/moments/MomentsUserPage.tsx');
 const circleSource = source('../../pages/moments/CircleManagePage.tsx');
@@ -133,9 +134,9 @@ describe('Desktop Moments interaction contract', () => {
 
   it('keeps two scopes and nearby search while identities open their original profile', () => {
     expect(navigationSource).toContain("MomentsTab = 'feed' | 'circles'");
-    expect(appSource).toContain('<MomentScopeBar');
+    expect(appSource).toContain('<ModuleGantry');
     expect(appSource).toContain("setQuery('')");
-    expect(scopeSource).toContain('data-scope-search={value}');
+    expect(scopeBarSource).toContain('data-scope-search={value}');
     expect(scopeSource).toContain('onQueryChange');
     expect(appSource).toContain('onAuthorClick={goUser}');
     expect(userSource).toContain('discoveryUser: s.usersById[actorPtid]');

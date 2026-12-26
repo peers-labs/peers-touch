@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ComposerResourceControls, type ComposerResourceView } from '@peers-touch/ui';
+
+import { ComposerResourceControls, ComposerResourceView } from '@peers-touch/ui-composite';
 import { useTranslation } from 'react-i18next';
 
 import { resolveI18nValue } from '../../i18n';

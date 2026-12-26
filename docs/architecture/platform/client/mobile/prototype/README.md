@@ -310,7 +310,7 @@ Owner 对本次两处目标回复「同意」。确认沿用 `fbdf1ba72` 的既�
 
 表情回复确认 Desktop 同款圆角方形 Button、单层 Popover 和同一组 16 个表情。
 Desktop 8 列、Mobile 4 列保留平台排布及触摸区域。生产控件复用
-`packages/ui/web/src/moment-card.tsx` 的共享实现，业务写入仍由 Mobile
+`packages/ui/composite/src/moments/moment-card.tsx` 的共享实现，业务写入仍由 Mobile
 `MomentFeedItem` 的原 Social intent 适配器执行。
 
 控件已收敛到共享 `MomentReactionBar`，两端同时消费
@@ -350,8 +350,9 @@ Profile 的双端检查长评论触摸滚动、边缘裁切、工具栏及底栏
 
 - 消息、动态、我的使用同一画布；状态栏、内容视口和底栏各只有一个，不随一级页切换改变位置。消息和动态共用 52px 工具栏，搜索与新增使用相同的 44×44px 控件；搜索仍然原地展开。「我的」直接显示身份区，不占一条空工具栏。
 - 一级页继续沿用现有最多三个保留页面的容器。返回保留已有内容、滚动位置和局部状态，不按切换动作清空列表、重挂页面、淡入或弹出键盘。没有变化的后台读回不改展示（包括已确认的空态）；内容确认后才更新列表内容。
-- 「我的」首页封面全宽铺到屏幕顶边，状态栏浮在封面上；离开封面区域后恢复普通画布。未设置时虚线直接描在同一裁切边界。名字在封面内靠近右侧头像，封面下沿穿过头像中心（上下各 34px）；2px 连续细白边始终位于封面之上。
-- 只有触顶的纵向下拉会有阻尼地拉开封面。底边、身份和下面的内容一道移动，状态栏与底栏原位不动；松手回到静止高度，不发起刷新。横滑和普通纵向滚动保留原行为，减少动效模式不拉伸。`/?site=mobile&scenario=me-cover` 打开带示例封面的同一页面。
+- 「我的」首页复用生产端的 `MobileProfileIdentity`：封面全宽延伸到状态栏后方，68px 头像在左侧跨过封面下沿（上下各 34px），姓名在头像右侧。空封面与自定义图片占用同一裁切区域。长按封面或头像（键盘也可用 Enter 或空格）显示 44×44px 的编辑操作；生产端打开系统选图，原型使用本地文件选择。`/?site=mobile&scenario=me-cover` 使用同一组件展示示例封面。
+- 「关于 Peers Touch」入口与只读详情显示同一版本。生产端读取应用元数据，原型使用示例值；两边均不显示未接通的链接。
+- 原型回归检查触顶下拉时身份区与下方内容一起移动，状态栏与底栏固定；横滑和普通滚动保留原行为。这项原型检查不代表生产端实现了相同下拉手势。
 
 原型 Portal：`make run-prototype` → `/?site=mobile`。证据入口
 `/?site=mobile&scenario=primary-continuity` 使用同一个产品界面：初始为已确认的空列表，
@@ -860,14 +861,16 @@ human-readable; raw PTIDs and Station URLs are not used as primary identity.
 Ownerless Safety Number, Chat Background, and Encryption surfaces are explicitly
 unavailable instead of presenting invented configuration or an "Active" claim.
 
-Editable owner-backed details expose one local dirty/save surface. Storage,
-Station change, cache clearing, and logout use explicit confirmation surfaces.
-This is product/prototype alignment only; native foreground proof remains owned
-by `MWPU-07-SETTINGS`.
+The Mobile Shell preview opens Account Info, Notifications, Privacy & Security,
+Blocked Users, and Chat Settings as selected-only details. Editable details
+keep their draft until saved or discarded; saving Account Info updates the same
+identity shown on Me. The preview uses local samples for settings and images.
+Notification Center and native Recovery Backup are not covered by this preview.
+Native foreground proof remains owned by `MWPU-07-SETTINGS`.
 
-The Me summary keeps a compact 60px cover band below the status bar and
-stops overscroll on its own scroll region. An unset cover uses the shared
-transparent dashed frame; a custom upload fills the same slot.
+The current cover geometry and image editing controls are defined in
+[「我的」封面](#一级页连续性与我的封面) above. The earlier compact cover layout
+no longer describes the Mobile Product prototype.
 
 Evidence captured on 2026-08-27 at the Portal mobile preview:
 

@@ -1,0 +1,378 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Peers Dashboard · 标准框架对齐对照（drafting）</title>
+<style>
+  /* Peers north-star tokens — same source as @peers-touch/ui-tokens */
+  :root{
+    --canvas:#f4f5f4; --surface:#ffffff; --subtle:#f6f7f6; --raised:#ffffff;
+    --text:#171a1c; --secondary:#5d6368; --muted:#8a9096;
+    --primary:#1a1d20; --primary-hover:#353a3f; --on-primary:#ffffff; --primary-subtle:#ecedee;
+    --border:rgba(22,26,24,.10); --border-strong:rgba(22,26,24,.18);
+    --accent:#2f6a50; --accent-hover:#275843; --on-accent:#ffffff; --accent-subtle:#e7f1ec;
+    --success:#1f7d52; --warning:#9a5f00; --danger:#c0392f; --info:#2f6b94;
+    --success-subtle:#eaf7ef; --warning-subtle:#fbf3e2; --danger-subtle:#fbeceb; --info-subtle:#eaf1f8;
+    --r-xs:4px; --r-sm:8px; --r-md:10px; --r-lg:14px; --r-xl:18px; --r-full:999px;
+    --sp-xxs:4px; --sp-xs:8px; --sp-sm:12px; --sp-md:16px; --sp-lg:20px; --sp-xl:24px; --sp-xxl:32px;
+    --font:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Helvetica Neue",Arial,sans-serif;
+    --mono:"SF Mono",ui-monospace,Menlo,monospace;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{background:#e9ebe8;color:var(--text);font-family:var(--font);font-size:13px;line-height:1.5;-webkit-font-smoothing:antialiased}
+  .page{max-width:1360px;margin:0 auto;padding:24px 28px 56px}
+  .page-head h1{font-size:20px;margin:0 0 6px;letter-spacing:.01em}
+  .page-head p{margin:0;color:var(--secondary);max-width:880px}
+  .meta-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:14px 0 20px}
+  .tag{font-size:11px;color:var(--secondary);background:#fff;border:1px solid var(--border);border-radius:var(--r-full);padding:3px 10px}
+  .tag.draft{color:var(--warning);background:var(--warning-subtle);border-color:transparent}
+  .seg{margin-left:auto;display:inline-flex;background:#fff;border:1px solid var(--border);border-radius:var(--r-sm);padding:3px}
+  .seg button{border:0;background:transparent;color:var(--secondary);font:inherit;font-size:12px;padding:5px 12px;border-radius:6px;cursor:pointer}
+  .seg button.on{background:var(--primary);color:var(--on-primary)}
+  .stage{display:grid;grid-template-columns:1fr;gap:28px;align-items:start;max-width:1180px;margin:0 auto}
+  .stage.single{grid-template-columns:1fr;max-width:1180px;margin:0 auto}
+  .frame-label{display:flex;align-items:center;gap:8px;margin:0 0 8px;font-size:12px;font-weight:600;color:var(--secondary)}
+  .frame-label .dot{width:8px;height:8px;border-radius:50%}
+  .dot.before{background:var(--danger)} .dot.after{background:var(--accent)}
+  /* ---------- simulated desktop window (fixed design width, zoom-scaled to fit) ---------- */
+  .win{width:1120px;height:780px;background:var(--canvas);border:1px solid var(--border-strong);border-radius:var(--r-xl);overflow:hidden;box-shadow:0 18px 44px rgba(22,26,24,.16);display:flex;flex-direction:column}
+  .chrome{height:46px;background:var(--surface);border-bottom:1px solid var(--border);display:flex;align-items:center;gap:10px;padding:0 14px;flex:0 0 auto}
+  .lights{display:flex;gap:6px}
+  .lights i{width:11px;height:11px;border-radius:50%;display:block}
+  .lights i:nth-child(1){background:#ff5f57}.lights i:nth-child(2){background:#febc2e}.lights i:nth-child(3){background:#28c840}
+  .iconbtn{width:28px;height:28px;border-radius:var(--r-sm);display:grid;place-items:center;color:var(--secondary);border:1px solid transparent;background:transparent;font-size:15px}
+  .brand{display:flex;align-items:center;gap:9px}
+  .pd{width:26px;height:26px;border-radius:8px;background:var(--accent);color:#fff;display:grid;place-items:center;font-size:11px;font-weight:700;letter-spacing:.02em}
+  .brand .t{display:flex;flex-direction:column;line-height:1.15}
+  .brand .t b{font-size:13px;font-weight:600}
+  .brand .t span{font-size:10px;color:var(--muted)}
+  .chrome-right{margin-left:auto;display:flex;gap:6px;color:var(--secondary)}
+  .app-body{flex:1;display:flex;min-height:0}
+  .rail{width:52px;flex:0 0 52px;background:var(--surface);border-right:1px solid var(--border);display:flex;flex-direction:column;align-items:center;gap:6px;padding:12px 0}
+  .rail .r{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;color:var(--muted);font-size:15px}
+  .rail .r.on{background:var(--primary-subtle);color:var(--text)}
+  .rail .sp{flex:1}
+  .content{flex:1;min-width:0;display:flex;flex-direction:column;overflow:hidden}
+  /* ---------- BEFORE ---------- */
+  .before-inner{padding:16px 18px;overflow:auto;height:100%}
+  .b-title{font-size:18px;font-weight:650;margin:0 0 2px}
+  .b-sub{font-size:12px;color:var(--muted);margin:0 0 14px}
+  .chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}
+  .chip{font-size:12px;color:var(--secondary);background:var(--subtle);border-radius:var(--r-full);padding:7px 13px;border:1px solid transparent}
+  .chip.on{background:var(--primary);color:var(--on-primary);font-weight:600}
+  .b-cards{display:grid;grid-template-columns:repeat(2,158px);gap:10px}
+  .b-stat{background:var(--surface);border:1px solid var(--border);border-radius:var(--r-md);padding:14px}
+  .b-stat .v{font-size:22px;font-weight:700}.b-stat .l{font-size:12px;color:var(--secondary)}
+  .b-blank{margin-top:14px;height:230px;border:1px dashed var(--border-strong);border-radius:var(--r-lg);display:grid;place-items:center;color:var(--muted);font-size:12px;background:repeating-linear-gradient(45deg,#fafafa,#fafafa 10px,#f4f5f4 10px,#f4f5f4 20px)}
+  .callout{position:absolute;left:0;right:0;display:flex;gap:8px;align-items:flex-start;background:#fff;border:1px solid var(--danger);border-left-width:3px;border-radius:var(--r-sm);padding:8px 10px;font-size:11.5px;color:var(--text);box-shadow:0 6px 18px rgba(192,57,47,.12)}
+  .callout b{color:var(--danger)}
+  .before-wrap{position:relative;flex:1;min-height:0}
+  .c1{top:14px;right:14px;left:14px}
+  .c2{top:104px;right:14px;width:210px;left:auto}
+  .c3{bottom:14px;left:14px;right:14px}
+  /* ---------- AFTER ---------- */
+  .after-inner{flex:1;display:grid;grid-template-columns:208px 1fr;min-height:0}
+  .nav{background:var(--surface);border-right:1px solid var(--border);padding:14px 10px;overflow:auto}
+  .nav-group{font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);padding:12px 10px 6px}
+  .nav-item{display:flex;align-items:center;gap:8px;padding:7px 10px;border-radius:var(--r-sm);color:var(--secondary);font-size:12.5px;cursor:pointer;margin-bottom:1px;position:relative}
+  .nav-item .n{margin-left:auto;font-size:10.5px;color:var(--muted)}
+  .nav-item.on{background:var(--accent-subtle);color:var(--accent);font-weight:600}
+  .nav-item.on::before{content:"";position:absolute;left:-10px;top:6px;bottom:6px;width:3px;border-radius:2px;background:var(--accent)}
+  .main{overflow:auto;padding:18px 20px 24px;min-width:0}
+  .page-head2{display:flex;align-items:flex-start;gap:12px;margin-bottom:16px}
+  .page-head2 h2{font-size:18px;margin:0 0 2px;font-weight:650}
+  .page-head2 p{margin:0;font-size:12px;color:var(--muted)}
+  .actions{margin-left:auto;display:flex;gap:8px}
+  .btn{height:32px;padding:0 14px;border-radius:var(--r-sm);font:inherit;font-size:12.5px;cursor:pointer;border:1px solid var(--border-strong);background:var(--surface);color:var(--text)}
+  .btn.primary{background:var(--primary);border-color:var(--primary);color:var(--on-primary)}
+  .btn.ghost{background:transparent}
+  .stat-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:16px}
+  .stat{background:var(--surface);border:1px solid var(--border);border-radius:var(--r-lg);padding:14px 16px;min-width:0}
+  .stat .k{font-size:11.5px;color:var(--secondary);display:flex;align-items:center;gap:6px}
+  .stat .v{font-size:24px;font-weight:700;margin-top:4px;letter-spacing:-.01em}
+  .stat .s{font-size:11px;color:var(--muted);margin-top:2px}
+  .delta-up{color:var(--success)}
+  .panel{background:var(--surface);border:1px solid var(--border);border-radius:var(--r-lg);margin-bottom:14px;overflow:hidden}
+  .panel-h{display:flex;align-items:center;gap:10px;padding:13px 16px;border-bottom:1px solid var(--border)}
+  .panel-h b{font-size:13.5px;font-weight:650}
+  .panel-h .hint{font-size:11.5px;color:var(--muted)}
+  .panel-h .right{margin-left:auto;display:flex;gap:8px}
+  table{width:100%;border-collapse:collapse;font-size:12.5px}
+  th{text-align:left;font-weight:600;color:var(--muted);font-size:11px;letter-spacing:.02em;padding:9px 16px;border-bottom:1px solid var(--border);background:var(--subtle)}
+  td{padding:11px 16px;border-bottom:1px solid var(--border);vertical-align:middle}
+  tr:last-child td{border-bottom:0}
+  .who{display:flex;align-items:center;gap:10px;min-width:0}
+  .ava{width:28px;height:28px;border-radius:50%;background:var(--primary-subtle);color:var(--text);display:grid;place-items:center;font-size:11px;font-weight:700;flex:0 0 auto}
+  .who .nm{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .who .un{font-size:11px;color:var(--accent);font-family:var(--mono)}
+  .mono{font-family:var(--mono);font-size:11px;color:var(--secondary)}
+  .status{display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:600;padding:3px 9px;border-radius:var(--r-full)}
+  .status.ok{background:var(--success-subtle);color:var(--success)}
+  .status.muted{background:var(--primary-subtle);color:var(--secondary)}
+  .two-col{display:grid;grid-template-columns:1.15fr .85fr;gap:14px}
+  .kv{display:flex;justify-content:space-between;gap:12px;padding:10px 16px;border-bottom:1px solid var(--border);font-size:12.5px}
+  .kv:last-child{border-bottom:0}
+  .kv .k{color:var(--secondary)}
+  .kv .val{font-family:var(--mono);font-size:11.5px;text-align:right}
+  .obj-row{display:flex;align-items:center;gap:10px;padding:10px 16px;border-bottom:1px solid var(--border)}
+  .obj-row:last-child{border-bottom:0}
+  .obj-ico{width:30px;height:30px;border-radius:8px;background:var(--accent-subtle);color:var(--accent);display:grid;place-items:center;font-size:13px}
+  .obj-row .nm{font-weight:600;font-size:12.5px}
+  .obj-row .meta{font-size:11px;color:var(--muted)}
+  .empty-note{padding:18px 16px;color:var(--muted);font-size:12px}
+  .view{display:none}
+  .view.on{display:block}
+  /* stability: every view shares a min-height */
+  .view-stack{min-height:520px}
+  /* ---------- rationale ---------- */
+  .rationale{margin-top:26px;background:#fff;border:1px solid var(--border);border-radius:var(--r-xl);padding:22px 24px}
+  .rationale h3{margin:0 0 14px;font-size:15px}
+  .grid-r{display:grid;grid-template-columns:repeat(2,1fr);gap:14px}
+  .r-card{border:1px solid var(--border);border-radius:var(--r-lg);padding:14px 16px;background:var(--canvas)}
+  .r-card h4{margin:0 0 6px;font-size:13px;display:flex;gap:8px;align-items:center}
+  .r-card h4 .n{width:20px;height:20px;border-radius:50%;background:var(--primary);color:#fff;font-size:11px;display:grid;place-items:center}
+  .r-card p{margin:0;color:var(--secondary);font-size:12.5px}
+  .r-card code{font-family:var(--mono);font-size:11px;background:var(--primary-subtle);padding:1px 6px;border-radius:6px}
+  .foot{margin-top:16px;color:var(--muted);font-size:11.5px}
+  @media (max-width:1100px){.stage{grid-template-columns:1fr}.grid-r{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="page-head">
+    <h1>Peers Dashboard · 标准框架对齐对照</h1>
+    <p>宿主外壳已随 PR #123 升级为标准 ModuleGantry + HostHeader；本页仅对照 <b>peers.dashboard Lynx 内容层</b> 的信息架构与密度调整。数据为样例，用于形态确认。</p>
+    <div class="meta-row">
+      <span class="tag draft">drafting · 待 Owner 确认</span>
+      <span class="tag">token: north-star 2026-12</span>
+      <span class="tag">落地: peers-plugins / FullDashboardApp（Lynx）</span>
+      <span class="tag">宿主: AppletContainerShell · ui.setHeader</span>
+      <div class="seg" id="seg">
+        <button class="on" data-mode="both">上下对照</button>
+        <button data-mode="after">仅看新版</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="stage" id="stage">
+    <!-- ================= BEFORE ================= -->
+    <div class="col">
+      <p class="frame-label"><span class="dot before"></span>现状（安装后第一屏 · 自绘内容层）</p>
+      <div class="win">
+        <div class="chrome">
+          <span class="lights"><i></i><i></i><i></i></span>
+          <span class="iconbtn">‹</span>
+          <span class="brand"><span class="pd">PD</span><span class="t"><b>Peers Dashboard</b><span>v0.1.0</span></span></span>
+          <span class="chrome-right"><span class="iconbtn">⤢</span><span class="iconbtn">⌖</span></span>
+        </div>
+        <div class="app-body">
+          <div class="rail">
+            <span class="r on">A</span><span class="r">⌕</span><span class="r">P</span><span class="r">◯</span><span class="r">✦</span>
+            <span class="sp"></span><span class="r">▦</span><span class="r">⚙</span>
+          </div>
+          <div class="content">
+            <div class="before-wrap">
+              <div class="before-inner">
+                <h3 class="b-title">Next-generation Dashboard</h3>
+                <p class="b-sub">ReactLynx rewrite · Station gateway read model</p>
+                <div class="chips">
+                  <span class="chip on">Overview</span><span class="chip">Actors</span><span class="chip">Sessions</span>
+                  <span class="chip">Nodes</span><span class="chip">Sub-servers</span><span class="chip">Storage</span>
+                  <span class="chip">OSS</span><span class="chip">Security</span><span class="chip">System</span>
+                  <span class="chip">Logs</span><span class="chip">Transport</span><span class="chip">Relay Attachments</span>
+                  <span class="chip">Access Gates</span><span class="chip">AI</span><span class="chip">Federation</span>
+                </div>
+                <div class="b-cards">
+                  <div class="b-stat"><div class="v">4</div><div class="l">Actors</div></div>
+                  <div class="b-stat"><div class="v">1</div><div class="l">Buckets</div></div>
+                </div>
+                <div class="b-blank">大面积空白 / 首屏信息密度不足</div>
+              </div>
+              <div class="callout c1"><b>① 重复头部：</b>宿主已有标准标题栏，内容里又画了一条品牌大标题与副标题，占纵向空间且两套 chrome 不一致。</div>
+              <div class="callout c2"><b>② 15 个平铺 chip：</b>横向换行胶囊没有分组与层级，窄窗折行、无法表达导航归属。</div>
+              <div class="callout c3"><b>③ 弱信息密度：</b>首屏只有 2 个孤立数字卡 + 大块空白，缺少表格/资源/状态等运维主内容，被判定为“没意义的 UI”。</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ================= AFTER ================= -->
+    <div class="col">
+      <p class="frame-label"><span class="dot after"></span>提议（标准框架内 · 分组导航 + 高密度运维内容）</p>
+      <div class="win">
+        <div class="chrome">
+          <span class="lights"><i></i><i></i><i></i></span>
+          <span class="iconbtn">‹</span>
+          <span class="brand"><span class="pd">PD</span><span class="t"><b>Peers Dashboard</b><span>v0.1.0 · Station four</span></span></span>
+          <span class="chrome-right">
+            <span class="iconbtn">⤢</span><span class="iconbtn">⌖</span>
+          </span>
+        </div>
+        <div class="app-body">
+          <div class="rail">
+            <span class="r on">A</span><span class="r">⌕</span><span class="r">P</span><span class="r">◯</span><span class="r">✦</span>
+            <span class="sp"></span><span class="r">▦</span><span class="r">⚙</span>
+          </div>
+          <div class="content">
+            <div class="after-inner">
+              <nav class="nav" id="nav">
+                <div class="nav-group">概览</div>
+                <div class="nav-item on" data-view="overview">Overview <span class="n">1</span></div>
+                <div class="nav-group">运行时</div>
+                <div class="nav-item" data-view="actors">Actors <span class="n">4</span></div>
+                <div class="nav-item" data-view="sessions">Sessions <span class="n">3</span></div>
+                <div class="nav-item" data-view="nodes">Nodes <span class="n">0</span></div>
+                <div class="nav-item" data-view="subservers">Sub-servers</div>
+                <div class="nav-group">数据与存储</div>
+                <div class="nav-item" data-view="storage">Storage</div>
+                <div class="nav-item" data-view="oss">OSS <span class="n">1</span></div>
+                <div class="nav-item" data-view="relay">Relay Attachments</div>
+                <div class="nav-group">安全与治理</div>
+                <div class="nav-item" data-view="security">Security</div>
+                <div class="nav-item" data-view="gates">Access Gates</div>
+                <div class="nav-item" data-view="ai">AI</div>
+                <div class="nav-item" data-view="federation">Federation</div>
+                <div class="nav-group">系统</div>
+                <div class="nav-item" data-view="system">System</div>
+                <div class="nav-item" data-view="logs">Logs</div>
+                <div class="nav-item" data-view="transport">Transport</div>
+              </nav>
+              <main class="main">
+                <div class="view-stack">
+                  <!-- OVERVIEW -->
+                  <section class="view on" data-view="overview">
+                    <div class="page-head2">
+                      <div><h2>Overview</h2><p>Station gateway · 只读聚合 · 实时刷新于 13:37 UTC</p></div>
+                      <div class="actions"><button class="btn ghost">导出</button><button class="btn primary">Add owner</button></div>
+                    </div>
+                    <div class="stat-grid">
+                      <div class="stat"><div class="k">Actors</div><div class="v">4</div><div class="s"><span class="delta-up">▲ 1 active</span> · 0 today</div></div>
+                      <div class="stat"><div class="k">Sessions</div><div class="v">3</div><div class="s">2 active · 1 idle</div></div>
+                      <div class="stat"><div class="k">Persisted nodes</div><div class="v">0</div><div class="s">DHT discovery only</div></div>
+                      <div class="stat"><div class="k">OSS buckets</div><div class="v">1</div><div class="s">device-verify · 4 KB</div></div>
+                    </div>
+                    <div class="panel">
+                      <div class="panel-h"><b>Actors</b><span class="hint">4 registered on this Station</span>
+                        <div class="right"><button class="btn ghost" style="height:28px">Manage owners</button></div>
+                      </div>
+                      <table>
+                        <thead><tr><th>Identity</th><th>PTID</th><th>Status</th><th>Last seen</th></tr></thead>
+                        <tbody>
+                          <tr><td><div class="who"><span class="ava">A</span><div><div class="nm">Alice</div><div class="un">alice@p.t</div></div></div></td><td class="mono">1220335c…6fbe</td><td><span class="status ok">Active</span></td><td>now</td></tr>
+                          <tr><td><div class="who"><span class="ava">B</span><div><div class="nm">Bob</div><div class="un">bob@p.t</div></div></div></td><td class="mono">122021ce…3e91</td><td><span class="status ok">Active</span></td><td>12 min ago</td></tr>
+                          <tr><td><div class="who"><span class="ava">C</span><div><div class="nm">Carol</div><div class="un">carol@p.t</div></div></div></td><td class="mono">12207a19…d042</td><td><span class="status muted">Idle</span></td><td>2 h ago</td></tr>
+                          <tr><td><div class="who"><span class="ava">D</span><div><div class="nm">Dave</div><div class="un">dave@p.t</div></div></div></td><td class="mono">122091fd…7b10</td><td><span class="status muted">Offline</span></td><td>yesterday</td></tr>
+                        </tbody>
+                      </table>
+                    </div>
+                    <div class="two-col">
+                      <div class="panel">
+                        <div class="panel-h"><b>Storage</b><span class="hint">postgres · driver</span></div>
+                        <div class="kv"><span class="k">Driver</span><span class="val">postgres</span></div>
+                        <div class="kv"><span class="k">Database</span><span class="val">peers_four</span></div>
+                        <div class="kv"><span class="k">Latency</span><span class="val">3.4 ms</span></div>
+                      </div>
+                      <div class="panel">
+                        <div class="panel-h"><b>OSS</b><span class="hint">1 bucket</span></div>
+                        <div class="obj-row"><span class="obj-ico">▤</span><div><div class="nm">device-verify</div><div class="meta">private · 1 object · 4 KB</div></div></div>
+                      </div>
+                    </div>
+                  </section>
+
+                  <!-- OSS -->
+                  <section class="view" data-view="oss">
+                    <div class="page-head2"><div><h2>Object Storage</h2><p>Bucket 与对象生命周期 · 写操作走 oss.manage 委派</p></div>
+                      <div class="actions"><button class="btn primary">Create bucket</button></div></div>
+                    <div class="panel">
+                      <div class="panel-h"><b>Buckets</b><span class="hint">1 visible to current owner</span></div>
+                      <table>
+                        <thead><tr><th>Name</th><th>Visibility</th><th>Objects</th><th>Used</th><th></th></tr></thead>
+                        <tbody>
+                          <tr><td><b>device-verify</b><div class="mono">01MAHR7N7AB7G53GK97M940BP0</div></td><td><span class="status muted">private</span></td><td>1</td><td>4 KB</td><td style="text-align:right"><button class="btn ghost" style="height:28px">Upload</button></td></tr>
+                        </tbody>
+                      </table>
+                    </div>
+                    <div class="panel">
+                      <div class="panel-h"><b>Objects · device-verify</b><span class="hint">key 2026/12/24/…bin</span></div>
+                      <div class="obj-row"><span class="obj-ico">↓</span><div><div class="nm">RMtWzBHF2VeiXi_fF9RLg</div><div class="meta">4096 B · sha256 9ad49641…1076</div></div><span class="status ok">Verified</span></div>
+                    </div>
+                  </section>
+
+                  <!-- SECURITY -->
+                  <section class="view" data-view="security">
+                    <div class="page-head2"><div><h2>Security · Owners</h2><p>管理可以签发 admin.dashboard.* 委派的 owner</p></div>
+                      <div class="actions"><button class="btn primary">Add owner</button></div></div>
+                    <div class="panel">
+                      <div class="panel-h"><b>Owner identities</b><span class="hint">PTID based · 3 owners</span></div>
+                      <table>
+                        <thead><tr><th>Owner</th><th>Scope</th><th>Status</th></tr></thead>
+                        <tbody>
+                          <tr><td><div class="who"><span class="ava">A</span><div><div class="nm">Alice</div><div class="un">alice@p.t</div></div></div></td><td class="mono">admin.dashboard.*</td><td><span class="status ok">Active</span></td></tr>
+                          <tr><td><div class="who"><span class="ava">B</span><div><div class="nm">Bob</div><div class="un">bob@p.t</div></div></div></td><td class="mono">admin.dashboard.read</td><td><span class="status ok">Active</span></td></tr>
+                          <tr><td><div class="who"><span class="ava">S</span><div><div class="nm">Service</div><div class="un">station-bootstrap</div></div></div></td><td class="mono">admin.dashboard.oss.manage</td><td><span class="status muted">System</span></td></tr>
+                        </tbody>
+                      </table>
+                    </div>
+                  </section>
+                </div>
+              </main>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <section class="rationale">
+    <h3>对齐要点（请确认方向，确认后再落 Lynx 生产）</h3>
+    <div class="grid-r">
+      <div class="r-card"><h4><span class="n">1</span>头部归宿主</h4><p>删除内容层自绘的 “Next-generation Dashboard” 品牌块；应用名/版本/窗口控件由标准 HostHeader 承载，视图级标题与上下文操作（Add owner / Create bucket）放内容页头，全局操作可经 <code>ui.setHeader</code> 注入。</p></div>
+      <div class="r-card"><h4><span class="n">2</span>导航分组化</h4><p>15 个平铺 chip 改为左侧分组导航（概览 / 运行时 / 数据 / 安全治理 / 系统），active 用 pine 浅底 + 左侧指示条，保留计数与键盘可达。</p></div>
+      <div class="r-card"><h4><span class="n">3</span>首屏给运维主内容</h4><p>统计卡 + Actors 表 + Storage/OSS 双栏，真实数据密度；空/错/加载态沿用既有 token，不新增装饰。</p></div>
+      <div class="r-card"><h4><span class="n">4</span>组件与 token 统一</h4><p>Card/Table/Button/Input/Status 收敛到 <code>@peers-touch/ui-lynx</code> 标准件（需补 Header/Chip/Card），颜色/圆角/间距全部走 north-star token，禁止 raw 值。</p></div>
+    </div>
+    <p class="foot">证据状态：本页为 L1 结构 + L2 视觉草案（样例数据）；L3 动态与横向溢出断言、Experience Case 独立评审将在 Owner 确认方向后、落地前补齐。当前为 drafting，不作为生产实现依据。</p>
+  </section>
+</div>
+<script>
+  const DESIGN_W = 1120;
+  const seg = document.getElementById('seg');
+  const stage = document.getElementById('stage');
+  const cols = stage.querySelectorAll('.col');
+  function fitZoom(){
+    cols.forEach(col => {
+      const win = col.querySelector('.win');
+      if (!win || col.style.display === 'none') return;
+      const scale = Math.min(1, col.clientWidth / DESIGN_W);
+      win.style.zoom = scale.toFixed(3);
+    });
+  }
+  seg.addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    seg.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
+    const only = b.dataset.mode === 'after';
+    stage.classList.toggle('single', only);
+    cols[0].style.display = only ? 'none' : '';
+    requestAnimationFrame(fitZoom);
+  });
+  const nav = document.getElementById('nav');
+  nav.addEventListener('click', e => {
+    const item = e.target.closest('.nav-item'); if (!item) return;
+    nav.querySelectorAll('.nav-item').forEach(x => x.classList.remove('on'));
+    item.classList.add('on');
+    const v = item.dataset.view;
+    document.querySelectorAll('.view').forEach(s => s.classList.toggle('on', s.dataset.view === v));
+  });
+  window.addEventListener('resize', fitZoom);
+  if (new URLSearchParams(location.search).get('view') === 'after') {
+    stage.classList.add('single');
+    cols[0].style.display = 'none';
+    seg.querySelectorAll('button').forEach(x => x.classList.toggle('on', x.dataset.mode === 'after'));
+  }
+  fitZoom();
+</script>
+</body>
+</html>

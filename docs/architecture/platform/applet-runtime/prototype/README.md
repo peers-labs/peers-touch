@@ -13,10 +13,6 @@
 
 这是 Desktop 站点下的极简 Applet Box launcher 原型，不是某个具体 applet 的产品界面，也不是 Lynx / applet runtime 实现。
 
-`packages/prototypes/desktop/features/applet-workspace/`
-
-这是 Desktop 站点下的多实例 Applet Workspace 原型，用来验证“小程序像浏览器一样多开”的容器交互：固定 Home tab、运行实例 tabs、Pin to System、detach 到独立窗口、immersive 容器模式。它仍是 React web 原型，不碰 Lynx / applet runtime / SDK。
-
 ## 落地目标
 
 落到 Desktop Applet Box 的安装包导入、展示、打开、运行、通知、退出、卸载入口：
@@ -51,14 +47,6 @@ Prototype Portal 会自动发现 `applet-lifecycle` manifest。
 - `docs/client/common/ui-identity/README.md`
 - `docs/client/desktop/applet-launcher-ux-contract.md`
 
-`applet-workspace` 覆盖下一代 Desktop Applet 容器交互：
-
-- Home：作为固定 tab 承载小程序入口、最近运行、全部小程序、搜索和 Open。
-- Multi-open：顶部 tabs 承载不同小程序实例；重复点击默认 focus，显式 `New instance` 才多开。
-- Container modes：默认 contained，支持 immersive，支持 detach 到独立窗口并保留 tab 恢复路径。
-- System pin：`Pin to System` 只作为系统快捷启动入口状态，不等于 standalone window，也不污染 launcher grid。
-- Management boundary：版本、权限、诊断、卸载不进入 Home grid；后续归入 runtime detail / management flow。
-
 边界声明：
 
 - Page canvas：Applet Box 页面本身。
@@ -71,8 +59,6 @@ Prototype Portal 会自动发现 `applet-lifecycle` manifest。
 
 `landed`（已落地到 `apps/desktop/src/pages/AppletsPage.tsx`，参照原型按 Desktop 运行时与真实 applets store 重新实现）
 
-`applet-workspace`: `drafting`（新一代 browser-like applet container 交互原型，待 Owner 评审确认后才允许作为落地依据）
-
 ## 已知差异 / 待补
 
 - 暂不做商店；只表达从安装包导入。
@@ -81,9 +67,6 @@ Prototype Portal 会自动发现 `applet-lifecycle` manifest。
 - 当前无 applet 专属 UI Identity module；本原型复用 shared UI Identity 与 Desktop Applet Launcher UX Contract。
 - 运行快照中的 `退出`/关闭是 runtime surface 动作，已迁出 launcher，归入 `AppletRuntimePage`；launcher grid 仍不展示卸载、诊断、权限、版本等管理内容。
 - 落地全部文案接入 i18n locale key，移除高饱和 identity 渐变（改用低饱和 tint）。
-- `applet-workspace` 使用 mock applet 内容表达容器布局，不代表 applet 内部页面 UI。
-- `Pin to System` 在原型里只展示入口和状态；真实 macOS Dock/Launchpad、Windows Start/Desktop shortcut、Linux desktop entry 集成需要后续运行时设计与系统 API 验证。
-- `Detach` 在原型里只展示 tab 状态；真实实现需要产品窗口生命周期、focus、close、session restore 与 applet runtime lease 对齐。
 
 ---
 
@@ -91,7 +74,7 @@ Prototype Portal 会自动发现 `applet-lifecycle` manifest。
 
 > **Status**: drafting（操作流程待 Owner 确认）
 > **Prototype ID**: `plugin-market`（hidden feature，由 Desktop Shell 注入，不在 Portal 平铺卡片）
-> **Updated**: 2026-12-11
+> **Updated**: 2026-12-19
 
 ### 原型在哪
 
@@ -99,11 +82,11 @@ Prototype Portal 会自动发现 `applet-lifecycle` manifest。
 - Shell 进程内注入宿主与类型化桥：`packages/prototypes/desktop/shell/src/PluginMarketHost.tsx`
 - Shell 路由/导航：`page === 'plugin-market'` 与 `market-app:<id>`，左侧导航「插件商店」。
 
-> 注入方式为**同进程模块组合**：Shell 直接 `import <PluginMarket/>` 并通过 `MarketBridge` 端口传状态/动作（与 Shell 组合 applet-workspace、social-chat 的方式一致），**不使用 iframe / postMessage**。市场工程仍可独立运行做视觉开发。桥接口是未来 Tauri/Rust `store.*` 能力的原型同构。
+> 注入方式为**同进程模块组合**：Shell 直接 `import <PluginMarket/>` 并通过 `MarketBridge` 端口传状态/动作（与 Shell 组合 social-chat 的方式一致），**不使用 iframe / postMessage**。市场工程仍可独立运行做视觉开发。桥接口是未来 Tauri/Rust `store.*` 能力的原型同构。
 >
 > **网络边界（D-21）**：市场不是独立联网应用。目录/搜索等一切数据经 `MarketBridge.fetchSourceCatalog(sourceId)` 由 Host 代理取数；生产映射为 `sdk.network.request({ service:'market-source', path })` → Rust Gateway 代理（manifest 声明 service + 路径白名单，禁止裸 URL，见 `applets/mod.rs::perform_network_request`）。git/安装/凭证归 Host `store.*`，市场 UI 不直连源、不持 token。原型里的 `CATALOG` 只是代理返回的 mock 上游。
 >
-> **固定接口槽位（实现者只填规格）**：返回按钮、市场 logo 槽、搜索槽、About、源管理是 Peers Host 固定渲染的外壳；市场实现者通过 `src/spec.ts` 的 `MarketIntegrationSpec`（id/名称/logo/版本/作者/文案/搜索占位/About 要点）提供元素与文案，安装后由 Peers 读取渲染（生产来自市场包 `plugin.json`/`market.ui` 规格）。点右上 logo 打开 About，官方源与代理边界在 About 中展示；顶栏不再放“官方源”药丸与运行时标记。源支持切换（官方/社区）与新增（URL 校验 + 持久化 + 模拟代理目录）。
+> **固定接口槽位（实现者只填规格）**：返回按钮、市场 logo 槽、搜索槽、About、源切换菜单由 Peers Host 渲染；市场实现者通过 `src/spec.ts` 的 `MarketIntegrationSpec` 提供规格。源切换菜单最后一条固定为「新增插件源」：在 Desktop Shell 内跳转到设置 → 高级 → 扩展插件的内联 Plugin sources 表单，在独立市场预览中打开同源新增 Dialog；不再在顶栏放置独立加号按钮。Plugin sources 与市场共用源存储，可新增、移除并返回市场看到新源。扩展页还提供 Installed Store、默认插件商店，以及按应用 / Agent / 技能 / MCP 类型分组汇总和分页的已安装扩展示例。
 
 ### 验证的操作流程（进程内注入）
 
@@ -118,3 +101,5 @@ Prototype Portal 会自动发现 `applet-lifecycle` manifest。
 - 安装为 mock（Host 用 setTimeout + localStorage 模拟校验/物化/记录），不接 Git/Rust；纯在线 GitHub 引导（D-20）与真实 `plugin_sources` 见执行计划 `2026-12-11-unified-plugin-git-tap-m1.md`。
 - 视觉复用 shared UI Identity（矿灰纸白 + ink 胶囊主按钮 + pine 唯一品牌色）；Shell 导航壳仍沿用旧紫色主题，市场注入体已按新 identity，二者差异为已知。
 - 已用 Playwright 验证（无 iframe 进程内组合）：模块渲染、安装同步、打开计数、刷新持久化、卸载对称、无 console error、无横向溢出；L2 截图在 `.local/reports/plugin-market/`。
+- 2026-12-19 扩展插件 IA 已在 Prototype Portal（`make run-prototype`，`http://127.0.0.1:3200/?site=frontend-eles&eles=desktop`）验证：高级 → 扩展插件的入口禁用链、内联 Plugin sources 校验/增删、Installed Store 跳转、默认商店选择、分组分页、1440/760 宽溢出和 console/page errors 共 26 项通过；证据与截图在 `.local/reports/extensions-prototype-20261219/`（含 `08-inline-source-form-error.png`）。
+- 2026-12-19 源切换菜单调整已验证：独立市场预览和 Desktop Shell 均确认独立加号已移除，`peers-plugins` / `peers-community` 后最后一条为「新增插件源」；独立预览打开新增 Dialog，Shell 跳转高级 → 扩展插件；6 项检查与 `09-source-menu-add-item.png`、`10-shell-add-source-settings.png` 在同一报告目录。这是原型证据，不代表真实 Desktop 原生设置或 Station 数据已验证。

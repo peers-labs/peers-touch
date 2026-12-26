@@ -18,7 +18,7 @@ vi.mock('./chat', () => ({ useChatStore: { getState: () => chat } }));
 vi.mock('./session', () => ({ useSessionStore: { getState: () => identity } }));
 vi.mock('@tauri-apps/api/event', () => ({ listen: vi.fn() }));
 import { listen } from '@tauri-apps/api/event';
-import { useBrowserSessionsStore } from './browserSessions';
+import { resolveAddressDraft, useBrowserSessionsStore } from './browserSessions';
 
 const tab = { tabId: 'tab-a', generation: 1, title: 'Example', url: 'https://example.com/' };
 const live = { sessionId: 'brows-session', engine: 'chromium', status: 'active', lease: 'agent', tabs: [tab] };
@@ -495,5 +495,46 @@ describe('browser draft ownership and tab lifecycle', () => {
     expect(useBrowserSessionsStore.getState().sessionsByConversation['conv-a']).toBeUndefined();
     expect(useBrowserSessionsStore.getState().activeSessionByConversation['conv-a']).toBeUndefined();
     expect(transport.browserStationList).not.toHaveBeenCalled();
+  });
+});
+
+describe('resolveAddressDraft', () => {
+  const typed = { url: '', value: 'example.com' };
+
+  it('keeps the start-form draft before a tab exists', () => {
+    expect(resolveAddressDraft({
+      conversationId: 'conv-a', drafts: { 'conv-a': typed },
+    })).toBe('example.com');
+  });
+
+  it('does not clear the draft when createSession publishes an about:blank tab', () => {
+    // The draft still lives under the conversation key; the new tab key is empty.
+    expect(resolveAddressDraft({
+      tabId: 'tab-new', conversationId: 'conv-a', tabUrl: 'about:blank',
+      drafts: { 'conv-a': typed },
+    })).toBe('example.com');
+  });
+
+  it('shows the canonical tab URL once navigation commits', () => {
+    expect(resolveAddressDraft({
+      tabId: 'tab-new', conversationId: 'conv-a', tabUrl: 'https://example.com/',
+      drafts: { 'conv-a': typed },
+    })).toBe('https://example.com/');
+  });
+
+  it('prefers the tab-keyed draft while editing an existing tab', () => {
+    expect(resolveAddressDraft({
+      tabId: 'tab-a', conversationId: 'conv-a', tabUrl: 'https://old.example/',
+      drafts: { 'tab-a': { url: 'https://old.example/', value: 'https://new.example' } },
+    })).toBe('https://new.example');
+  });
+
+  it('falls back to the live tab URL when no draft exists', () => {
+    expect(resolveAddressDraft({
+      tabId: 'tab-a', conversationId: 'conv-a', tabUrl: 'https://example.com/', drafts: {},
+    })).toBe('https://example.com/');
+    expect(resolveAddressDraft({
+      conversationId: 'conv-a', tabUrl: 'about:blank', drafts: {},
+    })).toBe('');
   });
 });

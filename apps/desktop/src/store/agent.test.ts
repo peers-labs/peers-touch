@@ -313,6 +313,31 @@ describe('Agent profile capability reconciliation', () => {
     expect(useAgentStore.getState().defaultProviderId).toBe('provider-2');
   });
 
+  it('tracks modelsLoading/modelsLoaded across the catalog load lifecycle', async () => {
+    useAgentStore.setState({ modelsLoaded: false, modelsLoading: false });
+    api.listAvailableModels.mockResolvedValueOnce({ models: [] });
+    api.getRuntimeDefault.mockResolvedValueOnce(null);
+
+    const pending = useAgentStore.getState().loadModels();
+    expect(useAgentStore.getState().modelsLoading).toBe(true);
+    expect(useAgentStore.getState().modelsLoaded).toBe(false);
+    await pending;
+
+    expect(useAgentStore.getState().modelsLoading).toBe(false);
+    expect(useAgentStore.getState().modelsLoaded).toBe(true);
+  });
+
+  it('marks the catalog load settled even when it fails', async () => {
+    useAgentStore.setState({ modelsLoaded: false });
+    api.listAvailableModels.mockRejectedValueOnce(new Error('station down'));
+    api.getRuntimeDefault.mockResolvedValueOnce(null);
+
+    await useAgentStore.getState().loadModels();
+
+    expect(useAgentStore.getState().modelsLoading).toBe(false);
+    expect(useAgentStore.getState().modelsLoaded).toBe(true);
+  });
+
   it('prefers the Station account default over the catalog fallback', async () => {
     api.listAvailableModels.mockResolvedValueOnce({
       default: 'model-1',

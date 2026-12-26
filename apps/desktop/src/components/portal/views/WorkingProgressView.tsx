@@ -1,7 +1,5 @@
 import { useMemo } from 'react';
-import { Flexbox } from 'react-layout-kit';
-import { Empty } from '@lobehub/ui';
-import { Tag, Typography, theme } from 'antd';
+import { Empty, Tag, Text, Flex} from '@peers-touch/ui';
 import { Activity, Loader2, CheckCircle2, XCircle, Clock } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
@@ -24,19 +22,33 @@ function statusIcon(status: OperationStatus) {
   }
 }
 
-function statusColor(status: OperationStatus, token: Record<string, string>): string {
+function statusColor(status: OperationStatus): string {
   switch (status) {
     case 'running':
     case 'waiting_for_approval':
-      return token.colorPrimary;
+      return 'var(--pt-primary)';
     case 'completed':
-      return token.colorSuccess;
+      return 'var(--pt-success)';
     case 'failed':
-      return token.colorError;
+      return 'var(--pt-danger)';
     case 'cancelled':
-      return token.colorTextTertiary;
+      return 'var(--pt-muted)';
     default:
-      return token.colorTextSecondary;
+      return 'var(--pt-secondary)';
+  }
+}
+
+function statusTone(status: OperationStatus): 'info' | 'success' | 'danger' | 'neutral' {
+  switch (status) {
+    case 'running':
+    case 'waiting_for_approval':
+      return 'info';
+    case 'completed':
+      return 'success';
+    case 'failed':
+      return 'danger';
+    default:
+      return 'neutral';
   }
 }
 
@@ -66,7 +78,6 @@ function formatDuration(startedAt: number, endedAt?: number): string {
 
 export function WorkingProgressView() {
   const { t } = useTranslation('agent');
-  const { token } = theme.useToken();
   const operations = useChatStore((s) => s.operations);
 
   const sortedOperations = useMemo<ChatOperation[]>(() => {
@@ -75,57 +86,57 @@ export function WorkingProgressView() {
 
   if (sortedOperations.length === 0) {
     return (
-      <Flexbox align="center" justify="center" style={{ height: '100%', padding: 32 }}>
-        <Empty icon={Activity} title={t('agent.working.noOperations')} />
-      </Flexbox>
+      <Flex align="center" justify="center" style={{ height: '100%', padding: 32 }}>
+        <Empty icon={<Activity size={24} />} description={t('agent.working.noOperations')} />
+      </Flex>
     );
   }
 
   return (
-    <Flexbox gap={8}>
+    <Flex gap={8}>
       {sortedOperations.map((op) => {
         const IconComponent = statusIcon(op.status);
-        const color = statusColor(op.status, token as unknown as Record<string, string>);
+        const color = statusColor(op.status);
 
         return (
-          <Flexbox
+          <Flex
             key={op.id}
             gap={6}
             style={{
               padding: '10px 12px',
-              borderRadius: token.borderRadius,
-              background: token.colorBgElevated,
+              borderRadius: 'var(--pt-radius-sm)',
+              background: 'var(--pt-raised)',
             }}
           >
-            <Flexbox horizontal align="center" gap={8}>
+            <Flex direction="row" align="center" gap={8}>
               <IconComponent
                 size={16}
                 color={color}
                 className={op.status === 'running' ? 'spin-animation' : undefined}
               />
-              <Typography.Text style={{ fontSize: 13, fontWeight: 500, flex: 1 }}>
+              <Text style={{ fontSize: 13, fontWeight: 500, flex: 1 }}>
                 {op.type}
-              </Typography.Text>
+              </Text>
               <Tag
-                color={op.status === 'running' ? 'processing' : op.status === 'completed' ? 'success' : op.status === 'failed' ? 'error' : 'default'}
+                tone={statusTone(op.status)}
                 style={{ fontSize: 11, margin: 0 }}
               >
                 {statusLabel(op.status, t)}
               </Tag>
-            </Flexbox>
-            <Flexbox horizontal align="center" gap={12}>
-              <Typography.Text type="secondary" style={{ fontSize: 11 }}>
+            </Flex>
+            <Flex direction="row" align="center" gap={12}>
+              <Text tone="secondary" style={{ fontSize: 11 }}>
                 {formatDuration(op.startedAt, op.endedAt)}
-              </Typography.Text>
+              </Text>
               {op.error && (
-                <Typography.Text type="danger" ellipsis style={{ fontSize: 11, flex: 1 }}>
+                <Text tone="danger" truncate style={{ fontSize: 11, flex: 1 }}>
                   {op.error.message}
-                </Typography.Text>
+                </Text>
               )}
-            </Flexbox>
-          </Flexbox>
+            </Flex>
+          </Flex>
         );
       })}
-    </Flexbox>
+    </Flex>
   );
 }

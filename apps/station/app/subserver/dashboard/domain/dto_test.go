@@ -51,13 +51,3 @@ func TestPeersActorDTOsExposeOnlyPTID(t *testing.T) {
 		})
 	}
 }
-
-func TestDashboardAdminDTOKeepsLocalNumericID(t *testing.T) {
-	payload, err := json.Marshal(AdminInfo{ID: 7, Username: "operator"})
-	if err != nil {
-		t.Fatalf("marshal admin DTO: %v", err)
-	}
-	if !strings.Contains(string(payload), `"id":7`) {
-		t.Fatalf("dashboard-local admin ID missing from payload: %s", payload)
-	}
-}

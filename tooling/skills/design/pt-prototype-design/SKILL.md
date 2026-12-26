@@ -323,7 +323,7 @@ mobile             # Mobile 端体验
 dashboard          # Station Dashboard / 管理台 / 运维台
 ```
 
-注意：`atelier` 这类 applet、`call` / `social-chat` 这类局部能力原型，不是一级站点，必须挂在所属站点（例如 `desktop/applets/atelier`、`desktop/features/call`）下。
+注意：`applet-lifecycle` 这类 applet 原型、`call` / `social-chat` 这类局部能力原型，不是一级站点，必须挂在所属站点（例如 `desktop/features/applet-lifecycle`、`desktop/features/call`）下。
 
 ### 4.2 入口文档
 
@@ -419,7 +419,7 @@ Prototype Portal 支持 worktree / branch 切换：
 2. **原型不绑定最终运行时**：即使终态是 applet(Lynx) / Desktop 页面，原型也只用 web 栈（React+Vite+LobeUI）。不要为了"贴近运行时"把原型做成 ReactLynx 工程
 3. **原型不替代产品验证**：同为 React Web 的原型与产品共用完整 UI；真实数据、动作与目标运行时仍须独立验证
 4. **先评审原型、按设计哲学放行再落地**：读取总账 §4.2 的完整界面记录；用户确认或 Agent 放行必须绑定当前源码摘要，不能沿用整个 Gallery 的 `confirmed` 或旧版本确认
-5. **Desktop 禁止新增独立模块卡片**：Portal desktop 区只允许**一张**可见原型入口（`packages/prototypes/desktop/shell/`）。所有 desktop 功能（Chat、Agent、Atelier、Orchestration、Call、Notes、Settings、Applets）必须在该唯一 Shell 内部通过路由接入，禁止在 `packages/prototypes/desktop/features/` 下新建独立可见卡片。已有的 feature 原型源码保留但必须设 `hidden: true`，其内容组件由 Shell 引用复用。违反此规则会导致 Portal 平铺多张卡 → 用户体验分裂（split-brain），历史上已多次发生。
+5. **Desktop 禁止新增独立模块卡片**：Portal desktop 区只允许**一张**可见原型入口（`packages/prototypes/desktop/shell/`）。所有 desktop 功能（Chat、Agent、Orchestration、Call、Notes、Settings、Applets）必须在该唯一 Shell 内部通过路由接入，禁止在 `packages/prototypes/desktop/features/` 下新建独立可见卡片。已有的 feature 原型源码保留但必须设 `hidden: true`，其内容组件由 Shell 引用复用。违反此规则会导致 Portal 平铺多张卡 → 用户体验分裂（split-brain），历史上已多次发生。
 
 ---
 

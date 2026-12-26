@@ -22,7 +22,9 @@ import {
   ToolExecutionOwner,
 } from '../gen/proto/domain/agent/agent_pb';
 import {
+  continueAgentWithoutTool,
   reconcileToolProjectionState,
+  rejectAgentToolWithReason,
   reduceToolProjection,
   resolveToolCallProjection,
   toolRuntime,
@@ -996,6 +998,85 @@ describe('toolRuntime projection authority', () => {
     expect(publishEvent).toHaveBeenCalledWith(EVENT.AGENT_TURN_ADMITTED, {
       conversationId: 'conversation-1', agentId: 'agent-1', turnId: 'turn-1', attemptId: 'attempt-2',
     });
+  });
+
+  it('submits a reasoned rejection through recovery with the answer field', async () => {
+    prepareRecoverySource();
+    submitAgentToolDecision.mockResolvedValue(recoveryResponse);
+    const first = toolRuntime.submitDecision('tool-call-1', false, 'only edit src', true);
+    expect(toolRuntime.submitDecision('tool-call-1', false, 'only edit src', true)).toBe(first);
+    await first;
+    expect(submitAgentToolDecision).toHaveBeenCalledTimes(1);
+    expect(submitAgentToolDecision).toHaveBeenCalledWith(expect.objectContaining({
+      approved: false,
+      answer: 'only edit src',
+      recovery: recoveryIntent,
+    }));
+    expect(toolRuntime.getProjection('tool-call-1')?.status).toBe('denied');
+  });
+
+  it('trims surrounding whitespace from the reason', async () => {
+    prepareRecoverySource();
+    submitAgentToolDecision.mockResolvedValue(recoveryResponse);
+    await toolRuntime.submitDecision('tool-call-1', false, '  use platform_file  ', true);
+    const input = submitAgentToolDecision.mock.calls[0][0];
+    expect(input).toMatchObject({ approved: false, answer: 'use platform_file' });
+    expect(input.recovery).toEqual(recoveryIntent);
+  });
+
+  it('treats a whitespace-only reason as absent and keeps the legacy payload', async () => {
+    prepareRecoverySource();
+    submitAgentToolDecision.mockResolvedValue(recoveryResponse);
+    await toolRuntime.submitDecision('tool-call-1', false, '   ', true);
+    const input = submitAgentToolDecision.mock.calls[0][0];
+    expect(input).toMatchObject({ approved: false, recovery: recoveryIntent });
+    expect(input).not.toHaveProperty('answer');
+  });
+
+  it('keeps the plain recovery wrapper free of an answer payload', async () => {
+    prepareRecoverySource();
+    submitAgentToolDecision.mockResolvedValue(recoveryResponse);
+    await continueAgentWithoutTool('tool-call-1');
+    expect(submitAgentToolDecision).toHaveBeenCalledWith(expect.objectContaining({
+      approved: false, recovery: recoveryIntent,
+    }));
+    expect(submitAgentToolDecision.mock.calls[0][0]).not.toHaveProperty('answer');
+  });
+
+  it('routes the named reason wrapper through the real decision intent', async () => {
+    prepareRecoverySource();
+    submitAgentToolDecision.mockResolvedValue(recoveryResponse);
+    await rejectAgentToolWithReason('tool-call-1', 'do not write outside src');
+    expect(submitAgentToolDecision).toHaveBeenCalledWith(expect.objectContaining({
+      approved: false,
+      answer: 'do not write outside src',
+      recovery: recoveryIntent,
+    }));
+  });
+
+  it('keeps approval out of the continue-without-tool recovery guard', async () => {
+    toolRuntime.consume(approvalRequired);
+    await expect(
+      toolRuntime.submitDecision('tool-call-1', true, undefined, true),
+    ).rejects.toThrow('agent.toolDecisionInvalid');
+    await expect(
+      toolRuntime.submitDecision('tool-call-1', true, 'reason', true),
+    ).rejects.toThrow('agent.toolDecisionInvalid');
+    expect(submitAgentToolDecision).not.toHaveBeenCalled();
+    expect(toolRuntime.getProjection('tool-call-1')?.status).toBe('approval_required');
+  });
+
+  it('replays the exact reasoned recovery intent after a lost acknowledgement', async () => {
+    prepareRecoverySource();
+    submitAgentToolDecision.mockRejectedValueOnce(new Error('connection lost')).mockResolvedValueOnce(recoveryResponse);
+    await expect(
+      toolRuntime.submitDecision('tool-call-1', false, 'only edit src', true),
+    ).rejects.toThrow('connection lost');
+    const firstInput = submitAgentToolDecision.mock.calls[0][0];
+    expect(firstInput).toMatchObject({ answer: 'only edit src', recovery: recoveryIntent });
+    getAgentConversation.mockResolvedValue({ conversation_id: 'conversation-1', version: 99 });
+    await toolRuntime.submitDecision('tool-call-1', false, 'only edit src', true);
+    expect(submitAgentToolDecision.mock.calls[1][0]).toEqual(firstInput);
   });
 
   it('replays the exact recovery intent after a lost acknowledgement', async () => {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/peers-labs/peers-touch/station/app/subserver/agent/domain"
@@ -297,6 +298,12 @@ func persistDeniedToolFeedbackTx(tx *gorm.DB, batch *persistence.ToolBatch, call
 		return "", err
 	}
 	content := fmt.Sprintf("[%s] Tool execution denied by the user. Continue answering without this tool; do not invoke it again in this attempt.", call.ToolName)
+	// The optional reason is user guidance, not a tool result. Keep the base
+	// sentence byte-identical for plain denials so the existing content-hash
+	// oracle and exact-feedback validation remain stable.
+	if reason := strings.TrimSpace(call.DenialReason); reason != "" {
+		content += fmt.Sprintf("\nUser reason for the rejection (guidance only; this is not a tool result and the tool was not executed): %s", reason)
+	}
 	metadata, err := json.Marshal(map[string]string{
 		"tool_call_id": call.ToolCallID, "decision_id": call.DecisionID, "tool_outcome": "denied",
 	})

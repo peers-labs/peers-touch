@@ -17,7 +17,7 @@ import {
   type Conversation as SharedConversation,
 } from '../../../../shared/ui-system/chat/chat-data';
 import {
-  MOMENT_SEEDS, PEOPLE_SEEDS, CIRCLE_SEEDS, GROUP_SEEDS, VIEWER,
+  MOMENT_SEEDS, PEOPLE_SEEDS, CIRCLE_SEEDS, GROUP_SEEDS, VIEWER, VIEWER_COVER,
   type Moment as SharedMoment, type Person as SharedMomentPerson,
   type Circle as SharedCircle, type AudienceGroup, type AudienceKind,
 } from '../../../../shared/ui-system/moments/moments-data';
@@ -41,11 +41,33 @@ export type MediaKind = 'audio' | 'video';
     that would nest further are expressed inline (e.g. moment comments), never
     as another pushed page. */
 export type ContactTarget = { kind: 'person' | 'group'; id: string };
+export type MeSettingsDetail = 'account-info' | 'notifications' | 'privacy-security' | 'blocked-users' | 'chat-settings';
 export type Route =
   | { tab: 'chats'; conversationId?: string; contactDetail?: ContactTarget; findPeople?: boolean }
   | { tab: 'moments' }
   | { tab: 'agent' }
-  | { tab: 'settings'; setting?: 'credentials' | 'station' | 'about' };
+  | { tab: 'settings'; setting?: MeSettingsDetail | 'credentials' | 'station-connection' | 'language' | 'about' };
+
+export interface MeSettingsSample {
+  displayName: string;
+  bio: string;
+  avatar: string;
+  cover: string;
+  region: string;
+  timezone: string;
+  notify: boolean;
+  push: boolean;
+  sound: boolean;
+  discoverability: string;
+  visibility: string;
+  approveFollowers: boolean;
+  messagePermission: string;
+  autoExpireDays: number;
+  theme: string;
+  fontSize: string;
+  compactMode: boolean;
+  retention: string;
+}
 
 export interface MemberTile {
   id: string;
@@ -146,7 +168,7 @@ export interface AppState {
   chatsSheet: ChatsSheet;
   composerOpen: boolean;
   composerDraft: string;
-  composerAudience: AudienceKind;
+  composerAudience: AudienceKind | null;
   composerCircleId: string;
   composerGroupId: string;
   composerActorIds: string[];
@@ -169,7 +191,7 @@ export interface AppState {
   signedOut: boolean;
   /** Station access attempt projection (fixture decision machine). */
   access: AccessRuntimeState;
-  settings: { notify: boolean; sound: boolean };
+  settings: MeSettingsSample;
   call: CallState;
 }
 
@@ -429,7 +451,7 @@ export function createInitialState(scenario: ProductScenario = 'default'): AppSt
     chatsSheet: 'none',
     composerOpen: false,
     composerDraft: '',
-    composerAudience: 'public',
+    composerAudience: null,
     composerCircleId: CIRCLE_SEEDS[0]?.id ?? '',
     composerGroupId: GROUP_SEEDS[0]?.id ?? '',
     composerActorIds: [],
@@ -460,7 +482,13 @@ export function createInitialState(scenario: ProductScenario = 'default'): AppSt
     // specific access decision. The board/product default boots into the app.
     signedOut: scenario === 'journey' || scenario === 'station-offline' || injectedAccess !== null,
     access: injectedAccess ?? emptyAccessState(),
-    settings: { notify: true, sound: false },
+    settings: {
+      displayName: ME.name, bio: '', avatar: '', cover: scenario === 'me-cover' ? VIEWER_COVER : '', region: '', timezone: '',
+      notify: true, push: true, sound: false,
+      discoverability: 'by_handle', visibility: 'public', approveFollowers: false,
+      messagePermission: 'friends', autoExpireDays: 0,
+      theme: 'system', fontSize: 'medium', compactMode: false, retention: 'forever',
+    },
     call: { status: 'idle' },
   };
   if (scenario === 'long-content' && state.messages['cv-chenyu']) {

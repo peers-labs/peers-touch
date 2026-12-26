@@ -241,12 +241,18 @@ export function createMomentsGateway(
       return { ok: true, data: await action() };
     } catch (error) {
       const message = readableErrorMessage(error);
+      const code = error instanceof MobileMutationAdmissionError ? error.code
+        : message.match(/\b(?:FEED|ACTOR_IDENTITY)_[A-Z_0-9]+/)?.[0] ?? 'FEED_OPERATION_FAILED';
+      // The signed read can reject an author's writer authorization. This says
+      // nothing about whether the viewing device itself can publish.
+      const messageKey = method === 'GET' && code === 'FEED_WRITER_NOT_AUTHORIZED'
+        ? 'moments.publicFeed.verificationFailed'
+        : publicFeedErrorKey(message);
       return {
         ok: false,
         error: {
-          code: error instanceof MobileMutationAdmissionError ? error.code
-            : message.match(/\b(?:FEED|ACTOR_IDENTITY)_[A-Z_0-9]+/)?.[0] ?? 'FEED_OPERATION_FAILED',
-          message: error instanceof MobileMutationAdmissionError ? message : publicFeedErrorKey(message),
+          code,
+          message: error instanceof MobileMutationAdmissionError ? message : messageKey,
           method, path,
         },
       };

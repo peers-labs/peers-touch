@@ -71,9 +71,28 @@ class InstallerTests(unittest.TestCase):
             self.assertEqual(values["STATION_PORT"], "19300")
             self.assertEqual(values["PEERS_STATION_IMAGE"], "new")
             self.assertEqual(values["PEERS_PG_VOLUME"], "new-pg")
+            # Older .env without the D15 gateway config is backfilled so the
+            # actor/owner plane and first-owner bootstrap are enabled on upgrade.
+            self.assertEqual(len(values["PEERS_PLUGIN_GATEWAY_KEY"]), 64)
+            self.assertEqual(values["PEERS_PLUGIN_GATEWAY_CATALOG_FILE"], "/app/data/gateway-catalog.json")
             self.assertEqual((root / ".env").stat().st_mode & 0o777, 0o600)
             with self.assertRaisesRegex(RuntimeError, "RD_ENV_VALUE_INVALID"):
                 owner.write_environment({"image": "bad\nINJECTED=value"}, ["pg", "data"], original=original)
+
+    def test_write_environment_preserves_operator_gateway_key(self):
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            owner = self.installation(root)
+            gateway_key = "g" * 64
+            original = (
+                "PEERS_AUTH_SECRET=first-key\nPEERS_DB_PASSWORD=second-key\n"
+                f"PEERS_PLUGIN_GATEWAY_KEY={gateway_key}\n"
+                "PEERS_PLUGIN_GATEWAY_CATALOG_FILE=/data/custom-catalog.json\n"
+            )
+            owner.write_environment({"image": "new"}, ["pg", "data"], original=original)
+            values = dict(line.split("=", 1) for line in (root / ".env").read_text().splitlines())
+            self.assertEqual(values["PEERS_PLUGIN_GATEWAY_KEY"], gateway_key)
+            self.assertEqual(values["PEERS_PLUGIN_GATEWAY_CATALOG_FILE"], "/data/custom-catalog.json")
 
     def test_write_environment_generates_independent_dashboard_credentials(self):
         with tempfile.TemporaryDirectory() as raw:
@@ -90,16 +109,19 @@ class InstallerTests(unittest.TestCase):
             finally:
                 for listener in listeners:
                     listener.close()
-            generated = ["1" * 64, "2" * 64, "3" * 64, "4" * 64]
+            generated = ["1" * 64, "2" * 64, "3" * 64]
             with patch("installer.secrets.token_hex", side_effect=generated):
                 owner.write_environment({"image": "new"}, ["new-pg", "new-data"], original="")
             values = dict(line.split("=", 1) for line in (root / ".env").read_text().splitlines())
             self.assertEqual(values["PEERS_AUTH_SECRET"], generated[0])
             self.assertEqual(values["PEERS_DB_PASSWORD"], generated[1])
-            self.assertEqual(values["PEERS_DASHBOARD_USERNAME"], "peers")
-            self.assertEqual(values["PEERS_DASHBOARD_PASSWORD"], generated[2])
-            self.assertEqual(values["PEERS_DASHBOARD_JWT_SECRET"], generated[3])
-            self.assertEqual(len(set(generated)), 4)
+            self.assertEqual(values["PEERS_PLUGIN_GATEWAY_KEY"], generated[2])
+            self.assertEqual(values["PEERS_PLUGIN_GATEWAY_CATALOG_FILE"], "/app/data/gateway-catalog.json")
+            # The dashboard-local password plane is retired; no dashboard creds.
+            self.assertNotIn("PEERS_DASHBOARD_USERNAME", values)
+            self.assertNotIn("PEERS_DASHBOARD_PASSWORD", values)
+            self.assertNotIn("PEERS_DASHBOARD_JWT_SECRET", values)
+            self.assertEqual(len(set(generated)), 3)
 
     def test_version_key_orders_release_and_prerelease_without_downgrade(self):
         ordered = ["v0.1.0-rc.2", "v0.1.0-rc.10", "v0.1.0", "v0.1.1", "v0.2.0", "v1.0.0"]

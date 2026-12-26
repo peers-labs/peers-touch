@@ -21,16 +21,17 @@ import { useEffect, useLayoutEffect, useRef, useState, type Dispatch, type SetSt
 import {
   type LucideIcon,
   Bell as BellIcon, Bot as BotIcon, Brain, Clock3, Command as CommandIcon, Cpu, Database,
-  FolderOpen, HardDrive, Info, Lock, Network, Plug, Radio,
+  Blocks, FolderOpen, HardDrive, Info, Lock, Network, Plug, Radio,
   ScrollText, Search as SearchIcon, Send, Server, Settings as SettingsIcon, SlidersHorizontal,
   Sparkles, User, Wrench,
 } from 'lucide-react';
 import { Collapsible, IconButton, Segmented, type FeedbackChannel } from '@peers-touch/ui';
 import { makeTranslate, usePrefs } from '../prefs';
 import type { StringKey } from '../prefs';
+import { pulseNavigationSelector } from '../navigation-highlight';
 import type { AiCatalog, Provider } from '../ai-catalog';
 import { AppearanceSection, NotificationsSection, PrivacySection } from './sections/GeneralSections';
-import { PluginsGovernanceSection } from './sections/PluginsGovernanceSection';
+import { ExtensionsSettingsSection } from './sections/ExtensionsSettingsSection';
 import { AccountSection } from './sections/AccountSection';
 import { NetworkPrototype } from './NetworkPrototype';
 import {
@@ -87,7 +88,6 @@ const GROUPS: GroupDef[] = [
     sections: [
       { key: 'account', labelKey: 'sec.account', icon: User },
       { key: 'notifications', labelKey: 'sec.notifications', icon: BellIcon },
-      { key: 'plugins', labelKey: 'sec.plugins', icon: Cpu },
       { key: 'privacy', labelKey: 'sec.privacy', icon: Lock },
       { key: 'appearance', labelKey: 'sec.appearance', icon: SlidersHorizontal },
     ],
@@ -112,6 +112,7 @@ const GROUPS: GroupDef[] = [
       { key: 'logs', labelKey: 'sec.logs', icon: ScrollText },
       { key: 'tools', labelKey: 'sec.tools', icon: Cpu },
       { key: 'command-menu', labelKey: 'sec.commandMenu', icon: CommandIcon },
+      { key: 'plugins', labelKey: 'sec.plugins', icon: Blocks },
       { key: 'about', labelKey: 'help.title', icon: Info },
     ],
   },
@@ -137,7 +138,7 @@ type ModelCatalog = {
   providers: Provider[]; setProviders: Dispatch<SetStateAction<Provider[]>>;
   defaultModel: string; onDefaultModel: (model: string) => void;
 };
-function renderSection(section: SettingsSectionKey, catalog: ModelCatalog, feedback: FeedbackChannel, onCommand?: (command: SettingsCommand) => void, onOpenMarket?: () => void, onOpenEventLab?: () => void) {
+function renderSection(section: SettingsSectionKey, catalog: ModelCatalog, feedback: FeedbackChannel, onCommand?: (command: SettingsCommand) => void, onOpenMarket?: () => void, onOpenAgentConfig?: (agentId: string) => void) {
   switch (section) {
     case 'account': return <AccountSection />;
     case 'notifications': return <NotificationsSection />;
@@ -152,7 +153,7 @@ function renderSection(section: SettingsSectionKey, catalog: ModelCatalog, feedb
     case 'mcp': return <McpSection />;
     case 'hooks': return <AgentHooksSection />;
     case 'plugins':
-      return <PluginsGovernanceSection onOpenMarket={onOpenMarket} onOpenEventLab={onOpenEventLab} />;
+      return <ExtensionsSettingsSection onOpenMarket={onOpenMarket} onOpenAgentConfig={onOpenAgentConfig} />;
     case 'knowledge':
       return null;
     case 'bots': return <BotsSection />;
@@ -175,10 +176,12 @@ export type SettingsNavigationRequest = {
   nonce: number;
   group: SettingsGroup;
   section: SettingsSectionKey;
+  /** Optional stable selector of the element to breathe-highlight after landing. */
+  highlightSelector?: string;
 };
 
 export function SettingsFeature({ feedback, navigation, cancelledOpenId, onAnchorReady, onSearchReturn,
-  aiContent, onCommand, onOpenMarket, onOpenEventLab, catalog, setProviders, onDefaultModel }: {
+  aiContent, onCommand, onOpenMarket, onOpenAgentConfig, catalog, setProviders, onDefaultModel }: {
   feedback: FeedbackChannel;
   navigation?: SettingsNavigationRequest | null;
   cancelledOpenId?: number | null;
@@ -187,7 +190,7 @@ export function SettingsFeature({ feedback, navigation, cancelledOpenId, onAncho
   aiContent?: AiSettingsContent;
   onCommand?: (command: SettingsCommand) => void;
   onOpenMarket?: () => void;
-  onOpenEventLab?: () => void;
+  onOpenAgentConfig?: (agentId: string, capabilityId?: string) => void;
   catalog: AiCatalog;
   setProviders: Dispatch<SetStateAction<Provider[]>>;
   onDefaultModel: (model: string) => void;
@@ -227,6 +230,13 @@ export function SettingsFeature({ feedback, navigation, cancelledOpenId, onAncho
     accepted.current = navigation.nonce;
     onAnchorReady?.(navigation.nonce, targetRef.current);
   }, [navigation, cancelledOpenId, group, activeSection.key, aiContent, onAnchorReady]);
+
+  // Generic cross-feature landing highlight: any navigation request can name
+  // a target selector; the shared pulse runs once the destination renders.
+  useEffect(() => {
+    if (!navigation?.highlightSelector) return;
+    return pulseNavigationSelector(navigation.highlightSelector, { root: targetRef.current });
+  }, [navigation]);
   const customSection = aiContent?.supportedSections.find(key => group === 'ai' && key === activeSection.key);
 
   const switchGroup = (next: SettingsGroup) => {
@@ -296,7 +306,7 @@ export function SettingsFeature({ feedback, navigation, cancelledOpenId, onAncho
           {aiContent && <div className="sk-settings-custom-content" hidden={!customSection}>
             {aiContent.renderSection(customSection ?? aiContent.supportedSections[0])}
           </div>}
-          {!customSection && renderSection(activeSection.key, { providers, setProviders, defaultModel, onDefaultModel }, feedback, onCommand, onOpenMarket, onOpenEventLab)}
+          {!customSection && renderSection(activeSection.key, { providers, setProviders, defaultModel, onDefaultModel }, feedback, onCommand, onOpenMarket, onOpenAgentConfig)}
         </SettingsScrollPrototype>
       </div>
     </div>

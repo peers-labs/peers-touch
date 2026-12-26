@@ -5,7 +5,7 @@ import { draftId, emptyDraft, type ComposerDraft, type ConversationSession } fro
 import type { ConversationMessage } from './types';
 import { WORKSPACE_CHOICES } from './composer-data';
 
-export const CONVERSATION_STORAGE_KEY = 'peers.ui-system.agent.conversations.1';
+export const CONVERSATION_STORAGE_KEY = 'peers.ui-system.agent.conversations.3';
 
 export interface ConversationWorkspace {
   version: 1;

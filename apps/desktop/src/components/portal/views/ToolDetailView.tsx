@@ -1,6 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import { Flexbox } from 'react-layout-kit';
-import { theme, Typography, Tag } from 'antd';
+import { Tag, Text, Flex} from '@peers-touch/ui';
 import { useTranslation } from 'react-i18next';
 
 import {
@@ -14,7 +13,6 @@ interface ToolDetailViewProps {
 }
 
 export function ToolDetailView({ toolCall }: ToolDetailViewProps) {
-  const { token } = theme.useToken();
   const { t } = useTranslation(['chat', 'agent']);
   const projection = useSyncExternalStore(
     toolRuntime.subscribe,
@@ -26,37 +24,36 @@ export function ToolDetailView({ toolCall }: ToolDetailViewProps) {
     ? t(projected.error, { ns: 'agent' })
     : projected.error;
 
-  const statusColor = {
-    success: 'green',
-    error: 'red',
-    pending: 'blue',
-    cancelled: 'default',
-    queued: 'default',
-    approved: 'green',
-    denied: 'red',
-    approval_required: 'orange',
-    expired: 'orange',
-    unknown_side_effect: 'orange',
+  const statusTone = {
+    success: 'success',
+    error: 'danger',
+    pending: 'info',
+    cancelled: 'neutral',
+    queued: 'neutral',
+    approved: 'success',
+    denied: 'danger',
+    approval_required: 'warning',
+    expired: 'warning',
+    unknown_side_effect: 'warning',
   } as const;
 
   return (
-    <Flexbox gap={16}>
-      <Flexbox horizontal align="center" gap={8}>
-        <Typography.Text strong style={{ fontSize: 15 }}>
+    <Flex gap={16}>
+      <Flex direction="row" align="center" gap={8}>
+        <Text strong style={{ fontSize: 15 }}>
           {projected.name}
-        </Typography.Text>
+        </Text>
         {projected.status && (
-          <Tag color={statusColor[projected.status] || 'default'}>
+          <Tag tone={statusTone[projected.status] || 'neutral'}>
             {t(`chat.message.toolCall.status.${projected.status}`)}
           </Tag>
         )}
-      </Flexbox>
+      </Flex>
 
       {projected.serverName && (
         <Section
           label={t('chat.message.toolCall.server')}
           content={projected.serverName}
-          token={token}
         />
       )}
 
@@ -64,7 +61,6 @@ export function ToolDetailView({ toolCall }: ToolDetailViewProps) {
         <Section
           label={t('chat.message.toolCall.arguments')}
           content={projected.args}
-          token={token}
           mono
         />
       )}
@@ -73,7 +69,6 @@ export function ToolDetailView({ toolCall }: ToolDetailViewProps) {
         <Section
           label={t('chat.message.toolCall.result')}
           content={projected.result}
-          token={token}
           mono
         />
       )}
@@ -82,16 +77,15 @@ export function ToolDetailView({ toolCall }: ToolDetailViewProps) {
         <Section
           label={t('chat.message.diagnostics.error')}
           content={error}
-          token={token}
         />
       )}
 
       {projected.approvalActor && (
-        <Flexbox gap={4}>
-          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+        <Flex gap={4}>
+          <Text tone="secondary" style={{ fontSize: 12 }}>
             {t('chat.message.toolCall.approval')}
-          </Typography.Text>
-          <Typography.Text style={{ fontSize: 13 }}>
+          </Text>
+          <Text style={{ fontSize: 13 }}>
             {projected.status === 'denied'
               ? t('chat.message.toolCall.deniedBy', {
                   actor: projected.approvalActor,
@@ -100,38 +94,36 @@ export function ToolDetailView({ toolCall }: ToolDetailViewProps) {
                   actor: projected.approvalActor,
                 })}
             {projected.approvedAt && ` · ${projected.approvedAt}`}
-          </Typography.Text>
-        </Flexbox>
+          </Text>
+        </Flex>
       )}
 
       {projected.progress && (
         <Section
           label={t('chat.message.toolCall.progress')}
           content={projected.progress}
-          token={token}
         />
       )}
-    </Flexbox>
+    </Flex>
   );
 }
 
-function Section({ label, content, token, mono }: {
+function Section({ label, content, mono }: {
   label: string;
   content: string;
-  token: ReturnType<typeof theme.useToken>['token'];
   mono?: boolean;
 }) {
   return (
-    <Flexbox gap={4}>
-      <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+    <Flex gap={4}>
+      <Text tone="secondary" style={{ fontSize: 12 }}>
         {label}
-      </Typography.Text>
+      </Text>
       <pre
         style={{
           margin: 0,
           padding: 10,
-          borderRadius: token.borderRadius,
-          background: token.colorFillQuaternary,
+          borderRadius: 'var(--pt-radius-sm)',
+          background: 'var(--pt-subtle)',
           fontSize: 12,
           lineHeight: 1.5,
           fontFamily: mono ? 'var(--font-mono, monospace)' : 'inherit',
@@ -143,6 +135,6 @@ function Section({ label, content, token, mono }: {
       >
         {content}
       </pre>
-    </Flexbox>
+    </Flex>
   );
 }

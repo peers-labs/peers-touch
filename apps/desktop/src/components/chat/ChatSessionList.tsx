@@ -1,8 +1,9 @@
 import { useMemo, useState, useCallback, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { WindowDragRegion } from '../shell/WindowDragRegion';
-import { Badge, Button, ContextMenu, Empty, Icon, IconButton, Menu, Segmented, TextField, geometry } from '@peers-touch/ui';
+import { Badge, Button, ContextMenu, Empty, Icon, IconButton, Menu, geometry } from '@peers-touch/ui';
 import type { MenuAction, MenuEntry } from '@peers-touch/ui';
+import { ModuleGantry } from '@peers-touch/ui-composite';
 import { GroupSquareAvatar } from '../common/GroupSquareAvatar';
 import { UserSquareAvatar } from '../common/UserSquareAvatar';
 import { mapChatError } from '../../services/errorMappings/chatErrorMapping';
@@ -624,101 +625,62 @@ export function ChatSessionList({
             TAKES OVER the band (prototype sk-rail-header parity): while open
             the segmented island and chrome tiles unmount, leaving the field
             plus one close tile on the same row so the list never jumps. */}
-        <WindowDragRegion><div
-          className="sc-rail-header"
-          data-rail-search={visibleSearch ? 'active' : 'idle'}
-        >
-          {visibleSearch ? (
-            <>
-              <WindowDragRegion mode="none"><span className="sc-rail-search">
-                <TextField
-                  appearance="search"
-                  reveal
-                  className="sc-rail-search-field"
-                  data-chat-session-search
-                  data-rail-search-value={searchText}
+        <WindowDragRegion>
+          <ModuleGantry<ChatRailTab>
+            preset="rail"
+            density="chrome"
+            className="sc-rail-header"
+            ariaLabel={t('chat.social.subNav.chats')}
+            tabsClassName="sc-rail-subnav"
+            tabsAriaLabel={t('chat.social.subNav.chats')}
+            tabs={[
+              { value: 'chats', label: t('chat.social.subNav.chats'), leading: <Icon iconId="message-circle" size={13} /> },
+              {
+                value: 'contacts',
+                leading: <Icon iconId="users" size={13} />,
+                label: pendingIncomingTotal > 0
+                  ? (
+                    <ChatContactsTabLabel
+                      label={contactsTabLabel}
+                      pendingCount={pendingIncomingTotal}
+                      badgeLabel={contactsPendingBadgeLabel}
+                    />
+                  )
+                  : contactsTabLabel,
+                attributes: { 'aria-label': contactsTabAriaLabel },
+              },
+            ]}
+            tabValue={tab}
+            onTabChange={value => switchTab((value ?? 'chats') as ChatRailTab)}
+            searchOpen={visibleSearch}
+            onSearchOpenChange={open => { if (open) openSearch(); else closeSearch(); }}
+            query={searchText}
+            onQueryChange={setSearchText}
+            searchLabel={t('chat.social.sessionList.searchPlaceholder')}
+            searchPlaceholder={t('chat.social.sessionList.searchPlaceholder')}
+            searchActionId="chat.rail-search"
+            closeActionId="chat.rail-search-close"
+            closeLabel={t('common.action.close', { ns: 'common' })}
+            searchReveal
+            searchFieldClassName="sc-rail-search-field"
+            closeClassName="sc-rail-icon"
+            searchButtonClassName="sc-rail-icon"
+            compact={toolsCompact}
+            compactNode={(
+              <Menu actions={compactMenuItems} placement="bottom" escapeClip label={t('chat.social.sessionList.newMenu')}>
+                <IconButton
+                  actionId="chat.rail-current-tab"
+                  data-rail-current-tab={tab}
+                  iconId={tab === 'chats' ? 'message-circle' : 'users'}
+                  iconSize={16}
+                  label={t(tab === 'chats' ? 'chat.social.subNav.chats' : 'chat.social.subNav.contacts')}
                   density="compact"
-                  autoFocus
-                  leading={<Icon iconId="search" size={14} />}
-                  placeholder={t('chat.social.sessionList.searchPlaceholder')}
-                  value={searchText}
-                  onValueChange={setSearchText}
-                  clearable
-                  onClear={() => setSearchText('')}
-                  onKeyDown={event => { if (event.key === 'Escape') { event.preventDefault(); closeSearch(); } }}
+                  emphasis="quiet"
                 />
-              </span></WindowDragRegion>
-              <IconButton
-                actionId="chat.rail-search-close"
-                className="sc-rail-icon"
-                iconId="close"
-                iconSize={15}
-                emphasis="quiet"
-                density="compact"
-                label={t('common.action.close', { ns: 'common' })}
-                onClick={closeSearch}
-              />
-            </>
-          ) : toolsCompact ? (
-            <Menu actions={compactMenuItems} placement="bottom"
-              label={t('chat.social.sessionList.newMenu')}>
-              <IconButton
-                actionId="chat.rail-current-tab"
-                data-rail-current-tab={tab}
-                iconId={tab === 'chats' ? 'message-circle' : 'users'}
-                iconSize={16}
-                label={t(tab === 'chats' ? 'chat.social.subNav.chats' : 'chat.social.subNav.contacts')}
-                density="compact"
-                emphasis="quiet"
-              />
-            </Menu>
-          ) : (
-            <>
-              {/* Spring wrapper (prototype .sk-rail-tabs parity): it owns the
-                  flex budget that anchors search/new to the right, while the
-                  Segmented inside only owns its tile content. Merging both
-                  roles onto the control made icon-only either stretch a dead
-                  pill or drag the actions left. */}
-              <div className="sc-rail-tabs">
-              <Segmented<ChatRailTab>
-                className="sc-rail-subnav"
-                density="compact"
-                fullWidth
-                aria-label={t('chat.social.subNav.chats')}
-                value={tab}
-                onValueChange={value => switchTab((value ?? 'chats') as ChatRailTab)}
-                options={[
-                  { value: 'chats', label: t('chat.social.subNav.chats'), leading: <Icon iconId="message-circle" size={13} /> },
-                  {
-                    value: 'contacts',
-                    leading: <Icon iconId="users" size={13} />,
-                    label: pendingIncomingTotal > 0
-                      ? (
-                        <ChatContactsTabLabel
-                          label={contactsTabLabel}
-                          pendingCount={pendingIncomingTotal}
-                          badgeLabel={contactsPendingBadgeLabel}
-                        />
-                      )
-                      : contactsTabLabel,
-                    attributes: { 'aria-label': contactsTabAriaLabel },
-                  },
-                ]}
-              />
-              </div>
-              <IconButton
-                actionId="chat.rail-search"
-                className="sc-rail-icon"
-                data-rail-search-trigger
-                iconId="search"
-                iconSize={15}
-                emphasis="quiet"
-                density="compact"
-                label={t('chat.social.sessionList.searchPlaceholder')}
-                aria-expanded={visibleSearch}
-                onClick={openSearch}
-              />
-              <Menu actions={plusMenuItems} placement="bottom">
+              </Menu>
+            )}
+            actions={(
+              <Menu actions={plusMenuItems} placement="bottom" escapeClip>
                 <IconButton
                   actionId="chat.new-menu"
                   className="sc-rail-icon"
@@ -730,9 +692,9 @@ export function ChatSessionList({
                   label={t('chat.social.sessionList.newMenu')}
                 />
               </Menu>
-            </>
-          )}
-        </div></WindowDragRegion>
+            )}
+          />
+        </WindowDragRegion>
 
         {tab === 'contacts' ? (
           renderContacts?.(searchText)

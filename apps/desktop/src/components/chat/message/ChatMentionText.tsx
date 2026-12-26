@@ -1,5 +1,4 @@
 import { Fragment, type ReactNode } from "react";
-import { theme } from "antd";
 
 import type { MessageMention } from "../../../services/im-service-contract";
 import { MENTION_ALL_TOKEN } from "../composer/chatMentions";
@@ -33,8 +32,6 @@ export function ChatMentionText({
   highlightAll,
   currentUserPtid,
 }: ChatMentionTextProps) {
-  const { token } = theme.useToken();
-
   const resolved: ResolvedMention[] = (mentions ?? [])
     .filter((mention) => {
       const end = mention.offset + mention.length;
@@ -82,8 +79,8 @@ export function ChatMentionText({
           borderRadius: 4,
           padding: "0 4px",
           fontWeight: self ? 600 : 500,
-          background: self ? token.colorWarningBg : token.colorPrimaryBg,
-          color: self ? token.colorWarning : token.colorPrimary,
+          background: self ? 'var(--pt-warningSubtle)' : 'var(--pt-primarySubtle)',
+          color: self ? 'var(--pt-warning)' : 'var(--pt-primary)',
         }}
       >
         {segment}

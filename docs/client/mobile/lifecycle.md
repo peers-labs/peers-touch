@@ -161,8 +161,9 @@ host resume
   -> fence stale callbacks
   -> revalidate Station and session
   -> mark affected projections stale
-  -> reconcile required owners
-  -> reopen writes
+  -> reconcile Messaging for the current scope
+  -> reopen shared admission once control and Messaging are ready
+  -> admit each operation after its required projections are repaired
   -> publish ready projection
 ```
 
@@ -186,15 +187,21 @@ If Messaging reconciliation fails while the OS network remains connected,
 the existing Social foreground reconciliation interval retries only Messaging
 failures reported by its current readiness owner, before repairing dependent
 Social projections. Healthy Messaging skips that periodic native call. A failed
-retry keeps writes closed; only the original scope-fenced Messaging success and
-successful projection repair reopen admission. This path creates no retry timer,
-alternate readiness state, or replay of business mutations.
+retry keeps shared admission closed. Only a successful Messaging reconciliation
+for this scope can release that fence; a Moments-only retry cannot release it.
+Control loss additionally requires successful session revalidation. A newer
+control or lifecycle fence supersedes any repair already in flight. Boot and
+resume do not wait for business reads. Each projection serializes its own
+reads and keeps its dependent writes closed until its current readback
+succeeds. Projection checkpoints do not move the realtime stream cursor.
+Scope teardown still drains accepted work. This path adds no retry timer,
+alternate readiness registry, or replay of business mutations.
 
 Moments repair treats an original Private Runtime tombstone as a successful,
 payload-free deleted detail. Its Gateway must validate the current session and
 Native activation before reading that terminal projection; it must not invoke
 the content read that the original owner has already closed. Unavailable reads
-and stale scopes still fail repair and keep admission closed.
+and stale scopes still fail Moments repair and keep its dependent writes closed.
 An original typed `NOT_FOUND_OR_NOT_AUTHORIZED` read maps to a payload-free
 hidden detail. This is successful authority readback, not a transport failure:
 it does not fetch comments or infer deletion, and the original private

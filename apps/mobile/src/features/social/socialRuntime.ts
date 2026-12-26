@@ -20,6 +20,7 @@ import {
   type ProjectionDomain,
   type SocialProjectionRuntimeController,
 } from '../../runtimes/socialProjectionRuntime';
+import { dispatchAcceptFriendRequest } from './contactCommands';
 import { useSocialCirclesStore } from './socialCircles';
 import type { SocialState } from './socialStore';
 import { useSocialStore } from './socialStore';
@@ -205,8 +206,7 @@ export async function acceptSocialFriendRequest(
   requestId: string,
 ): Promise<SocialRuntimePublicProjection> {
   requireActiveSocialRuntime();
-  await useSocialStore.getState().acceptFriendRequest(requestId);
-  await wakeMessaging();
+  await dispatchAcceptFriendRequest(requestId);
   return readSocialRuntimeProjection();
 }
 
@@ -409,7 +409,7 @@ export async function startSocialRuntime(
       externalReconcileTimer = window.setTimeout(() => {
         externalReconcileTimer = null;
         if (!torn && !suspended) {
-          void track(() => projectionRuntime.reconcile('host-wakeup'));
+          void track(() => projectionRuntime.refresh('host-wakeup'));
         }
       }, EXTERNAL_RECONCILE_DEBOUNCE_MS);
     },
@@ -498,7 +498,7 @@ export async function startSocialRuntime(
     const abortController = new AbortController();
     const reconcileTimer = window.setInterval(() => {
       if (!torn && !suspended) {
-        void track(() => projectionRuntime.reconcile('periodic'));
+        void track(() => projectionRuntime.refresh('periodic'));
         reconcileMobileGroupRooms();
       }
     }, RECONCILE_INTERVAL_MS);
@@ -593,7 +593,7 @@ async function superviseRealtimeStream(
       cursor: projectionRuntime.ingress.state().streamCursor,
       timestampMs: Date.now(),
     });
-    await projectionRuntime.reconcile('stream-reconnect');
+    await projectionRuntime.refresh('stream-reconnect');
     await delay(reconnectDelay, signal);
     reconnectDelay = Math.min(reconnectDelay * 2, REALTIME_RECONNECT_MAX_MS);
   }
@@ -622,9 +622,9 @@ async function drainPendingOperations(
   }
 }
 
-async function wakeMessaging(options?: MessagingWakeOptions): Promise<void> {
+async function wakeMessaging(options?: MessagingWakeOptions): Promise<boolean> {
   try {
-    await wakeActiveMessagingSession(options);
+    return (await wakeActiveMessagingSession(options)) !== null;
   } catch (error) {
     reportSocialRuntimeError('social-realtime-wake', error);
     throw error;

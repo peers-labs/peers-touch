@@ -13,6 +13,10 @@ import { markInteractionStarted } from '../kernel/frontendRuntimeProfiler';
 import { getDesktopHostPolicy } from '../kernel/hostPolicy';
 import { useSearchStore } from '../store/search';
 import { searchActions } from '../runtimes/searchRuntime';
+import { usePluginEntryStore } from '../store/pluginEntry';
+import { OFFICIAL_STOREFRONT_PLUGIN_ID } from './settings/PluginSourcesSection';
+import { PLUGIN_MARKET_ROUTE } from './plugin-market/pluginMarketProjection';
+import { RailPins } from './shell/RailPins';
 
 interface AppSideNavProps {
   page: Page;
@@ -67,17 +71,29 @@ export function AppSideNav({ page, navigation }: AppSideNavProps) {
   const newSession = useChatStore((state) => state.newSession);
   const chatUnreadTotal = useNavigationBadgeStore((state) => state.chatUnreadTotal);
   const momentsEnabled = getDesktopHostPolicy().nativeSocialEnabled;
+  // D21 governed extension slot: the Settings switch controls visibility.
+  // The destination is the intrinsic Desktop plugin module (the promoted
+  // React market inside the shell), which is always present, so the entry is
+  // independent of any storefront install. The standalone Lynx storefront
+  // remains openable from Settings → Extensions and from the market's
+  // installed-storefront tile. Separate slot from the primary anchors.
+  const pluginEntryVisible = usePluginEntryStore((state) => state.entryVisible);
+  const pluginStoreActive = page === PLUGIN_MARKET_ROUTE;
 
-  // Atelier stays hidden: no top-level rail surface until a coherent product
-  // entry and ownership model is re-established (task-workbench branch).
+  // Applet surfaces open as dedicated applet pages, not as top-level rail
+  // entries, until a coherent product entry and ownership model is set.
   const isPeerActive = page === 'peer';
-  const isAgentActive = page === 'agent'
-    || page === 'agent-profile'
-    || page === 'agent-orchestration';
 
   const navigatePrimary = useCallback((pageId: Page) => {
     markInteractionStarted('shell', `primary-nav:${pageId}`, { pageId });
     navigation.navigateTo(pageId);
+  }, [navigation]);
+
+  // The governed plugin slot opens the intrinsic in-shell plugin module.
+  // Standalone Lynx storefront opening stays in Settings → Extensions.
+  const openPluginStore = useCallback(() => {
+    markInteractionStarted('shell', 'primary-nav:plugin-store', { pageId: PLUGIN_MARKET_ROUTE });
+    navigation.navigateTo(PLUGIN_MARKET_ROUTE);
   }, [navigation]);
 
   // 小派 (Peer): the dedicated, locked personal-assistant surface. Resolve the
@@ -95,11 +111,9 @@ export function AppSideNav({ page, navigation }: AppSideNavProps) {
     navigation.navigateTo('peer');
   }, [agents, navigation, t]);
 
-  // 智能体 (Agent): the generic multi-agent workbench; never force Peer here.
-  const navigateAgent = useCallback(() => {
-    markInteractionStarted('shell', 'primary-nav:agent', { pageId: 'agent' });
-    navigation.navigateTo('agent');
-  }, [navigation]);
+  // The generic multi-agent workbench remains reachable via deep links, the
+  // command palette and keyboard shortcuts; its first-level rail anchor was
+  // removed when the Peer unified rail gained the Agents perspective.
 
   const handleNewChat = useCallback(() => {
     const agent = agents.find((item) => item.name === selectedAgent);
@@ -189,12 +203,6 @@ export function AppSideNav({ page, navigation }: AppSideNavProps) {
           </span>
         </PrimaryNavAnchor>
 
-        <PrimaryNavAnchor pageId="agent">
-          <IconButton actionId="primary-nav.agent" iconId="bot" iconSize={19}
-            label={t('layout.nav.agent')} aria-current={isAgentActive ? 'page' : undefined}
-            onClick={navigateAgent} />
-        </PrimaryNavAnchor>
-
         {momentsEnabled && (
           <PrimaryNavAnchor pageId="moments">
             <IconButton actionId="primary-nav.moments" iconId="sparkles" iconSize={19}
@@ -205,9 +213,22 @@ export function AppSideNav({ page, navigation }: AppSideNavProps) {
         )}
       </div>
 
+      <RailPins onOpen={(id) => navigatePrimary(`applet:${id}` as Page)} />
+
       <span className="ds-rail-spacer" />
 
       <div className="ds-rail-group">
+        {pluginEntryVisible ? (
+          <div
+            data-pt-rail-plugin-entry={OFFICIAL_STOREFRONT_PLUGIN_ID}
+            data-plugin-store-entry="true"
+          >
+            <IconButton actionId="primary-nav.plugins" iconId="blocks" iconSize={19}
+              label={t('layout.nav.plugins')}
+              aria-current={pluginStoreActive ? 'page' : undefined}
+              onClick={openPluginStore} />
+          </div>
+        ) : null}
         <PrimaryNavAnchor pageId="settings">
           <IconButton actionId="primary-nav.settings" iconId="settings" iconSize={19}
             label={t('layout.nav.settings')}

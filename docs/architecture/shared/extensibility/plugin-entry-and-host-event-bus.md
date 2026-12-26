@@ -181,7 +181,7 @@ kernel/events/bus.ts（全开放底座）
 
 两类事件明确分流，避免把请求相关流误套域事件目录：
 
-- **RPC 派生流**（`task.event`、`skill.stream`、`agent.stream`、`atelier.projection.event`）：与具体能力调用/任务绑定，沿用既有能力门与 outbox，不经过域事件 PDP。
+- **RPC 派生流**（`task.event`、`skill.stream`、`agent.stream`）：与具体能力调用/任务绑定，沿用既有能力门与 outbox，不经过域事件 PDP。
 - **域事件总线**（`moment.*`、`chat.message.*`、`auth.*`、`presence.*` 等）：走本切片的 `event_policy` 资源授权与投影，经唯一 ingress 进入 outbox。
 
 不变量：插件永远拿不到 `eventBus` 本身；授权/投影/审计权威唯一在 Rust；投影在入 outbox 前按会话完成，低信任会话不会在队列里残留高敏明文。渲染层 `PluginEventWrapper` 与 Rust `event_policy` 共用同一套矩阵（TS 全量矩阵仅作 parity 参考，不进生产 barrel）。

@@ -2,7 +2,7 @@
  * Legacy call prototype palette.
  *
  * The Call prototype predates the shared token contract. Keep this compatibility
- * surface until that historical prototype is rewritten with antd theme tokens.
+ * surface until that historical prototype is rewritten with the shared pt tokens.
  */
 export const T = {
   bg: '#ffffff',

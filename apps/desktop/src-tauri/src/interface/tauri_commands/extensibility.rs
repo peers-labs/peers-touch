@@ -60,6 +60,18 @@ pub fn extensibility_list_sources() -> Result<Value, String> {
     to_value(kernel()?.list_sources().map_err(|e| e.to_string())?)
 }
 
+/// Read-only catalog of every plugin advertised by registered taps. This is
+/// the same `store.listEntries` read model the storefront applet uses, exposed
+/// to the trusted shell plugin market so it can offer real source installs.
+/// Each entry carries the tap-relative `subdir` the installer accepts.
+#[tauri::command]
+pub fn extensibility_list_store_entries() -> Result<Value, String> {
+    let entries =
+        crate::application::extensibility::store_catalog::collect_store_entries(kernel()?, None)
+            .map_err(|error| error.to_string())?;
+    to_value(entries)
+}
+
 #[tauri::command]
 pub fn extensibility_register_source(input: RegisterSourceInput) -> Result<Value, String> {
     let kernel = kernel()?;
@@ -250,6 +262,94 @@ pub fn extensibility_install_from_source(input: InstallFromSourceInput) -> Resul
     let record = kernel()?
         .install_from_source(&input.source_id, input.plugin_subdir)
         .map_err(|e| e.to_string())?;
+    to_value(record)
+}
+
+#[derive(Debug, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct ListSourceEntriesInput {
+    /// Optional tap id; when omitted every registered source is scanned.
+    #[serde(default)]
+    pub source_id: Option<String>,
+}
+
+/// First-party settings read model: discover every `plugin.json` in a
+/// registered tap through the same transport/scanner as the store gateway.
+/// This is a read-only projection and never writes install state.
+#[tauri::command]
+pub fn extensibility_list_source_entries(
+    input: Option<ListSourceEntriesInput>,
+) -> Result<Value, String> {
+    let source_id = input
+        .and_then(|value| value.source_id)
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty());
+    let entries = crate::application::extensibility::store_catalog::collect_store_entries(
+        kernel()?,
+        source_id.as_deref(),
+    )?;
+    Ok(Value::Array(entries))
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InstallSourcePluginInput {
+    pub source_id: String,
+    pub plugin_id: String,
+    /// Optional catalog revision to pin; falls back to the source reference.
+    #[serde(default)]
+    pub revision: Option<String>,
+}
+
+/// Install one discovered plugin by id from a registered source. The tap-relative
+/// subdirectory is resolved host-side (catalog mapping first, manifest walk
+/// fallback), mirroring the authorized `store.install` gateway arm so the trusted
+/// settings UI never supplies or trusts a client-built path.
+#[tauri::command]
+pub fn extensibility_install_source_plugin(
+    input: InstallSourcePluginInput,
+) -> Result<Value, String> {
+    let kernel = kernel()?;
+    let source_id = input.source_id.trim();
+    let plugin_id = input.plugin_id.trim();
+    if source_id.is_empty() || plugin_id.is_empty() {
+        return Err("sourceId and pluginId are required".to_string());
+    }
+
+    let subdir = match crate::application::extensibility::store_gateway::resolve_install_subdir(
+        plugin_id,
+        source_id,
+        None,
+    ) {
+        Ok(subdir) => subdir,
+        Err(_) => {
+            crate::application::extensibility::store_catalog::find_plugin_subdir(
+                kernel, source_id, plugin_id,
+            )?
+            .ok_or_else(|| {
+                format!("could not locate plugin {plugin_id:?} in source {source_id:?}")
+            })?
+        }
+    };
+
+    let source = kernel
+        .store()
+        .get_source(source_id)
+        .map_err(|error| error.to_string())?
+        .ok_or_else(|| format!("source {source_id:?} is not registered"))?;
+    let revision = input
+        .revision
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty())
+        .or(source.reference.clone());
+    let spec = SourceSpec {
+        kind: source.kind,
+        locator: source.locator.clone(),
+        reference: revision,
+    };
+    let record = kernel
+        .install(InstallRequest::new(spec, subdir).with_source_id(source.id.clone()))
+        .map_err(|error| error.to_string())?;
     to_value(record)
 }
 

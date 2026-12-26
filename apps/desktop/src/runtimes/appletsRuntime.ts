@@ -7,6 +7,13 @@ import AppletManager from '../applet/AppletManager';
 import { getDesktopAppletAdapter, getDesktopAppletKernel } from '../applet/kernel/desktopKernel';
 import { useAppletsStore } from '../store/applets';
 import { syncUeaApplets } from '../extensibility/ueaAppletBridge';
+import { setActiveNativeSurface } from '../applet/nativeSurfaceRegistry';
+import { log } from '../utils/logger';
+
+// Legacy URL-Station-dashboard sentinel. The old Station dashboard was
+// retired in favor of the `peers.dashboard` Lynx applet; retained only so
+// restored `applet:station.dashboard` sessions keep their surface guards.
+const STATION_DASHBOARD_APPLET_ID = 'station.dashboard';
 
 // This runtime IS the Desktop Lifecycle Adapter (§6.3): it owns the applet page
 // lease, translates page/window signals into AppletKernel lifecycle events, and
@@ -47,12 +54,22 @@ function lifecycleEvent(type: AppletLifecycleEvent['type'], appletId: string, pa
   return { type, appletId, instanceId: pageId, timestamp: Date.now() };
 }
 
-async function refreshAppletProjection(reason: string): Promise<void> {
-  void reason;
+/**
+ * Reconcile the applet projection from its owners. The UEA install kernel
+ * (`records.json`) is the install/enable source of truth and can change
+ * out-of-band (gateway install/enable, another window), so every periodic and
+ * foreground reconcile first projects enabled UEA records into the legacy
+ * catalog, then refreshes the store. This runtime — not a component mount
+ * effect or a one-shot bootstrap — continuously owns that synchronization.
+ */
+async function reconcileAppletProjection(reason: string): Promise<void> {
   if (reconciliationInFlight) return;
   reconciliationInFlight = true;
   try {
+    await syncUeaApplets();
     await useAppletsStore.getState().refresh();
+  } catch (error) {
+    log.warn('applets-runtime', 'applet projection reconcile failed', { reason, error });
   } finally {
     reconciliationInFlight = false;
   }
@@ -64,7 +81,7 @@ function scheduleReconciliation(): void {
     // Background tabs skip the catalog poll; the visibilitychange handler
     // runs an immediate 'visibility' refresh on return.
     if (isDocumentHidden()) return;
-    void refreshAppletProjection('interval');
+    void reconcileAppletProjection('interval');
   }, APPLET_CATALOG_RECONCILE_MS);
 }
 
@@ -124,7 +141,7 @@ function stopMemoryMonitor(): void {
 function handleVisibilityChange(): void {
   if (typeof document === 'undefined') return;
   if (document.visibilityState === 'visible') {
-    void refreshAppletProjection('visibility');
+    void reconcileAppletProjection('visibility');
     resumeForegroundApplet();
   } else {
     pauseForegroundApplet();
@@ -132,7 +149,7 @@ function handleVisibilityChange(): void {
 }
 
 function handleWindowFocus(): void {
-  void refreshAppletProjection('focus');
+  void reconcileAppletProjection('focus');
   resumeForegroundApplet();
 }
 
@@ -214,10 +231,21 @@ function cancelLynxRuntimePrewarm(): void {
 async function acquireAppletPage(pageId: string): Promise<void> {
   const appletId = appletIdFromPageId(pageId);
   if (!appletId) return;
+  // The Station Dashboard is a URL-backed web-spa surface rendered by
+  // WebRenderer inside the container; it has no materialized applet package,
+  // so it must not go through UEA adoption / loadApplet / Lynx session.
+  if (appletId === STATION_DASHBOARD_APPLET_ID) return;
   if (activeAppletPageIds.get(pageId) === appletId) return;
 
   activeAppletPageIds.set(pageId, appletId);
   try {
+    // Every open path (tile, command palette, deep link/hash restore,
+    // Extensions Open) converges on this page lease. Guarantee the UEA record
+    // is adopted into AppletManager before the store resolves the manifest;
+    // sync is in-flight-deduplicated and signature-cached, so warm opens skip
+    // the IPC. Without this a direct `applet:<id>` navigation raced the
+    // bootstrap projection and failed with "Applet not found".
+    await syncUeaApplets();
     // Materialize bundle + create the AppletManager capability session that the
     // DesktopSessionBackend adopts. This is the single owner of session/manifest.
     await useAppletsStore.getState().loadApplet(appletId);
@@ -264,6 +292,8 @@ async function acquireAppletPage(pageId: string): Promise<void> {
 async function releaseAppletPage(pageId: string): Promise<void> {
   const appletId = activeAppletPageIds.get(pageId) ?? appletIdFromPageId(pageId);
   if (!appletId) return;
+  // URL-backed web dashboard owns its own webview lifecycle in WebRenderer.
+  if (appletId === STATION_DASHBOARD_APPLET_ID) return;
   activeAppletPageIds.delete(pageId);
   if (foregroundAppletPageId === pageId) foregroundAppletPageId = null;
 
@@ -284,6 +314,13 @@ async function releaseAppletPage(pageId: string): Promise<void> {
  */
 export function notifyActiveAppletPage(pageId: string | null): void {
   const nextPageId = pageId && pageId.startsWith(APPLET_PAGE_PREFIX) ? pageId : null;
+
+  // URL-SPA child webviews (Station dashboard etc.) are OS overlays that ignore
+  // CSS display:none. Drive them through the same active-page lifecycle axis:
+  // the registry shows only the surface owned by nextPageId and hides all others.
+  // This is independent of the Lynx kernel registry below.
+  setActiveNativeSurface(nextPageId);
+
   if (foregroundAppletPageId === nextPageId) return;
 
   const kernel = getDesktopAppletKernel();
@@ -346,12 +383,12 @@ export const appletsRuntime: RuntimeDescriptor = {
   },
   async bootstrap(): Promise<void> {
     // Project UEA kernel installs into the legacy applet runtime before the
-    // first projection so installed applets are discoverable/launchable.
-    await syncUeaApplets();
-    await refreshAppletProjection('bootstrap');
+    // first projection so installed applets are discoverable/launchable. The
+    // same reconcile owns subsequent periodic/event projection.
+    await reconcileAppletProjection('bootstrap');
   },
   async reconcile(reason: string): Promise<void> {
-    await refreshAppletProjection(reason);
+    await reconcileAppletProjection(reason);
   },
   async acquirePage(pageId): Promise<void> {
     await acquireAppletPage(pageId);

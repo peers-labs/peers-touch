@@ -39,10 +39,12 @@ import { readToolFileChanges, readToolFileLocations } from '../../services/toolF
 import { openAgentBrowserLocation, openToolFileLocation } from '../../services/workbenchLocations';
 import { ToolCallPresentation } from './ToolCallPresentation';
 import { toolCallLabels, type ToolCallAction } from '@peers-touch/ui-composite/agent-tool-call';
+import { ToolInterventionBlock } from './ToolInterventionBlock';
+import { isToolPermissionV2Enabled } from './interventionMapping';
 import { ScheduledWakeDetails } from '../ScheduledWakeDetails';
 import { scheduledToolPresentation } from '../../services/scheduledWakePresentation';
 
-// LobeHub/antd Tag color values mapped to north-star status tones.
+// Tag color values mapped to north-star status tones.
 type ToolTagTone = 'neutral' | 'success' | 'error' | 'warning' | 'processing';
 
 interface ToolTagProps extends HTMLAttributes<HTMLSpanElement> {
@@ -557,6 +559,10 @@ export function ToolCallItem({
     tool.decisionRevision !== undefined &&
     !submittingDecision;
   const canApprove = canSubmitDecision && !executorUnavailable;
+  // Flag-gated v2 numbered intervention surface. Default off; when enabled it
+  // replaces the legacy approve/continue buttons for actionable approvals.
+  const useV2Intervention =
+    approvalRequired && tool.name !== 'ask_user' && isToolPermissionV2Enabled();
   const approvalDenied =
     tool.status === 'denied'
     && tool.error === 'agent.errors.toolApprovalDenied';
@@ -708,8 +714,9 @@ export function ToolCallItem({
         else setExpanded(!visibleExpanded);
       } : undefined}
       locked={disclosureLocked}
-      actions={actions}
+      actions={useV2Intervention ? [] : actions}
       content={<>
+          {useV2Intervention && <ToolInterventionBlock key={`intervention-${tool.id}`} tool={tool} />}
           {schedulePreview && <ScheduledWakeDetails {...schedulePreview} />}
           {fileLocations.length > 1 && <div className="sc-tool-stack">
             {fileLocations.map(path => <Button key={path} actionId={`tool.workspace.open.${tool.id}.${path}`}

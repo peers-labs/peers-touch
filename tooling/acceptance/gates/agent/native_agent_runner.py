@@ -1491,10 +1491,13 @@ class AgentNativeJourney:
         page_id: str,
         description: str,
     ) -> dict[str, Any]:
-        return self.click_visible(
-            f'[data-pt-primary-nav="{page_id}"] button',
-            description,
-        )
+        selector = f'[data-pt-primary-nav="{page_id}"] button'
+        # The first-level Agent rail anchor was replaced by the Peer surface.
+        # Older refs still expose Agent; use it when present, otherwise enter
+        # the same personal-assistant workbench through Peer.
+        if page_id == "agent" and self.visible_element_state(selector) is None:
+            selector = '[data-pt-primary-nav="peer"] button'
+        return self.click_visible(selector, description)
 
     def set_input_value(
         self,

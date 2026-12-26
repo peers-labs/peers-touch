@@ -132,6 +132,7 @@ button.pt-link:hover:not(:disabled){background:var(--pt-subtle)}
 .pt-split-trigger{display:inline-flex;margin-left:-1px}
 .pt-split-trigger .pt-icon-button{border-top-left-radius:0;border-bottom-left-radius:0;height:100%}
 .pt-overlay-host{position:relative;z-index:1000}
+.pt-retained-overlay:not([hidden]){display:contents}
 /* Raised layers are frosted glass in the north-star material: the fill is the
    translucent --pt-raised, so it MUST carry the backdrop blur — otherwise a
    ~.68 white overlay over the scrim reads as muddy grey with washed-out text.
@@ -173,6 +174,12 @@ button.pt-link:hover:not(:disabled){background:var(--pt-subtle)}
 @media(prefers-reduced-transparency:reduce){
   .pt-popover[data-appearance=glass]{background:var(--pt-reading,var(--pt-canvas));-webkit-backdrop-filter:none;backdrop-filter:none}
 }
+.pt-popconfirm{width:max-content;min-width:220px;max-width:320px}
+.pt-popconfirm-body{display:flex;flex-direction:column;gap:var(--pt-space-xs)}
+.pt-popconfirm-title{font-size:13px;font-weight:600;color:var(--pt-text);line-height:1.4}
+.pt-popconfirm-description{font-size:12px;color:var(--pt-secondary);line-height:1.5}
+.pt-popconfirm-error{font-size:12px;color:var(--pt-danger);line-height:1.5}
+.pt-popconfirm-actions{display:flex;justify-content:flex-end;gap:var(--pt-space-xs);margin-top:var(--pt-space-xxs)}
 .pt-tooltip{padding:var(--pt-space-xxs) var(--pt-space-xs);font-size:12px;pointer-events:none;max-width:280px}
 .pt-tooltip-trigger{display:inline-flex}
 .pt-menu{width:max-content;min-width:calc(var(--pt-menu-anchor-width,0px) + 2 * var(--pt-space-xxs) + 2px);padding:var(--pt-space-xxs)}
@@ -249,7 +256,8 @@ button.pt-link:hover:not(:disabled){background:var(--pt-subtle)}
 .pt-overlay.pt-bottom-sheet{
   animation:pt-sheet-in var(--pt-motion-overlay,240ms) var(--pt-motion-overlayEase,cubic-bezier(.22,1,.36,1)) both;
   position:absolute;left:0;right:0;bottom:0;top:auto;
-  width:100%;max-width:none;max-height:88dvh;
+  /* The overlay host can be shorter than the top-level viewport. */
+  width:100%;max-width:none;max-height:min(100%,88dvh);
   border:0;border-top:1px solid var(--pt-glass-border,var(--pt-border));
   border-radius:var(--pt-radius-2xl,var(--pt-radius-xl)) var(--pt-radius-2xl,var(--pt-radius-xl)) 0 0;
   background:var(--pt-glass-surface-modal,var(--pt-raised));
@@ -760,6 +768,10 @@ button.pt-link:hover:not(:disabled){background:var(--pt-subtle)}
    aligns to the title's first line while the description wraps beneath. */
 .pt-list-heading[data-icon=true]{flex-direction:row;align-items:flex-start;gap:var(--pt-space-xs)}
 .pt-list-heading[data-icon=true] .pt-list-heading-icon{display:var(--pt-list-heading-icon-display,inline-flex);margin-top:1px;color:var(--pt-muted)}
+/* A heading action (e.g. section search) sits on the title's right edge, in
+   the outer heading row and outside the inset well. */
+.pt-list-heading[data-has-action='true']{flex-direction:row;align-items:flex-start;justify-content:space-between;gap:var(--pt-space-sm)}
+.pt-list-heading-action{flex:none;display:inline-flex;align-items:center;min-width:0}
 .pt-list-body{display:flex;flex-direction:column}
 .pt-list-section{container-type:inline-size}
 .pt-list-toolbar{display:flex;align-items:center;gap:var(--pt-space-sm);flex-wrap:wrap;padding:var(--pt-list-row-y,7px) 0;border-bottom:1px solid var(--pt-list-divider,var(--pt-border))}
@@ -876,6 +888,13 @@ button.pt-link:hover:not(:disabled){background:var(--pt-subtle)}
 .pt-subbar{flex-shrink:0;display:flex;align-items:center;gap:10px;flex-wrap:nowrap;width:100%;min-width:0;box-sizing:border-box;padding-block:8px 10px;padding-inline:var(--pt-subbar-px,14px)}
 .pt-subbar-leading{flex:1 1 auto;min-width:0;display:flex;align-items:center;gap:10px}
 .pt-subbar-trailing{flex:0 0 auto;margin-left:auto;display:flex;align-items:center;gap:8px}
+/* Generic module-home ScopeBar (ScopeBar): compact island + optional search
+   and one fixed action. Geometry mirrors the social sk-scope-* composition. */
+.pt-scope-bar{--pt-subbar-px:14px}
+.pt-scope-island{flex:0 1 auto;min-width:96px}
+.pt-scope-wrap{flex:0 1 auto;width:248px;max-width:100%;min-width:0;transition:width .18s var(--pt-motion-out,ease-out)}
+.pt-scope-wrap:focus-within{width:min(300px,58%)}
+.pt-scope-action{flex-shrink:0}
 .pt-panel-grip{cursor:move;touch-action:none;padding:var(--pt-space-xs);color:var(--pt-secondary);font-size:12px}
 .pt-calendar{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:var(--pt-space-xxs);margin-top:var(--pt-space-sm)}
 .pt-calendar-day{min-height:72px;padding:var(--pt-space-xs);border:1px solid var(--pt-border);display:flex;flex-direction:column;gap:var(--pt-space-xxs)}
@@ -937,3 +956,23 @@ button.pt-link:hover:not(:disabled){background:var(--pt-subtle)}
 .pt-terminal__empty{color:var(--pt-muted)}
 .pt-terminal__input{padding:0 var(--pt-space-sm) var(--pt-space-xs);flex-shrink:0}
 .pt-terminal[data-appearance=embedded] .pt-terminal__input{padding:var(--pt-space-xs) var(--pt-space-sm)}
+
+/* Generic cross-surface navigation highlight (navigation-highlight.ts).
+   Ring-only so it never shifts layout; three breaths then the class is removed. */
+.pt-nav-highlight {
+  animation: pt-nav-highlight-breathe 0.62s ease-in-out 3;
+  will-change: box-shadow;
+}
+@keyframes pt-nav-highlight-breathe {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(31, 125, 82, 0); }
+  50% {
+    box-shadow: 0 0 0 3px rgba(31, 125, 82, 0.38),
+                0 0 16px 2px rgba(31, 125, 82, 0.22);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pt-nav-highlight {
+    animation: none;
+    box-shadow: 0 0 0 2px rgba(31, 125, 82, 0.55);
+  }
+}

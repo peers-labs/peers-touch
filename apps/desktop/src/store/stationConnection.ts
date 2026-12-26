@@ -27,6 +27,17 @@ export interface StationConnectionState {
   initialized: boolean;
   loading: boolean;
   lastError: string | null;
+  /**
+   * Control-plane reachability from the last station_list attempt. `unknown`
+   * until the first attempt settles; `unreachable` drives the blocking
+   * Station-down glass gate, while a merely disconnected realtime channel
+   * (control plane still reachable) only shows the slim reconnect pill.
+   */
+  controlPlane: 'unknown' | 'reachable' | 'unreachable';
+  /** Epoch ms of the last successful control-plane read. */
+  lastSuccessAt: number | null;
+  /** Epoch ms of the last failed control-plane read. */
+  lastFailureAt: number | null;
   activeStationPeerId: string;
   /** Human station display name; empty when the Station reports none. */
   activeStationName: string;
@@ -102,6 +113,7 @@ function resetStationProjection(stationPeerId = '', displayName = ''): void {
   generation++;
   useStationConnectionStore.setState({
     initialized: false, loading: false, lastError: null,
+    controlPlane: 'unknown', lastSuccessAt: null, lastFailureAt: null,
     activeStationPeerId: stationPeerId, activeStationName: displayName,
     bindingPhase: '', bindingError: null, activeRoute: null,
     realtimeConnected: false, realtimeKnown: false,
@@ -131,6 +143,9 @@ export const useStationConnectionStore = createDesktopStore<StationConnectionSta
     initialized: false,
     loading: false,
     lastError: null,
+    controlPlane: 'unknown',
+    lastSuccessAt: null,
+    lastFailureAt: null,
     activeStationPeerId: '',
     activeStationName: '',
     bindingPhase: '',
@@ -158,6 +173,8 @@ export const useStationConnectionStore = createDesktopStore<StationConnectionSta
         set({
           initialized: true,
           lastError: null,
+          controlPlane: 'reachable',
+          lastSuccessAt: Date.now(),
           activeStationPeerId: activeId,
           activeStationName: humanStationName(activeEntry?.display_name),
           bindingPhase: result.binding?.phase ?? '',
@@ -168,7 +185,11 @@ export const useStationConnectionStore = createDesktopStore<StationConnectionSta
       } catch (error) {
         if (scope !== currentScope()) return;
         log.warn('stationConnection', 'station list hydration failed', { error });
-        set({ lastError: error instanceof Error ? error.message : String(error) });
+        set({
+          lastError: error instanceof Error ? error.message : String(error),
+          controlPlane: 'unreachable',
+          lastFailureAt: Date.now(),
+        });
       } finally {
         if (scope === currentScope()) set({ loading: false });
       } })().finally(() => {

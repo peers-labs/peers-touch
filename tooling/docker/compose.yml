@@ -195,6 +195,25 @@ services:
       PT_AGENT_EXTERNAL_START_ARGV_JSON: ${PT_AGENT_EXTERNAL_START_ARGV_JSON:-}
       PT_AGENT_EXTERNAL_RESUME_ARGV_JSON: ${PT_AGENT_EXTERNAL_RESUME_ARGV_JSON:-}
       PT_AGENT_EXTERNAL_RESET_ARGV_JSON: ${PT_AGENT_EXTERNAL_RESET_ARGV_JSON:-}
+      # Publish-time HTTP Agent provider entity reconciled into the station
+      # provider store at startup (service/env_provider_bootstrap.go). The key
+      # travels via the reviewed runtime env / secret reconciliation, never via
+      # the image. Empty API key disables reconciliation.
+      PT_AGENT_PROVIDER_ID: ${PT_AGENT_PROVIDER_ID:-}
+      PT_AGENT_PROVIDER_API_KEY: ${PT_AGENT_PROVIDER_API_KEY:-}
+      PT_AGENT_PROVIDER_BASE_URL: ${PT_AGENT_PROVIDER_BASE_URL:-}
+      PT_AGENT_DEFAULT_MODEL_ID: ${PT_AGENT_DEFAULT_MODEL_ID:-}
+      PT_AGENT_DEFAULT_MODEL_NAME: ${PT_AGENT_DEFAULT_MODEL_NAME:-}
+      # Dev preset-actor seed gate. entrypoint projects this into an actor
+      # config overlay; reviewed remote Profiles set it explicitly instead of
+      # inheriting the baked development default.
+      PEERS_ACTOR_DEV_SEED_ENABLED: ${PEERS_ACTOR_DEV_SEED_ENABLED:-}
+      # Host uid/gid of the user whose CLI homes are projected. entrypoint
+      # resets ownership of those bind-mounted dirs to this id so the
+      # container's root CLI runs do not leave root-owned files that break the
+      # host user's own login/config. Defaults to root (no reset).
+      PEERS_HOST_CLI_UID: ${PEERS_HOST_CLI_UID:-0}
+      PEERS_HOST_CLI_GID: ${PEERS_HOST_CLI_GID:-0}
       # WE-20261104 WORKSPACE_SANDBOX execution. Empty default keeps sandbox
       # execution inert; the sandbox compose profile sets the provisioner URL
       # and pins the image by immutable content id (fail-closed if unset).
@@ -227,6 +246,18 @@ services:
       # under ~/.trae on startup. Mounting the host's real home reuses its
       # existing login and persists across container recreate.
       - ${PEERS_HOST_CLI_HOME_MOUNT:-/dev/null}:/root/.host-cli-home
+      # Generic host-reuse projection for Node-distributed CLIs (claude,
+      # codex, ...). The host Node runtime and the npm global tree are mounted
+      # read-only; entrypoint emits PATH shims so no Node is installed in the
+      # image. Empty defaults -> /dev/null bind (effectively disabled).
+      - ${PEERS_HOST_NODE_MOUNT:-/dev/null}:/opt/host-cli/node:ro
+      - ${PEERS_HOST_NODE_MODULES_MOUNT:-/dev/null}:/opt/host-cli/node_modules:ro
+      # Per-adapter host config/credential homes projected at their canonical
+      # in-container paths so the reused CLIs find the host login.
+      - ${PEERS_HOST_CLI_CLAUDE_HOME_MOUNT:-/dev/null}:/root/.claude
+      - ${PEERS_HOST_CLI_CODEX_HOME_MOUNT:-/dev/null}:/root/.codex
+      - ${PEERS_HOST_CLI_CURSOR_HOME_MOUNT:-/dev/null}:/root/.cursor
+      - ${PEERS_HOST_CLI_OPENCODE_HOME_MOUNT:-/dev/null}:/root/.config/opencode
       - ${STATION_RELAY_CA_FILE_MOUNT:-/dev/null}:/app/relay-ca/relay.crt:ro
       # MSL-D08: exact public TLS leaf the edge terminates with. The same file
       # is mounted into the TLS edge sidecar so Station hashes the served leaf
@@ -422,6 +453,17 @@ volumes:
   peers_data:
 
 networks:
+  # Default project bridge. IPv6 egress stays off unless a deployment sets
+  # STATION_NETWORK_IPV6=true, which is required for IPv6-only upstreams
+  # (for example the home Ollama edge reachable only via its AAAA record).
+  # Docker assigns a ULA /64 and masquerades outbound IPv6.
+  default:
+    enable_ipv6: ${STATION_NETWORK_IPV6:-false}
+    # Fixed ULA subnet so deployments without Docker's default IPv6 pools can
+    # enable egress deterministically. Only consumed when enable_ipv6 is true.
+    ipam:
+      config:
+        - subnet: ${STATION_NETWORK_IPV6_SUBNET:-fd00:7a4f:4f55:7200::/64}
   # Dedicated, fully internal network for sandbox containers. It is attached
   # to the provisioner only so compose guarantees its creation; workload
   # containers themselves are placed here exclusively and cannot reach the

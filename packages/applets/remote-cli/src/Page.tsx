@@ -1,8 +1,12 @@
 import { useState, useCallback, useRef, useEffect, useMemo } from 'react';
-import { Flexbox } from 'react-layout-kit';
-import { ActionIcon } from '@lobehub/ui';
-import { theme, Button, message, Dropdown } from 'antd';
-import type { MenuProps } from 'antd';
+import {
+  UIProvider,
+  FeedbackHost,
+  Flex,
+  Button,
+  Menu,
+  type MenuEntry,
+} from '@peers-touch/ui';
 import {
   ArrowLeft,
   Pin,
@@ -20,6 +24,7 @@ import { TerminalPanel, type TerminalHandle } from './Terminal';
 import { BuilderPanel } from './components/BuilderPanel';
 import { ConnectDialog } from './ConnectDialog';
 import { ServerManager } from './ServerManager';
+import { feedbackChannel, notifySuccess } from './feedback';
 import type { Connection, SessionInfo } from './types';
 
 interface Props {
@@ -38,8 +43,6 @@ interface Tab {
 let tabCounter = 0;
 
 export function RemoteCLIPage({ onBack, onPin, pinned }: Props) {
-  const { token } = theme.useToken();
-
   const [connections, setConnections] = useState<Connection[]>([]);
   const [connecting, setConnecting] = useState(false);
   const [showAgent, setShowAgent] = useState(true);
@@ -114,7 +117,7 @@ export function RemoteCLIPage({ onBack, onPin, pinned }: Props) {
       setConnecting(true);
       try {
         await createNewTab(connId, passphrase);
-        message.success('Connected');
+        notifySuccess('Connected');
       } finally {
         setConnecting(false);
       }
@@ -213,27 +216,26 @@ export function RemoteCLIPage({ onBack, onPin, pinned }: Props) {
     [tabs],
   );
 
-  // Build dropdown menu items for server connect
-  const serverMenuItems: MenuProps['items'] = useMemo(() => {
-    const items: MenuProps['items'] = [];
+  // Build menu items for server connect
+  const serverMenuItems = useMemo<readonly MenuEntry[]>(() => {
+    const items: MenuEntry[] = [];
 
     if (connections.length > 0) {
       items.push({
-        key: 'header-saved',
-        type: 'group',
+        id: 'group-saved',
         label: 'Saved Connections',
         children: connections.map((c) => ({
-          key: `conn-${c.id}`,
-          icon: <Server size={14} />,
+          id: `conn-${c.id}`,
+          leading: <Server size={14} />,
           label: (
-            <Flexbox horizontal align="center" gap={6} style={{ width: '100%' }}>
+            <Flex direction="row" align="center" gap={6} style={{ width: '100%' }}>
               <span style={{ flex: 1 }}>{c.name}</span>
               <span style={{ fontSize: 11, opacity: 0.5, fontFamily: 'monospace' }}>
                 {c.username}@{c.host}
               </span>
-            </Flexbox>
+            </Flex>
           ),
-          onClick: () => {
+          onActivate: () => {
             const needsPrompt =
               c.auth_type === 'key_file' || c.auth_type === 'key' || c.auth_type === 'password';
             if (needsPrompt) {
@@ -241,29 +243,29 @@ export function RemoteCLIPage({ onBack, onPin, pinned }: Props) {
               setConnectDialogMode('connect');
               setConnectDialogOpen(true);
             } else {
-              handleConnect(c.id);
+              void handleConnect(c.id);
             }
           },
         })),
       });
     }
 
-    items.push({ type: 'divider', key: 'div-actions' });
+    items.push({ id: 'div-actions', kind: 'separator', label: '' });
     items.push({
-      key: 'add-new',
-      icon: <Plus size={14} />,
+      id: 'add-new',
+      leading: <Plus size={14} />,
       label: 'New Connection...',
-      onClick: () => {
+      onActivate: () => {
         setConnectDialogConn(null);
         setConnectDialogMode('add');
         setConnectDialogOpen(true);
       },
     });
     items.push({
-      key: 'manage',
-      icon: <Settings size={14} />,
+      id: 'manage',
+      leading: <Settings size={14} />,
       label: 'Manage Connections...',
-      onClick: () => setServerManagerOpen(true),
+      onActivate: () => setServerManagerOpen(true),
     });
 
     return items;
@@ -280,273 +282,284 @@ export function RemoteCLIPage({ onBack, onPin, pinned }: Props) {
   const hasTabs = tabs.length > 0;
 
   return (
-    <Flexbox style={{ height: '100%', width: '100%' }}>
-      {/* Header */}
-      <Flexbox
-        horizontal
-        align="center"
-        gap={10}
-        style={{
-          padding: '8px 16px',
-          borderBottom: `1px solid ${token.colorBorderSecondary}`,
-          flexShrink: 0,
-          background: token.colorBgContainer,
-        }}
-      >
-        <ActionIcon icon={ArrowLeft} onClick={onBack} size="small" />
-        <TerminalIcon size={18} color={token.colorPrimary} />
-        <span style={{ fontWeight: 600, fontSize: 15 }}>Remote CLI</span>
-
-        <div style={{ flex: 1 }} />
-
-        {/* Server selector dropdown */}
-        <Dropdown menu={{ items: serverMenuItems }} trigger={['click']} placement="bottomRight">
-          <Button
-            size="small"
-            type={hasTabs ? 'default' : 'primary'}
-            loading={connecting}
-            icon={hasTabs ? <Plus size={14} /> : <Plug size={14} />}
-          >
-            {hasTabs ? 'New Tab' : 'Connect'}
-            <ChevronDown size={12} style={{ marginLeft: 2 }} />
-          </Button>
-        </Dropdown>
-
-        {onPin && (
-          <ActionIcon
-            icon={Pin}
-            onClick={onPin}
-            size="small"
-            title={pinned ? 'Unpin from sidebar' : 'Pin to sidebar'}
-            style={pinned ? { color: token.colorPrimary } : undefined}
-          />
-        )}
-      </Flexbox>
-
-      {/* Tab Bar */}
-      {hasTabs && (
-        <Flexbox
-          horizontal
+    <UIProvider style={{ height: '100%' }}>
+      <Flex style={{ height: '100%', width: '100%' }}>
+        {/* Header */}
+        <Flex
+          direction="row"
           align="center"
+          gap={10}
           style={{
-            borderBottom: `1px solid ${token.colorBorderSecondary}`,
-            background: token.colorBgContainer,
+            padding: '8px 16px',
+            borderBottom: '1px solid var(--pt-border)',
             flexShrink: 0,
-            overflow: 'auto',
-            gap: 0,
+            background: 'var(--pt-surface)',
           }}
         >
-          {tabs.map((tab) => (
-            <Flexbox
-              key={tab.id}
-              horizontal
-              align="center"
-              gap={6}
-              onClick={() => setActiveTabId(tab.id)}
-              style={{
-                padding: '6px 12px',
-                cursor: 'pointer',
-                fontSize: 12,
-                fontWeight: tab.id === activeTabId ? 600 : 400,
-                color: tab.id === activeTabId ? token.colorText : token.colorTextSecondary,
-                borderBottom:
-                  tab.id === activeTabId
-                    ? `2px solid ${token.colorPrimary}`
-                    : '2px solid transparent',
-                background: tab.id === activeTabId ? token.colorBgContainer : 'transparent',
-                transition: 'all 0.15s',
-                whiteSpace: 'nowrap',
-                flexShrink: 0,
-              }}
-            >
-              <TerminalIcon size={12} />
-              <span>{tab.title}</span>
-              <X
-                size={12}
-                style={{ opacity: 0.4, cursor: 'pointer', flexShrink: 0 }}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  handleCloseTab(tab.id);
-                }}
-                onMouseEnter={(e) => {
-                  (e.currentTarget as SVGElement).style.opacity = '1';
-                }}
-                onMouseLeave={(e) => {
-                  (e.currentTarget as SVGElement).style.opacity = '0.4';
-                }}
-              />
-            </Flexbox>
-          ))}
-        </Flexbox>
-      )}
+          <Button
+            actionId="remote-cli.back"
+            emphasis="quiet"
+            density="compact"
+            leading={<ArrowLeft size={15} />}
+            aria-label="Back"
+            onActivate={onBack}
+          />
+          <TerminalIcon size={18} color="var(--pt-primary)" />
+          <span style={{ fontWeight: 600, fontSize: 15 }}>Remote CLI</span>
 
-      {/* Body: Terminal + Agent Panel */}
-      <Flexbox horizontal style={{ flex: 1, overflow: 'hidden', minHeight: 0 }}>
-        {/* Terminal area */}
-        <div
-          style={{
-            flex: 1,
-            minWidth: 0,
-            display: 'flex',
-            flexDirection: 'column',
-          }}
-        >
+          <div style={{ flex: 1 }} />
+
+          {/* Server selector dropdown */}
+          <Menu actions={serverMenuItems} placement="bottom">
+            <Button
+              actionId="remote-cli.connect-menu"
+              emphasis={hasTabs ? 'secondary' : 'primary'}
+              density="compact"
+              execution={connecting ? 'pending' : 'idle'}
+              leading={hasTabs ? <Plus size={14} /> : <Plug size={14} />}
+              trailing={<ChevronDown size={12} />}
+            >
+              {hasTabs ? 'New Tab' : 'Connect'}
+            </Button>
+          </Menu>
+
+          {onPin && (
+            <Button
+              actionId="remote-cli.pin"
+              emphasis="quiet"
+              density="compact"
+              leading={<Pin size={15} />}
+              title={pinned ? 'Unpin from sidebar' : 'Pin to sidebar'}
+              aria-label={pinned ? 'Unpin from sidebar' : 'Pin to sidebar'}
+              style={pinned ? { color: 'var(--pt-primary)' } : undefined}
+              onActivate={onPin}
+            />
+          )}
+        </Flex>
+
+        {/* Tab Bar */}
+        {hasTabs && (
+          <Flex
+            direction="row"
+            align="center"
+            style={{
+              borderBottom: '1px solid var(--pt-border)',
+              background: 'var(--pt-surface)',
+              flexShrink: 0,
+              overflow: 'auto',
+              gap: 0,
+            }}
+          >
+            {tabs.map((tab) => (
+              <Flex
+                key={tab.id}
+                direction="row"
+                align="center"
+                gap={6}
+                onClick={() => setActiveTabId(tab.id)}
+                style={{
+                  padding: '6px 12px',
+                  cursor: 'pointer',
+                  fontSize: 12,
+                  fontWeight: tab.id === activeTabId ? 600 : 400,
+                  color: tab.id === activeTabId ? 'var(--pt-text)' : 'var(--pt-secondary)',
+                  borderBottom:
+                    tab.id === activeTabId
+                      ? '2px solid var(--pt-primary)'
+                      : '2px solid transparent',
+                  background: tab.id === activeTabId ? 'var(--pt-surface)' : 'transparent',
+                  transition: 'all 0.15s',
+                  whiteSpace: 'nowrap',
+                  flexShrink: 0,
+                }}
+              >
+                <TerminalIcon size={12} />
+                <span>{tab.title}</span>
+                <Button
+                  actionId={`remote-cli.close-tab-${tab.id}`}
+                  emphasis="quiet"
+                  density="compact"
+                  leading={<X size={12} />}
+                  aria-label={`Close ${tab.title}`}
+                  onActivate={(event) => {
+                    event.stopPropagation();
+                    void handleCloseTab(tab.id);
+                  }}
+                />
+              </Flex>
+            ))}
+          </Flex>
+        )}
+
+        {/* Body: Terminal + Agent Panel */}
+        <Flex direction="row" style={{ flex: 1, overflow: 'hidden', minHeight: 0 }}>
+          {/* Terminal area */}
           <div
             style={{
               flex: 1,
-              minHeight: 0,
-              background: '#1a1a2e',
-              position: 'relative',
-              borderBottom: `2px solid ${token.colorBorderSecondary}`,
+              minWidth: 0,
+              display: 'flex',
+              flexDirection: 'column',
             }}
           >
-            {hasTabs ? (
-              tabs.map((tab) => (
-                <div
-                  key={tab.id}
-                  style={{
-                    position: 'absolute',
-                    inset: 0,
-                    padding: 4,
-                    display: tab.id === activeTabId ? 'block' : 'none',
-                  }}
-                >
-                  <TerminalPanel
-                    ref={(handle) => {
-                      if (handle) termRefs.current.set(tab.id, handle);
-                    }}
-                    sessionId={tab.session.id}
-                    onDisconnect={() => handleWsDisconnectRef.current?.(tab.id)}
-                    onConnected={(cols, rows) => handleTerminalConnected(tab.id, cols, rows)}
-                    isRecovered={tab.recovered}
-                  />
-                </div>
-              ))
-            ) : (
-              <Flexbox
-                align="center"
-                justify="center"
-                style={{
-                  height: '100%',
-                  color: 'rgba(255,255,255,0.3)',
-                  fontSize: 14,
-                  textAlign: 'center',
-                  padding: 24,
-                }}
-              >
-                <TerminalIcon
-                  size={40}
-                  strokeWidth={1.2}
-                  style={{ marginBottom: 12, opacity: 0.4 }}
-                />
-                <div>No active session</div>
-                <div style={{ fontSize: 12, marginTop: 4, opacity: 0.7 }}>
-                  Click <strong>Connect</strong> to open a terminal to a remote server.
-                </div>
-              </Flexbox>
-            )}
-          </div>
-        </div>
-
-        {/* CLI Helper Panel OR expand button */}
-        {showAgent ? (
-          <BuilderPanel
-            agentName="cli-helper"
-            scope="remote_cli"
-            welcomeTitle="CLI Helper"
-            welcomeDescription="Ask about commands, troubleshooting, or terminal output analysis. I can execute commands and read terminal output."
-            welcomeAvatar="💻"
-            suggestQuestions={[
-              "What's running on this server?",
-              'Show disk usage',
-              'Check system logs',
-            ]}
-            contextPayload={cliContextPayload}
-            expand={showAgent}
-            onExpandChange={setShowAgent}
-            defaultWidth={380}
-            minWidth={280}
-            maxWidth={600}
-            disabled={!hasTabs}
-            disabledMessage="Connect to a server first to use CLI Helper"
-          />
-        ) : (
-          <Flexbox
-            align="center"
-            justify="center"
-            style={{
-              width: 36,
-              flexShrink: 0,
-              background: token.colorBgContainer,
-              borderLeft: `1px solid ${token.colorBorderSecondary}`,
-              cursor: 'pointer',
-            }}
-            onClick={() => setShowAgent(true)}
-            title="Show CLI Helper"
-          >
-            <Bot
-              size={18}
+            <div
               style={{
-                color: token.colorTextSecondary,
-                writingMode: 'vertical-rl',
-              }}
-            />
-            <span
-              style={{
-                writingMode: 'vertical-rl',
-                fontSize: 11,
-                color: token.colorTextSecondary,
-                marginTop: 8,
-                letterSpacing: 1,
+                flex: 1,
+                minHeight: 0,
+                background: '#1a1a2e',
+                position: 'relative',
+                borderBottom: '2px solid var(--pt-border)',
               }}
             >
-              CLI Helper
-            </span>
-          </Flexbox>
-        )}
-      </Flexbox>
+              {hasTabs ? (
+                tabs.map((tab) => (
+                  <div
+                    key={tab.id}
+                    style={{
+                      position: 'absolute',
+                      inset: 0,
+                      padding: 4,
+                      display: tab.id === activeTabId ? 'block' : 'none',
+                    }}
+                  >
+                    <TerminalPanel
+                      ref={(handle) => {
+                        if (handle) termRefs.current.set(tab.id, handle);
+                      }}
+                      sessionId={tab.session.id}
+                      onDisconnect={() => handleWsDisconnectRef.current?.(tab.id)}
+                      onConnected={(cols, rows) => handleTerminalConnected(tab.id, cols, rows)}
+                      isRecovered={tab.recovered}
+                    />
+                  </div>
+                ))
+              ) : (
+                <Flex
+                  align="center"
+                  justify="center"
+                  style={{
+                    height: '100%',
+                    color: 'rgba(255,255,255,0.3)',
+                    fontSize: 14,
+                    textAlign: 'center',
+                    padding: 24,
+                  }}
+                >
+                  <TerminalIcon
+                    size={40}
+                    strokeWidth={1.2}
+                    style={{ marginBottom: 12, opacity: 0.4 }}
+                  />
+                  <div>No active session</div>
+                  <div style={{ fontSize: 12, marginTop: 4, opacity: 0.7 }}>
+                    Click <strong>Connect</strong> to open a terminal to a remote server.
+                  </div>
+                </Flex>
+              )}
+            </div>
+          </div>
 
-      {/* Connect Dialog */}
-      <ConnectDialog
-        open={connectDialogOpen}
-        onClose={() => setConnectDialogOpen(false)}
-        onConnect={handleConnect}
-        onSave={handleSaveConnection}
-        connection={connectDialogConn}
-        mode={connectDialogMode}
-      />
+          {/* CLI Helper Panel OR expand button */}
+          {showAgent ? (
+            <BuilderPanel
+              agentName="cli-helper"
+              scope="remote_cli"
+              welcomeTitle="CLI Helper"
+              welcomeDescription="Ask about commands, troubleshooting, or terminal output analysis. I can execute commands and read terminal output."
+              welcomeAvatar="💻"
+              suggestQuestions={[
+                "What's running on this server?",
+                'Show disk usage',
+                'Check system logs',
+              ]}
+              contextPayload={cliContextPayload}
+              expand={showAgent}
+              onExpandChange={setShowAgent}
+              defaultWidth={380}
+              minWidth={280}
+              maxWidth={600}
+              disabled={!hasTabs}
+              disabledMessage="Connect to a server first to use CLI Helper"
+            />
+          ) : (
+            <Flex
+              align="center"
+              justify="center"
+              style={{
+                width: 36,
+                flexShrink: 0,
+                background: 'var(--pt-surface)',
+                borderLeft: '1px solid var(--pt-border)',
+                cursor: 'pointer',
+              }}
+              onClick={() => setShowAgent(true)}
+              title="Show CLI Helper"
+            >
+              <Bot
+                size={18}
+                style={{
+                  color: 'var(--pt-secondary)',
+                  writingMode: 'vertical-rl',
+                }}
+              />
+              <span
+                style={{
+                  writingMode: 'vertical-rl',
+                  fontSize: 11,
+                  color: 'var(--pt-secondary)',
+                  marginTop: 8,
+                  letterSpacing: 1,
+                }}
+              >
+                CLI Helper
+              </span>
+            </Flex>
+          )}
+        </Flex>
 
-      {/* Server Manager Drawer */}
-      <ServerManager
-        open={serverManagerOpen}
-        onClose={() => setServerManagerOpen(false)}
-        connections={connections}
-        onRefresh={loadConnections}
-        onEdit={(conn) => {
-          setServerManagerOpen(false);
-          setConnectDialogConn(conn);
-          setConnectDialogMode('edit');
-          setConnectDialogOpen(true);
-        }}
-        onAdd={() => {
-          setServerManagerOpen(false);
-          setConnectDialogConn(null);
-          setConnectDialogMode('add');
-          setConnectDialogOpen(true);
-        }}
-        onConnect={(conn) => {
-          setServerManagerOpen(false);
-          const needsPrompt =
-            conn.auth_type === 'key_file' || conn.auth_type === 'key' || conn.auth_type === 'password';
-          if (needsPrompt) {
+        {/* Connect Dialog */}
+        <ConnectDialog
+          open={connectDialogOpen}
+          onClose={() => setConnectDialogOpen(false)}
+          onConnect={handleConnect}
+          onSave={handleSaveConnection}
+          connection={connectDialogConn}
+          mode={connectDialogMode}
+        />
+
+        {/* Server Manager Drawer */}
+        <ServerManager
+          open={serverManagerOpen}
+          onClose={() => setServerManagerOpen(false)}
+          connections={connections}
+          onRefresh={loadConnections}
+          onEdit={(conn) => {
+            setServerManagerOpen(false);
             setConnectDialogConn(conn);
-            setConnectDialogMode('connect');
+            setConnectDialogMode('edit');
             setConnectDialogOpen(true);
-          } else {
-            handleConnect(conn.id);
-          }
-        }}
-      />
-    </Flexbox>
+          }}
+          onAdd={() => {
+            setServerManagerOpen(false);
+            setConnectDialogConn(null);
+            setConnectDialogMode('add');
+            setConnectDialogOpen(true);
+          }}
+          onConnect={(conn) => {
+            setServerManagerOpen(false);
+            const needsPrompt =
+              conn.auth_type === 'key_file' || conn.auth_type === 'key' || conn.auth_type === 'password';
+            if (needsPrompt) {
+              setConnectDialogConn(conn);
+              setConnectDialogMode('connect');
+              setConnectDialogOpen(true);
+            } else {
+              void handleConnect(conn.id);
+            }
+          }}
+        />
+      </Flex>
+      <FeedbackHost channel={feedbackChannel} />
+    </UIProvider>
   );
 }

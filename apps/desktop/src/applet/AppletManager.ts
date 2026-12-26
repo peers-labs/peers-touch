@@ -17,6 +17,13 @@ interface AppletInstanceRecord {
 interface ImportedAppletRecord {
   directory: string
   manifest: unknown
+  /**
+   * Catalog provenance. `uea` records are projections of the kernel
+   * `records.json` install SoT and are withdrawn on uninstall; `manual` records
+   * come from an explicit directory import and are never pruned by reconcile.
+   * Records without the field predate provenance and are classified by path.
+   */
+  origin?: 'manual' | 'uea'
 }
 
 const IMPORTED_APPLETS_KEY = 'pt.applets.importedCatalog'
@@ -113,7 +120,7 @@ class AppletManager {
     const applet = this.parseImportedApplet(imported, 'imported.selected')
     const records = this.readImportedAppletRecords()
     const nextRecords = records.filter((record) => this.extractImportedAppletId(record.manifest) !== applet.id)
-    nextRecords.push({ directory: imported.directory, manifest: imported.manifest })
+    nextRecords.push({ directory: imported.directory, manifest: imported.manifest, origin: 'manual' })
     writeDesktopPreferenceSync(IMPORTED_APPLETS_KEY, nextRecords)
     this.applets.set(applet.id, applet)
     return applet
@@ -128,7 +135,7 @@ class AppletManager {
    * and a restart keep it. Returns the validated manifest.
    */
   public adoptInstalledApplet(directory: string, manifest: unknown): AppletInfo {
-    const record: ImportedAppletRecord = { directory, manifest }
+    const record: ImportedAppletRecord = { directory, manifest, origin: 'uea' }
     const applet = this.parseImportedApplet(record, 'uea.installed')
     const records = this.readImportedAppletRecords()
     const nextRecords = records.filter(
@@ -138,6 +145,56 @@ class AppletManager {
     writeDesktopPreferenceSync(IMPORTED_APPLETS_KEY, nextRecords)
     this.applets.set(applet.id, applet)
     return applet
+  }
+
+  /**
+   * Return the ids of imported catalog records owned by the UEA kernel. This
+   * is the set the bridge reconciles against `records.json`; manual directory
+   * imports are excluded so an uninstall never removes a user-imported applet.
+   */
+  public listUeaAdoptedAppletIds(): string[] {
+    const ids: string[] = []
+    for (const record of this.readImportedAppletRecords()) {
+      if (!this.isUeaOwnedRecord(record)) continue
+      const id = this.extractImportedAppletId(record.manifest)
+      if (id) ids.push(id)
+    }
+    return Array.from(new Set(ids))
+  }
+
+  /**
+   * Withdraw a UEA-adopted applet after the kernel record is gone. Removes the
+   * persisted catalog projection and the live registry entry, clears stale
+   * rejection diagnostics, and best-effort destroys a running session. Manual
+   * imports with the same id are left untouched. Returns whether a UEA record
+   * was removed.
+   */
+  public async removeAdoptedApplet(appletId: string): Promise<boolean> {
+    const records = this.readImportedAppletRecords()
+    const matches = (record: ImportedAppletRecord): boolean => (
+      this.extractImportedAppletId(record.manifest) === appletId && this.isUeaOwnedRecord(record)
+    )
+    if (!records.some(matches)) return false
+
+    const nextRecords = records.filter((record) => !matches(record))
+    writeDesktopPreferenceSync(IMPORTED_APPLETS_KEY, nextRecords)
+    this.applets.delete(appletId)
+    this.rejectedDiagnostics.delete(appletId)
+    await this.unloadApplet(appletId)
+    return true
+  }
+
+  /**
+   * Classify an imported record as UEA-owned. Explicit provenance wins; records
+   * written before `origin` existed are treated as UEA only when materialised
+   * under the kernel `plugins/installed` root, so arbitrary manual imports are
+   * never pruned.
+   */
+  private isUeaOwnedRecord(record: ImportedAppletRecord): boolean {
+    if (record.origin === 'uea') return true
+    if (record.origin === 'manual') return false
+    const normalizedDirectory = record.directory.replace(/\\/g, '/')
+    return /(^|\/)plugins\/installed\//.test(normalizedDirectory)
   }
 
   /**

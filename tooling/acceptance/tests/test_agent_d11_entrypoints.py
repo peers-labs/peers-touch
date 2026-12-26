@@ -35,7 +35,6 @@ class AgentD11EntrypointsTest(unittest.TestCase):
 
         self.assertEqual(report["status"], "pass")
         self.assertEqual(report["mode"], "inventory-only")
-        self.assertEqual(report["atelierAliasCount"], 31)
         self.assertEqual(report["knownDefectCount"], 0)
         self.assertEqual(report["knownDefects"], [])
 
@@ -47,32 +46,14 @@ class AgentD11EntrypointsTest(unittest.TestCase):
         self.assertNotIn("KNOWN_ROUTE_DEFECT", codes)
         self.assertNotIn("GUARD_ENFORCEMENT", codes)
 
-    def test_fixture_has_exact_aliases_and_amended_dispositions(self) -> None:
-        data = yaml.safe_load(FIXTURE.read_text(encoding="utf-8"))
-        aliases = {
-            item["alias"]: item for item in data["atelier_aliases"]["entries"]
-        }
-
-        self.assertEqual(len(aliases), 31)
-        self.assertEqual(
-            aliases["provider.capabilities"]["disposition"],
-            "allowed-nonexecution-mutation",
-        )
-        self.assertEqual(
-            aliases["workspace.open"]["disposition"],
-            "allowed-nonexecution-mutation",
-        )
-
-    def test_schema_rejects_unknown_disposition_and_wrong_alias_count(self) -> None:
+    def test_schema_rejects_unknown_disposition(self) -> None:
         data = yaml.safe_load(FIXTURE.read_text(encoding="utf-8"))
         broken = copy.deepcopy(data)
         broken["entrypoints"][0]["disposition"] = "allowed-maybe"
-        broken["atelier_aliases"]["entries"].pop()
 
         _, issues = self.module.validate_schema(broken)
         codes = {issue.code for issue in issues}
         self.assertIn("SCHEMA_DISPOSITION", codes)
-        self.assertIn("SCHEMA_ALIAS_COUNT", codes)
 
     def test_discovery_rejects_unregistered_station_route(self) -> None:
         checker = self.module.Checker(REPO_ROOT, FIXTURE, True)

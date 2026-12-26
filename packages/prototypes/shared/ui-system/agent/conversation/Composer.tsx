@@ -1,5 +1,6 @@
 import { useRef, useState, type RefObject } from 'react';
-import { Alert, Button, ComposerExecutionSpace, ComposerResourceStrip, Flex, Icon, IconButton, Menu, Text, TextArea, useCommandSuggestions, type ComposerResourceItem, type IconId, type CommandInspection } from '@peers-touch/ui';
+import { Alert, Button, Flex, Icon, IconButton, Menu, Text, TextArea, useCommandSuggestions, type IconId, type CommandInspection } from '@peers-touch/ui';
+import { ComposerExecutionSpace, ComposerResourceStrip, ComposerResourceItem } from '@peers-touch/ui-composite';
 
 import { makeTranslate, usePrefs } from '../../prefs';
 import { resolveModel, type AiCatalog } from '../../ai-catalog';

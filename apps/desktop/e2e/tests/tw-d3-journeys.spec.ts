@@ -46,13 +46,12 @@ function writeEvidence(id: string, payload: Record<string, unknown>): void {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-// The forked antd Select in this WebKit does not open on a trusted click;
-// drive rc-select through its React DOM events instead.
+// The peers Select trigger opens through React DOM events in this WebKit.
 async function openVersionSelect(page: TauriPage): Promise<void> {
   await page.evaluate(
     `(() => {
       const sel = document.querySelector('[data-pt-artifact-version-select]');
-      const target = sel?.querySelector('.ant-select-content') || sel;
+      const target = sel?.querySelector('.pt-select-trigger') || sel;
       if (!target) return;
       ['mousedown', 'mouseup', 'click'].forEach((type) => target.dispatchEvent(
         new MouseEvent(type, { bubbles: true, cancelable: true, view: window }),
@@ -66,7 +65,7 @@ async function chooseVersion(page: TauriPage, label: string): Promise<void> {
   await openVersionSelect(page);
   await page.evaluate(
     `(() => {
-      const option = Array.from(document.querySelectorAll('.ant-select-item-option'))
+      const option = Array.from(document.querySelectorAll('.pt-select-option'))
         .find((el) => (el.textContent || '').trim() === ${JSON.stringify(label)});
       if (!option) return;
       ['mousedown', 'mouseup', 'click'].forEach((type) => option.dispatchEvent(
@@ -154,7 +153,7 @@ async function bindAndLogin(page: TauriPage): Promise<void> {
 }
 
 async function gotoAgent(page: TauriPage): Promise<void> {
-  await page.click('[data-pt-primary-nav="agent"] [role="button"]');
+  await page.evaluate(() => { window.location.hash = '#/agent'; });
   await poll(page,
     "document.querySelector('[data-pt-agent-composer-input]') instanceof HTMLTextAreaElement ? 1 : null",
     30_000);

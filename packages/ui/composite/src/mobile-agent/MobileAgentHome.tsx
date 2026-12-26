@@ -1,8 +1,9 @@
 import { useRef } from 'react';
-import { Avatar, Button, Empty, geometry, Icon, IconButton, Menu, Segmented, TextField } from '@peers-touch/ui';
+import { Avatar, Button, Empty, geometry, Icon, IconButton, Menu } from '@peers-touch/ui';
 import { ConversationList, ConversationListViewport } from '../conversation-list/ConversationList';
 import type { ConversationRowProps } from '../conversation-list/ConversationList';
 import type { CompositeTranslate } from '../i18n';
+import { MobileScopedModuleLayout } from '../mobile-module-layouts/MobileScopedModuleLayout';
 import type { MobileAgentAction, MobileAgentModel } from './mobile-agent.types';
 import { searchMobileAgent } from './mobile-agent-search';
 import { mobileAgentTaskGroups } from './mobile-agent-task-order';
@@ -18,7 +19,7 @@ export function MobileAgentHome({ model, dispatch, t }: {
   const topics = [...groups.pinned, ...groups.unpinned];
   const { agents, hits } = searchMobileAgent(model);
   const query = model.search.trim();
-  const cancelSearch = () => dispatch({ type: 'toggle-search' });
+  const toggleSearch = () => dispatch({ type: 'toggle-search' });
   const attentionCount = topics.filter(mobileAgentNeedsAttention).length;
   const agentRows = (items: (Pick<MobileAgentModel['agents'][number], 'id' | 'name' | 'description' | 'initial'>
     & Partial<Pick<MobileAgentModel['agents'][number], 'enabled' | 'systemOwned'>>)[]) => <ConversationList items={items} itemKey={item => item.id} label={t('mobile.agent.ui.common.agents')}
@@ -67,31 +68,27 @@ export function MobileAgentHome({ model, dispatch, t }: {
         }} />
     </section>;
   };
-  return <>
-    <header className="ptc-mobile-agent-homebar" data-primary-search={model.searchOpen ? 'active' : 'idle'}>
-      {model.searchOpen ? <>
-        <span className="ptc-mobile-agent-home-search"><TextField ref={searchInput} appearance="search" framing="navigation" reveal density="comfortable"
-          leading={<Icon iconId="search" size={18} />} aria-label={t('mobile.agent.ui.home.searchAria')}
-          placeholder={t('mobile.agent.ui.home.searchPlaceholder')} value={model.search}
-          onValueChange={value => dispatch({ type: 'search', value })} /></span>
-        <Button actionId="agent.search.cancel" label={t('mobile.agent.ui.common.cancel')} emphasis="quiet" density="comfortable" onActivate={cancelSearch} />
-      </> : <>
-        <div className="ptc-mobile-agent-home-scope">
-          <Segmented<'tasks' | 'agents'> label={t('mobile.agent.ui.home.viewLabel')} density="compact" appearance="navigation" value={model.homePane}
-            options={[{ value: 'tasks', label: <span className="ptc-mobile-agent-scope-label"><Icon iconId="list-checks" size={13} />{t('mobile.agent.ui.common.tasks')}</span> },
-              { value: 'agents', label: <span className="ptc-mobile-agent-scope-label"><Icon iconId="bot" size={13} />{t('mobile.agent.ui.common.agents')}</span> }]}
-            onValueChange={value => { if (value) dispatch({ type: 'home-pane', value }); }} />
-        </div>
-        <IconButton actionId="agent.search" iconId="search" iconSize={17} label={t('mobile.agent.ui.home.searchAria')} emphasis="quiet"
-          density="comfortable" onActivate={() => dispatch({ type: 'toggle-search' })} />
-        <Menu label={t('mobile.agent.ui.common.add')} actions={[
+  return <MobileScopedModuleLayout
+    scope={{
+      label: t('mobile.agent.ui.home.viewLabel'), value: model.homePane,
+      options: [
+        { value: 'tasks', label: t('mobile.agent.ui.common.tasks'), leading: <Icon iconId="list-checks" size={13} /> },
+        { value: 'agents', label: t('mobile.agent.ui.common.agents'), leading: <Icon iconId="bot" size={13} /> },
+      ],
+      onChange: value => dispatch({ type: 'home-pane', value }),
+    }}
+    search={{
+      open: model.searchOpen, query: model.search, label: t('mobile.agent.ui.home.searchAria'),
+      placeholder: t('mobile.agent.ui.home.searchPlaceholder'), inputRef: searchInput,
+      openActionId: 'agent.search', cancelActionId: 'agent.search.cancel', cancelLabel: t('mobile.agent.ui.common.cancel'),
+      onOpen: toggleSearch, onClose: toggleSearch, onQueryChange: value => dispatch({ type: 'search', value }),
+    }}
+    actions={<Menu label={t('mobile.agent.ui.common.add')} placement="bottom" actions={[
           { id: 'agent.create.task', label: t('mobile.agent.ui.common.newTask'), leading: <Icon iconId="list-checks" />,
             onActivate: () => dispatch({ type: 'overlay', value: { kind: 'new-task' } }) },
           { id: 'agent.create.agent', label: t('mobile.agent.ui.common.newAgent'), leading: <Icon iconId="bot" />,
             onActivate: () => dispatch({ type: 'overlay', value: { kind: 'new-agent' } }) },
-        ]}><IconButton actionId="agent.create" iconId="plus" iconSize={17} label={t('mobile.agent.ui.common.add')} emphasis="quiet" density="comfortable" /></Menu>
-      </>}
-    </header>
+        ]}><IconButton actionId="agent.create" iconId="plus" iconSize={19} label={t('mobile.agent.ui.common.add')} emphasis="quiet" density="comfortable" /></Menu>}>
     <ConversationListViewport className="ptc-mobile-agent-list"
       aria-label={model.searchOpen ? t('mobile.agent.ui.home.searchResultsAria') : model.homePane === 'tasks' ? t('mobile.agent.ui.home.tasksListAria') : t('mobile.agent.ui.home.agentsListAria')}>
       {model.searchOpen ? query ? <>
@@ -145,5 +142,5 @@ export function MobileAgentHome({ model, dispatch, t }: {
         </div>
       </>}
     </ConversationListViewport>
-  </>;
+  </MobileScopedModuleLayout>;
 }

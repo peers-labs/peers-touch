@@ -1,7 +1,5 @@
 import { useState, useRef, useEffect, useCallback } from 'react';
-import { Flexbox } from 'react-layout-kit';
-import { Markdown } from '@lobehub/ui';
-import { theme, Tag } from 'antd';
+import { Flex, Markdown, Tag } from '@peers-touch/ui';
 import { Play, Bot, User } from 'lucide-react';
 import { api } from './api';
 import { MessageComposer } from './components/MessageComposer';
@@ -15,7 +13,6 @@ interface AgentChatProps {
 export function AgentChat({ sessionId, onRunCommand }: AgentChatProps) {
   const [messages, setMessages] = useState<AgentMessage[]>([]);
   const [loading, setLoading] = useState(false);
-  const { token } = theme.useToken();
   const bottomRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -70,34 +67,34 @@ export function AgentChat({ sessionId, onRunCommand }: AgentChatProps) {
   );
 
   return (
-    <Flexbox
+    <Flex
       style={{
         height: '100%',
-        background: token.colorBgContainer,
+        background: 'var(--pt-surface)',
       }}
     >
       {/* Header */}
-      <Flexbox
-        horizontal
+      <Flex
+        direction="row"
         align="center"
         gap={8}
         style={{
           padding: '10px 16px',
-          borderBottom: `1px solid ${token.colorBorderSecondary}`,
+          borderBottom: '1px solid var(--pt-border)',
           flexShrink: 0,
         }}
       >
-        <Bot size={18} color={token.colorPrimary} />
+        <Bot size={18} color="var(--pt-primary)" />
         <span style={{ fontWeight: 600, fontSize: 14 }}>CLI Agent</span>
         {!sessionId && (
-          <Tag color="warning" style={{ marginLeft: 'auto', fontSize: 11 }}>
+          <Tag tone="warning" style={{ marginLeft: 'auto', fontSize: 11 }}>
             No session
           </Tag>
         )}
-      </Flexbox>
+      </Flex>
 
       {/* Messages */}
-      <Flexbox
+      <Flex
         style={{
           flex: 1,
           overflow: 'auto',
@@ -106,44 +103,44 @@ export function AgentChat({ sessionId, onRunCommand }: AgentChatProps) {
         }}
       >
         {messages.length === 0 && (
-          <Flexbox
+          <Flex
             align="center"
             justify="center"
-            style={{ flex: 1, color: token.colorTextQuaternary, textAlign: 'center', padding: 24 }}
+            style={{ flex: 1, color: 'var(--pt-muted)', textAlign: 'center', padding: 24 }}
           >
             <Bot size={40} strokeWidth={1.2} style={{ marginBottom: 12, opacity: 0.4 }} />
             <div style={{ fontSize: 13 }}>
               Ask me about commands, troubleshooting, or to analyze terminal output.
             </div>
-          </Flexbox>
+          </Flex>
         )}
         {messages.map((msg, i) => (
-          <Flexbox key={i} gap={6}>
-            <Flexbox horizontal align="center" gap={6}>
+          <Flex key={i} gap={6}>
+            <Flex direction="row" align="center" gap={6}>
               {msg.role === 'user' ? (
-                <User size={14} color={token.colorTextSecondary} />
+                <User size={14} color="var(--pt-secondary)" />
               ) : (
-                <Bot size={14} color={token.colorPrimary} />
+                <Bot size={14} color="var(--pt-primary)" />
               )}
               <span
                 style={{
                   fontSize: 12,
                   fontWeight: 600,
-                  color: msg.role === 'user' ? token.colorTextSecondary : token.colorPrimary,
+                  color: msg.role === 'user' ? 'var(--pt-secondary)' : 'var(--pt-primary)',
                 }}
               >
                 {msg.role === 'user' ? 'You' : 'CLI Agent'}
               </span>
-            </Flexbox>
+            </Flex>
 
             {msg.role === 'user' ? (
               <div
                 style={{
                   fontSize: 13,
-                  color: token.colorText,
+                  color: 'var(--pt-text)',
                   padding: '8px 12px',
-                  background: token.colorFillQuaternary,
-                  borderRadius: 8,
+                  background: 'var(--pt-subtle)',
+                  borderRadius: 'var(--pt-radius-md)',
                 }}
               >
                 {msg.content}
@@ -153,29 +150,27 @@ export function AgentChat({ sessionId, onRunCommand }: AgentChatProps) {
                 style={{
                   fontSize: 13,
                   padding: '8px 12px',
-                  background: token.colorFillQuaternary,
-                  borderRadius: 8,
+                  background: 'var(--pt-subtle)',
+                  borderRadius: 'var(--pt-radius-md)',
                 }}
               >
-                <Markdown variant="chat" fontSize={13}>
-                  {msg.content}
-                </Markdown>
+                <Markdown content={msg.content} style={{ fontSize: 13 }} />
               </div>
             )}
 
             {/* Command suggestions */}
             {msg.commands && msg.commands.length > 0 && (
-              <Flexbox gap={4} style={{ paddingLeft: 4 }}>
+              <Flex gap={4} style={{ paddingLeft: 4 }}>
                 {msg.commands.map((cmd, ci) => (
-                  <Flexbox
+                  <Flex
                     key={ci}
-                    horizontal
+                    direction="row"
                     align="center"
                     gap={6}
                     style={{
                       padding: '4px 10px',
-                      background: token.colorFillTertiary,
-                      borderRadius: 6,
+                      background: 'var(--pt-subtle)',
+                      borderRadius: 'var(--pt-radius-sm)',
                       cursor: 'pointer',
                       fontSize: 12,
                       fontFamily:
@@ -184,27 +179,25 @@ export function AgentChat({ sessionId, onRunCommand }: AgentChatProps) {
                     }}
                     onClick={() => onRunCommand?.(cmd)}
                     onMouseEnter={(e) => {
-                      (e.currentTarget as HTMLElement).style.background =
-                        token.colorPrimaryBg;
+                      (e.currentTarget as HTMLElement).style.background = 'var(--pt-primarySubtle)';
                     }}
                     onMouseLeave={(e) => {
-                      (e.currentTarget as HTMLElement).style.background =
-                        token.colorFillTertiary;
+                      (e.currentTarget as HTMLElement).style.background = 'var(--pt-subtle)';
                     }}
                   >
-                    <Play size={11} color={token.colorPrimary} />
-                    <span style={{ color: token.colorText }}>{cmd}</span>
-                  </Flexbox>
+                    <Play size={11} color="var(--pt-primary)" />
+                    <span style={{ color: 'var(--pt-text)' }}>{cmd}</span>
+                  </Flex>
                 ))}
-              </Flexbox>
+              </Flex>
             )}
-          </Flexbox>
+          </Flex>
         ))}
         <div ref={bottomRef} />
-      </Flexbox>
+      </Flex>
 
       {/* Input */}
-      <div style={{ padding: '8px 12px', borderTop: `1px solid ${token.colorBorderSecondary}` }}>
+      <div style={{ padding: '8px 12px', borderTop: '1px solid var(--pt-border)' }}>
         <MessageComposer
           onSend={handleSend}
           loading={loading}
@@ -212,6 +205,6 @@ export function AgentChat({ sessionId, onRunCommand }: AgentChatProps) {
           disabled={!sessionId}
         />
       </div>
-    </Flexbox>
+    </Flex>
   );
 }

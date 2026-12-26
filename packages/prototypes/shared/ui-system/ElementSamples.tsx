@@ -19,29 +19,9 @@
  * during another component's render), selected per card by id.
  */
 import { useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { ConversationList, ConversationListViewport } from '@peers-touch/ui-composite';
-import {
-  Accordion, ActionGroup, AgentAvatar, Alert, AudioPlayer, Autocomplete, Avatar, AvatarEdit, AvatarGroup,
-  Badge, Block, BrandMark, Breadcrumb, Button, CalendarView, CallControl, Card, Carousel, Center, Checkbox,
-  CheckboxGroup, CodeBlock, CodeDiff, CodeEditor, CodeSnippet, Collapsible, ColorPicker, summarizeCodeDiff,
-  ColorSwatches, CommandPalette, CommandPicker, ConfirmAction, ContextMenu, ConversationIndex, ConversationIndexTarget, CopyButton, DataTable,
-  DateField, DateRangeField, DateTimeField, DateTimeRangeField, Descriptions, DiagramPreview,
-  BottomSheet, Dialog, Divider, DownloadButton, Drawer, EmojiArtwork, EmojiPicker, Empty, Field, FieldFrame,
-  FileDropzone, FilePicker, FileTypeGlyph, Flex, FloatingPanel, Form, FormField, FormFooter,
-  FormGroup, Grid, GroupAvatar, GuideStep, Heading, HighlightText, HtmlPreview, Icon, IconButton,
-  Image, ImageChoice, ImageGrid, IdentityCard, IdentityTrigger, FollowButton, InlineEdit, Layout, Link, List, ListItem, ListItemMeta, ListRow, ListSection,
-  MomentCard, MomentAuthor, MomentTrustMeta, MomentReactionBar, MomentCommentRow, MomentCommentComposer, MomentScopeBar,
-  MomentComposerSurface, MomentAudiencePicker, MomentCircleCard, MomentCircleEditor,
-  UserProfileHeader, StatGrid, FeedSortFloat,
-  Markdown, MentionPicker, Menu, NavigationToggle, NumberField, OTPField, OverflowHint,
-  OverflowToolbar, PageHeader, Paragraph, Pagination, PasswordField, Popover, Progress, QrCode,
-  RadioGroup, Rating, ReorderableList, ResizableNavigationRail, ResizablePanel, Result,
-  RichTextEditor, ScrollArea, SearchField, SecretValue, SectionNav, Segmented, Select, Sheet,
-  ShortcutField, ShortcutHint, SideNav, Skeleton, SlashCommandMenu, Slider, Spin, SplitButton,
-  Statistic, Steps, SurfaceFade, Switch, Tabs, Tag, Text, TextArea, TextField, TimeField, Toggle,
-  ToggleGroup, Tooltip, Tree, TreeSelect, VideoPlayer, ViewErrorBoundary, VirtualList, WorkbenchLayout,
-  createFeedbackChannel, geometry, useFormController,
-} from '@peers-touch/ui';
+import { ConversationList, ConversationListViewport, ModuleGantry } from '@peers-touch/ui-composite';
+import { Accordion, ActionGroup, AgentAvatar, Alert, AudioPlayer, Autocomplete, Avatar, AvatarEdit, AvatarGroup, Badge, Block, BrandMark, Breadcrumb, Button, CalendarView, CallControl, Card, Carousel, Center, Checkbox, CheckboxGroup, CodeBlock, CodeDiff, CodeEditor, CodeSnippet, Collapsible, ColorPicker, summarizeCodeDiff, ColorSwatches, CommandPalette, CommandPicker, ConfirmAction, ContextMenu, CopyButton, DataTable, DateField, DateRangeField, DateTimeField, DateTimeRangeField, Descriptions, DiagramPreview, BottomSheet, Dialog, Divider, DownloadButton, Drawer, EmojiArtwork, EmojiPicker, Empty, Field, FieldFrame, FileDropzone, FilePicker, FileTypeGlyph, Flex, FloatingPanel, Form, FormField, FormFooter, FormGroup, Grid, GroupAvatar, GuideStep, Heading, HighlightText, HtmlPreview, Icon, IconButton, Image, ImageChoice, ImageGrid, InlineEdit, Layout, Link, List, ListItem, ListItemMeta, ListRow, ListSection, Markdown, MentionPicker, Menu, NavigationToggle, NumberField, OTPField, OverflowHint, OverflowToolbar, PageHeader, Paragraph, Pagination, PasswordField, Popover, Progress, QrCode, RadioGroup, Rating, ReorderableList, ResizableNavigationRail, ResizablePanel, Result, RichTextEditor, ScrollArea, SearchField, SecretValue, SectionNav, Segmented, Select, Sheet, ShortcutField, ShortcutHint, SideNav, Skeleton, SlashCommandMenu, Slider, Spin, SplitButton, Statistic, Steps, SurfaceFade, Switch, Tabs, Tag, Text, TextArea, TextField, TimeField, Toggle, ToggleGroup, Tooltip, Tree, TreeSelect, VideoPlayer, ViewErrorBoundary, VirtualList, WorkbenchLayout, createFeedbackChannel, geometry, useFormController } from '@peers-touch/ui';
+import { ConversationIndex, ConversationIndexTarget, IdentityCard, IdentityTrigger, FollowButton, MomentCard, MomentAuthor, MomentTrustMeta, MomentReactionBar, MomentCommentRow, MomentCommentComposer, MomentComposerSurface, MomentAudiencePicker, MomentCircleCard, MomentCircleEditor, UserProfileHeader, StatGrid, FeedSortFloat } from '@peers-touch/ui-composite';
 import type { Availability, ResourceView } from '@peers-touch/ui';
 import { CAPABILITIES, CATEGORIES, type CapabilityRecord } from './registry';
 import { identityCopy } from './identity/identity-copy';
@@ -651,12 +631,15 @@ function MomentCardStage({ c }: { c: Ctx }) {
 function MomentScopeStage({ c }: { c: Ctx }) {
   const [scope, setScope] = useState<'feed' | 'circles'>('feed');
   const [query, setQuery] = useState('');
-  return <MomentScopeBar value={scope} onChange={setScope}
-    options={[{ value: 'feed', label: '动态' }, { value: 'circles', label: '圈友' }]}
-    query={query} onQueryChange={setQuery}
-    copy={{ scope: '动态范围', search: c.L('搜索动态与圈友', '搜索当前范围内的动态内容与圈友身份'),
-      action: scope === 'feed' ? '发动态' : '新建圈子' }}
-    actionId="element.scope.create" onAction={() => setQuery('')} disabled={c.disabled} />;
+  return <ModuleGantry
+    scopeIsland
+    value={scope}
+    onChange={setScope}
+    tabs={[{ value: 'feed', label: '动态' }, { value: 'circles', label: '圈友' }]}
+    tabsAriaLabel="动态范围"
+    search={{ query, onQueryChange: setQuery, placeholder: c.L('搜索动态与圈友', '搜索当前范围内的动态内容与圈友身份'), label: c.L('搜索动态与圈友', '搜索当前范围内的动态内容与圈友身份') }}
+    actions={<IconButton actionId="element.scope.create" iconId="plus" label="新建" emphasis="secondary" density="normal" onActivate={() => setQuery('')} />}
+    disabled={c.disabled} />;
 }
 function SocialProfileStage({ c }: { c: Ctx }) {
   const statistics = [{ id: 'posts', label: c.L('动态', '由本人发布的动态数量'), value: 12 },
@@ -734,7 +717,7 @@ const IDENTITY: Record<string, Renderer> = {
   MomentCard: c => <MomentCardStage c={c} />,
   MomentCommentRow: c => <MomentCardStage c={c} />,
   MomentCommentComposer: c => <MomentCardStage c={c} />,
-  MomentScopeBar: c => <MomentScopeStage c={c} />,
+  ModuleGantry: c => <MomentScopeStage c={c} />,
   MomentComposerSurface: c => <MomentComposeStage c={c} />,
   MomentAudiencePicker: c => <MomentComposeStage c={c} />,
   MomentCircleCard: c => <MomentCircleStage c={c} />,
@@ -916,7 +899,7 @@ const WIDE = new Set<string>([
   'ImageGrid', 'Lightbox', 'IdentityCard',
   'MomentCard', 'MomentAuthor', 'MomentTrustMeta', 'MomentReactionBar',
   'MomentCommentRow', 'MomentCommentComposer',
-  'MomentScopeBar',
+  'ModuleGantry',
   'MomentComposerSurface', 'MomentAudiencePicker', 'MomentCircleCard', 'MomentCircleEditor',
   'UserProfileHeader', 'StatGrid', 'FeedSortFloat',
   'VideoPlayer', 'AudioPlayer', 'Carousel', 'CodeBlock', 'CodeEditor', 'CodeDiff', 'DiagramPreview',

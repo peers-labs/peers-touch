@@ -9,7 +9,7 @@
  * - Keyboard navigation always shows exactly one 2px brand ring that
  *   follows the control radius; focus ownership stays on the semantic
  *   element, never on an inner decorative node.
- * - antd composites already render a token-based box-shadow ring, so they
+ * - shared composites already render a token-based box-shadow ring, so they
  *   opt out of this outline to avoid a double indicator.
  * - Composite text fields that own one parent focus boundary (composer
  *   dock, search fields marked data-focus-boundary) show the parent ring
@@ -38,7 +38,7 @@ select:focus-visible {
   outline-offset: 2px;
 }
 
-/* antd owns keyboard focus through primary-tinted box-shadow tokens. */
+/* Shared primitives own keyboard focus through primary-tinted box-shadow tokens. */
 [class^='ant-']:focus-visible,
 [class*=' ant-']:focus-visible {
   outline: none;

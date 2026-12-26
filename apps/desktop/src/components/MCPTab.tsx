@@ -13,7 +13,7 @@ import {
   IconButton,
   Progress,
   Select,
-  Spin,
+  LoadingLine,
   Switch,
   Tag,
   Text,
@@ -173,9 +173,7 @@ export function MCPTab() {
       )}
 
       {loading ? (
-        <Flex align="center" justify="center" style={{ padding: 48 }}>
-          <Spin active />
-        </Flex>
+<LoadingLine />
       ) : servers.length === 0 ? (
         <Empty
           icon={<Icon iconId="puzzle" size={32} />}

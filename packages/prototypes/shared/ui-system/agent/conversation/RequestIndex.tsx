@@ -1,4 +1,5 @@
-import { ConversationIndex, type ConversationIndexProps } from '@peers-touch/ui';
+
+import { ConversationIndex, ConversationIndexProps } from '@peers-touch/ui-composite';
 
 // Thin prototype adapter: forward the full ConversationIndex contract
 // explicitly so the surface-authority chain stays auditable (no spread).

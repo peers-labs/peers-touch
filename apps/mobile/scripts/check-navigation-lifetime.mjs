@@ -104,6 +104,31 @@ try {
   assert.equal(await page.locator('[data-navigation-frame^="detail:"]').count(), 4, 'detail cache exceeded its bound');
   for (let index = 0; index < 5; index += 1) await click('Back');
   assert.equal(await page.getByLabel('A draft', { exact: true }).inputValue(), 'retained draft');
+  // Keyboard activation changes the route without a pointer-down outside dismissal.
+  await page.getByRole('button', { name: 'Add a reaction', exact: true }).press('Enter');
+  const reactions = page.getByRole('group', { name: 'Post reactions' });
+  await reactions.waitFor();
+  await page.getByRole('button', { name: 'Tab B', exact: true }).press('Enter');
+  await page.locator('[data-navigation-frame="B"][data-navigation-active="true"]').waitFor();
+  assert.equal(await reactions.isVisible(), false, 'a retained page overlay escaped into the new tab');
+  await page.getByRole('button', { name: 'Tab A', exact: true }).press('Enter');
+  await a.waitFor();
+  assert.equal(await reactions.isVisible(), false, 'return to a retained view reopened a transient overlay');
+  assert.equal(await page.getByLabel('A draft', { exact: true }).inputValue(), 'retained draft');
+  const reactionTrigger = page.getByRole('button', { name: 'Add a reaction', exact: true });
+  assert.equal(await reactionTrigger.getAttribute('aria-expanded'), 'false');
+  await reactionTrigger.press('Enter');
+  await reactions.waitFor();
+  await page.keyboard.press('Escape');
+  await reactions.waitFor({ state: 'hidden' });
+  await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Add a reaction');
+  await page.getByRole('button', { name: 'Show shell actions', exact: true }).press('Enter');
+  const shellActions = page.getByText('Shell action content', { exact: true });
+  await shellActions.waitFor();
+  await page.getByRole('button', { name: 'Tab B', exact: true }).press('Enter');
+  await page.locator('[data-navigation-frame="B"][data-navigation-active="true"]').waitFor();
+  assert.equal(await shellActions.isVisible(), true, 'tab navigation closed a shell-owned overlay');
+  await page.keyboard.press('Escape');
   await click('Tab B');
   await click('Tab C');
   await click('Replace identity');
@@ -115,7 +140,7 @@ try {
   assert.deepEqual(errors, []);
   const result = await page.evaluate(() => window.navigationLifetimeFixture);
   await writeFile(resolve(output, 'results.json'), JSON.stringify({
-    evidence: 'component-only', assertions: 'DOM identity, first-paint scroll/draft, hidden subscriptions, nested asset lifetime, detail bound, scope disposal', ...result,
+    evidence: 'component-only', assertions: 'DOM identity, first-paint scroll/draft, hidden subscriptions, nested asset lifetime, detail bound, scope disposal, page and shell overlay ownership', ...result,
   }, null, 2));
   await page.screenshot({ path: resolve(output, 'identity-replaced.png') });
   await page.setViewportSize({ width: 1000, height: 800 });
@@ -411,9 +436,13 @@ try {
     await swipe(right, y, left - right);
     assert.equal(await swipeRoute(), 'tab:moments', 'left swipe did not switch to Moments');
     await swipe(right, y, left - right);
+    assert.equal(await swipeRoute(), 'tab:agent', 'left swipe did not switch to Agent');
+    await swipe(right, y, left - right);
     assert.equal(await swipeRoute(), 'tab:settings', 'left swipe did not switch to Me');
     await swipe(right, y, left - right);
     assert.equal(await swipeRoute(), 'tab:settings', 'last tab wrapped to the beginning');
+    await swipe(left, y, right - left);
+    assert.equal(await swipeRoute(), 'tab:agent', 'right swipe did not switch back to Agent');
     await swipe(left, y, right - left);
     assert.equal(await swipeRoute(), 'tab:moments', 'right swipe did not switch back');
     await swipe(left, y, right - left);
@@ -473,8 +502,17 @@ try {
   await swipe(310, prototypeY, -220);
   await swipePage.locator('.ma-root[data-tab="moments"]').waitFor();
   await swipe(310, prototypeY, -220);
+  await swipePage.locator('.ma-root[data-tab="agent"]').waitFor();
+  // The full prototype reserves Agent pan gestures for its workbench.
+  await swipe(310, prototypeY, -220);
+  assert.equal(await swipePage.locator('.ma-root').getAttribute('data-tab'), 'agent');
+  await swipePage.getByRole('button', { name: '我的', exact: true }).tap();
   await swipePage.locator('.ma-root[data-tab="settings"]').waitFor();
   await swipe(80, prototypeY, 220);
+  await swipePage.locator('.ma-root[data-tab="agent"]').waitFor();
+  await swipe(80, prototypeY, 220);
+  assert.equal(await swipePage.locator('.ma-root').getAttribute('data-tab'), 'agent');
+  await swipePage.getByRole('button', { name: '动态', exact: true }).tap();
   await swipePage.locator('.ma-root[data-tab="moments"]').waitFor();
   await swipe(80, prototypeY, 220);
   await swipePage.locator('.ma-root[data-tab="chats"]').waitFor();

@@ -29,7 +29,7 @@
 
 **In**：Git-tap 源内核（多 kind 端口，仅 applet/storefront installer）、在线发布产物、`store.*` 能力与授权、storefront 真实接线、原生 bootstrap 引导、install/list/uninstall 对称、重启持久化、真实在线 Journey。
 
-**Out（M2+）**：签名 catalog/ed25519、权限增量 consent UI、更新/回滚 UI、skill/agent/mcp/provider 适配器、镜像 fallback、Mobile、Atelier 视图修复、推 GitHub 后的正式 release 流程。
+**Out（M2+）**：签名 catalog/ed25519、权限增量 consent UI、更新/回滚 UI、skill/agent/mcp/provider 适配器、镜像 fallback、Mobile、推 GitHub 后的正式 release 流程。
 
 ## 3. 三条不可违背的实现约束（来自同类项目复盘）
 

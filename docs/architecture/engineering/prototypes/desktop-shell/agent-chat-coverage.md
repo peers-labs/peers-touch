@@ -238,8 +238,8 @@ Commands/Attribution 合同正在重新确认；Memory 图形化交互仍保留�
 - Desktop Vite production bundle 通过。
 - 当前 workspace 的 source-bound Code Structure Review 为 `PASS`。
 - Native `make desktop` 尚未进入产品 Journey：首次被远程部署桥的 Python
-  解释器不匹配阻断；复用健康 Station 后，又被全量 applet 编排中的 Atelier
-  Rspack Wasm 间歇性构建错误阻断。单独使用 Node 22 构建 Atelier 可通过，
+  解释器不匹配阻断；复用健康 Station 后，又被全量 applet 编排中的遗留
+  applet Rspack Wasm 间歇性构建错误阻断。单独使用 Node 22 构建该遗留 applet 可通过，
   但两次全量编排重试仍失败，因此 Native product behavior 保持 `UNPROVEN`。
 
 ## 未证明

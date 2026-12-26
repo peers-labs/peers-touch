@@ -187,8 +187,9 @@ launch, and login belong to Task or Suite scope. Scenario execution is
 attach-only and owns only namespaced business data, reset, real product actions,
 and receiver-visible assertions.
 
-On reviewed non-stable development/test Profiles, the workspace Profile
-capability fully authorizes exact-scope Fixture reset. Acceptance Provisioners
+On every reviewed Profile (including a `stable` suffix), the workspace
+Profile capability plus the matching OS lease fully authorizes exact-scope
+Fixture reset. Acceptance Provisioners
 must prepare repeatable state themselves, including actor/device cleanup and
 PreKey replenishment when encrypted product Journeys consume one-time
 material. Do not ask the user for another reset confirmation. Required reset
@@ -303,11 +304,12 @@ Never:
 - Rebuild accounts, clients, devices, or login state for every Scenario when
   the Task declares a reusable Suite Runtime.
 - Reuse depleted or historically contaminated development fixtures across
-  Suites when the selected non-stable Profile authorizes exact reset.
+  Suites when the selected Profile (including `stable`) authorizes exact reset
+  through its binding capability and lease.
 - Use Harness actions or internal Store assertions to satisfy a required real
   UI action or receiver-visible assertion.
-- Attempt stable fixture reset, or any reset without Profile capability, exact
-  scope, target verification, and lease.
+- Attempt any fixture reset without Profile capability, exact scope, target
+  verification, and lease (the Profile name is not a protection boundary).
 - Hide missing environment, credentials, runtime cells, or evidence.
 - Add permanent compatibility paths during framework upgrades.
 - Modify Acceptance Core, generic lifecycle, validator, runner, Evidence Store,

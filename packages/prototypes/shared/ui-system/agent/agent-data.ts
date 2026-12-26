@@ -7,12 +7,14 @@ import type { AgentRecord, TopicRecord } from './types';
  */
 
 const DAY = 86_400_000;
+const HOUR = 3_600_000;
 const at = (offsetDays: number, hour = 9): string => {
   const date = new Date();
   date.setDate(date.getDate() - offsetDays);
   date.setHours(hour, 12, 0, 0);
   return date.toISOString();
 };
+const hoursAgo = (hours: number): number => Date.now() - hours * HOUR;
 
 export const SEED_AGENTS: readonly AgentRecord[] = [
   {
@@ -27,6 +29,7 @@ export const SEED_AGENTS: readonly AgentRecord[] = [
     topicCount: 100,
     pinned: true,
     systemOwned: true,
+    lastUsedAt: hoursAgo(0.2),
   },
   {
     id: 'agent-dogfood',
@@ -37,6 +40,7 @@ export const SEED_AGENTS: readonly AgentRecord[] = [
     status: 'active',
     topicCount: 24,
     pinned: true,
+    lastUsedAt: hoursAgo(5),
   },
   {
     id: 'agent-archivist',
@@ -46,6 +50,7 @@ export const SEED_AGENTS: readonly AgentRecord[] = [
     avatarValue: 'R',
     status: 'disabled',
     topicCount: 7,
+    lastUsedAt: hoursAgo(20 * 24),
   },
   {
     id: 'agent-reviewer',
@@ -55,6 +60,7 @@ export const SEED_AGENTS: readonly AgentRecord[] = [
     avatarValue: 'V',
     status: 'active',
     topicCount: 12,
+    lastUsedAt: hoursAgo(2),
   },
 ];
 
@@ -66,7 +72,7 @@ export const SEED_TOPICS: readonly TopicRecord[] = [
     title: 'dogfood real worktree',
     pinned: true,
     updatedAt: at(0, 10),
-    messageCount: 38,
+    messageCount: 8,
     draft: '',
   },
   {
@@ -74,7 +80,7 @@ export const SEED_TOPICS: readonly TopicRecord[] = [
     agentId: 'agent-dogfood',
     title: 'TW shell S3 闭环验证',
     updatedAt: at(0, 8),
-    messageCount: 12,
+    messageCount: 4,
     draft: '',
   },
   {
@@ -82,7 +88,7 @@ export const SEED_TOPICS: readonly TopicRecord[] = [
     agentId: 'agent-dogfood',
     title: '沙箱隔离网络与 provisioner 鉴权',
     updatedAt: at(1, 16),
-    messageCount: 9,
+    messageCount: 2,
     draft: '',
   },
   {
@@ -90,7 +96,7 @@ export const SEED_TOPICS: readonly TopicRecord[] = [
     agentId: 'agent-dogfood',
     title: 'PR #182 北极星合并冲突处理',
     updatedAt: at(3, 14),
-    messageCount: 21,
+    messageCount: 4,
     draft: '',
   },
   {
@@ -98,7 +104,7 @@ export const SEED_TOPICS: readonly TopicRecord[] = [
     agentId: 'agent-dogfood',
     title: 'cargo 构建缓存与 digest 固定',
     updatedAt: at(12, 11),
-    messageCount: 6,
+    messageCount: 4,
     draft: '',
   },
   // assistant
@@ -108,7 +114,7 @@ export const SEED_TOPICS: readonly TopicRecord[] = [
     title: 'O12 browser held 租约接管',
     pinned: true,
     updatedAt: at(0, 9),
-    messageCount: 21,
+    messageCount: 2,
     draft: '继续整理接管后的账号隔离证据',
   },
   {
@@ -116,13 +122,13 @@ export const SEED_TOPICS: readonly TopicRecord[] = [
     agentId: 'agent-assistant',
     title: '架构周报草稿',
     updatedAt: at(2, 15),
-    messageCount: 5,
+    messageCount: 2,
     draft: '',
   },
   {
     id: 'topic-piano-density',
     agentId: 'agent-assistant',
-    title: '钢琴磁吸密度样本 · 14 轮',
+    title: 'OAuth 授权排查 · 14 轮能力密集',
     pinned: true,
     updatedAt: at(0, 12),
     messageCount: 28,
@@ -131,7 +137,7 @@ export const SEED_TOPICS: readonly TopicRecord[] = [
   {
     id: 'topic-piano-stress',
     agentId: 'agent-assistant',
-    title: '钢琴磁吸溢出滚动 · 60 轮',
+    title: 'OAuth 授权长弧 · 60 轮压力',
     pinned: true,
     updatedAt: at(0, 11),
     messageCount: 120,
@@ -142,7 +148,7 @@ export const SEED_TOPICS: readonly TopicRecord[] = [
     agentId: 'agent-assistant',
     title: '记忆候选复核与失效处理',
     updatedAt: at(6, 10),
-    messageCount: 14,
+    messageCount: 2,
     draft: '',
   },
   {
@@ -150,7 +156,7 @@ export const SEED_TOPICS: readonly TopicRecord[] = [
     agentId: 'agent-assistant',
     title: 'Lark Bot 消息桥接字段映射',
     updatedAt: at(20, 17),
-    messageCount: 8,
+    messageCount: 4,
     draft: '',
   },
   // archivist (disabled agent — history stays readable)
@@ -159,7 +165,7 @@ export const SEED_TOPICS: readonly TopicRecord[] = [
     agentId: 'agent-archivist',
     title: 'Q3 调研资料归档',
     updatedAt: at(15, 13),
-    messageCount: 17,
+    messageCount: 2,
     draft: '',
   },
   // reviewer
@@ -168,7 +174,7 @@ export const SEED_TOPICS: readonly TopicRecord[] = [
     agentId: 'agent-reviewer',
     title: '回归清单与 e2e 门对齐',
     updatedAt: at(1, 11),
-    messageCount: 11,
+    messageCount: 2,
     draft: '',
   },
 ];

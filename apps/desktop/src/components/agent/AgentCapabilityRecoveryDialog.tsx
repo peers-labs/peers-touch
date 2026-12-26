@@ -1,4 +1,4 @@
-import { Modal } from 'antd';
+import { Dialog } from '@peers-touch/ui';
 import { useTranslation } from 'react-i18next';
 import type { Agent } from '../../services/desktop_api';
 import { useAgentCapabilityStore } from '../../store/agentCapabilities';
@@ -16,12 +16,11 @@ export default function AgentCapabilityRecoveryDialog({
   const { t } = useTranslation('agent');
   const state = useAgentCapabilityStore();
   return (
-    <Modal
+    <Dialog
       open
       title={t('agent.profile.tab.extensions')}
-      footer={null}
       width={720}
-      onCancel={onClose}
+      onDismiss={onClose}
     >
       <AgentCapabilityInventoryPanel
         agentId={agent.id}
@@ -44,6 +43,6 @@ export default function AgentCapabilityRecoveryDialog({
         focusPermissionKind={permissionKind}
         focusRequestId={requestId}
       />
-    </Modal>
+    </Dialog>
   );
 }

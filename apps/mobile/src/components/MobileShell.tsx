@@ -1,5 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Badge, Button, Icon, IconButton, Menu, MobileTabBar, Segmented, Spin, TextField } from '@peers-touch/ui';
+import { Badge, Icon, IconButton, Menu, MobileTabBar, Spin } from '@peers-touch/ui';
+import { MobileScopedModuleLayout } from '@peers-touch/ui-composite';
 import type { IconId } from '@peers-touch/ui';
 
 import { useMobileI18n } from '../app/mobileI18n';
@@ -109,7 +110,7 @@ function renderPage(
   onMomentsImmersiveVisibilityChange: (visible: boolean) => void,
   onOpenSearch: (conversationId?: string) => void,
   messagePane: MobileMessagePaneId,
-  messageHeader: ReactNode,
+  renderMessagesLayout: (content: ReactNode) => ReactNode,
   onMomentsPaneChange: (pane: MobileMomentsPaneId, scope?: MobileMomentsFeedScope) => void,
   onOpenNotifications: () => void,
 ) {
@@ -130,7 +131,7 @@ function renderPage(
         onStartConversation={onStartConversation} onOpenDetail={onOpenDetail}
         onOpenOverlay={onOpenOverlay} onCloseOverlay={onCloseOverlay}
         onBack={onBack}
-        onOpenSearch={onOpenSearch} messagePane={messagePane} messageHeader={messageHeader}
+        onOpenSearch={onOpenSearch} messagePane={messagePane} renderLayout={renderMessagesLayout}
       />;
       if (activeDetail?.routeId === 'detail:contact-profile') {
         return <ContactsPage
@@ -142,7 +143,6 @@ function renderPage(
           onOpenOverlay={onOpenOverlay}
           onCloseOverlay={onCloseOverlay}
           onBack={onBack}
-          listHeader={messageHeader}
         />;
       }
       return (
@@ -158,7 +158,6 @@ function renderPage(
           onOpenConversation={onOpenDetail}
           searchEntry={searchEntry}
           onOpenSearch={onOpenSearch}
-          listHeader={messageHeader}
         />
       );
     case 'moments':
@@ -266,11 +265,11 @@ function MessagesPage(options: {
   onBack: () => void;
   onOpenSearch: (conversationId?: string) => void;
   messagePane: MobileMessagePaneId;
-  messageHeader: ReactNode;
+  renderLayout: (content: ReactNode) => ReactNode;
 }) {
   const {
     activeOverlay, onOpenDetail, onOpenOverlay, onCloseOverlay, onBack,
-    onStartConversation, onOpenSearch, messagePane, messageHeader,
+    onStartConversation, onOpenSearch, messagePane, renderLayout,
   } = options;
   const content = messagePane === 'contacts'
     ? <ContactsPage activeContactPtid={null} activeOverlay={activeOverlay}
@@ -283,8 +282,7 @@ function MessagesPage(options: {
         searchEntry={<SearchEntry onOpen={() => onOpenSearch()} />}
         onOpenSearch={onOpenSearch} listHeader={<></>} />;
   return <div className="mobile-messages-page">
-    {messageHeader}
-    <MobileNavigationHost primary={{ key: `tab:chat:${messagePane}`, content }} />
+    {renderLayout(<MobileNavigationHost primary={{ key: `tab:chat:${messagePane}`, content }} />)}
   </div>;
 }
 
@@ -491,15 +489,16 @@ export function MobileShell(props: MobileShellProps) {
     || (activeTab === 'agent' && agentFocusMode);
   // Bottom tabs are switched by tapping the tab bar only. Horizontal drag-to-switch
   // was removed because it fought list-row swipe actions and horizontal scrollers.
-  const messageHeader = <MessagesHeader
+  const renderMessagesLayout = (content: ReactNode) => <MessagesModuleLayout
     pane={messagePane} contactBadge={contactBadge} onPaneChange={switchMessagePane}
     onOpenOverlay={openMessageOverlay} onFindPeople={startConversation}
-    onGlobalSearch={() => openSearch()} onOpenNotifications={openNotifications} />;
+    onGlobalSearch={() => openSearch()} onOpenNotifications={openNotifications}
+    children={content} />;
   const page = (tab: TabId, detail: MobileDetailRoute | null) => (
     <MobileRouteBoundary routeId={detail?.routeId ?? `tab:${tab}`} onBack={closeDetail}>
       {renderPage(tab, props, authSession, detail, activeOverlay,
         startConversation, openDetail, openOverlay, closeOverlay, closeDetail,
-        setMomentsImmersive, openSearch, messagePane, messageHeader,
+        setMomentsImmersive, openSearch, messagePane, renderMessagesLayout,
         switchMomentsPane, openNotifications)}
     </MobileRouteBoundary>
   );
@@ -548,8 +547,7 @@ export function MobileShell(props: MobileShellProps) {
   );
 }
 
-/** Same header band owns both scopes; searching replaces only its controls. */
-function MessagesHeader({ pane, contactBadge, onPaneChange, onOpenOverlay, onFindPeople, onGlobalSearch, onOpenNotifications }: {
+function MessagesModuleLayout({ pane, contactBadge, onPaneChange, onOpenOverlay, onFindPeople, onGlobalSearch, onOpenNotifications, children }: {
   pane: MobileMessagePaneId;
   contactBadge: number;
   onPaneChange: (pane: MobileMessagePaneId) => void;
@@ -557,48 +555,37 @@ function MessagesHeader({ pane, contactBadge, onPaneChange, onOpenOverlay, onFin
   onFindPeople: () => void;
   onGlobalSearch: () => void;
   onOpenNotifications: () => void;
+  children: ReactNode;
 }) {
   const { t } = useMobileI18n();
   const searchOpen = useMobileNavigationStore((state) => state.messageSearchOpen);
   const query = useMobileNavigationStore((state) => state.messageQueries[pane]);
   const setQuery = useMobileNavigationStore((state) => state.setMessageQuery);
   const setSearchOpen = useMobileNavigationStore((state) => state.setMessageSearchOpen);
-  const trigger = useRef<HTMLButtonElement>(null);
-  const closeSearch = () => {
-    setQuery(pane, '');
-    setSearchOpen(false);
-    requestAnimationFrame(() => trigger.current?.focus({ preventScroll: true }));
-  };
-  return <header className="mobile-messages-header" data-rail-search={searchOpen ? 'active' : 'idle'}>
-    <h1 className="visually-hidden">{t('mobile.tab.chat')}</h1>
-    {searchOpen ? <>
-      <div className="mobile-messages-search">
-        <TextField appearance="search" reveal density="comfortable"
-          data-focus-id={`messages.search.${pane}`}
-          leading={<Icon iconId="search" size={18} />}
-          value={query} onValueChange={(value) => setQuery(pane, value)}
-          placeholder={t(pane === 'contacts' ? 'mobile.contacts.searchPlaceholder' : 'mobile.chat.searchPlaceholder')}
-          aria-label={t(pane === 'contacts' ? 'mobile.contacts.searchPlaceholder' : 'mobile.chat.searchPlaceholder')}
-          onKeyDown={(event) => { if (event.key === 'Escape') closeSearch(); }} />
-      </div>
-      <Button actionId="messages.search.cancel" emphasis="quiet" density="comfortable" onActivate={closeSearch}>
-        {t('common.action.cancel')}
-      </Button>
-    </> : <>
-      <div className="mobile-messages-scopes">
-        <Segmented<MobileMessagePaneId> label={t('mobile.messages.scope')} density="comfortable"
-          value={pane} onValueChange={(value) => { if (value) onPaneChange(value); }}
-          options={[
-            { value: 'chats', label: t('mobile.chat.title'),
-              attributes: { 'data-message-pane-target': 'chats' } as React.HTMLAttributes<HTMLButtonElement> },
-            { value: 'contacts', label: <Badge count={contactBadge}>{t('mobile.tab.contacts')}</Badge>,
-              attributes: { 'data-message-pane-target': 'contacts' } as React.HTMLAttributes<HTMLButtonElement> },
-          ]} />
-      </div>
-      <IconButton ref={trigger} actionId="messages.search.open" iconId="search" iconSize={19}
-        label={t('search.label')} emphasis="quiet" density="comfortable" data-focus-id="messages.search.open"
-        onActivate={() => setSearchOpen(true)} />
-      <Menu placement="bottom" actions={[
+  const contactsLabel = t('mobile.tab.contacts');
+  return <MobileScopedModuleLayout
+    title={t('mobile.tab.chat')}
+    scope={{
+      label: t('mobile.messages.scope'), value: pane, onChange: onPaneChange,
+      options: [
+        { value: 'chats', label: t('mobile.chat.title'), leading: <Icon iconId="message-circle" size={13} />,
+          attributes: { 'data-message-pane-target': 'chats' } as React.HTMLAttributes<HTMLButtonElement> },
+        { value: 'contacts', label: <Badge count={contactBadge}>{contactsLabel}</Badge>,
+          leading: <Icon iconId="users" size={13} />,
+          attributes: {
+            'data-message-pane-target': 'contacts', 'aria-label': contactsLabel, title: contactsLabel,
+          } as React.HTMLAttributes<HTMLButtonElement> },
+      ],
+    }}
+    search={{
+      open: searchOpen, query, label: t('search.label'),
+      placeholder: t(pane === 'contacts' ? 'mobile.contacts.searchPlaceholder' : 'mobile.chat.searchPlaceholder'),
+      openActionId: 'messages.search.open', triggerFocusId: 'messages.search.open',
+      fieldFocusId: `messages.search.${pane}`, cancelActionId: 'messages.search.cancel', cancelLabel: t('common.action.cancel'),
+      onOpen: () => setSearchOpen(true), onQueryChange: value => setQuery(pane, value),
+      onClose: () => { setQuery(pane, ''); setSearchOpen(false); },
+    }}
+    actions={<Menu placement="bottom" actions={[
         { id: 'messages.add-friend', label: t('mobile.contacts.findPeople'), leading: <Icon iconId="user-plus" size={18} />,
           onActivate: onFindPeople },
         { id: 'messages.create-group', label: t('mobile.group.create'), leading: <Icon iconId="users" size={18} />,
@@ -608,9 +595,9 @@ function MessagesHeader({ pane, contactBadge, onPaneChange, onOpenOverlay, onFin
         { id: 'messages.notifications', label: t('mobile.notifications.title'), leading: <Icon iconId="bell" size={18} />,
           onActivate: onOpenNotifications },
       ]}>
-        <IconButton actionId="messages.new" iconId="plus" iconSize={22} label={t('mobile.chat.startConversation')}
+        <IconButton actionId="messages.new" iconId="plus" iconSize={19} label={t('mobile.chat.startConversation')}
           emphasis="quiet" density="comfortable" />
-      </Menu>
-    </>}
-  </header>;
+      </Menu>}
+    children={children}
+  />;
 }

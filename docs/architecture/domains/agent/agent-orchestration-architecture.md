@@ -369,5 +369,4 @@ GrowthScore =
 - [Agent LobeHub Blueprint](./agent-lobehub-blueprint.md)
 - [Agent Self-Growth Architecture](./agent-self-growth-architecture.md)
 - [Agent Memory Architecture](./agent-memory-architecture.md)
-- [Atelier Design](../applets/atelier/design.md)
 - [Station/Desktop Scope Boundary](../../platform/station-desktop-boundary.md)

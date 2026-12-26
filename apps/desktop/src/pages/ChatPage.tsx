@@ -1,13 +1,11 @@
 import { useMemo, useRef, useState } from 'react';
-import { theme } from 'antd';
-import { ScrollArea } from '@peers-touch/ui';
+import { ScrollArea, Flex} from '@peers-touch/ui';
 import {
   AlertTriangle,
   Compass,
   RefreshCw,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { Flexbox } from 'react-layout-kit';
 import { RequestIndex } from '../components/chat/RequestIndex';
 import { WindowDragRegion } from '../components/shell/WindowDragRegion';
 
@@ -18,7 +16,7 @@ import { useConversationIndexSelection } from '../components/chat/useConversatio
 import { TurnQueueTray } from '../components/chat/TurnQueueTray';
 import { DocumentArtifactPanel } from '../components/agent/workbench/DocumentArtifactPanel';
 import {
-  conversationContentWidth, conversationHorizontalInsets, CONVERSATION_INDEX_LANE_WIDTH,
+  conversationContentWidth, conversationDockInsets, conversationHorizontalInsets, CONVERSATION_INDEX_LANE_WIDTH,
   conversationScrollRowRightPadding,
 } from './conversationLayout';
 import { useAgentStore } from '../store/agent';
@@ -31,7 +29,6 @@ import { useWorkbenchTabsStore } from '../store/workbenchTabs';
 
 export function ChatPage({ narrow }: { onOpenProfile?: () => void; narrow?: boolean }) {
   const { t } = useTranslation('agent');
-  const { token } = theme.useToken();
   const messages = useChatStore((state) => state.messages);
   const currentSessionKey = useChatStore((state) => state.currentSessionKey);
   const revisionCommandFailure = useChatStore((state) => state.revisionCommandFailure);
@@ -70,6 +67,7 @@ export function ChatPage({ narrow }: { onOpenProfile?: () => void; narrow?: bool
   const toolRailVisible = !workbenchPanelOpen;
   const indexLaneVisible = conversationIndex.length > 0;
   const horizontalInsets = conversationHorizontalInsets(toolRailVisible, indexLaneVisible);
+  const dockInsets = conversationDockInsets();
   const currentRevisionFailure = revisionCommandFailure?.conversationId === currentSessionKey
     ? revisionCommandFailure
     : null;
@@ -103,13 +101,13 @@ export function ChatPage({ narrow }: { onOpenProfile?: () => void; narrow?: bool
 
   if (!selectedAgentData) {
     return (
-      <Flexbox
+      <Flex
         align="center"
         justify="center"
-        style={{ flex: 1, color: token.colorTextTertiary, fontSize: 14 }}
+        style={{ flex: 1, color: 'var(--pt-muted)', fontSize: 14 }}
       >
         {t('agent.chat.selectPrompt')}
-      </Flexbox>
+      </Flex>
     );
   }
 
@@ -130,7 +128,7 @@ export function ChatPage({ narrow }: { onOpenProfile?: () => void; narrow?: bool
         flex: 1,
         display: 'flex',
         flexDirection: 'column',
-        background: token.colorBgContainer,
+        background: 'var(--pt-reading)',
         position: 'relative',
       }}
     >
@@ -214,7 +212,7 @@ export function ChatPage({ narrow }: { onOpenProfile?: () => void; narrow?: bool
         }}
       >
         {messages.length === 0 ? (
-          <Flexbox
+          <Flex
             align="center"
             justify="center"
             gap={16}
@@ -228,14 +226,14 @@ export function ChatPage({ narrow }: { onOpenProfile?: () => void; narrow?: bool
             }}
           >
             <div>
-              <div style={{ color: token.colorText, fontSize: 18, fontWeight: 700 }}>
+              <div style={{ color: 'var(--pt-text)', fontSize: 18, fontWeight: 700 }}>
                 {selectedAgentData.title || selectedAgentData.name}
               </div>
               <div
                 style={{
                   maxWidth: 540,
                   marginTop: 8,
-                  color: token.colorTextSecondary,
+                  color: 'var(--pt-secondary)',
                   fontSize: 13,
                   lineHeight: 1.6,
                 }}
@@ -243,7 +241,7 @@ export function ChatPage({ narrow }: { onOpenProfile?: () => void; narrow?: bool
                 {selectedAgentData.description || t('agent.chat.welcome.fallbackDescription')}
               </div>
             </div>
-            <Flexbox horizontal justify="center" gap={8} wrap="wrap">
+            <Flex direction="row" justify="center" gap={8} wrap="wrap">
               {quickActions.map((action) => (
                 <button
                   data-pt-agent-quick-action
@@ -256,10 +254,10 @@ export function ChatPage({ narrow }: { onOpenProfile?: () => void; narrow?: bool
                     display: 'inline-flex',
                     alignItems: 'center',
                     gap: 6,
-                    border: `1px solid ${token.colorBorderSecondary}`,
+                    border: '1px solid var(--pt-border)',
                     borderRadius: 8,
-                    background: token.colorBgContainer,
-                    color: token.colorTextSecondary,
+                    background: 'var(--pt-reading)',
+                    color: 'var(--pt-secondary)',
                     cursor: 'pointer',
                     fontSize: 12,
                   }}
@@ -268,8 +266,8 @@ export function ChatPage({ narrow }: { onOpenProfile?: () => void; narrow?: bool
                   {action}
                 </button>
               ))}
-            </Flexbox>
-          </Flexbox>
+            </Flex>
+          </Flex>
         ) : (
           <div
             style={{
@@ -296,14 +294,14 @@ export function ChatPage({ narrow }: { onOpenProfile?: () => void; narrow?: bool
         data-pt-agent-composer-bar
         style={{
           flexShrink: 0,
-          background: token.colorBgContainer,
+          background: 'var(--pt-reading)',
           padding: '6px 0',
         }}
       >
         <div
           style={{
-            marginLeft: horizontalInsets.left,
-            marginRight: horizontalInsets.right,
+            marginLeft: dockInsets.left,
+            marginRight: dockInsets.right,
             display: 'flex',
             flexDirection: 'column',
             gap: 8,
@@ -324,9 +322,9 @@ export function ChatPage({ narrow }: { onOpenProfile?: () => void; narrow?: bool
               display: 'flex',
               alignItems: 'center',
               gap: 8,
-              borderLeft: `3px solid ${token.colorWarning}`,
-              background: token.colorWarningBg,
-              color: token.colorWarningText,
+              borderLeft: '3px solid var(--pt-warning)',
+              background: 'var(--pt-warningSubtle)',
+              color: 'var(--pt-warning)',
               boxSizing: 'border-box',
               fontSize: 12,
             }}
@@ -355,8 +353,8 @@ export function ChatPage({ narrow }: { onOpenProfile?: () => void; narrow?: bool
                 display: 'inline-flex',
                 alignItems: 'center',
                 gap: 5,
-                background: token.colorBgContainer,
-                color: token.colorText,
+                background: 'var(--pt-reading)',
+                color: 'var(--pt-text)',
                 cursor: revisionReloadingConversationId === currentSessionKey
                   ? 'wait'
                   : 'pointer',

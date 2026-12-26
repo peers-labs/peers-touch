@@ -38,7 +38,6 @@ func TestCanvasReadinessGuardContract(t *testing.T) {
 func TestCanvasReadinessGuardRejectsBeforeDependencyOrStorageAccess(t *testing.T) {
 	ctx := context.Background()
 	orchestration := &OrchestrationService{}
-	atelier := &AtelierProjectionService{}
 	scheduler := &SchedulerService{}
 
 	cases := []struct {
@@ -119,27 +118,6 @@ func TestCanvasReadinessGuardRejectsBeforeDependencyOrStorageAccess(t *testing.T
 			},
 		},
 		{
-			name: "create Atelier project",
-			invoke: func() error {
-				_, err := atelier.CreateProjectFromGoal(ctx, "", nil)
-				return err
-			},
-		},
-		{
-			name: "resolve Atelier decision",
-			invoke: func() error {
-				_, err := atelier.ResolveDecision(ctx, "", nil)
-				return err
-			},
-		},
-		{
-			name: "confirm Atelier rerun",
-			invoke: func() error {
-				_, err := atelier.ConfirmRerun(ctx, "", nil)
-				return err
-			},
-		},
-		{
 			name: "scheduler supervisor sweep",
 			invoke: func() error {
 				return scheduler.executeCollaborationSupervisorSweep(ctx, "")
@@ -209,7 +187,6 @@ func TestCanvasReadinessGuardDoesNotBlockCleanupContracts(t *testing.T) {
 	// Compile-time coverage: the guard is intentionally absent from cleanup APIs.
 	var _ = (*OrchestrationService).CancelCollaborationTask
 	var _ = (*OrchestrationService).ReleaseExecutorLease
-	var _ = (*AtelierProjectionService).PurgeTask
 	var _ = (*OrchestrationService).GetCollaborationTask
 	var _ = (*OrchestrationService).ListCollaborationTasks
 	var _ = (*OrchestrationService).ListTaskEvents

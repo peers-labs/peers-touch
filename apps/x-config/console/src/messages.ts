@@ -52,8 +52,6 @@ export const messages = {
   filterRelease: message("filterRelease"),
   searchLabel: message("searchLabel"),
   searchPlaceholder: message("searchPlaceholder"),
-  themeLight: message("themeLight"),
-  themeDark: message("themeDark"),
   logout: message("logout"),
   revisionStatus: message("revisionStatus"),
   sourceRevision: message("sourceRevision"),

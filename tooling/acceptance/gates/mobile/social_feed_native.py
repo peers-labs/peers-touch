@@ -76,8 +76,8 @@ class MobileSocialFeedNativeGate(AcceptanceGate):
         )
         gateway = self._read("apps/mobile/src/services/gateways/momentsGateway.ts")
         page = self._read("apps/mobile/src/pages/MomentsPage.tsx")
-        header = self._read(
-            "apps/mobile/src/pages/moments/MomentsHeader.tsx"
+        layout = self._read(
+            "apps/mobile/src/pages/moments/MomentsModuleLayout.tsx"
         )
         item = self._read("apps/mobile/src/pages/moments/MomentFeedItem.tsx")
 
@@ -133,12 +133,12 @@ class MobileSocialFeedNativeGate(AcceptanceGate):
             "Moments page",
         )
         self._require_markers(
-            header,
+            layout,
             (
-                "<Segmented<MobileMomentsPaneId>",
-                'density="comfortable"',
-                "value={pane}",
-                "onPaneChange(value)",
+                "<MobileScopedModuleLayout",
+                "value: pane, onChange: onPaneChange",
+                "value: 'feed'",
+                "value: 'circles'",
                 "id: 'moments.explore'",
                 "onActivate: onOpenExplore",
             ),

@@ -86,12 +86,26 @@ echo "== Primitive layer boundary =="
 node tooling/scripts/review/primitive-layer-guard.mjs
 
 echo
+echo "== Component Bill of Materials / layer direction =="
+# Every UI module is registered in component-bom.json with its base/frame/
+# domain layer; base must not import ui-composite. See
+# docs/client/common/ui-identity/component-architecture.md.
+node tooling/scripts/review/component-bom.mjs
+
+echo
 echo "== Native form-control unification ratchet =="
 # Ordinary inputs/selects/textareas must compose peers Field/TextField/Select.
 # Exact reason-coded inventory; new/unlisted native controls fail and migrated
 # entries must be removed from the approved list (only shrinks).
 node tooling/scripts/review/native-control-guard.mjs
 node --test tooling/scripts/review/native-control-guard.test.mjs
+
+echo
+echo "== antd / LobeHub residue ratchet (peers-ui only) =="
+# antd/@ant-design/@lobehub/antd-style must disappear from runtime, prototypes,
+# applets and x-config. Shrink-only inventory; regenerate with --write after a
+# migration slice. See docs/knowledge/invariants/client-ui-identity-before-edit.md.
+node tooling/scripts/review/antd-residue-guard.mjs
 
 echo
 echo "== Global UI standards ratchet (buttons / danger color / CJK literals) =="

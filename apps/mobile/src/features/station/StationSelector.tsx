@@ -152,6 +152,13 @@ export function StationSelector({
         </span>
       </div>
 
+      {entries.length === 0 && visibleSuggestions.length === 0 ? (
+        <div className="station-empty" data-product-surface="entry.station-empty">
+          <Icon iconId="server" size={18} />
+          <Text tone="secondary">{t('mobile.launch.emptyStations')}</Text>
+        </div>
+      ) : null}
+
       {showStationInput ? (
         <div className={`station-input-row ${hasEntries ? 'with-cancel' : ''}`}>
           <div
@@ -233,15 +240,7 @@ export function StationSelector({
       ) : null}
 
       <div className="station-list">
-        {entries.length === 0 && visibleSuggestions.length === 0 ? (
-          <div
-            className="station-empty"
-            data-product-surface="entry.station-empty"
-          >
-            <Icon iconId="server" size={18} />
-            <Text tone="secondary">{t('mobile.launch.emptyStations')}</Text>
-          </div>
-        ) : (
+        {hasEntries ? (
           entries.map((entry) => {
             const isActive = entry.stationPeerId === activeStationPeerId;
             const status = getStationStatus(
@@ -305,7 +304,7 @@ export function StationSelector({
               </div>
             );
           })
-        )}
+        ) : null}
         {visibleSuggestions.length > 0 ? (
           <>
             <div className="station-suggestion-heading">

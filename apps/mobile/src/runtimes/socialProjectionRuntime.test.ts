@@ -151,7 +151,7 @@ describe('social projection runtime', () => {
       loadCurrentUserProfile: vi.fn(async () => undefined),
       drainProfileCacheWrites: vi.fn(async () => undefined),
     }), {
-      wakeMessaging: vi.fn(async () => undefined),
+      wakeMessaging: vi.fn(async () => true),
       revalidateSession: vi.fn(async () => undefined),
       reportError: vi.fn(),
     });
@@ -208,7 +208,7 @@ describe('social projection runtime', () => {
       applyTypingState: vi.fn(),
       setPeerOnline: vi.fn(),
     };
-    const wakeMessaging = vi.fn(async () => undefined);
+    const wakeMessaging = vi.fn(async () => true);
     const revalidateSession = vi.fn(async () => undefined);
     const ingestCallSignal = vi.fn();
     const reportError = vi.fn();
@@ -224,6 +224,7 @@ describe('social projection runtime', () => {
     );
 
     await runtime.bootstrap();
+    await runtime.drain();
 
     expect(readActiveMomentsRuntime(session)).toBe(runtime.moments);
     expect(readActiveProfileRuntime(session)).toBe(runtime.profile);
@@ -425,6 +426,7 @@ describe('social projection runtime', () => {
     )).toThrowError(expect.objectContaining({ reason: 'runtime_suspended' }));
 
     await runtime.resume();
+    await runtime.drain();
     expect(wakeMessaging).toHaveBeenCalledTimes(6);
     expect(readActiveSocialIngressState()).toMatchObject({
       lifecycle: 'active',
@@ -456,7 +458,7 @@ describe('social projection runtime', () => {
       drainProfileCacheWrites: vi.fn(async () => undefined),
       loadCurrentUserProfile: vi.fn(async () => undefined),
     };
-    const wakeMessaging = vi.fn(async () => undefined);
+    const wakeMessaging = vi.fn(async () => true);
     const reportError = vi.fn();
     const runtime = createSocialProjectionRuntime(
       session,
@@ -469,6 +471,7 @@ describe('social projection runtime', () => {
       },
     );
     await runtime.bootstrap();
+    await runtime.drain();
     await runtime.suspend();
     wakeMessaging.mockRejectedValueOnce(new Error('messaging unavailable'));
 
@@ -485,10 +488,14 @@ describe('social projection runtime', () => {
       'reconcile:messaging:runtime_resume',
       expect.any(Error),
     );
+    await expect(runtime.moments.intents.retry()).resolves.toBe(true);
+    expect(wakeMessaging).toHaveBeenCalledOnce();
+    expect(runtime.ingress.state().writeAdmission.open).toBe(false);
+
     wakeMessaging.mockRejectedValueOnce(new Error('messaging still unavailable'));
     await runtime.reconcile('periodic');
     expect(wakeMessaging).toHaveBeenCalledTimes(2);
-    expect(wakeMessaging).toHaveBeenLastCalledWith({ onlyIfFailed: true });
+    expect(wakeMessaging).toHaveBeenLastCalledWith();
     expect(() => requireMobileMutationAdmission(
       mobileAuthScopeKey(session),
       'social',
@@ -508,6 +515,95 @@ describe('social projection runtime', () => {
       'social',
     )).not.toThrow();
     await runtime.teardown();
+  });
+
+  it('completes repeated lifecycle resumes and repairs other domains while Moments is pending', async () => {
+    const runtime = createSocialProjectionRuntime(
+      session,
+      () => ({
+        error: null,
+        reconcile: async () => undefined,
+        refreshNotifications: async () => undefined,
+        loadCurrentUserProfile: async () => undefined,
+        drainProfileCacheWrites: async () => undefined,
+      }),
+      {
+        wakeMessaging: async () => true,
+        revalidateSession: async () => undefined,
+        ingestCallSignal: vi.fn(),
+        reportError: vi.fn(),
+      },
+    );
+    let failFeedRead = () => {};
+    const pendingFeedRead = new Promise<false>((resolve) => {
+      failFeedRead = () => resolve(false);
+    });
+    vi.spyOn(runtime.moments.feed, 'reconcile').mockReturnValueOnce(pendingFeedRead);
+    const scope = mobileAuthScopeKey(session);
+    try {
+      await runtime.bootstrap();
+      await vi.waitFor(() => {
+        requireMobileMutationAdmission(scope, 'social');
+        requireMobileMutationAdmission(scope, 'profile');
+        requireMobileMutationAdmission(scope, 'notification');
+      });
+      expect(() => requireMobileMutationAdmission(scope, 'moments')).toThrow();
+      await runtime.suspend();
+      const readFeed = vi.spyOn(runtime.moments.feed, 'reconcile')
+        .mockResolvedValueOnce(false);
+      await runtime.resume();
+      await vi.waitFor(() => requireMobileMutationAdmission(scope, 'profile'));
+      expect(readFeed).toHaveBeenCalledTimes(1);
+      failFeedRead();
+      await runtime.drain();
+      expect(runtime.moments.owner.momentsProjection.state().availability.available).toBe(false);
+      expect(() => requireMobileMutationAdmission(scope, 'profile')).not.toThrow();
+      expect(() => requireMobileMutationAdmission(scope, 'moments')).toThrow();
+      await expect(runtime.moments.intents.retry()).resolves.toBe(true);
+      expect(() => requireMobileMutationAdmission(scope, 'moments')).not.toThrow();
+    } finally {
+      failFeedRead();
+      await runtime.teardown();
+    }
+  });
+
+  it('requires successful revalidation and current-scope Messaging after a control failure', async () => {
+    const revalidateSession = vi.fn(async () => undefined)
+      .mockRejectedValueOnce(new Error('initial session check failed'))
+      .mockRejectedValueOnce(new Error('session revalidation still unavailable'));
+    const wakeMessaging = vi.fn(async () => true).mockResolvedValueOnce(false);
+    const runtime = createSocialProjectionRuntime(
+      session,
+      () => ({
+        error: null,
+        reconcile: async () => undefined,
+        refreshNotifications: async () => undefined,
+        loadCurrentUserProfile: async () => undefined,
+        drainProfileCacheWrites: async () => undefined,
+      }),
+      { revalidateSession, wakeMessaging, ingestCallSignal: vi.fn(), reportError: vi.fn() },
+    );
+    await runtime.bootstrap();
+    await runtime.drain();
+    try {
+      runtime.ingress.ingestControlEvent({
+        domain: 'control', kind: 'session-revalidate', payload: {}, cursor: 'control-1', timestampMs: 1,
+      });
+      await runtime.drain();
+      const scope = mobileAuthScopeKey(session);
+      expect(wakeMessaging).not.toHaveBeenCalled();
+      expect(() => requireMobileMutationAdmission(scope, 'profile')).toThrow();
+
+      await runtime.reconcile('periodic');
+      expect(wakeMessaging).toHaveBeenCalledOnce();
+      expect(() => requireMobileMutationAdmission(scope, 'profile')).toThrow();
+
+      await runtime.reconcile('periodic');
+      expect(wakeMessaging).toHaveBeenCalledTimes(2);
+      expect(() => requireMobileMutationAdmission(scope, 'profile')).not.toThrow();
+    } finally {
+      await runtime.teardown();
+    }
   });
 
   it('does not make Profile unavailable when Notification preferences fail', async () => {
@@ -541,7 +637,7 @@ describe('social projection runtime', () => {
       session,
       () => socialStore,
       {
-        wakeMessaging: vi.fn(async () => undefined),
+        wakeMessaging: vi.fn(async () => true),
         revalidateSession: vi.fn(async () => undefined),
         ingestCallSignal: vi.fn(),
         reportError,
@@ -549,6 +645,7 @@ describe('social projection runtime', () => {
     );
 
     await runtime.bootstrap();
+    await runtime.drain();
 
     expect(runtime.profile.projection.state()).toMatchObject({
       availability: { available: true },
@@ -589,13 +686,14 @@ describe('social projection runtime', () => {
       session,
       () => socialStore,
       {
-        wakeMessaging: vi.fn(async () => undefined),
+        wakeMessaging: vi.fn(async () => true),
         revalidateSession: vi.fn(async () => undefined),
         ingestCallSignal: vi.fn(),
         reportError: vi.fn(),
       },
     );
     await runtime.bootstrap();
+    await runtime.drain();
 
     await runtime.moments.feed.ensureMoment('post-1');
     gatewayMocks.getPost.mockResolvedValueOnce({
@@ -635,13 +733,14 @@ describe('social projection runtime', () => {
         drainProfileCacheWrites: async () => undefined,
       }),
       {
-        wakeMessaging: async () => undefined,
+        wakeMessaging: async () => true,
         revalidateSession: async () => undefined,
         ingestCallSignal: vi.fn(),
         reportError: vi.fn(),
       },
     );
     await runtime.bootstrap();
+    await runtime.drain();
     try {
       const repairCursor = vi.spyOn(runtime.ingress, 'repairCursor');
       const reopenAdmission = vi.spyOn(runtime.ingress, 'reopenAdmission');

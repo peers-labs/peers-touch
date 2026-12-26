@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next';
-import { Button, Spin, UserProfileHeader as PeerProfileHeader } from '@peers-touch/ui';
+import { Button, LoadingLine } from '@peers-touch/ui';
+import { UserProfileHeader as PeerProfileHeader } from '@peers-touch/ui-composite';
 import type { Follower, Following } from '../../gen/proto/domain/social/relationship_pb';
 import type { PostAuthor } from '../../gen/proto/domain/social/post_pb';
 import { MomentRelationshipAction } from './MomentRelationshipAction';
@@ -24,7 +25,7 @@ export function UserProfileHeader({ actor, viewerActorPtid, followerCount, follo
     name={name} size={inline ? 36 : 72} radius={inline ? 9 : 20} />;
   return <PeerProfileHeader name={name} station={identity.homeStationName} bio={bio}
     isSelf={identity.isSelf} inline={inline} loading={loading} loadingLabel={t('moments.follow.loading')}
-    refreshing={refreshing ? <Spin label={t('moments.profile.refreshing')} /> : undefined}
+    refreshing={refreshing ? <LoadingLine label={t('moments.profile.refreshing')} /> : undefined}
     avatar={onAvatarClick ? <Button actionId={`moments.profile.avatar.${id}`} emphasis="quiet"
       data-moments-avatar-link onActivate={onAvatarClick}
       aria-label={avatarActionLabel || t('moments.identity.cardLabel', { name })}

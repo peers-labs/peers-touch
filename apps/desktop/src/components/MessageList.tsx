@@ -3,7 +3,8 @@ import {
   type Ref,
 } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { ConversationIndexTarget, geometry } from '@peers-touch/ui';
+import { geometry } from '@peers-touch/ui';
+import { ConversationIndexTarget } from '@peers-touch/ui-composite';
 import { useChatStore, type MessageArtifact } from '../store/chat';
 import { useSessionStore } from '../store/session';
 import { turnReadingKey, useChatTurnReadingStore } from '../store/chatTurnReading';

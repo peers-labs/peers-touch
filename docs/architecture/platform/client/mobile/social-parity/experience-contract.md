@@ -79,6 +79,13 @@ Failure:
 - lost response becomes unknown outcome and checks authoritative status before retry;
 - private plaintext never enters public staging or logging.
 
+For a new composer, read the saved Actor Profile for the active Station and
+actor. `public`, `followers`, and `private` preselect Public, Followers, and
+Only me, respectively. If the setting is unavailable or has no corresponding
+Moment Audience (including `unlisted`), require an explicit choice before
+entering content. Restoring a saved draft uses its own Audience. Clearing the
+draft returns to the default captured when the composer opened.
+
 ## 6. `MSP-J05`: Read And Interact
 
 1. From Home or Explore, user expands one Moment thread in place; opening another collapses the prior thread.

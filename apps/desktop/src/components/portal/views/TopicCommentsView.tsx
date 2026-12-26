@@ -1,8 +1,7 @@
 import { useEffect, useState } from 'react';
-import { Flexbox } from 'react-layout-kit';
-import { theme, Typography, Input, Button } from 'antd';
+import { IconButton, Text, TextField, Flex} from '@peers-touch/ui';
 import { useTranslation } from 'react-i18next';
-import { MessageCircle, Trash2, Send } from 'lucide-react';
+import { MessageCircle, Trash2 } from 'lucide-react';
 
 import { useTopicCommentStore, type TopicComment } from '../../../store/topicComments';
 
@@ -11,7 +10,6 @@ interface TopicCommentsViewProps {
 }
 
 export function TopicCommentsView({ topicKey }: TopicCommentsViewProps) {
-  const { token } = theme.useToken();
   const { t } = useTranslation('chat');
   const comments = useTopicCommentStore((s) => s.commentsByTopic[topicKey] || []);
   const addComment = useTopicCommentStore((s) => s.addComment);
@@ -31,25 +29,25 @@ export function TopicCommentsView({ topicKey }: TopicCommentsViewProps) {
   };
 
   return (
-    <Flexbox style={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
-      <Flexbox
-        horizontal
+    <Flex style={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
+      <Flex
+        direction="row"
         align="center"
         gap={8}
         style={{
           padding: '12px 16px',
-          borderBottom: `1px solid ${token.colorBorderSecondary}`,
+          borderBottom: '1px solid var(--pt-border)',
           flexShrink: 0,
         }}
       >
-        <MessageCircle size={16} color={token.colorPrimary} />
-        <Typography.Text strong style={{ fontSize: 13 }}>
+        <MessageCircle size={16} color="var(--pt-primary)" />
+        <Text strong style={{ fontSize: 13 }}>
           {t('chat.topicComments.title')}
-        </Typography.Text>
-        <Typography.Text type="secondary" style={{ fontSize: 11 }}>
+        </Text>
+        <Text tone="secondary" style={{ fontSize: 11 }}>
           ({comments.length})
-        </Typography.Text>
-      </Flexbox>
+        </Text>
+      </Flex>
 
       <div
         style={{
@@ -63,82 +61,93 @@ export function TopicCommentsView({ topicKey }: TopicCommentsViewProps) {
         }}
       >
         {comments.length === 0 ? (
-          <Typography.Text type="secondary" style={{ fontSize: 12, textAlign: 'center', marginTop: 24 }}>
+          <Text tone="secondary" style={{ fontSize: 12, textAlign: 'center', marginTop: 24 }}>
             {t('chat.topicComments.empty')}
-          </Typography.Text>
+          </Text>
         ) : (
           comments.map((comment: TopicComment) => (
             <CommentItem
               key={comment.id}
               comment={comment}
-              token={token}
               onDelete={() => deleteComment(topicKey, comment.id)}
             />
           ))
         )}
       </div>
 
-      <Flexbox
-        horizontal
+      <Flex
+        direction="row"
         gap={8}
         style={{
           padding: '8px 16px',
-          borderTop: `1px solid ${token.colorBorderSecondary}`,
+          borderTop: '1px solid var(--pt-border)',
           flexShrink: 0,
         }}
       >
-        <Input
+        <TextField
           value={input}
-          onChange={(e) => setInput(e.target.value)}
-          onPressEnter={handleSubmit}
+          onValueChange={setInput}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') {
+              event.preventDefault();
+              handleSubmit();
+            }
+          }}
           placeholder={t('chat.topicComments.placeholder')}
-          size="small"
+          density="compact"
           style={{ flex: 1 }}
         />
-        <Button
-          type="primary"
-          size="small"
-          icon={<Send size={12} />}
-          onClick={handleSubmit}
-          disabled={!input.trim()}
+        <IconButton
+          actionId="topic-comment.send"
+          iconId="send"
+          iconSize={14}
+          label={t('common.action.send', { ns: 'common' })}
+          emphasis="primary"
+          availability={!input.trim()
+            ? { kind: 'disabled', reason: t('chat.topicComments.placeholder') }
+            : undefined}
+          onActivate={handleSubmit}
         />
-      </Flexbox>
-    </Flexbox>
+      </Flex>
+    </Flex>
   );
 }
 
-function CommentItem({ comment, token, onDelete }: { comment: TopicComment; token: any; onDelete: () => void }) {
+function CommentItem({ comment, onDelete }: { comment: TopicComment; onDelete: () => void }) {
+  const { t } = useTranslation('chat');
   const timeStr = new Date(comment.createdAt).toLocaleString();
   return (
-    <Flexbox
+    <Flex
       style={{
         padding: '8px 10px',
         borderRadius: 6,
-        background: token.colorFillQuaternary,
+        background: 'var(--pt-subtle)',
         fontSize: 13,
       }}
     >
-      <Flexbox horizontal justify="space-between" align="center">
-        <Typography.Text type="secondary" style={{ fontSize: 10 }}>
+      <Flex direction="row" justify="space-between" align="center">
+        <Text tone="secondary" style={{ fontSize: 10 }}>
           {timeStr}
-        </Typography.Text>
+        </Text>
         <button
+          type="button"
           onClick={onDelete}
+          aria-label={t('common.action.delete', { ns: 'common' })}
           style={{
             background: 'none',
             border: 'none',
             cursor: 'pointer',
             padding: 2,
-            color: token.colorTextTertiary,
+            color: 'var(--pt-muted)',
             display: 'flex',
           }}
         >
           <Trash2 size={11} />
         </button>
-      </Flexbox>
+      </Flex>
       <div style={{ marginTop: 4, whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
         {comment.content}
       </div>
-    </Flexbox>
+    </Flex>
   );
 }

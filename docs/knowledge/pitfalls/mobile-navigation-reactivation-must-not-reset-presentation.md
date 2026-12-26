@@ -49,6 +49,13 @@ reveal; cancel only an undispatched debounce timer. The component browser
 fixture exercises both actual pages, preserving results and selection in the
 first return frame and clearing them once on a hidden exit.
 
+React Activity can leave a retained page's portaled menu painted in the shared
+overlay host. `RetainedOverlayFrame` carries page and ancestor visibility into
+the portal, where deactivation dismisses the layer without returning focus to
+the hidden page. Keep shell-owned overlays outside the retained frame.
+Use keyboard navigation in regression tests: pointer navigation may dismiss
+the menu independently and hide the defect.
+
 ## How to detect a recurrence
 
 Run `node apps/mobile/scripts/check-navigation-lifetime.mjs` to check the

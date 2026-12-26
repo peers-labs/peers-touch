@@ -1,0 +1,33 @@
+.ptc-agent-roster-row {
+  display: flex;
+  align-items: center;
+  gap: var(--pt-space-xs);
+  min-width: 0;
+}
+
+.ptc-agent-roster-row__select.pt-button {
+  flex: 1;
+  min-width: 0;
+  min-block-size: 46px;
+  padding-inline: var(--pt-space-sm);
+  text-align: start;
+}
+
+.ptc-agent-roster-row__select[aria-current='page'] {
+  background: var(--pt-primarySubtle);
+}
+
+.ptc-agent-roster-row__text {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+  min-width: 0;
+}
+
+.ptc-agent-roster-row__description {
+  font-size: 12px;
+}
+
+.ptc-agent-roster-row__menu {
+  min-width: 150px;
+}

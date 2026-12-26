@@ -1,7 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Button, Tag } from '@lobehub/ui';
-import { theme } from 'antd';
+import { Button, Tag } from '@peers-touch/ui';
 
 export type LynxDebugLevel = 'debug' | 'info' | 'warn' | 'error';
 
@@ -44,8 +43,7 @@ export function createLynxDebugEvent(
 
 export function LynxDebugPanel({ appletId, events, onClear }: LynxDebugPanelProps) {
   const { t } = useTranslation('applet');
-  const { token } = theme.useToken();
-  const [collapsed, setCollapsed] = useState(false);
+  const [collapsed, setCollapsed] = useState(true);
   const latest = events.length > 0 ? events[events.length - 1] : undefined;
   const errorCount = useMemo(() => events.filter((event) => event.level === 'error').length, [events]);
 
@@ -60,10 +58,10 @@ export function LynxDebugPanel({ appletId, events, onClear }: LynxDebugPanelProp
         zIndex: 40,
         width: collapsed ? 260 : 460,
         maxHeight: collapsed ? 96 : 360,
-        border: `1px solid ${token.colorBorderSecondary}`,
+        border: '1px solid var(--pt-border)',
         borderRadius: 16,
-        background: token.colorBgElevated,
-        boxShadow: token.boxShadowSecondary,
+        background: 'var(--pt-raised)',
+        boxShadow: 'var(--pt-shadow-soft)',
         overflow: 'hidden',
       }}
     >
@@ -74,21 +72,21 @@ export function LynxDebugPanel({ appletId, events, onClear }: LynxDebugPanelProp
           justifyContent: 'space-between',
           gap: 8,
           padding: '10px 12px',
-          borderBottom: collapsed ? 'none' : `1px solid ${token.colorBorderSecondary}`,
+          borderBottom: collapsed ? 'none' : '1px solid var(--pt-border)',
         }}
       >
         <div style={{ minWidth: 0 }}>
-          <div style={{ color: token.colorText, fontSize: 13, fontWeight: 700 }}>
+          <div style={{ color: 'var(--pt-text)', fontSize: 13, fontWeight: 700 }}>
             {t('applet.runtime.debug.title')}
           </div>
-          <div style={{ color: token.colorTextSecondary, fontSize: 11, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+          <div style={{ color: 'var(--pt-secondary)', fontSize: 11, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
             {appletId} · {latest ? latest.stage : t('applet.runtime.debug.noEvents')}
           </div>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
           <Tag>{events.length}</Tag>
-          {errorCount > 0 && <Tag color="red">{errorCount}</Tag>}
-          <Button size="small" onClick={() => setCollapsed((value) => !value)}>
+          {errorCount > 0 && <Tag tone="danger">{errorCount}</Tag>}
+          <Button actionId="lynx.debug.toggle" density="compact" onActivate={() => setCollapsed((value) => !value)}>
             {collapsed ? t('applet.runtime.debug.expand') : t('applet.runtime.debug.collapse')}
           </Button>
         </div>
@@ -100,16 +98,16 @@ export function LynxDebugPanel({ appletId, events, onClear }: LynxDebugPanelProp
               display: 'flex',
               gap: 8,
               padding: '8px 12px',
-              borderBottom: `1px solid ${token.colorBorderSecondary}`,
+              borderBottom: '1px solid var(--pt-border)',
             }}
           >
-            <Button size="small" onClick={onClear}>
+            <Button actionId="lynx.debug.clear" density="compact" onActivate={onClear}>
               {t('applet.runtime.debug.clear')}
             </Button>
           </div>
           <div style={{ maxHeight: 270, overflow: 'auto', padding: '8px 12px' }}>
             {events.length === 0 ? (
-              <div style={{ color: token.colorTextTertiary, fontSize: 12 }}>
+              <div style={{ color: 'var(--pt-muted)', fontSize: 12 }}>
                 {t('applet.runtime.debug.noEvents')}
               </div>
             ) : (
@@ -125,21 +123,20 @@ export function LynxDebugPanel({ appletId, events, onClear }: LynxDebugPanelProp
 }
 
 function DebugEventRow({ event }: { event: LynxDebugEvent }) {
-  const { token } = theme.useToken();
   const color = event.level === 'error'
-    ? token.colorError
+    ? 'var(--pt-danger)'
     : event.level === 'warn'
-      ? token.colorWarning
+      ? 'var(--pt-warning)'
       : event.level === 'debug'
-        ? token.colorTextTertiary
-        : token.colorPrimary;
+        ? 'var(--pt-muted)'
+        : 'var(--pt-primary)';
   const detail = event.data ? JSON.stringify(event.data) : '';
 
   return (
-    <div style={{ borderBottom: `1px solid ${token.colorBorderSecondary}`, padding: '7px 0' }}>
+    <div style={{ borderBottom: '1px solid var(--pt-border)', padding: '7px 0' }}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
         <span style={{ color, fontFamily: 'monospace', fontSize: 12, fontWeight: 700 }}>{event.stage}</span>
-        <span style={{ color: token.colorTextTertiary, fontFamily: 'monospace', fontSize: 11 }}>
+        <span style={{ color: 'var(--pt-muted)', fontFamily: 'monospace', fontSize: 11 }}>
           {event.elapsedMs != null ? `${Math.round(event.elapsedMs)}ms` : new Date(event.timestamp).toLocaleTimeString()}
         </span>
       </div>
@@ -147,7 +144,7 @@ function DebugEventRow({ event }: { event: LynxDebugEvent }) {
         <pre
           style={{
             margin: '5px 0 0',
-            color: token.colorTextSecondary,
+            color: 'var(--pt-secondary)',
             fontFamily: 'monospace',
             fontSize: 11,
             lineHeight: '16px',

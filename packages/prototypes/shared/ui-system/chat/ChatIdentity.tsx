@@ -7,7 +7,8 @@
  * which cross to the moments surface via the supplied navigation callbacks.
  */
 import type { ReactElement } from 'react';
-import { IdentityTrigger } from '@peers-touch/ui';
+
+import { IdentityTrigger } from '@peers-touch/ui-composite';
 import { identityCopy } from '../identity/identity-copy';
 import { identityTone } from '../identity-tone';
 import { momentsByIdentity } from '../moments/AuthorCard';

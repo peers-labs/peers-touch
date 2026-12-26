@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { KeyRound, RefreshCw } from 'lucide-react';
+import { KeyRound, QrCode, RefreshCw } from 'lucide-react';
 import { restoreNavigationFocus } from '@peers-touch/ui';
 
 type RecoveryFailureKind = 'no-backup' | 'generic';
@@ -13,6 +13,10 @@ interface ActorIdentityRecoveryOverlayProps {
   readonly t: (key: string, params?: Record<string, string | number>) => string;
   readonly onRecover: () => Promise<void>;
   readonly onSwitchStation: () => Promise<void>;
+  // Starts the new-device claim flow (scan the existing device's link QR).
+  // When a Station has no recovery backup, linking from an authorized device is
+  // the supported way to enroll this device instead of a dead end.
+  readonly onLinkDevice?: () => Promise<void> | void;
   readonly backupAvailable: boolean | null;
   readonly backupChecking: boolean;
   readonly backupCheckError: boolean;
@@ -32,12 +36,13 @@ export function ActorIdentityRecoveryOverlay({
   t,
   onRecover,
   onSwitchStation,
+  onLinkDevice,
   backupAvailable,
   backupChecking,
   backupCheckError,
 }: ActorIdentityRecoveryOverlayProps) {
   const primaryActionRef = useRef<HTMLButtonElement>(null);
-  const [pending, setPending] = useState<'recover' | 'switch-station' | null>(null);
+  const [pending, setPending] = useState<'recover' | 'switch-station' | 'link-device' | null>(null);
   const [failureKind, setFailureKind] = useState<RecoveryFailureKind | null>(null);
 
   const backupState: BackupCheckState = backupChecking
@@ -59,7 +64,7 @@ export function ActorIdentityRecoveryOverlay({
   }, []);
 
   async function run(
-    action: 'recover' | 'switch-station',
+    action: 'recover' | 'switch-station' | 'link-device',
     operation: () => Promise<void>,
   ) {
     if (pending) return;
@@ -104,10 +109,25 @@ export function ActorIdentityRecoveryOverlay({
 
         {backupState.status === 'absent' ? (
           <div className="recovery-panel__actions">
+            {onLinkDevice ? (
+              <button
+                ref={primaryActionRef}
+                type="button"
+                className="recovery-btn recovery-btn--primary"
+                data-acceptance-id="recovery-actor-identity-link"
+                disabled={pending !== null}
+                onClick={() => void run('link-device', async () => { await onLinkDevice(); })}
+              >
+                <QrCode size={16} aria-hidden="true" />
+                {t('mobile.recovery.actorIdentity.linkDevice')}
+              </button>
+            ) : null}
             <button
-              ref={primaryActionRef}
               type="button"
-              className="recovery-btn recovery-btn--primary"
+              className={onLinkDevice
+                ? 'recovery-btn recovery-btn--secondary'
+                : 'recovery-btn recovery-btn--primary'}
+              ref={onLinkDevice ? undefined : primaryActionRef}
               disabled={pending !== null}
               onClick={() => void run('switch-station', onSwitchStation)}
             >

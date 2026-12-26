@@ -1,9 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
-import { Flexbox } from 'react-layout-kit';
-import { ActionIcon } from '@lobehub/ui';
-import { Alert as PeersAlert, AudioPlayer, Image, CodeBlock, Tag } from '@peers-touch/ui';
-import { CloudDownload, CloudUpload, ExternalLink, FolderOpen } from 'lucide-react';
-import { Alert, Button, Dropdown, theme, Typography } from 'antd';
+import {
+  Flex,
+  Alert as PeersAlert,
+  AudioPlayer,
+  Button,
+  CodeBlock,
+  IconButton,
+  Image,
+  Menu,
+  Tag,
+  Text,
+  type MenuEntry,
+} from '@peers-touch/ui';
 import { useTranslation } from 'react-i18next';
 
 import type { ChatFileArtifact } from '../../../store/chatArtifacts';
@@ -25,7 +33,6 @@ interface ArtifactDetailViewProps {
 }
 
 export function ArtifactDetailView({ artifact }: ArtifactDetailViewProps) {
-  const { token } = theme.useToken();
   const { t } = useTranslation('agent');
   const currentConversationId = useChatStore((state) => state.currentSessionKey);
   const epoch = useSessionStore((state) => state.sessionEpoch);
@@ -92,46 +99,62 @@ export function ArtifactDetailView({ artifact }: ArtifactDetailViewProps) {
     );
   };
 
+  const revisionActions: MenuEntry[] = logicalArtifacts.map((target) => ({
+    id: target.artifactId,
+    label: <span data-pt-agent-artifact-revise-target={target.artifactId}>{target.name}</span>,
+    availability: busy ? { kind: 'disabled', reason: t('agent.portal.artifact.saveRevision') } : undefined,
+    onActivate: () => void run(() => saveVersion(target)),
+  }));
+
   return (
-    <Flexbox gap={16} style={{ height: '100%' }}>
-      <Flexbox horizontal align="center" justify="space-between">
-        <Flexbox gap={2} style={{ minWidth: 0 }}>
-          <Flexbox horizontal align="center" gap={8} style={{ minWidth: 0 }}>
-            <Typography.Text strong ellipsis>{artifact.name}</Typography.Text>
+    <Flex gap={16} style={{ height: '100%' }}>
+      <Flex direction="row" align="center" justify="space-between">
+        <Flex gap={2} style={{ minWidth: 0 }}>
+          <Flex direction="row" align="center" gap={8} style={{ minWidth: 0 }}>
+            <Text strong truncate>{artifact.name}</Text>
             {artifact.changeType && (
               <Tag tone="neutral">{t(`agent.portal.artifact.change.${artifact.changeType}`)}</Tag>
             )}
-          </Flexbox>
-          <Typography.Text type="secondary" style={{ fontSize: 12 }} title={artifact.sha256}>
+          </Flex>
+          <Text tone="secondary" style={{ fontSize: 12 }} title={artifact.sha256}>
             {artifact.size.toLocaleString()} bytes · {artifact.sha256.slice(0, 12)}
-          </Typography.Text>
-        </Flexbox>
-        <Flexbox horizontal gap={4}>
+          </Text>
+        </Flex>
+        <Flex direction="row" gap={4}>
           {artifact.localAvailable && !isImage && !artifact.toolSource && (
             <>
-              <ActionIcon
-                aria-label={t('agent.portal.artifact.open')}
+              <IconButton
+                actionId="artifact.open"
+                iconId="external-link"
+                iconSize={15}
+                label={t('agent.portal.artifact.open')}
+                emphasis="quiet"
+                density="compact"
                 data-pt-agent-artifact-action="open"
-                disabled={busy}
-                icon={ExternalLink}
-                title={t('agent.portal.artifact.open')}
-                onClick={() => void run(() => useChatArtifactStore.getState().openLocal(artifact))}
+                execution={busy ? 'pending' : 'idle'}
+                onActivate={() => void run(() => useChatArtifactStore.getState().openLocal(artifact))}
               />
-              <ActionIcon
-                aria-label={t('agent.portal.artifact.reveal')}
-                disabled={busy}
-                icon={FolderOpen}
-                title={t('agent.portal.artifact.reveal')}
-                onClick={() => void run(() => useChatArtifactStore.getState().openLocal(artifact, true))}
+              <IconButton
+                actionId="artifact.reveal"
+                iconId="folder-open"
+                iconSize={15}
+                label={t('agent.portal.artifact.reveal')}
+                emphasis="quiet"
+                density="compact"
+                execution={busy ? 'pending' : 'idle'}
+                onActivate={() => void run(() => useChatArtifactStore.getState().openLocal(artifact, true))}
               />
               {!artifact.stationObjectRef && (
-                <ActionIcon
-                  aria-label={t('agent.portal.artifact.upload')}
+                <IconButton
+                  actionId="artifact.upload"
+                  iconId="cloud-upload"
+                  iconSize={15}
+                  label={t('agent.portal.artifact.upload')}
+                  emphasis="quiet"
+                  density="compact"
                   data-pt-agent-artifact-action="upload"
-                  disabled={busy}
-                  icon={CloudUpload}
-                  title={t('agent.portal.artifact.upload')}
-                  onClick={() => void run(() => (
+                  execution={busy ? 'pending' : 'idle'}
+                  onActivate={() => void run(() => (
                     useChatArtifactStore.getState().upload(conversationId, artifact.id)
                   ))}
                 />
@@ -139,28 +162,37 @@ export function ArtifactDetailView({ artifact }: ArtifactDetailViewProps) {
             </>
           )}
           {(isImage || artifact.toolSource) && artifact.localAvailable && !artifact.stationObjectRef && (
-            <ActionIcon
-              aria-label={t('agent.portal.artifact.upload')} data-pt-agent-artifact-action="upload"
-              disabled={busy} icon={CloudUpload} title={t('agent.portal.artifact.upload')}
-              onClick={() => void run(() => useChatArtifactStore.getState().upload(currentConversationId, artifact.id))}
+            <IconButton
+              actionId="artifact.upload-media"
+              iconId="cloud-upload"
+              iconSize={15}
+              label={t('agent.portal.artifact.upload')}
+              emphasis="quiet"
+              density="compact"
+              data-pt-agent-artifact-action="upload"
+              execution={busy ? 'pending' : 'idle'}
+              onActivate={() => void run(() => useChatArtifactStore.getState().upload(currentConversationId, artifact.id))}
             />
           )}
           {(artifact.stationObjectRef || artifact.localAvailable) && (
-            <ActionIcon
-              aria-label={t('agent.portal.artifact.download')}
+            <IconButton
+              actionId="artifact.download"
+              iconId="cloud-download"
+              iconSize={15}
+              label={t('agent.portal.artifact.download')}
+              emphasis="quiet"
+              density="compact"
               data-pt-agent-artifact-action="download"
-              disabled={busy}
-              icon={CloudDownload}
-              title={t('agent.portal.artifact.download')}
-              onClick={() => void run(() => useChatArtifactStore.getState().download(artifact.id, currentConversationId))}
+              execution={busy ? 'pending' : 'idle'}
+              onActivate={() => void run(() => useChatArtifactStore.getState().download(artifact.id, currentConversationId))}
             />
           )}
-        </Flexbox>
-      </Flexbox>
+        </Flex>
+      </Flex>
 
-      {error && <Alert type="error" showIcon message={error} />}
+      {error && <PeersAlert tone="danger" title={error} />}
       {isMedia && currentConversationId === conversationId && (
-        <Flexbox gap={8} data-pt-agent-artifact-preview-state={preview?.loading ? 'loading' : preview?.dataUrl ? 'ready' : 'unavailable'}>
+        <Flex gap={8} data-pt-agent-artifact-preview-state={preview?.loading ? 'loading' : preview?.dataUrl ? 'ready' : 'unavailable'}>
           {preview?.dataUrl && (
             isImage ? <Image resource={{
               resourceId: artifact.id, name: artifact.name, source: preview.dataUrl, state: 'available',
@@ -170,8 +202,8 @@ export function ArtifactDetailView({ artifact }: ArtifactDetailViewProps) {
                 resourceId: artifact.id, name: artifact.name, source: preview.dataUrl, state: 'available',
               }} label={artifact.name} data-pt-agent-artifact-preview={artifact.id} />
           )}
-          {preview?.error && <Alert type="error" showIcon message={preview.error} />}
-        </Flexbox>
+          {preview?.error && <PeersAlert tone="danger" title={preview.error} />}
+        </Flex>
       )}
       {!isMedia && artifact.toolSource?.role !== ToolArtifactRole.AFTER && currentConversationId === conversationId && (
         <div data-pt-agent-artifact-preview-state={preview?.loading ? 'loading' : preview?.text !== undefined ? 'ready' : 'unavailable'}>
@@ -185,24 +217,25 @@ export function ArtifactDetailView({ artifact }: ArtifactDetailViewProps) {
                 onRead: (offset) => void run(() => useChatArtifactStore.getState().preview(artifact, conversationId, offset)),
               } : undefined} />
           )}
-          {preview?.error && <Alert type="error" showIcon message={preview.error} />}
+          {preview?.error && <PeersAlert tone="danger" title={preview.error} />}
         </div>
       )}
 
       {!isImage && isArtifactDocument(artifact.name) && conversationId
         && (!artifact.toolSource || artifact.toolSource.role === ToolArtifactRole.AFTER)
         && (!artifact.nativeSource || artifact.nativeSource.role === ToolArtifactRole.AFTER) && (
-        <Flexbox horizontal gap={8}>
+        <Flex direction="row" gap={8}>
           <Button
-            disabled={busy}
+            actionId="artifact.save-version"
+            density="compact"
             data-pt-agent-artifact-save-version
-            onClick={() => void run(() => saveVersion())}
+            execution={busy ? 'pending' : 'idle'}
+            onActivate={() => void run(() => saveVersion())}
           >
             {t('agent.portal.artifact.saveVersion')}
           </Button>
-          <Dropdown
-            trigger={['click']}
-            disabled={busy}
+          <Menu
+            actions={revisionActions}
             onOpenChange={(open) => {
               if (!open) return;
               const generation = scopeRef.current.generation;
@@ -213,25 +246,23 @@ export function ArtifactDetailView({ artifact }: ArtifactDetailViewProps) {
                 }
               });
             }}
-            menu={{
-              items: logicalArtifacts.map((target) => ({
-                key: target.artifactId,
-                label: <span data-pt-agent-artifact-revise-target={target.artifactId}>{target.name}</span>,
-                onClick: () => void run(() => saveVersion(target)),
-              })),
-            }}
           >
-            <Button disabled={busy} data-pt-agent-artifact-revise-menu>
+            <Button
+              actionId="artifact.revise-menu"
+              density="compact"
+              data-pt-agent-artifact-revise-menu
+              execution={busy ? 'pending' : 'idle'}
+            >
               {t('agent.portal.artifact.saveRevision')}
             </Button>
-          </Dropdown>
-        </Flexbox>
+          </Menu>
+        </Flex>
       )}
 
       {!isMedia && artifact.toolSource?.role === ToolArtifactRole.AFTER && (
         <ToolSnapshotFeedback key={viewKey} artifact={artifact} />
       )}
-      {!isMedia && artifact.toolSource?.role !== ToolArtifactRole.AFTER && (artifact.changeType || hasPatch) && <Flexbox gap={8} data-pt-agent-artifact-diff-state={diffState}>
+      {!isMedia && artifact.toolSource?.role !== ToolArtifactRole.AFTER && (artifact.changeType || hasPatch) && <Flex gap={8} data-pt-agent-artifact-diff-state={diffState}>
         {artifact.diffTruncated && (
           <PeersAlert tone="warning" title={t('agent.portal.artifact.diffTruncated')} />
         )}
@@ -244,47 +275,46 @@ export function ArtifactDetailView({ artifact }: ArtifactDetailViewProps) {
             copiedLabel={t('agent.portal.artifact.diffCopied')}
           />
         ) : (
-          <Typography.Text type="secondary">
+          <Text tone="secondary">
             {t('agent.portal.artifact.diffUnavailable')}
-          </Typography.Text>
+          </Text>
         )}
         {artifact.beforeSha256 && (
-          <Typography.Text
-            type="secondary"
+          <Text
+            tone="secondary"
             style={{ fontSize: 12 }}
             title={artifact.beforeSha256}
           >
             {t('agent.portal.artifact.beforeDigest', { digest: artifact.beforeSha256.slice(0, 12) })}
-          </Typography.Text>
+          </Text>
         )}
-      </Flexbox>}
+      </Flex>}
 
-      <Flexbox
+      <Flex
         gap={8}
         style={{
           padding: 12,
-          border: `1px solid ${token.colorBorderSecondary}`,
-          borderRadius: token.borderRadius,
+          border: '1px solid var(--pt-border)',
+          borderRadius: 'var(--pt-radius-md)',
         }}
       >
-        <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+        <Text tone="secondary" style={{ fontSize: 12 }}>
           {t('agent.portal.artifact.source')}
-        </Typography.Text>
-        <Typography.Text style={{ fontSize: 13 }}>
+        </Text>
+        <Text style={{ fontSize: 13 }}>
           {t('agent.portal.artifact.turn', { id: artifact.turnId })}
-        </Typography.Text>
-        <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+        </Text>
+        <Text tone="secondary" style={{ fontSize: 12 }}>
           {t('agent.portal.artifact.toolCall', { id: artifact.toolCallId })}
-        </Typography.Text>
-      </Flexbox>
+        </Text>
+      </Flex>
 
       {!artifact.localAvailable && !artifact.stationObjectRef && (
-        <Alert
-          type="info"
-          showIcon
-          message={t('agent.portal.artifact.originalDeviceHelp')}
+        <PeersAlert
+          tone="info"
+          title={t('agent.portal.artifact.originalDeviceHelp')}
         />
       )}
-    </Flexbox>
+    </Flex>
   );
 }

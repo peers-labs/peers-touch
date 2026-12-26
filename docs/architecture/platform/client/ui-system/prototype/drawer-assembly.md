@@ -18,8 +18,10 @@ related:
 ## 当前实现所有权（2026-11-16）
 
 本轮 Desktop 落地使用 `packages/ui/web/src/drawer-assembly.ts`、
-`use-drawer-assembly.ts` 和 `drawer-resizer.tsx` 作为唯一几何、运动与手势
-所有者。原型 `ChatFeature` 和实际 `SocialChatPage` 都消费该实现；旧原型
+`use-drawer-assembly.ts` 作为唯一几何与运动所有者，手势交互外壳统一为
+`packages/ui/web/src/resize-handle.tsx` 的 `ResizeHandle`（聊天、Agent rail、
+`ResizablePanel` 共用同一个底层缩放原语；聊天经控制器适配器接入 assembly）。
+原型 `ChatFeature` 和实际 `SocialChatPage` 都消费该实现；旧原型
 私有模型和实际720/960布局已移除。数值归 `packages/ui/tokens` 的
 `geometry.chatRail`、`geometry.drawer`；原型和 Native 的三个结构底色归
 `structural-surfaces.ts`，不再把控制填充 `subtle` 当二级结构色。

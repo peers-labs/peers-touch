@@ -1,6 +1,5 @@
-import { Flexbox } from 'react-layout-kit';
-import { DraggablePanel } from '@lobehub/ui';
-import { Drawer, theme } from 'antd';
+import { Drawer, ResizablePanel, Flex} from '@peers-touch/ui';
+import { useTranslation } from 'react-i18next';
 
 import { resolveTurnReceiptRecovery, usePortalStore } from '../../store/portal';
 import { useChatStore } from '../../store/chat';
@@ -27,7 +26,7 @@ export function PortalPanel({ artifactsOnly = false, overlay = false }: {
   artifactsOnly?: boolean;
   overlay?: boolean;
 }) {
-  const { token } = theme.useToken();
+  const { t } = useTranslation('agent');
   const expanded = usePortalStore((s) => s.expanded);
   const activeView = usePortalStore((s) => s.activeView);
   const messages = useChatStore((s) => s.messages);
@@ -90,50 +89,47 @@ export function PortalPanel({ artifactsOnly = false, overlay = false }: {
   };
 
   const content = (
-      <Flexbox
+      <Flex
         data-pt-agent-portal
         data-pt-agent-portal-view={activeView?.type ?? 'artifacts'}
         data-agent-turn-details={activeView?.type === 'turnDetails' ? activeView.turnId : undefined}
         style={{
           height: '100%',
-          background: token.colorBgContainer,
-          borderLeft: `1px solid ${token.colorBorderSecondary}`,
+          background: 'var(--pt-surface)',
+          borderLeft: '1px solid var(--pt-border)',
           overflow: 'hidden',
         }}
       >
         <PortalHeader activeView={activeView} artifactsOnly={artifactsOnly} />
-        <Flexbox style={{ flex: 1, overflow: isFullHeightView ? 'hidden' : 'auto', padding: isFullHeightView ? 0 : 16 }}>
+        <Flex style={{ flex: 1, overflow: isFullHeightView ? 'hidden' : 'auto', padding: isFullHeightView ? 0 : 16 }}>
           {renderView()}
-        </Flexbox>
-      </Flexbox>
+        </Flex>
+      </Flex>
   );
   if (overlay) {
     return (
       <Drawer
         open
-        placement="right"
+        side="right"
         width={`min(${PORTAL_MAX_WIDTH}px, 100%)`}
-        getContainer={false}
+        contentStyle={{ padding: 0 }}
         closable={false}
-        onClose={() => usePortalStore.getState().close()}
-        styles={{ body: { padding: 0 } }}
+        onDismiss={() => usePortalStore.getState().close()}
       >
         {content}
       </Drawer>
     );
   }
   return (
-    <DraggablePanel
-      placement="right"
-      defaultSize={{ width: 400 }}
-      minWidth={320}
-      maxWidth={PORTAL_MAX_WIDTH}
-      expand={expanded}
-      onExpandChange={(expand) => {
-        if (!expand) usePortalStore.getState().collapse();
-      }}
+    <ResizablePanel
+      label={t('agent.portal.title')}
+      defaultSize={400}
+      minimum={320}
+      maximum={PORTAL_MAX_WIDTH}
+      axis="horizontal"
+      resizeEdge="end"
     >
       {content}
-    </DraggablePanel>
+    </ResizablePanel>
   );
 }

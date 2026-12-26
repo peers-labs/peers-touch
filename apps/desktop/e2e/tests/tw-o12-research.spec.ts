@@ -119,7 +119,7 @@ async function bindAndLogin(page: TauriPage): Promise<void> {
 }
 
 async function gotoAgent(page: TauriPage): Promise<void> {
-  await page.click('[data-pt-primary-nav="agent"] [role="button"]');
+  await page.evaluate(() => { window.location.hash = '#/agent'; });
   await poll(page,
     "document.querySelector('[data-pt-agent-composer-input]') instanceof HTMLTextAreaElement ? 1 : null",
     30_000);
@@ -173,7 +173,7 @@ async function sendAndAwaitNewTurn(page: TauriPage, text: string, terminalTimeou
     await setValue(page, '[data-pt-agent-composer-input]', text);
     await sleep(500);
     // Dispatch the click: the acceptance WebKit's trusted click rejects the
-    // icon-only antd send button (center hit-target is an inner <span>),
+    // icon-only send button (center hit-target is an inner <span>),
     // which silently swallowed the post-reload submit.
     await page.evaluate(
       `(() => {
@@ -210,7 +210,7 @@ async function openVersionSelect(page: TauriPage): Promise<void> {
   await page.evaluate(
     `(() => {
       const sel = document.querySelector('[data-pt-artifact-version-select]');
-      const target = sel?.querySelector('.ant-select-content') || sel;
+      const target = sel?.querySelector('.pt-select-trigger') || sel;
       if (!target) return;
       ['mousedown', 'mouseup', 'click'].forEach((type) => target.dispatchEvent(
         new MouseEvent(type, { bubbles: true, cancelable: true, view: window }),
@@ -224,7 +224,7 @@ async function chooseVersion(page: TauriPage, label: string): Promise<void> {
   await openVersionSelect(page);
   await page.evaluate(
     `(() => {
-      const option = Array.from(document.querySelectorAll('.ant-select-item-option'))
+      const option = Array.from(document.querySelectorAll('.pt-select-option'))
         .find((el) => (el.textContent || '').trim() === ${JSON.stringify(label)});
       if (!option) return;
       ['mousedown', 'mouseup', 'click'].forEach((type) => option.dispatchEvent(
@@ -498,7 +498,7 @@ tauriTest('TW-O12 research/doc: material deliverable, feedback revision, recall 
   }
   await poll(page, `!!document.querySelector('[data-pt-memory-candidate="${candidateId}"]')`, 20_000);
   // The dock's poll-driven refresh briefly unmounts controls, and the
-  // acceptance WebKit trusted click rejects the antd button. Repeatedly
+  // acceptance WebKit trusted click rejects the button. Repeatedly
   // dispatch the confirm React onClick until Station records the decision.
   let confirmedStatus = '';
   const confirmDeadline = Date.now() + 25_000;

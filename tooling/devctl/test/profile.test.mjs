@@ -404,9 +404,11 @@ test('redacts secrets and normalizes configured Windows paths', () => {
   assert.deepEqual(redactProfile({
     PT_DEV_PROFILE: 'sixwin',
     API_TOKEN: 'secret-value',
+    PT_TEST_RECOVERY_PHRASE_ALICE: 'abandon art',
   }), {
     PT_DEV_PROFILE: 'sixwin',
     API_TOKEN: '<redacted>',
+    PT_TEST_RECOVERY_PHRASE_ALICE: '<redacted>',
   });
   assert.equal(
     normalizeConfiguredPath('/c/Program Files/nodejs', 'win32'),

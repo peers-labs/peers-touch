@@ -8,6 +8,7 @@ import {
   STATION_ACCESS_UNKNOWN_GATE,
   advertisedCredentialChoices,
   cancelStationAccessAttempt,
+  forgetRememberedLoginAccount,
   getStationAccessDecision,
   isCustomGate,
   isDeviceApprovalGate,
@@ -28,6 +29,9 @@ import {
   accessCancel,
   accessDecision,
   accessSubmit,
+  getSecureStorageValue,
+  removeSecureStorageValue,
+  setSecureStorageValue,
 } from '../../services/mobileCommands';
 
 const TEST_PASSWORD = '1';
@@ -47,6 +51,33 @@ afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   vi.useRealTimers();
+});
+
+describe('remembered account removal', () => {
+  const historyKey = 'peers-touch.mobile.auth-accounts.v1.station-a';
+  const station = { stationPeerId: 'station-a', stationUrl: 'https://station.example' };
+  const alice = { ...station, email: 'Alice@example.test', ptid: 'alice', lastUsedAt: 2, displayName: 'Alice' };
+  const bob = { ...station, email: 'bob@example.test', ptid: 'bob', lastUsedAt: 1, displayName: 'Bob' };
+
+  it('updates only the selected Station and removes all case variants of the selected email', async () => {
+    vi.mocked(getSecureStorageValue).mockResolvedValueOnce(JSON.stringify([
+      alice, bob, { ...alice, email: 'alice@example.test' },
+    ]));
+    await forgetRememberedLoginAccount('station-a', ' alice@example.test ');
+
+    expect(getSecureStorageValue).toHaveBeenCalledExactlyOnceWith(historyKey);
+    expect(setSecureStorageValue).toHaveBeenCalledExactlyOnceWith(historyKey, expect.any(String));
+    const stored = vi.mocked(setSecureStorageValue).mock.calls[0][1];
+    expect(JSON.parse(stored)).toEqual([bob]);
+  });
+
+  it('removes the history key when its last account is forgotten', async () => {
+    vi.mocked(getSecureStorageValue).mockResolvedValueOnce(JSON.stringify([alice]));
+    await forgetRememberedLoginAccount('station-a', alice.email);
+
+    expect(removeSecureStorageValue).toHaveBeenLastCalledWith(historyKey);
+    expect(setSecureStorageValue).not.toHaveBeenCalled();
+  });
 });
 
 describe('schema-driven Station access gates', () => {

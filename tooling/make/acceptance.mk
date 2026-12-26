@@ -319,8 +319,7 @@ acceptance-desktop-telemetry-mirror-template:
 acceptance-station-dashboard:
 	python3 tooling/scripts/acceptance-run.py \
 		--gate acceptance-plan-self \
-		--gate station-dashboard-unit \
-		--gate station-dashboard-web-check
+		--gate station-dashboard-unit
 
 acceptance-station-dashboard-domain-validation: acceptance-station-dashboard
 	python3 tooling/scripts/acceptance-run.py --gate station-dashboard-domain-validation

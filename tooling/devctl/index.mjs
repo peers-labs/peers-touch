@@ -6,6 +6,7 @@ import { runChecks } from './checks.mjs';
 import {
   desktopStatus,
   installDesktop,
+  provisionDesktopAccount,
   restartDesktop,
   startDesktop,
   stopDesktop,
@@ -363,6 +364,10 @@ export async function run(argv = process.argv.slice(2), environment = process.en
       result = await restartDesktop(root, environment);
     } else if (subcommand === 'install') {
       result = await installDesktop(root, environment);
+    } else if (subcommand === 'account-provision') {
+      result = provisionDesktopAccount(root, environment);
+      writeResult(`desktop ${subcommand}`, result, json);
+      return result.exitCode === 0 ? 0 : result.exitCode ?? 1;
     } else {
       throw new DevctlError(
         ERROR_CODES.UNSUPPORTED_MODE,

@@ -1,22 +1,40 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Play } from 'lucide-react';
+import { Play, SlidersHorizontal } from 'lucide-react';
 
-import { Alert, Button, Icon } from '@peers-touch/ui';
+import { Alert, Button, Icon, Tag } from '@peers-touch/ui';
 
 import { extensibilityApi, type InstalledRecord, type InstallState, type RuntimeInstall } from '../../extensibility/api';
 import { syncUeaApplets } from '../../extensibility/ueaAppletBridge';
 import { useInstalledPlugins } from '../../extensibility/useInstalledPlugins';
 import { usePageContext } from '../../kernel/usePageContext';
+import { useAppletsStore } from '../../store/applets';
+import { useAppletReturn } from '../../store/appletReturn';
+import { useAgentStore } from '../../store/agent';
+import { useMCPStore } from '../../store/mcp';
+import { useSkillStore } from '../../store/skill';
+import { InstalledExtensionsBrowser, InstalledSearchField } from './InstalledExtensionsBrowser';
+import {
+  EXTENSION_TYPE_ICONS,
+  extensionRowIconKey,
+  isMarketRecord,
+  mergeBuiltinApplets,
+  projectDomainRows,
+  type InstalledExtensionRow,
+} from './installedGroups';
 import { SettingsSection } from './SettingsLayout';
 
 /**
  * Only UI-bearing applet/storefront installs can be launched through the
  * legacy applet runtime. Skill/command/backend packages have no surface.
+ *
+ * Install lands in the `installed` state and is never implicitly enabled, so
+ * an install is not launchable until the user explicitly enables it. Both
+ * `installed` and `disabled` therefore hide Open; only `enabled` launches.
  */
 export function isLaunchableApplet(record: InstalledRecord): boolean {
   return (record.plugin_type === 'applet' || record.plugin_type === 'storefront')
-    && record.state !== 'disabled';
+    && record.state === 'enabled';
 }
 
 /**
@@ -65,12 +83,13 @@ export function InstalledList({
   onRegister,
   onOpenApplet,
   onSetState,
-  onRollback,
+  onToggleDomain,
+  onConfigureDomain,
   onRequestUninstall,
   onConfirmUninstall,
   onCancelUninstall,
 }: {
-  readonly records: InstalledRecord[];
+  readonly records: readonly InstalledExtensionRow[];
   readonly running: ReadonlySet<string>;
   readonly busyId: string | null;
   readonly registeringId: string | null;
@@ -83,7 +102,8 @@ export function InstalledList({
   readonly onRegister: (pluginId: string) => void;
   readonly onOpenApplet?: (pluginId: string) => void;
   readonly onSetState?: (pluginId: string, state: InstallState) => void;
-  readonly onRollback?: (pluginId: string) => void;
+  readonly onToggleDomain?: (record: InstalledExtensionRow, state: InstallState) => void;
+  readonly onConfigureDomain?: (record: InstalledExtensionRow) => void;
   readonly onRequestUninstall?: (pluginId: string) => void;
   readonly onConfirmUninstall?: (pluginId: string) => void;
   readonly onCancelUninstall?: () => void;
@@ -104,25 +124,49 @@ export function InstalledList({
         const sessionKey = runtimeId ? `${record.id}/${runtimeId}` : null;
         const isRunning = sessionKey ? running.has(sessionKey) : false;
         const busy = sessionKey ? busyId === sessionKey : false;
+        const domain = record.domain ?? 'uea';
+        const isDomainRow = domain !== 'uea';
+        const iconKey = extensionRowIconKey(record);
+        const TypeIcon = EXTENSION_TYPE_ICONS[iconKey];
         return (
           <div
             key={record.id}
             data-pt-installed-plugin={record.id}
             data-pt-plugin-state={record.state}
+            data-pt-row-type={iconKey}
             data-pt-has-backend={backend ? 'true' : 'false'}
-            style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 12px' }}
+            style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, rowGap: 10, padding: '10px 12px' }}
           >
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ fontWeight: 600, fontSize: 14 }}>{record.name}</div>
+            <span
+              aria-hidden="true"
+              data-pt-row-type-icon={iconKey}
+              style={{ flex: 'none', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', color: 'var(--pt-muted)' }}
+            >
+              <TypeIcon size={16} strokeWidth={1.8} />
+            </span>
+            <div style={{ flex: '1 1 220px', minWidth: 0 }}>
+              <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, fontWeight: 600, fontSize: 14 }}>
+                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }}>{record.name}</span>
+                {isMarketRecord(record) ? (
+                  <Tag tone="neutral" data-pt-market-badge={record.id}>
+                    {t('settings.extensions.marketBadge')}
+                  </Tag>
+                ) : null}
+                {record.builtin ? (
+                  <Tag tone="neutral" data-pt-builtin-badge={record.id}>
+                    {t('settings.extensions.builtinBadge')}
+                  </Tag>
+                ) : null}
+              </div>
               <div style={{ fontSize: 12, opacity: 0.55 }}>
-                {record.id} · v{record.version} · {record.plugin_type}
+                {record.id} · v{record.version}
                 {record.runtimes?.length ? ` · ${record.runtimes.length} runtimes` : ''}
               </div>
             </div>
             <div
               style={{
                 display: 'inline-flex', alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end',
-                gap: 8, flex: '0 0 auto',
+                gap: 8, flex: '1 1 auto', minWidth: 0, maxWidth: '100%',
               }}
             >
               {onOpenApplet && isLaunchableApplet(record) ? (
@@ -141,6 +185,40 @@ export function InstalledList({
                   onClick={() => onOpenApplet(record.id)}
                 />
               ) : null}
+              {isDomainRow ? (
+                <>
+                  {domain !== 'agent' && onToggleDomain ? (
+                    <Button
+                      actionId={`settings.extensions.domain-toggle.${record.id}`}
+                      data-pt-domain-toggle={record.id}
+                      emphasis="secondary"
+                      density="compact"
+                      leading={<Icon iconId={record.state === 'enabled' ? 'unplug' : 'plug'} size={13} />}
+                      label={record.state === 'enabled'
+                        ? t('settings.extensions.lifecycleDisable')
+                        : t('settings.extensions.lifecycleEnable')}
+                      availability={lifecycleId === record.id
+                        ? { kind: 'disabled', reason: t('settings.extensions.lifecycleDisable') }
+                        : undefined}
+                      onClick={() =>
+                        onToggleDomain(record, record.state === 'enabled' ? 'disabled' : 'enabled')
+                      }
+                    />
+                  ) : null}
+                  {onConfigureDomain ? (
+                    <Button
+                      actionId={`settings.extensions.domain-configure.${record.id}`}
+                      data-pt-domain-configure={record.id}
+                      emphasis="secondary"
+                      density="compact"
+                      leading={<SlidersHorizontal size={13} />}
+                      label={t('settings.extensions.configure')}
+                      onClick={() => onConfigureDomain(record)}
+                    />
+                  ) : null}
+                </>
+              ) : !record.builtin ? (
+                <>
               <Button
                 actionId={`settings.extensions.register-station.${record.id}`}
                 data-pt-register-station={record.id}
@@ -189,21 +267,6 @@ export function InstalledList({
                   }
                 />
               ) : null}
-              {onRollback && record.history.length > 0 ? (
-                <Button
-                  actionId={`settings.extensions.rollback.${record.id}`}
-                  data-pt-rollback={record.id}
-                  emphasis="secondary"
-                  density="compact"
-                  leading={<Icon iconId="history" size={13} />}
-                  label={t('settings.extensions.lifecycleRollback')}
-                  title={t('settings.extensions.lifecycleRollbackTitle', { n: record.history.length })}
-                  availability={lifecycleId === record.id
-                    ? { kind: 'disabled', reason: t('settings.extensions.lifecycleRollback') }
-                    : undefined}
-                  onClick={() => onRollback(record.id)}
-                />
-              ) : null}
               {onRequestUninstall && onConfirmUninstall ? (
                 confirmUninstallId === record.id ? (
                   <span
@@ -250,6 +313,8 @@ export function InstalledList({
                   />
                 )
               ) : null}
+                </>
+              ) : null}
             </div>
           </div>
         );
@@ -259,10 +324,42 @@ export function InstalledList({
 }
 
 /** Container: loads native records and manages runtime session state. */
-export function ExtensionsInstalledPanel() {
+export function ExtensionsInstalledPanel({ onMutated }: { readonly onMutated?: () => void }) {
   const { t } = useTranslation('settings');
   const { navigation } = usePageContext();
   const { records, loading, error, refresh } = useInstalledPlugins();
+  const runtimeApplets = useAppletsStore((state) => state.applets);
+  // Real domain entities (Agent/Skill/MCP) projected into the same inventory.
+  const skills = useSkillStore((state) => state.skills);
+  const loadSkills = useSkillStore((state) => state.loadSkills);
+  const mcpServers = useMCPStore((state) => state.servers);
+  const loadMcpServers = useMCPStore((state) => state.loadServers);
+  const agents = useAgentStore((state) => state.agents);
+  const loadAgents = useAgentStore((state) => state.loadAgents);
+
+  useEffect(() => {
+    void loadSkills();
+    void loadMcpServers();
+    void loadAgents();
+  }, [loadSkills, loadMcpServers, loadAgents]);
+
+  // One inventory: UEA records (authoritative lifecycle) + bundled runtime
+  // applets without records (Note) + real Skill/MCP/Agent domain rows.
+  const rows = useMemo<InstalledExtensionRow[]>(() => {
+    const ueaRows = mergeBuiltinApplets(records, runtimeApplets);
+    const domainRows = projectDomainRows({
+      skills: skills.map((skill) => ({
+        id: skill.id, name: skill.name, version: skill.version, enabled: skill.enabled,
+      })),
+      mcpServers: mcpServers.map((server) => ({
+        id: server.name, name: server.title || server.name, enabled: server.enabled,
+      })),
+      agents: agents.map((agent) => ({
+        id: agent.id, name: agent.name, version: String(agent.version ?? ''),
+      })),
+    });
+    return [...ueaRows, ...domainRows];
+  }, [records, runtimeApplets, skills, mcpServers, agents]);
   const [running, setRunning] = useState<Set<string>>(new Set());
   const [busyId, setBusyId] = useState<string | null>(null);
   const [registeringId, setRegisteringId] = useState<string | null>(null);
@@ -270,8 +367,10 @@ export function ExtensionsInstalledPanel() {
   const [registerError, setRegisterError] = useState<string | null>(null);
   const [openingId, setOpeningId] = useState<string | null>(null);
   const [lifecycleId, setLifecycleId] = useState<string | null>(null);
+  const [domainBusyId, setDomainBusyId] = useState<string | null>(null);
   const [confirmUninstallId, setConfirmUninstallId] = useState<string | null>(null);
   const [lifecycleError, setLifecycleError] = useState<string | null>(null);
+  const [query, setQuery] = useState('');
 
   // Ensure the UEA record is adopted into the legacy applet runtime before
   // routing to it. The bridge is idempotent and resolves the absolute asset
@@ -281,6 +380,7 @@ export function ExtensionsInstalledPanel() {
     setOpeningId(pluginId);
     try {
       await syncUeaApplets();
+      useAppletReturn.getState().record(pluginId, { kind: 'settings-extensions' });
       navigation.navigateTo(`applet:${pluginId}`);
     } finally {
       setOpeningId(null);
@@ -333,6 +433,7 @@ export function ExtensionsInstalledPanel() {
       });
       setRegisteredId(pluginId);
       await refresh();
+      onMutated?.();
     } catch (cause) {
       setRegisterError(registrationFailureText(t, cause));
     } finally {
@@ -347,6 +448,7 @@ export function ExtensionsInstalledPanel() {
       await extensibilityApi.setState(pluginId, state);
       await refresh();
       void syncUeaApplets();
+      onMutated?.();
     } catch {
       setLifecycleError(t('settings.extensions.lifecycleFailed'));
     } finally {
@@ -354,17 +456,34 @@ export function ExtensionsInstalledPanel() {
     }
   };
 
-  const rollback = async (pluginId: string) => {
+  // Enable/disable for entities that live in the Skill/MCP domain stores.
+  const toggleDomain = async (row: InstalledExtensionRow, state: InstallState) => {
+    const enabled = state === 'enabled';
     setLifecycleError(null);
-    setLifecycleId(pluginId);
+    setDomainBusyId(row.id);
     try {
-      await extensibilityApi.rollback(pluginId);
-      await refresh();
-      void syncUeaApplets();
+      if (row.domain === 'skill' && row.domainId) {
+        await useSkillStore.getState().toggleSkill(row.domainId, enabled);
+      } else if (row.domain === 'mcp' && row.domainId) {
+        await useMCPStore.getState().toggleServer(row.domainId, enabled);
+      }
+      onMutated?.();
     } catch {
       setLifecycleError(t('settings.extensions.lifecycleFailed'));
     } finally {
-      setLifecycleId(null);
+      setDomainBusyId(null);
+    }
+  };
+
+  // Deep-link to the owning settings surface / agent profile.
+  const configureDomain = (row: InstalledExtensionRow) => {
+    if (row.domain === 'skill') {
+      navigation.navigateToSettings('skills');
+    } else if (row.domain === 'mcp') {
+      navigation.navigateToSettings('mcp');
+    } else if (row.domain === 'agent') {
+      const agent = agents.find((item) => item.id === row.domainId);
+      if (agent) navigation.navigateToAgentSurface(agent.name, 'profile');
     }
   };
 
@@ -375,8 +494,10 @@ export function ExtensionsInstalledPanel() {
       await extensibilityApi.uninstall(pluginId);
       setConfirmUninstallId(null);
       await refresh();
-      // Drop the legacy applet runtime projection for the removed package.
-      void syncUeaApplets();
+      // Withdraw the legacy applet runtime projection for the removed package
+      // (catalog entry + install marker + live session) before the panel settles.
+      await syncUeaApplets({ force: true });
+      onMutated?.();
     } catch {
       setLifecycleError(t('settings.extensions.lifecycleFailed'));
     } finally {
@@ -389,6 +510,7 @@ export function ExtensionsInstalledPanel() {
       icon={<Play size={18} />}
       title={t('settings.extensions.installedTitle')}
       subtitle={t('settings.extensions.installedSubtitle')}
+      extra={<InstalledSearchField query={query} onQueryChange={setQuery} />}
     >
       {error ? (
         <Alert
@@ -420,21 +542,23 @@ export function ExtensionsInstalledPanel() {
       {loading ? (
         <p style={{ margin: '4px 8px 12px', opacity: 0.65, fontSize: 13 }}>…</p>
       ) : (
-        <InstalledList
-          records={records}
+        <InstalledExtensionsBrowser
+          records={rows}
+          query={query}
           running={running}
           busyId={busyId}
           registeringId={registeringId}
           registeredId={registeredId}
           openingId={openingId}
-          lifecycleId={lifecycleId}
+          lifecycleId={lifecycleId ?? domainBusyId}
           confirmUninstallId={confirmUninstallId}
           onStart={start}
           onStop={stop}
           onRegister={registerToStation}
           onOpenApplet={openApplet}
           onSetState={applyState}
-          onRollback={rollback}
+          onToggleDomain={toggleDomain}
+          onConfigureDomain={configureDomain}
           onRequestUninstall={setConfirmUninstallId}
           onConfirmUninstall={confirmUninstall}
           onCancelUninstall={() => setConfirmUninstallId(null)}

@@ -1,7 +1,7 @@
 import type { PrototypeManifest } from '../../portal/src/registry/types';
 
 // The desktop site host is the same North Star DesignDirections surface used
-// by Frontend Eles → 桌面原型 (single source of truth). The legacy antd/lobe
+// by Frontend Eles → 桌面原型 (single source of truth). The legacy foreign-stack
 // desktop-shell was removed after migrating the market and shared surfaces.
 const manifest = {
   id: 'desktop',

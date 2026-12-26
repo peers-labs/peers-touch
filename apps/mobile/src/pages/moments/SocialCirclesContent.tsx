@@ -13,12 +13,12 @@ const circleKey = (circle: Circle) => circle.id.toString();
 
 interface SocialCirclesContentProps {
   readonly query: string;
-  readonly header: (openCreate: () => void) => ReactNode;
+  readonly renderLayout: (openCreate: () => void, content: ReactNode) => ReactNode;
   readonly onOpenCircle: (route: Extract<MobileDetailRoute, { routeId: 'detail:social-circle' }>) => void;
 }
 
 /** Circles remain runtime-owned while their primary pane is unmounted. */
-export function SocialCirclesContent({ query, header, onOpenCircle }: SocialCirclesContentProps) {
+export function SocialCirclesContent({ query, renderLayout, onOpenCircle }: SocialCirclesContentProps) {
   const { t } = useMobileI18n();
   const circles = useSocialCirclesStore(state => state.circles);
   const members = useSocialCirclesStore(state => state.membersByCircle);
@@ -64,9 +64,7 @@ export function SocialCirclesContent({ query, header, onOpenCircle }: SocialCirc
     }
   };
 
-  return <div className="page-container moments-page" data-acceptance-id="social-circles-page"
-    data-product-surface="moments.circles" data-moments-pane="circles">
-    {header(() => { setCreateError(''); setCreateOpen(true); })}
+  return renderLayout(() => { setCreateError(''); setCreateOpen(true); }, <>
     <div className="circle-page-body">
       <Text tone="secondary">{t('mobile.social.circles.privateHint')}</Text>
       <Spin active={loading && !circles.length}>
@@ -116,7 +114,7 @@ export function SocialCirclesContent({ query, header, onOpenCircle }: SocialCirc
           placeholder={t('mobile.social.circles.description')} onValueChange={setDescription} />
       </div>
     </Dialog>
-  </div>;
+  </>);
 }
 
 export function CirclesDetailHeader({ onBack, onCreate }: { onBack: () => void; onCreate: () => void }) {

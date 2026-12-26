@@ -28,7 +28,6 @@ import {
   observeLeases,
   registeredCanonicalRoots,
   registerWorkspace,
-  resetPolicyForProfile,
   resolveProfileDefinition,
   selectWorkspaceProfile,
   statusAll,
@@ -329,27 +328,36 @@ test('registered canonical roots drive pull-based observation collection', () =>
   }
 });
 
-test('target Profile cannot borrow deployment authority for a stable Profile', () => {
+test('stable Profile deploy/reset authority follows the binding capabilities', () => {
   const scope = fixture();
   try {
     addProfile(scope, {
       name: 'corpStable', stationUrl: 'http://192.0.2.6:18080',
       deployEnvironment: 'station-stable', deployHost: '192.0.2.6',
     });
-    registerWorkspace(registrationOptions(scope));
-    const options = { ...registrationOptions(scope), targetProfile: 'corpStable' };
-    assert.equal(checkWorkspace({ ...options, capabilities: 'station.connect' }).profile.profile, 'corpStable');
+    registerWorkspace(registrationOptions(scope, {
+      profile: 'corpStable', capabilities: 'station.connect',
+    }));
+    const options = {
+      ...registrationOptions(scope, { profile: 'corpStable' }),
+      targetProfile: 'corpStable',
+    };
+    assert.equal(
+      checkWorkspace({ ...options, capabilities: 'station.connect' }).profile.profile,
+      'corpStable',
+    );
     expectCode('WORKSPACE_CAPABILITY_MISSING', () => checkWorkspace({
       ...options, capabilities: 'station.deploy',
     }));
-    expectCode('PROFILE_RESET_PROTECTED', () => checkWorkspace({
-      ...options, capabilities: 'station.reset',
-    }));
     updateWorkspace(registrationOptions(scope, {
-      profile: 'corpStable', capabilities: 'station.connect,station.deploy',
+      profile: 'corpStable',
+      capabilities: 'station.connect,station.deploy,station.reset',
     }));
     assert.equal(checkWorkspace({
       ...options, profile: 'corpStable', capabilities: 'station.deploy',
+    }).profile.profile, 'corpStable');
+    assert.equal(checkWorkspace({
+      ...options, profile: 'corpStable', capabilities: 'station.reset',
     }).profile.profile, 'corpStable');
   } finally {
     scope.close();
@@ -712,10 +720,7 @@ test('unregisters a deleted worktree by exact workspace identity', () => {
   }
 });
 
-test('profile reset policy is derived from the canonical identifier', () => {
-  assert.equal(resetPolicyForProfile('dailyStable'), 'stable-protected');
-  assert.equal(resetPolicyForProfile('stable-canary'), 'agent-resettable');
-
+test('Profile name does not affect reset policy; binding capabilities do', () => {
   const stableScope = fixture();
   try {
     addProfile(stableScope, {
@@ -724,18 +729,10 @@ test('profile reset policy is derived from the canonical identifier', () => {
       deployEnvironment: 'station-stable',
       deployHost: '192.0.2.7',
     });
-    expectCode('PROFILE_RESET_PROTECTED', () =>
-      registerWorkspace(
-        registrationOptions(stableScope, {
-          profile: 'dailyStable',
-          capabilities: 'station.connect,station.deploy,station.reset',
-        }),
-      ),
-    );
     const registered = registerWorkspace(
       registrationOptions(stableScope, {
         profile: 'dailyStable',
-        capabilities: 'station.connect,station.deploy',
+        capabilities: 'station.connect,station.deploy,station.reset',
       }),
     );
     assert.equal(registered.profile, 'dailyStable');
@@ -744,7 +741,10 @@ test('profile reset policy is derived from the canonical identifier', () => {
       workspaceRoot: stableScope.workspaceA,
       envRepo: stableScope.envRepo,
     });
-    assert.equal(checked.profile.resetPolicy, 'stable-protected');
+    assert.equal(checked.profile.resetPolicy, 'agent-resettable');
+    assert.deepEqual(checked.binding.allowedCapabilities, [
+      'station.connect', 'station.deploy', 'station.reset',
+    ]);
 
     const selected = selectWorkspaceProfile({
       home: stableScope.home,
@@ -753,7 +753,9 @@ test('profile reset policy is derived from the canonical identifier', () => {
       profile: 'dailyStable',
       owner: 'machine-dev-test@example.invalid',
     });
-    assert.deepEqual(selected.allowedCapabilities, ['station.connect']);
+    assert.deepEqual(selected.allowedCapabilities, [
+      'station.connect', 'station.deploy',
+    ]);
   } finally {
     stableScope.close();
   }
@@ -941,7 +943,7 @@ test('local source reset holds the real lease and fences the bound origin and wo
   }
 });
 
-test('local source stable Profile rejects reset before topology admission', () => {
+test('local stable Profile admits reset on an exact loopback origin', () => {
   const scope = fixture();
   try {
     addLocalProfile(scope, {
@@ -951,11 +953,15 @@ test('local source stable Profile rejects reset before topology admission', () =
         stationUrl: 'http://127.0.0.1:18580', deployEnvironment: '',
       }),
     });
-    expectCode('PROFILE_RESET_PROTECTED', () => registerWorkspace(
+    const registered = registerWorkspace(
       registrationOptions(scope, {
         profile: 'localStable', capabilities: 'station.connect,station.reset',
       }),
-    ));
+    );
+    assert.equal(registered.profile, 'localStable');
+    assert.deepEqual(registered.allowedCapabilities, [
+      'station.connect', 'station.reset',
+    ]);
   } finally {
     scope.close();
   }
@@ -1075,6 +1081,47 @@ test('fails closed for dirty and untracked selected profile definitions', () => 
   }
 });
 
+test('allows recovery-phrase-only profile writeback but rejects mixed dirt', () => {
+  const phrase = Array(23).fill('abandon').concat('art').join(' ');
+
+  const allowedScope = fixture();
+  try {
+    const profileFile = path.join(
+      allowedScope.envRepo,
+      'peers-touch',
+      'four',
+      'profile.env.example',
+    );
+    writeFileSync(
+      profileFile,
+      `${readFileSync(profileFile, 'utf8')}PT_TEST_RECOVERY_PHRASE_ALICE="${phrase}"\n`,
+    );
+    // Runtime phrase writeback must not break the tracked-clean machine guard.
+    registerWorkspace(registrationOptions(allowedScope));
+  } finally {
+    allowedScope.close();
+  }
+
+  const mixedScope = fixture();
+  try {
+    const profileFile = path.join(
+      mixedScope.envRepo,
+      'peers-touch',
+      'four',
+      'profile.env.example',
+    );
+    writeFileSync(
+      profileFile,
+      `${readFileSync(profileFile, 'utf8')}PT_TEST_RECOVERY_PHRASE_ALICE="${phrase}"\nPT_STATION_URL=http://192.0.2.9:18080\n`,
+    );
+    expectCode('PROFILE_UNAVAILABLE', () =>
+      registerWorkspace(registrationOptions(mixedScope)),
+    );
+  } finally {
+    mixedScope.close();
+  }
+});
+
 test('rejects local, compose, loopback, and mismatched deploy targets for Station mutation', () => {
   for (const candidate of [
     {
@@ -1146,7 +1193,7 @@ test('malformed authoritative registry fails closed without replacement', () => 
   }
 });
 
-test('FLOW-A12 capability, stable policy, and target mismatch reject before command side effects', () => {
+test('FLOW-A12 capability and target mismatch reject before command side effects', () => {
   const scope = fixture();
   try {
     registerWorkspace(

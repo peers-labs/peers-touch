@@ -1,4 +1,5 @@
-import { Button, CodeBlock, CodeDiff, Icon, TerminalSurface, summarizeCodeDiff } from '@peers-touch/ui';
+import { Button, CodeBlock, CodeDiff, Icon, ReelViewport, summarizeCodeDiff } from '@peers-touch/ui';
+import { TerminalSurface } from '../transcript/terminal';
 import type { CompositeTranslate } from '../i18n';
 import type { MobileAgentProcessRecord } from './mobile-agent.types';
 import { mobileAgentProcessDuration, mobileAgentProcessStatus, mobileAgentProcessSummary } from './mobile-agent-process';
@@ -12,17 +13,19 @@ const boundedContent = { maxHeight: 260, overflow: 'auto' as const };
 interface MobileAgentProcessProps {
   records: readonly MobileAgentProcessRecord[];
   sample?: boolean;
+  /**
+   * Live streaming turn: the record list becomes a bounded auto-following reel
+   * (stick to latest while pinned). Settled/export/detail hosts leave this off
+   * so the list stays in normal document flow.
+   */
+  live?: boolean;
   t: CompositeTranslate;
   onSelect: (entry: MobileAgentProcessRecord, trigger: HTMLElement) => void;
 }
 
 /** Public narrative and operation entrances only; details belong to the existing layer host. */
-export function MobileAgentProcess({ records, sample, t, onSelect }: MobileAgentProcessProps) {
-  return <div className="ptc-mobile-agent-process" data-mobile-agent-process>
-    <div className="ptc-mobile-agent-process-summary">
-      <span>{mobileAgentProcessSummary(records)}</span>{sample && <small>{t('mobile.agent.ui.process.sampleBadge')}</small>}
-    </div>
-    {records.length ? <ol className="ptc-mobile-agent-process-list">
+export function MobileAgentProcess({ records, sample, live = false, t, onSelect }: MobileAgentProcessProps) {
+  const list = records.length ? <ol className="ptc-mobile-agent-process-list">
       {records.map(entry => <li key={entry.id} className="ptc-mobile-agent-process-entry"
         data-mobile-agent-message={entry.messageId || undefined}
         data-process-id={entry.id} data-process-kind={entry.kind} data-process-status={entry.status}>
@@ -40,7 +43,16 @@ export function MobileAgentProcess({ records, sample, t, onSelect }: MobileAgent
           <Icon iconId="chevron-right" size={14} />
         </Button>}
       </li>)}
-    </ol> : <p>{t('mobile.agent.ui.process.empty')}</p>}
+    </ol> : <p>{t('mobile.agent.ui.process.empty')}</p>;
+  return <div className="ptc-mobile-agent-process" data-mobile-agent-process>
+    <div className="ptc-mobile-agent-process-summary">
+      <span>{mobileAgentProcessSummary(records)}</span>{sample && <small>{t('mobile.agent.ui.process.sampleBadge')}</small>}
+    </div>
+    {live && records.length ? (
+      <ReelViewport live maxHeight="min(46vh, 340px)" className="ptc-mobile-agent-process-reel">
+        {list}
+      </ReelViewport>
+    ) : list}
   </div>;
 }
 

@@ -23,6 +23,7 @@ const GLYPH_MAP: Record<string, GlyphId> = {
   Plus: 'plus',
   PlusCircle: 'user-plus',
   Compass: 'compass',
+  PackageOpen: 'package-open',
 };
 
 interface CommandMenuProps {

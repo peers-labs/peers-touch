@@ -15,9 +15,9 @@ SDK, capability gateway, lifecycle, and packaging contracts remain under
 
 ## 2. Current Modules
 
-| Applet domain | Entry | Status |
-|---|---|---|
-| Atelier | [atelier/](./atelier/README.md) | draft |
+No applet business domain currently has an accepted architecture document
+set. The Note applet and Applet Catalog are tracked as code-backed gaps in
+the next section.
 
 ## 3. Code-Backed Architecture Gaps
 

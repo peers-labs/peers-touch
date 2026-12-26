@@ -78,7 +78,8 @@ describe('result ownership', () => {
   });
   it('refresh updates only exact legacy seed, preserving user edits, feedback, draft and queue', () => {
     const state = createWorkspace();
-    const topic = state.topics.find(item => item.id !== 'topic-dogfood')!;
+    // The legacy m-short-2 weekly-report specimen is owned by topic-writing.
+    const topic = state.topics.find(item => item.id === 'topic-writing')!;
     const key = sessionKey(topic.agentId, topic.id), session = state.sessions[key];
     const legacy: ConversationMessage = { id: 'm-short-2', turnId: 'turn-s1', role: 'assistant',
       status: 'completed', timestamp: '昨天', model: 'Seed2.1-Pro',

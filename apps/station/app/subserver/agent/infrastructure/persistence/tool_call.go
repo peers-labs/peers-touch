@@ -99,6 +99,7 @@ type ToolCall struct {
 	DecisionRevision            uint64     `gorm:"not null;default:0"`
 	DecisionPayloadHash         string     `gorm:"not null;type:varchar(64);default:''"`
 	Approved                    bool       `gorm:"not null;default:false"`
+	DenialReason                string     `gorm:"not null;type:text;default:''"` // optional non-clarification denial reason; never a tool result
 	CapabilitySessionID         string     `gorm:"not null;type:varchar(64);default:'';index"`
 	TargetDeviceID              string     `gorm:"not null;type:varchar(255);default:''"`
 	ExecutionClaimID            string     `gorm:"not null;type:varchar(64);default:''"`
@@ -254,12 +255,16 @@ func (ClientCapabilityResourceGrant) TableName() string {
 }
 
 type ToolBatch struct {
-	ID                            string     `gorm:"primaryKey;type:varchar(64)"`
-	ActorID                       string     `gorm:"not null;type:varchar(255);index"`
-	TurnID                        string     `gorm:"not null;type:varchar(36);uniqueIndex:idx_tool_batch_consumer_action_iteration,priority:1"`
-	AttemptID                     string     `gorm:"not null;type:varchar(36);uniqueIndex:idx_tool_batch_consumer_action_iteration,priority:2"`
-	ConversationID                string     `gorm:"not null;type:varchar(36);index"`
-	AgentID                       string     `gorm:"not null;type:varchar(36);index"`
+	ID             string `gorm:"primaryKey;type:varchar(64)"`
+	ActorID        string `gorm:"not null;type:varchar(255);index"`
+	TurnID         string `gorm:"not null;type:varchar(36);uniqueIndex:idx_tool_batch_consumer_action_iteration,priority:1"`
+	AttemptID      string `gorm:"not null;type:varchar(36);uniqueIndex:idx_tool_batch_consumer_action_iteration,priority:2"`
+	ConversationID string `gorm:"not null;type:varchar(36);index"`
+	AgentID        string `gorm:"not null;type:varchar(36);index"`
+	// WorkspaceRoot is the host-known canonical root captured at proposal
+	// time (TurnConfig.WorkspaceRoot / execution placement). It is the only
+	// root anchor allowed for durable grants; model arguments never set it.
+	WorkspaceRoot                 string     `gorm:"column:workspace_root;not null;type:text;default:''"`
 	Provider                      string     `gorm:"not null;type:varchar(100)"`
 	Model                         string     `gorm:"not null;type:varchar(200)"`
 	Effort                        string     `gorm:"not null;type:varchar(20);default:''"`

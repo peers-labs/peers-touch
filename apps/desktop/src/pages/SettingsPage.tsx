@@ -4,10 +4,10 @@ import {
   Alert,
   Button,
   DataTable,
-  Empty,
   Flex,
   Select,
   Segmented,
+  LoadingLine,
   Spin,
   Tag,
   Text,
@@ -15,24 +15,21 @@ import {
   type TableColumn,
   type Tone,
 } from '@peers-touch/ui';
+import { ModuleGantry } from '@peers-touch/ui-composite';
 import {
   Settings, Bot, Wrench, HelpCircle,
   MessageSquare, Puzzle, Sparkles,
   Hash, Type, Activity as ActivityIcon, Trophy, Layers,
-  Terminal, Users, BookOpen, Brain,
-  Search, Key, Cpu, Globe, Zap, FileText,
-  Code, PenTool, Clock, Shield, ShieldCheck, File,
-  Edit, Package, Plus, Send, RefreshCw,
-  GitBranch, HardDrive, Image, Trash2, Server, AlertTriangle, RotateCcw,
+  Cpu, Globe, ShieldCheck,
+  Send, HardDrive, AlertTriangle, RotateCcw,
   ChevronDown, ChevronRight, Info, Blocks, Bell,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { getVersion } from '@tauri-apps/api/app';
 import { useProviderStore } from '../store/provider';
-import { api, type Agent, type AppletInfo, type HelpCategoryGroup, type StatisticsData, type ToolInfo } from '../services/desktop_api';
+import { api, type Agent, type HelpCategoryGroup, type StatisticsData, type ToolInfo } from '../services/desktop_api';
 import { useSessionStore } from '../store/session';
 import { SEARCH_FUNCTIONS } from '../components/search/functions';
-import { hasSettingsPanel, getAppletFrontend } from '../applets/registry';
 import { getModulesWithSettings } from '../modules/registry';
 import { LanguageSwitcher } from '../components/common/LanguageSwitcher';
 import { log } from '../utils/logger';
@@ -43,6 +40,9 @@ import { RecoverySettings } from '../components/settings/RecoverySettings';
 import { NetworkSettings } from '../components/settings/NetworkSettings';
 import { PinSecurityDialog, type PinSecurityMode } from '../components/settings/PinSecurityDialog';
 import { ExtensionsSettingsTab } from '../components/settings/ExtensionsSettingsTab';
+import { ExtensionPointDiagnostics } from '../components/settings/ExtensionPointDiagnostics';
+import { SETTINGS_ICON_MAP } from '../components/settings/settingsIconMap';
+import { useSettingsWindowMinimum } from '../components/settings/useSettingsWindowMinimum';
 import { NotificationsSettings } from '../components/settings/NotificationsSettings';
 import { ComputerUseSettingsSection } from '../components/settings/ComputerUseSettingsSection';
 import { usePrefetch } from '../kernel/usePrefetch';
@@ -157,19 +157,20 @@ function useSettingsSections(): SectionDef[] {
         render: () => <ChatStorageSettings />,
       },
       {
-        key: 'applets',
-        label: t('settings.tab.applets'),
-        icon: Puzzle,
-        order: 60,
-        render: () => <AppletsSettingsTab />,
-      },
-      {
         key: 'extensions',
         label: t('settings.tab.extensions'),
         icon: Blocks,
         order: 65,
         policy: { cache: 'selected-only' },
         render: () => <ExtensionsSettingsTab />,
+      },
+      {
+        key: 'extension-diagnostics',
+        label: t('settings.tab.extensionDiagnostics'),
+        icon: Puzzle,
+        order: 66,
+        policy: { cache: 'selected-only' },
+        render: () => <ExtensionPointDiagnostics />,
       },
       {
         key: 'general',
@@ -225,7 +226,7 @@ const SETTINGS_GROUP_ORDER: TabGroupDef[] = [
     key: 'advanced',
     labelKey: 'settings.group.advanced',
     icon: Wrench,
-    sectionKeys: ['network', 'storage', 'oss', 'logs', 'tools', 'command-menu', 'applets', 'extensions', 'help'],
+    sectionKeys: ['network', 'storage', 'oss', 'logs', 'tools', 'command-menu', 'extensions', 'extension-diagnostics', 'help'],
   },
 ];
 
@@ -238,7 +239,7 @@ function useTabGroups(): TabGroupDef[] {
     // Only keep section keys that actually exist in the registry or local definitions
     const knownKeys = new Set([
       ...allSections,
-      'security', 'notifications', 'network', 'storage', 'applets', 'extensions', 'general', 'tools', 'help',
+      'security', 'notifications', 'network', 'storage', 'extensions', 'extension-diagnostics', 'general', 'tools', 'help',
     ]);
     return SETTINGS_GROUP_ORDER.map((g) => ({
       key: g.key,
@@ -260,6 +261,9 @@ export function SettingsPage({ activeTab, highlightId, onNavConsumed }: Settings
 
   const [activeGroup, setActiveGroup] = useState('general');
   const [activeSection, setActiveSection] = useState('account');
+
+  const settingsRootRef = useRef<HTMLDivElement>(null);
+  useSettingsWindowMinimum(settingsRootRef);
 
   const groupSections = useMemo(() => {
     const groupDef = groups.find((g) => g.key === activeGroup);
@@ -337,19 +341,20 @@ export function SettingsPage({ activeTab, highlightId, onNavConsumed }: Settings
   }, [activeSection]);
 
   return (
-    <div className="sc-settings">
+    <div className="sc-settings" ref={settingsRootRef}>
       {/* L1 group switcher: one compact peers-ui Segmented island, the same
           grammar as chat 消息/联系人 and moments 动态/圈友 (prototype
           sk-settings-groups parity). Carries both the north-star
           data-settings-group hooks and the legacy anchor inventory attrs. */}
-      <WindowDragRegion><div className="sc-settings__subbar">
-        <Segmented<string>
-          className="sc-settings__groups"
-          density="compact"
-          aria-label={t('settings.groupsAria')}
+      <WindowDragRegion>
+        <ModuleGantry<string>
+          preset="bar"
+          className="sc-settings__subbar"
+          tabsClassName="sc-settings__groups"
+          tabsAriaLabel={t('settings.groupsAria')}
           value={activeGroup}
-          onValueChange={(value) => handleGroupChange(value ?? 'general')}
-          options={groups.map((group) => {
+          onChange={(value) => handleGroupChange(value ?? 'general')}
+          tabs={groups.map((group) => {
             const GroupIcon = group.icon;
             return {
               value: group.key,
@@ -364,7 +369,7 @@ export function SettingsPage({ activeTab, highlightId, onNavConsumed }: Settings
             };
           })}
         />
-      </div></WindowDragRegion>
+      </WindowDragRegion>
 
       {/* L2 section sidebar + content. The sidebar stays mounted for every
           group so section anchors remain stable for external navigation. */}
@@ -408,117 +413,6 @@ export function SettingsPage({ activeTab, highlightId, onNavConsumed }: Settings
         </SettingsScrollPresentation>
       </div>
     </div>
-  );
-}
-
-function appletStatusTone(status: string): Tone {
-  if (status === 'active') return 'success';
-  if (status === 'error') return 'danger';
-  return 'neutral';
-}
-
-function AppletsSettingsTab() {
-  const [applets, setApplets] = useState<AppletInfo[]>([]);
-  const [selected, setSelected] = useState<string | null>(null);
-  const { t } = useTranslation('settings');
-
-  useEffect(() => {
-    api.listApplets().then(setApplets).catch((e) => log.error('settings', 'Failed to list applets', e));
-  }, []);
-
-  const SettingsPanel = selected ? getAppletFrontend(selected)?.settingsPanel : undefined;
-
-  if (SettingsPanel) {
-    return (
-      <Flex className="sc-applets-detail" style={{ overflow: 'hidden', padding: '0 24px' }}>
-        <Flex
-          direction="row"
-          align="center"
-          gap={8}
-          className="sc-applets-detail__bar"
-        >
-          <Button
-            actionId="applets-back"
-            emphasis="quiet"
-            density="compact"
-            label={t('settings.applets.backToApplets')}
-            onActivate={() => setSelected(null)}
-          />
-        </Flex>
-        <div style={{ flex: 1, overflow: 'auto' }}>
-          <SettingsPanel />
-        </div>
-      </Flex>
-    );
-  }
-
-  return (
-    <SettingsContainer>
-      <Text tone="secondary" style={{ fontSize: 13 }}>
-        {t('settings.applets.description')}
-      </Text>
-
-      <Flex gap={10}>
-        {applets.map((applet) => {
-          const hasSettings = hasSettingsPanel(applet.manifest.id);
-          const IconComp = ICON_MAP[applet.manifest.icon];
-          const cardContent = (
-            <>
-              <div className="sc-applet-card__icon">
-                {IconComp ? <IconComp size={20} /> : <Puzzle size={20} />}
-              </div>
-              <Flex gap={2} flex={1}>
-                <Flex direction="row" align="center" gap={8}>
-                  <Text strong style={{ fontSize: 14 }}>{applet.manifest.name}</Text>
-                  <Tag tone={appletStatusTone(applet.status)} className="sc-applet-card__tag">
-                    {t(`settings.applets.status.${applet.status}`, { defaultValue: applet.status })}
-                  </Tag>
-                  <Tag className="sc-applet-card__tag">v{applet.manifest.version}</Tag>
-                </Flex>
-                <Text tone="secondary" style={{ fontSize: 12 }}>
-                  {applet.manifest.description}
-                </Text>
-              </Flex>
-              {hasSettings ? (
-                <ChevronRight size={16} className="sc-applet-card__chevron" />
-              ) : (
-                <Text tone="secondary" style={{ fontSize: 11, flexShrink: 0 }}>{t('settings.applets.noSettings')}</Text>
-              )}
-            </>
-          );
-          return hasSettings ? (
-            <Button
-              key={applet.manifest.id}
-              actionId={`applets-open-${applet.manifest.id}`}
-              emphasis="quiet"
-              fullWidth
-              className="sc-applet-card"
-              data-has-settings="true"
-              onActivate={() => setSelected(applet.manifest.id)}
-            >
-              {cardContent}
-            </Button>
-          ) : (
-            <Flex
-              key={applet.manifest.id}
-              direction="row"
-              align="center"
-              gap={14}
-              className="sc-applet-card"
-            >
-              {cardContent}
-            </Flex>
-          );
-        })}
-      </Flex>
-
-      {applets.length === 0 && (
-        <Empty
-          icon={<Puzzle size={32} />}
-          description={t('settings.applets.noApplets')}
-        />
-      )}
-    </SettingsContainer>
   );
 }
 
@@ -734,9 +628,7 @@ export function StatisticsTab() {
 
   if (!data) {
     return (
-      <Flex align="center" justify="center" style={{ padding: 80 }}>
-        <Spin active />
-      </Flex>
+<LoadingLine />
     );
   }
 
@@ -1130,14 +1022,7 @@ function ToolsTab() {
   );
 }
 
-const ICON_MAP: Record<string, LucideIcon> = {
-  MessageSquare, Terminal, Wrench, Users, BookOpen, Brain,
-  Search, Puzzle, Key, Cpu, Globe, Zap, FileText,
-  Code, PenTool, Clock, Shield, ShieldCheck, File,
-  Edit, Package, Plus, Send, RefreshCw, Sparkles,
-  GitBranch, Image, Trash2, Server, Settings, HelpCircle,
-  FileEdit: FileText,
-};
+const ICON_MAP = SETTINGS_ICON_MAP;
 
 function getIcon(name?: string, size = 16) {
   if (!name) return null;

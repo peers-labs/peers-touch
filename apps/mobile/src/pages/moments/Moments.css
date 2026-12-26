@@ -23,7 +23,6 @@
   --moments-gray-700: var(--pt-text, #171a1c);
   --moments-gray-800: var(--pt-text, #171a1c);
   --moments-gray-900: var(--pt-text, #171a1c);
-  --moments-action-size: 36px;
 }
 
 .page-container.moments-page {
@@ -113,36 +112,6 @@
   font-size: 11.5px;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.moments-more {
-  width: var(--moments-action-size);
-  height: var(--moments-action-size);
-  min-width: var(--moments-action-size);
-  min-height: var(--moments-action-size);
-  flex: 0 0 var(--moments-action-size);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0;
-  border: 0;
-  border-radius: var(--pt-radius-md, 11px);
-  background: transparent;
-  color: var(--pt-secondary, #5d6368);
-  -webkit-tap-highlight-color: transparent;
-  transition: background var(--pt-motion-fast, 120ms) ease,
-    color var(--pt-motion-fast, 120ms) ease,
-    transform var(--pt-motion-fast, 120ms) ease;
-}
-
-.moments-more:hover {
-  background: var(--pt-subtle, #f6f7f6);
-  color: var(--pt-text, #171a1c);
-}
-
-.moments-more:active {
-  background: var(--pt-subtle, #f6f7f6);
-  transform: scale(0.92);
 }
 
 .moments-article-body {
@@ -757,22 +726,6 @@
   font-size: 12px;
 }
 
-/* Compact feed tool cluster — quiet tiles/pills aligned with the prototype
-   sort pill and flat back-to-top tile. Higher specificity than the shared
-   north-star layout rule so the moments module owns its geometry. */
-.mobile-moments-page .mobile-moments-header {
-  background: var(--moments-canvas);
-}
-
-/* The root .mobile-moments-page already reserves the top safe-area inset;
-   .page-container also declares padding-top: var(--safe-area-top) at equal
-   specificity later in styles.css, which double-insets the scroll surface and
-   leaves a large blank band between the header and the tools row. Reset it with
-   a higher-specificity moments-owned rule. */
-.mobile-moments-page .mobile-moments-scroll {
-  padding-top: 0;
-}
-
 .mobile-moments-page .mobile-moments-feed-tools {
   align-items: center;
   justify-content: flex-end;
@@ -952,9 +905,7 @@
   z-index: 1250;
 }
 
-.moments-sort-sheet,
-.moments-actions-sheet,
-.moments-confirm-sheet {
+.moments-sort-sheet {
   min-height: auto;
 }
 
@@ -990,92 +941,6 @@
 .moments-choice-row strong {
   color: var(--moments-gray-800);
   font-size: 14px;
-}
-
-.moments-actions-sheet {
-  padding: 0 8px max(8px, var(--safe-area-bottom));
-  background: transparent;
-  box-shadow: none;
-}
-
-.moments-actions-group {
-  overflow: hidden;
-  border-radius: 12px;
-  background: var(--moments-surface, #fff);
-}
-
-.moments-actions-group button,
-.moments-actions-cancel {
-  display: flex;
-  width: 100%;
-  min-height: 50px;
-  align-items: center;
-  gap: 14px;
-  padding: 13px 16px;
-  border: 0;
-  background: var(--moments-surface, #fff);
-  color: var(--moments-gray-700);
-  font: inherit;
-  font-size: 15px;
-  font-weight: 500;
-  text-align: left;
-}
-
-.moments-actions-group button.danger {
-  color: #cf1322;
-}
-
-.moments-actions-cancel {
-  justify-content: center;
-  margin-top: 8px;
-  border-radius: 12px;
-  color: var(--moments-gray-600);
-  font-weight: 600;
-}
-
-.moments-confirm-copy {
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-  padding: 18px 18px 12px;
-}
-
-.moments-confirm-copy > svg {
-  flex: 0 0 auto;
-  color: #cf1322;
-}
-
-.moments-confirm-copy strong {
-  font-size: 15px;
-}
-
-.moments-confirm-copy p {
-  margin: 5px 0 0;
-  color: var(--moments-gray-500);
-  font-size: 12px;
-  line-height: 1.45;
-}
-
-.moments-confirm-actions {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
-  padding: 8px 16px 10px;
-}
-
-.moments-confirm-actions button {
-  min-height: 42px;
-  border: 0;
-  border-radius: 8px;
-  background: var(--moments-gray-100);
-  color: var(--moments-gray-700);
-  font: inherit;
-  font-weight: 600;
-}
-
-.moments-confirm-actions button.danger {
-  background: #cf1322;
-  color: #fff;
 }
 
 .moments-media-overlay {

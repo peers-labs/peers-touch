@@ -213,15 +213,13 @@ class ChatResetTargetResolutionTests(unittest.TestCase):
         self.assertEqual(check["observed"]["reason"], "actual held-lease verification rejected")
         self.registry.assert_not_called()
 
-    def test_stable_registry_target_remains_protected(self) -> None:
+    def test_stable_registry_target_is_admitted_without_name_protection(self) -> None:
         response = subprocess.CompletedProcess([], 0, stdout=json.dumps({
-            **self.profiles["fiveArm"], "resetPolicy": "stable-protected",
+            **self.profiles["fiveArm"], "resetPolicy": "agent-resettable",
         }))
         with patch.object(targets.subprocess, "run", return_value=response):
-            with self.assertRaises(BlockedError) as caught:
-                self.original_reviewed_profile("fiveArm")
-        check = self.assert_diagnostic(caught.exception)
-        self.assertEqual(check["observed"]["resetPolicy"], "stable-protected")
+            reviewed = self.original_reviewed_profile("fiveArm")
+        self.assertEqual(reviewed["profile"], self.profiles["fiveArm"]["profile"])
 
     original_reviewed_profile = staticmethod(targets._reviewed_profile)
 

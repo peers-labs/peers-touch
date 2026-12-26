@@ -33,7 +33,7 @@
 <a id="ui.spec.momentcard"></a>
 ## MomentCard / MomentAuthor / MomentTrustMeta / MomentReactionBar
 
-已确认 glass 动态的唯一展示实现：`packages/ui/web/src/moment-card.tsx` 与 `moments.css`。
+已确认 glass 动态的唯一展示实现：`packages/ui/composite/src/moments/moment-card.tsx` 与 `moments.css`。
 作者、菜单、信任行、私密状态、正文、附件、互动、内联评论和 Dialog 各有单一槽位。
 16×18px 卡片内缩、48px 作者身份、320 字展开；作者姓名与长正文可换行。
 反应汇总独占换行区，反应与评论动作保持同一右贴行，并在评论之前呈现。
@@ -88,7 +88,7 @@ Dialog、Select、图片移除与重试均使用原 UI Owner 的焦点和具名�
 <a id="ui.spec.feedsortfloat"></a>
 ## FeedSortFloat
 
-`packages/ui/web/src/feed-sort-float.tsx` 接收排序值、变更命令、滚动宿主和本地化文案。
+`packages/ui/composite/src/moments/feed-sort-float.tsx` 接收排序值、变更命令、滚动宿主和本地化文案。
 Runtime 默认时间序，热门仅由读者主动选择；评论不按互动排序。
 浮层 4px 内缩、28px intrinsic stage；下滑时收为 36px 回顶方钮。
 stage 的宽度独立于动画胶囊，右缘全程锚定；incoming 首帧可见、outgoing 淡出后隐藏。
@@ -99,7 +99,7 @@ stage 的宽度独立于动画胶囊，右缘全程锚定；incoming 首帧可�
 ## IdentityCard / IdentityTrigger
 
 已确认 glass 原型的共享名片展示。公共 API 及源码在
-`packages/ui/web/src/identity-card.tsx`；基础元素有真实样本，
+`packages/ui/composite/src/identity/identity-card.tsx`；基础元素有真实样本，
 原型动态与聊天消费同一组件。264px 名片、44px 身份和至多三个 72px 最近动态格。
 姓名/站点长文案可换行；未知身份不伪造档案、粉丝或关注状态。
 所有文案通过 `copy` 输入；原 Resource Owner 可以注入 native cached avatar。

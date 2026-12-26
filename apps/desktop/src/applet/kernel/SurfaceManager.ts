@@ -131,6 +131,15 @@ export class SurfaceManager {
     this.records.get(target.instanceId)?.host?.surfaceResume();
   }
 
+  /**
+   * Deliver a Host → Applet event (e.g. a `ui.setHeader` action activation) to
+   * the live host element. No-op when the surface or its host is not mounted;
+   * the applet's event subscription long-poll receives the queued event.
+   */
+  sendHostEvent(target: SurfaceTarget, topic: string, payload?: unknown): void {
+    this.records.get(target.instanceId)?.host?.sendEvent(topic, payload);
+  }
+
   private show(target: SurfaceTarget): void {
     const record = this.ensureRecord(target);
     record.visible = true;

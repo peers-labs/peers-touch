@@ -65,7 +65,7 @@
   ],
   "failureBehavior": [
     "外部 runtime adapter 仅在独立证据门通过后接入，不阻塞 Peers runner 主链；不打包外部 core 作为第二业务 Owner",
-    "不恢复 Project CRUD、Atelier 或第二 Agent/Task 一级入口；不删有真实消费者的调度/协作/连接器能力",
+    "不恢复 Project CRUD、旧编排工作台或第二 Agent/Task 一级入口；不删有真实消费者的调度/协作/连接器能力",
     "不用 installed/enabled/disabledPluginIds 代替 capability readiness；不把宿主自有 Memory 作为第二真源",
     "正式 Acceptance Gate、push、PR、生产部署与数据重置不在本切片授权；Journey 未跑保持 UNPROVEN",
     "所有用户可见文案进 packages/locales；禁止 debug 打印、mock 与伪造成功"

@@ -35,8 +35,9 @@ use crate::contracts::{
     AgentConversationUpdateInput, AgentEditAndResendInput,
     AgentExecuteTurnInput, AgentGroupCreateInput, AgentGroupDeleteInput, AgentGroupUpdateInput,
     AgentMessageTranslateInput, AgentRegenerateTurnInput, AgentRetryTurnInput,
-    AgentSelectActiveBranchInput, AgentTaskCreateInput, AgentTaskDeleteInput, AgentTaskListInput,
+    AgentSelectActiveBranchInput, AgentTaskArchiveInput, AgentTaskCreateInput, AgentTaskDeleteInput, AgentTaskListInput,
     AgentTaskStatusInput, AgentTaskSubtaskAddInput, AgentTaskSubtaskCompleteInput,
+    RailOrderSetInput, UnifiedWorkListInput,
     AgentThreadCreateInput, AgentThreadListInput, AgentThreadMessagesInput,
     AgentTombstoneMessageInput, AgentToolDecisionIntentInput, AgentTurnArtifactInput,
     AgentTurnArtifactListInput, AgentTurnArtifactLocalInput, AgentTurnAttributionsInput, AgentNativeArtifactCaptureInput,
@@ -67,6 +68,9 @@ const AGENT_TURN_STREAM_EVENT: &str = "agent:turn-stream-event";
 const AGENT_REPLAY_BACKOFF_MS: [u64; 5] = [500, 1_000, 2_000, 4_000, 8_000];
 const AGENT_STREAM_ADMISSION_TIMEOUT: Duration = Duration::from_secs(30);
 const TOOL_DECISION_PATH: &str = "/sub-agent/agent/tool/decision";
+// Mirrors Station's maxToolDenialReasonBytes for the recovery+answer denial
+// reason; the canonical hash already covers answer before recovery fields.
+const TOOL_DENIAL_REASON_MAX_BYTES: usize = 4_000;
 
 // #region debug-point B-D:native-replay-transport
 fn report_native_replay_debug(
@@ -293,9 +297,15 @@ pub fn submit_tool_decision(
     }
 
     if let Some(recovery) = &input.recovery {
-        if input.approved || !input.answer.is_empty() ||
+        // Recovery is denial-only. A non-empty `answer` is allowed as the
+        // optional rejection reason for a non-clarification tool; Station
+        // persists it and injects it into the model-facing denial note.
+        if input.approved ||
             recovery.conversation_id.trim().is_empty() || recovery.turn_id.trim().is_empty() ||
             recovery.source_attempt_id.trim().is_empty() || recovery.expected_conversation_version == 0 {
+            return AppResult::fail(ErrorCode::InvalidArgument, "agent.toolDecisionInvalid", None);
+        }
+        if input.answer.len() > TOOL_DENIAL_REASON_MAX_BYTES {
             return AppResult::fail(ErrorCode::InvalidArgument, "agent.toolDecisionInvalid", None);
         }
     }
@@ -309,6 +319,7 @@ pub fn submit_tool_decision(
         idempotency_key: input.idempotency_key,
         payload_hash,
         answer: input.answer,
+        grant_scope: input.grant_scope,
         recovery: input.recovery.map(|recovery| agent::ToolApprovalRecoveryIntent {
             conversation_id: recovery.conversation_id,
             turn_id: recovery.turn_id,
@@ -400,6 +411,11 @@ fn tool_decision_payload_hash(input: &AgentToolDecisionIntentInput) -> String {
     if !input.answer.is_empty() {
         canonical.push('\0');
         canonical.push_str(&input.answer);
+    }
+    // Mirror the Station canonical hash exactly; non-default scopes only.
+    if !input.grant_scope.is_empty() && input.grant_scope != "ONCE" {
+        canonical.push_str("\0grant_scope\0");
+        canonical.push_str(&input.grant_scope);
     }
     if let Some(recovery) = &input.recovery {
         canonical.push_str(&format!("\0recovery\0{}\0{}\0{}\0{}",
@@ -1414,6 +1430,8 @@ pub fn agent_turn_queue_control(
         "pause" => agent::TurnQueueControlAction::Pause as i32,
         "resume" => agent::TurnQueueControlAction::Resume as i32,
         "reorder" => agent::TurnQueueControlAction::Reorder as i32,
+        "run_now" => agent::TurnQueueControlAction::RunNow as i32,
+        "stop_current" => agent::TurnQueueControlAction::StopCurrent as i32,
         "stop_all" => agent::TurnQueueControlAction::StopAll as i32,
         other => {
             return AppResult::fail(
@@ -1453,6 +1471,7 @@ pub fn agent_turn_queue_control(
                     "queue_capacity": queue.queue_capacity,
                     "conversation_version": queue.conversation_version,
                     "paused": queue.paused,
+                    "run_next_queue_entry_id": queue.run_next_queue_entry_id,
                 })),
             }),
         ),
@@ -1713,6 +1732,12 @@ fn build_turn_request_body(input: AgentExecuteTurnInput, stream: bool) -> Value 
     }
     if let Some(thinking_mode) = input.thinking_mode.filter(|value| !value.trim().is_empty()) {
         body["thinking_mode"] = json!(thinking_mode);
+    }
+    if let Some(permission_mode) = input
+        .permission_mode
+        .filter(|value| !value.trim().is_empty())
+    {
+        body["permission_mode"] = json!(permission_mode);
     }
     if let Some(session_id) = input
         .client_capability_session_id
@@ -3255,7 +3280,10 @@ pub fn agent_task_list(
     input: AgentTaskListInput,
     token: &str,
 ) -> AppResult<StubPayload> {
-    let body = json!({ "agent_id": input.agent_id.unwrap_or_default() });
+    let body = json!({
+        "agent_id": input.agent_id.unwrap_or_default(),
+        "include_archived": input.include_archived.unwrap_or(false),
+    });
     match station_client.request_json(
         Method::POST,
         "/sub-agent/agent/task/list",
@@ -3327,6 +3355,155 @@ pub fn agent_task_delete(
         Err(err) => {
             tracing::error!(command = "agent_task_delete", error = %err, "Agent task delete failed");
             err.into_app_result("Failed to delete agent task")
+        }
+    }
+}
+
+pub fn agent_task_archive(
+    station_client: &StationClient,
+    input: AgentTaskArchiveInput,
+    token: &str,
+) -> AppResult<StubPayload> {
+    let id = input.id.trim().to_string();
+    if id.is_empty() {
+        return AppResult::fail(ErrorCode::InvalidArgument, "id is required", None);
+    }
+    let body = json!({ "id": id });
+    match station_client.request_json(
+        Method::POST,
+        "/sub-agent/agent/task/archive",
+        token,
+        None,
+        Some(body),
+    ) {
+        Ok(result) => success_payload("agent_task_archive", result),
+        Err(err) => {
+            tracing::error!(command = "agent_task_archive", error = %err, "Agent task archive failed");
+            err.into_app_result("Failed to archive agent task")
+        }
+    }
+}
+
+pub fn agent_task_restore(
+    station_client: &StationClient,
+    input: AgentTaskArchiveInput,
+    token: &str,
+) -> AppResult<StubPayload> {
+    let id = input.id.trim().to_string();
+    if id.is_empty() {
+        return AppResult::fail(ErrorCode::InvalidArgument, "id is required", None);
+    }
+    let body = json!({ "id": id });
+    match station_client.request_json(
+        Method::POST,
+        "/sub-agent/agent/task/restore",
+        token,
+        None,
+        Some(body),
+    ) {
+        Ok(result) => success_payload("agent_task_restore", result),
+        Err(err) => {
+            tracing::error!(command = "agent_task_restore", error = %err, "Agent task restore failed");
+            err.into_app_result("Failed to restore agent task")
+        }
+    }
+}
+
+pub fn agent_unified_work_list(
+    station_client: &StationClient,
+    input: UnifiedWorkListInput,
+    token: &str,
+) -> AppResult<StubPayload> {
+    let body = json!({
+        "include_archived": input.include_archived.unwrap_or(false),
+        "conversation_limit_per_agent": input.conversation_limit_per_agent.unwrap_or(20),
+    });
+    match station_client.request_json(
+        Method::POST,
+        "/sub-agent/agent/unified-work/list",
+        token,
+        None,
+        Some(body),
+    ) {
+        Ok(result) => success_payload("agent_unified_work_list", result),
+        Err(err) => {
+            tracing::error!(command = "agent_unified_work_list", error = %err, "Unified work list failed");
+            err.into_app_result("Failed to list unified work items")
+        }
+    }
+}
+
+/// Normalize the Station `RailOrder` JSON (snake_case proto names) into the
+/// stable `{ task_keys, agent_ids, revision }` status payload the desktop hook
+/// consumes. Missing/null rows become an empty revision-0 order.
+fn normalize_rail_order(value: Option<&Value>) -> Value {
+    let order = value.cloned().unwrap_or_else(|| json!({}));
+    let string_list = |key: &str| -> Vec<String> {
+        order
+            .get(key)
+            .and_then(Value::as_array)
+            .map(|items| {
+                items
+                    .iter()
+                    .filter_map(Value::as_str)
+                    .map(str::to_string)
+                    .collect()
+            })
+            .unwrap_or_default()
+    };
+    json!({
+        "task_keys": string_list("task_keys"),
+        "agent_ids": string_list("agent_ids"),
+        "revision": order.get("revision").and_then(Value::as_i64).unwrap_or(0),
+    })
+}
+
+pub fn agent_rail_order_get(
+    station_client: &StationClient,
+    token: &str,
+) -> AppResult<StubPayload> {
+    match station_client.request_json(
+        Method::GET,
+        "/sub-agent/agent/rail-order",
+        token,
+        None,
+        None,
+    ) {
+        Ok(result) => {
+            let order = normalize_rail_order(result.get("rail_order"));
+            success_payload("agent_rail_order_get", json!({ "rail_order": order }))
+        }
+        Err(err) => {
+            tracing::error!(command = "agent_rail_order_get", error = %err, "Rail order get failed");
+            err.into_app_result("Failed to load rail order")
+        }
+    }
+}
+
+pub fn agent_rail_order_set(
+    station_client: &StationClient,
+    input: RailOrderSetInput,
+    token: &str,
+) -> AppResult<StubPayload> {
+    let body = json!({
+        "task_keys": input.task_keys,
+        "agent_ids": input.agent_ids,
+        "expected_revision": input.expected_revision,
+    });
+    match station_client.request_json(
+        Method::POST,
+        "/sub-agent/agent/rail-order",
+        token,
+        None,
+        Some(body),
+    ) {
+        Ok(result) => {
+            let order = normalize_rail_order(result.get("rail_order"));
+            success_payload("agent_rail_order_set", json!({ "rail_order": order }))
+        }
+        Err(err) => {
+            tracing::error!(command = "agent_rail_order_set", error = %err, "Rail order set failed");
+            err.into_app_result("Failed to save rail order")
         }
     }
 }
@@ -4125,6 +4302,24 @@ mod tests {
     }
 
     #[test]
+    fn tool_decision_recovery_hash_binds_optional_denial_reason() {
+        let mut input: AgentToolDecisionIntentInput = serde_json::from_value(json!({
+            "approval_id": "approval-1", "tool_call_id": "tool-call-1",
+            "decision_id": "decision-1", "expected_revision": 0, "approved": false,
+            "idempotency_key": "command-1", "answer": "only edit src",
+            "recovery": {
+                "conversation_id": "topic", "turn_id": "turn",
+                "source_attempt_id": "attempt", "expected_conversation_version": 1,
+            },
+        })).unwrap();
+        let reasoned_hash = tool_decision_payload_hash(&input);
+        input.answer.clear();
+        assert_ne!(reasoned_hash, tool_decision_payload_hash(&input));
+        input.answer = "only edit src".to_string();
+        assert_eq!(reasoned_hash, tool_decision_payload_hash(&input));
+    }
+
+    #[test]
     fn tool_decision_recovery_rejects_downgraded_or_foreign_acknowledgement() {
         let request = agent::SubmitToolApprovalDecisionRequest {
             recovery: Some(agent::ToolApprovalRecoveryIntent {
@@ -4659,6 +4854,40 @@ mod tests {
             body.get("thinking_mode").and_then(Value::as_str),
             Some("disabled"),
         );
+    }
+
+    #[test]
+    fn turn_request_preserves_explicit_permission_mode() {
+        let input: AgentExecuteTurnInput = serde_json::from_value(json!({
+            "client_idempotency_key": "request-1",
+            "conversation_id": "conversation-1",
+            "agent_id": "agent-1",
+            "user_input": "edit files",
+            "permission_mode": "ACCEPT_EDITS"
+        }))
+        .expect("turn input should deserialize");
+
+        let body = build_turn_request_body(input, true);
+
+        assert_eq!(
+            body.get("permission_mode").and_then(Value::as_str),
+            Some("ACCEPT_EDITS"),
+        );
+    }
+
+    #[test]
+    fn turn_request_omits_empty_permission_mode_for_legacy_clients() {
+        let input: AgentExecuteTurnInput = serde_json::from_value(json!({
+            "client_idempotency_key": "request-1",
+            "conversation_id": "conversation-1",
+            "agent_id": "agent-1",
+            "user_input": "hello",
+            "permission_mode": "   "
+        }))
+        .expect("turn input should deserialize");
+
+        let body = build_turn_request_body(input, true);
+        assert!(body.get("permission_mode").is_none());
     }
 
     #[test]

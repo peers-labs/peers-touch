@@ -103,13 +103,16 @@ export interface ManifestValidationResult {
   manifest?: AppletManifest;
 }
 
-const platformEntryTypes: Record<TargetPlatform, AppletEntry['type']> = {
-  desktop: 'lynx-web',
-  android: 'lynx-native',
-  ios: 'lynx-native',
-  harmony: 'lynx-native',
-  web: 'lynx-web',
-  standalone: 'web-spa',
+const platformEntryTypes: Record<TargetPlatform, readonly AppletEntry['type'][]> = {
+  // Desktop hosts render both bundled Lynx-web applets and embedded web SPAs
+  // (trusted http(s) URLs). The per-platform parser still enforces URL safety
+  // for the web-spa entry itself.
+  desktop: ['lynx-web', 'web-spa'],
+  android: ['lynx-native'],
+  ios: ['lynx-native'],
+  harmony: ['lynx-native'],
+  web: ['lynx-web'],
+  standalone: ['web-spa'],
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -181,15 +184,15 @@ function validateLoad(load: unknown, targets: TargetPlatform[], errors: string[]
       errors.push(`load.${target} must be an object for every target`);
       continue;
     }
-    const expectedType = platformEntryTypes[target];
-    if (rawEntry.type !== expectedType) {
-      errors.push(`load.${target}.type must be '${expectedType}'`);
+    const allowedTypes = platformEntryTypes[target];
+    if (!allowedTypes.includes(rawEntry.type as AppletEntry['type'])) {
+      errors.push(`load.${target}.type must be one of: ${allowedTypes.join(', ')}`);
     }
     if (!nonEmptyString(rawEntry.entry)) {
       errors.push(`load.${target}.entry must be a non-empty string`);
       continue;
     }
-    result[target] = { type: expectedType, entry: rawEntry.entry } as AppletEntry;
+    result[target] = { type: rawEntry.type as AppletEntry['type'], entry: rawEntry.entry } as AppletEntry;
   }
   return result;
 }

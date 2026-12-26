@@ -125,6 +125,6 @@ MemoryService是唯一跨端记忆生成、纠错和消费Owner。Codex自有Mem
 
 禁止React决定任务完成或将消息、Turn completed、command exit 0、插件成果操作标记当作成果检查；禁止新Task store复制Station业务状态；禁止临时CLI目录冒充持久任务资源；禁止多个能力注册表各自决定授权；禁止检索失败注入任意历史记忆；禁止借fork继承活动请求、写权限或完成证明。Codex附件只表达当前关联，不能作为成果版本字节真源。
 
-不恢复Project CRUD、Atelier或第二个Agent/Task一级入口。现有协作、调度或连接器有真实消费者的部分继续沿原Owner工作，其结果进入统一任务/成果链；无消费者部分在对应切换中删除。
+不恢复Project CRUD、旧编排工作台或第二个Agent/Task一级入口。现有协作、调度或连接器有真实消费者的部分继续沿原Owner工作，其结果进入统一任务/成果链；无消费者部分在对应切换中删除。
 
 源码机制与实际接入命令见 [Codex 分析](./codex-source-review/source-analysis.md) 和 [接入合同](./codex-source-review/integration-contract.md)；这些均为设计依据，外部 runtime 适配尚无运行证明。

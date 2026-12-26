@@ -70,9 +70,6 @@
     "apps/x-config/console": {
       "entry": ["src/main.tsx"]
     },
-    "apps/station/app/subserver/dashboard/web": {
-      "entry": ["src/main.tsx"]
-    },
     "apps/applets/*/frontend": {
       "entry": ["src/index.tsx"]
     }

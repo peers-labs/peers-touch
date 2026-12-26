@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import { create } from '@bufbuild/protobuf';
-import { MomentAudiencePicker } from '@peers-touch/ui';
+
+import { MomentAudiencePicker } from '@peers-touch/ui-composite';
 import { Audience_Kind, AudienceSchema, type Audience } from '../../gen/proto/domain/social/post_pb';
 
 const OPTIONS = [

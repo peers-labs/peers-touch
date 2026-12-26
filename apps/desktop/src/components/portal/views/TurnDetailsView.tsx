@@ -1,8 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Empty as LobeEmpty } from '@lobehub/ui';
-import { Button, Spin, Tag, Typography, theme } from 'antd';
+import { Button, Empty, LoadingLine, Tag, Text, Flex} from '@peers-touch/ui';
 import { AlertTriangle, Download, RefreshCw } from 'lucide-react';
-import { Flexbox } from 'react-layout-kit';
 import { useTranslation } from 'react-i18next';
 
 import type { ExportTurnDiagnosticsResponse } from '../../../gen/proto/domain/agent/agent_pb';
@@ -39,7 +37,6 @@ export function TurnDetailsView({ turnId, onAbandonUnknownReceipts }: {
   turnId: string;
   onAbandonUnknownReceipts?: () => Promise<void>;
 }) {
-  const { token } = theme.useToken();
   const { t } = useTranslation('chat');
   const [diagnostics, setDiagnostics] = useState<ExportTurnDiagnosticsResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -112,25 +109,27 @@ export function TurnDetailsView({ turnId, onAbandonUnknownReceipts }: {
   };
 
   if (loading) {
-    return <Spin data-turn-details-state="loading" />;
+    return <LoadingLine data-turn-details-state="loading" />;
   }
 
   if (error || !diagnostics?.replay) {
     return (
-      <Flexbox data-turn-details data-turn-details-state="error">
-        <LobeEmpty
-          icon={AlertTriangle}
-          title={t('chat.message.turnDetails.loadFailed')}
-          action={
+      <Flex data-turn-details data-turn-details-state="error">
+        <Empty
+          icon={<AlertTriangle size={24} />}
+          description={t('chat.message.turnDetails.loadFailed')}
+          action={(
             <Button
-              icon={<RefreshCw size={14} />}
-              onClick={() => void load()}
+              actionId="turn-details.retry"
+              density="compact"
+              leading={<RefreshCw size={14} />}
+              onActivate={() => void load()}
             >
               {t('chat.message.turnDetails.retry')}
             </Button>
-          }
+          )}
         />
-      </Flexbox>
+      </Flex>
     );
   }
 
@@ -141,102 +140,110 @@ export function TurnDetailsView({ turnId, onAbandonUnknownReceipts }: {
   );
 
   return (
-    <Flexbox data-turn-details data-turn-details-state="ready" gap={16}>
-      <Flexbox horizontal align="center" justify="space-between" gap={12}>
-        <Typography.Text type="secondary">
+    <Flex data-turn-details data-turn-details-state="ready" gap={16}>
+      <Flex direction="row" align="center" justify="space-between" gap={12}>
+        <Text tone="secondary">
           {t('chat.message.turnDetails.turnId', { id: replay.turnId })}
-        </Typography.Text>
+        </Text>
         <Button
+          actionId="turn-details.export"
+          density="compact"
+          leading={<Download size={14} />}
           data-turn-diagnostics-export
-          icon={<Download size={14} />}
-          onClick={exportDiagnostics}
+          onActivate={exportDiagnostics}
         >
           {t('chat.message.turnDetails.export')}
         </Button>
-      </Flexbox>
+      </Flex>
 
       {unknownReceipts.length > 0 && (
-        <Flexbox gap={8}>
-          <Typography.Text strong>{t('chat.message.action.inspectReceipt')}</Typography.Text>
+        <Flex gap={8}>
+          <Text strong>{t('chat.message.action.inspectReceipt')}</Text>
           {unknownReceipts.map((tool) => (
-            <Flexbox
+            <Flex
               key={tool.toolCallId}
               data-turn-details-receipt={tool.toolCallId}
               data-turn-details-receipt-status="unknown_side_effect"
               data-turn-details-receipt-result-id={tool.resultId || undefined}
               gap={6}
             >
-              <Flexbox horizontal gap={8} align="center">
-                <Typography.Text strong>{tool.toolName}</Typography.Text>
-                <Tag color="orange">{t('chat.message.toolCall.status.unknown_side_effect')}</Tag>
-              </Flexbox>
-              <Typography.Text
-                type="secondary"
+              <Flex direction="row" gap={8} align="center">
+                <Text strong>{tool.toolName}</Text>
+                <Tag tone="warning">{t('chat.message.toolCall.status.unknown_side_effect')}</Tag>
+              </Flex>
+              <Text
+                tone="secondary"
                 data-turn-details-receipt-abandoned={tool.unknownReceiptAbandonedAt ? 'true' : undefined}
               >
                 {t(tool.unknownReceiptAbandonedAt
                   ? 'chat.message.unknownReceiptEnded'
                   : 'chat.message.unknownReceiptPaused')}
-              </Typography.Text>
-              <Typography.Text code>{tool.toolCallId}</Typography.Text>
+              </Text>
+              <Text as="code">{tool.toolCallId}</Text>
               {tool.redactedArguments && (
-                <Typography.Text>{tool.redactedArguments}</Typography.Text>
+                <Text>{tool.redactedArguments}</Text>
               )}
               {!tool.resultId && (
-                <Typography.Text>{t('chat.message.turnDetails.receiptNoResult')}</Typography.Text>
+                <Text>{t('chat.message.turnDetails.receiptNoResult')}</Text>
               )}
-            </Flexbox>
+            </Flex>
           ))}
           {onAbandonUnknownReceipts && unknownReceipts.some((tool) => !tool.unknownReceiptAbandonedAt) && (
-            <Button data-turn-details-abandon-unknown loading={abandoning} onClick={() => void abandon()}>
+            <Button
+              actionId="turn-details.abandon-unknown"
+              density="compact"
+              execution={abandoning ? 'pending' : 'idle'}
+              data-turn-details-abandon-unknown
+              onActivate={() => void abandon()}
+            >
               {t('chat.message.unknownReceiptEndAction')}
             </Button>
           )}
           {abandonError && (
-            <Typography.Text type="danger" data-turn-details-abandon-error>
+            <Text tone="danger" data-turn-details-abandon-error>
               {t('chat.message.unknownReceiptEndFailed')}
-            </Typography.Text>
+            </Text>
           )}
-        </Flexbox>
+        </Flex>
       )}
 
-      <Flexbox gap={8}>
-        <Typography.Text strong>{t('chat.message.turnDetails.usage')}</Typography.Text>
-        <Flexbox
+      <Flex gap={8}>
+        <Text strong>{t('chat.message.turnDetails.usage')}</Text>
+        <Flex
           gap={6}
           style={{
-            border: `1px solid ${token.colorBorderSecondary}`,
-            borderRadius: token.borderRadiusLG,
+            border: '1px solid var(--pt-border)',
+            borderRadius: 'var(--pt-radius-md)',
             padding: 12,
           }}
         >
-          <Typography.Text>{t('chat.message.turnDetails.inputTokens', { count: Number(usage?.inputTokens ?? 0n) })}</Typography.Text>
-          <Typography.Text>{t('chat.message.turnDetails.outputTokens', { count: Number(usage?.outputTokens ?? 0n) })}</Typography.Text>
-          <Typography.Text>{t('chat.message.turnDetails.toolCalls', { count: replay.toolCalls.length })}</Typography.Text>
-        </Flexbox>
-      </Flexbox>
+          <Text>{t('chat.message.turnDetails.inputTokens', { count: Number(usage?.inputTokens ?? 0n) })}</Text>
+          <Text>{t('chat.message.turnDetails.outputTokens', { count: Number(usage?.outputTokens ?? 0n) })}</Text>
+          <Text>{t('chat.message.turnDetails.toolCalls', { count: replay.toolCalls.length })}</Text>
+        </Flex>
+      </Flex>
 
-      <Flexbox gap={8}>
-        <Typography.Text strong>{t('chat.message.turnDetails.sources')}</Typography.Text>
+      <Flex gap={8}>
+        <Text strong>{t('chat.message.turnDetails.sources')}</Text>
         {sources.length === 0 ? (
-          <Typography.Text type="secondary">{t('chat.message.diagnostics.none')}</Typography.Text>
+          <Text tone="secondary">{t('chat.message.diagnostics.none')}</Text>
         ) : (
-          <Flexbox data-turn-details-sources horizontal gap={6} wrap="wrap">
+          <Flex data-turn-details-sources direction="row" gap={6} wrap="wrap">
             {sources.map((source) => (
               <Tag data-source-badge="context" data-source-id={source.id} key={`${source.type}:${source.id}`}>
                 {source.id}
               </Tag>
             ))}
-          </Flexbox>
+          </Flex>
         )}
-      </Flexbox>
+      </Flex>
 
       {replay.terminalReason && (
-        <Flexbox gap={4}>
-          <Typography.Text strong>{t('chat.message.turnDetails.terminalReason')}</Typography.Text>
-          <Typography.Text type="secondary">{replay.terminalReason}</Typography.Text>
-        </Flexbox>
+        <Flex gap={4}>
+          <Text strong>{t('chat.message.turnDetails.terminalReason')}</Text>
+          <Text tone="secondary">{replay.terminalReason}</Text>
+        </Flex>
       )}
-    </Flexbox>
+    </Flex>
   );
 }

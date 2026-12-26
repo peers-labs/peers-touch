@@ -1,6 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { Tag } from "@peers-touch/ui";
-import { Flexbox } from "react-layout-kit";
+import { Flex, Tag } from "@peers-touch/ui";
 import { RadioTower, Server } from "lucide-react";
 import {
   api,
@@ -28,7 +27,7 @@ function MetaRow({
   mono?: boolean;
 }) {
   return (
-    <Flexbox horizontal justify="space-between" gap={12}>
+    <Flex direction="row" justify="space-between" gap={12}>
       <span style={{ fontSize: 11, color: "var(--pt-muted)" }}>{label}</span>
       <span
         title={value}
@@ -44,7 +43,7 @@ function MetaRow({
       >
         {value}
       </span>
-    </Flexbox>
+    </Flex>
   );
 }
 
@@ -58,7 +57,7 @@ function DirectiveDefault({
   value: XConfigProjection["defaults"]["default_relay"];
 }) {
   return (
-    <Flexbox horizontal align="center" gap={6} style={{ minWidth: 0 }}>
+    <Flex direction="row" align="center" gap={6} style={{ minWidth: 0 }}>
       <span style={{ color: "var(--pt-muted)", display: "inline-flex" }}>
         {icon}
       </span>
@@ -79,7 +78,7 @@ function DirectiveDefault({
       ) : (
         <span style={{ fontSize: 11, color: "var(--pt-muted)" }}>—</span>
       )}
-    </Flexbox>
+    </Flex>
   );
 }
 
@@ -99,8 +98,8 @@ export function ClientMetaPanel() {
   }, []);
 
   return (
-    <Flexbox
-      horizontal
+    <Flex
+      direction="row"
       gap={12}
       style={{
         padding: "8px 12px",
@@ -110,15 +109,15 @@ export function ClientMetaPanel() {
         alignItems: "stretch",
       }}
     >
-      <Flexbox gap={2} style={{ flex: 1, minWidth: 0 }}>
-        <Flexbox horizontal align="center" gap={8}>
+      <Flex gap={2} style={{ flex: 1, minWidth: 0 }}>
+        <Flex direction="row" align="center" gap={8}>
           <strong style={{ fontSize: 12, color: "var(--pt-text)" }}>
             Client meta
           </strong>
           <Tag tone={meta?.packaged ? "success" : "neutral"}>
             {meta?.packaged ? "packaged" : "development"}
           </Tag>
-        </Flexbox>
+        </Flex>
         <MetaRow
           label="product · flavor"
           value={`${meta?.product ?? "—"} · ${meta?.flavor ?? "—"}`}
@@ -138,16 +137,16 @@ export function ClientMetaPanel() {
           value={`${meta?.region ?? "—"} (${meta?.default_region || "—"})`}
         />
         <MetaRow label="device id" value={short(meta?.device_id, 10, 8)} />
-      </Flexbox>
-      <Flexbox gap={2} style={{ flex: 1, minWidth: 0 }}>
-        <Flexbox horizontal align="center" gap={8}>
+      </Flex>
+      <Flex gap={2} style={{ flex: 1, minWidth: 0 }}>
+        <Flex direction="row" align="center" gap={8}>
           <strong style={{ fontSize: 12, color: "var(--pt-text)" }}>
             X Config
           </strong>
           <Tag tone={xConfig.freshness === "current" ? "success" : xConfig.freshness === "stale" ? "warning" : "neutral"}>
             {xConfig.freshness}
           </Tag>
-        </Flexbox>
+        </Flex>
         <MetaRow label="channel" value={xConfig.channel} />
         <MetaRow
           label="sequence"
@@ -162,7 +161,7 @@ export function ClientMetaPanel() {
           }
         />
         <MetaRow label="last error" value={xConfig.last_refresh_error ?? "—"} />
-        <Flexbox style={{ marginTop: 4 }} gap={4}>
+        <Flex style={{ marginTop: 4 }} gap={4}>
           <DirectiveDefault
             icon={<RadioTower size={12} />}
             label="relay"
@@ -173,8 +172,8 @@ export function ClientMetaPanel() {
             label="station"
             value={xConfig.defaults?.default_station ?? null}
           />
-        </Flexbox>
-      </Flexbox>
-    </Flexbox>
+        </Flex>
+      </Flex>
+    </Flex>
   );
 }

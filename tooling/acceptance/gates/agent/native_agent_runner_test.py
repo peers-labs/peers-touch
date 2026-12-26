@@ -1283,6 +1283,7 @@ class AgentCoreLifecycleRunnerTest(unittest.TestCase):
             """f'[data-pt-primary-nav="{page_id}"] button'""",
             helper,
         )
+        self.assertIn('data-pt-primary-nav="peer"', helper)
         scenario_sources = "\n".join(
             (
                 (

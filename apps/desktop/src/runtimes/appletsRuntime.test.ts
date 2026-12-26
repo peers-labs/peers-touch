@@ -3,11 +3,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const refresh = vi.hoisted(() => vi.fn<() => Promise<void>>());
 const loadApplet = vi.hoisted(() => vi.fn<(id: string) => Promise<void>>());
 const unloadApplet = vi.hoisted(() => vi.fn<(id: string) => Promise<void>>());
+const syncUeaApplets = vi.hoisted(() => vi.fn<(options?: { force?: boolean }) => Promise<string[]>>());
 
 vi.mock('../store/applets', () => ({
   useAppletsStore: {
     getState: () => ({ refresh, loadApplet, unloadApplet }),
   },
+}));
+
+vi.mock('../extensibility/ueaAppletBridge', () => ({
+  syncUeaApplets,
 }));
 
 vi.mock('../applet/AppletManager', () => ({
@@ -127,6 +132,7 @@ describe('applets runtime projection', () => {
     refresh.mockReset();
     loadApplet.mockReset();
     unloadApplet.mockReset();
+    syncUeaApplets.mockReset();
     dispatch.mockClear();
     sessionsCreate.mockClear();
     runSweep.mockClear();
@@ -137,6 +143,7 @@ describe('applets runtime projection', () => {
     refresh.mockResolvedValue(undefined);
     loadApplet.mockResolvedValue(undefined);
     unloadApplet.mockResolvedValue(undefined);
+    syncUeaApplets.mockResolvedValue([]);
   });
 
   afterEach(() => {
@@ -159,19 +166,29 @@ describe('applets runtime projection', () => {
 
     const { appletsRuntime } = await import('./appletsRuntime');
 
+    // Drain the reconcile chain (sync UEA projection → store refresh → guard
+    // release) whose awaits span multiple microtask turns.
+    const flush = async (turns = 6): Promise<void> => {
+      for (let turn = 0; turn < turns; turn += 1) await Promise.resolve();
+    };
+
     appletsRuntime.install();
     await appletsRuntime.bootstrap(null);
+    expect(syncUeaApplets).toHaveBeenCalledTimes(1);
     expect(refresh).toHaveBeenCalledTimes(1);
 
     await vi.advanceTimersByTimeAsync(60_000);
+    expect(syncUeaApplets).toHaveBeenCalledTimes(2);
     expect(refresh).toHaveBeenCalledTimes(2);
 
     fakeWindow.emit('focus');
-    await Promise.resolve();
+    await flush();
+    expect(syncUeaApplets).toHaveBeenCalledTimes(3);
     expect(refresh).toHaveBeenCalledTimes(3);
 
     fakeDocument.emit('visibilitychange');
-    await Promise.resolve();
+    await flush();
+    expect(syncUeaApplets).toHaveBeenCalledTimes(4);
     expect(refresh).toHaveBeenCalledTimes(4);
 
     appletsRuntime.teardown();
@@ -194,6 +211,20 @@ describe('applets runtime projection', () => {
     expect(loadApplet).toHaveBeenCalledWith('peers.note');
     expect(unloadApplet).toHaveBeenCalledTimes(1);
     expect(unloadApplet).toHaveBeenCalledWith('peers.note');
+  });
+
+  it('projects UEA records before loading an applet page from any open path', async () => {
+    const { appletsRuntime } = await import('./appletsRuntime');
+
+    await appletsRuntime.acquirePage?.('applet:peers.dashboard', 'activate');
+
+    expect(syncUeaApplets).toHaveBeenCalledTimes(1);
+    expect(loadApplet).toHaveBeenCalledWith('peers.dashboard');
+    // The UEA→legacy projection must be initiated before the store load so a
+    // direct palette/deep-link/tile open cannot race bootstrap adoption.
+    const syncOrder = syncUeaApplets.mock.invocationCallOrder[0];
+    const loadOrder = loadApplet.mock.invocationCallOrder[0];
+    expect(syncOrder).toBeLessThan(loadOrder);
   });
 
   it('cold-starts an applet through the kernel: register, ready, first-frame show', async () => {

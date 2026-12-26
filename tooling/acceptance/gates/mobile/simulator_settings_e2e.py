@@ -36,6 +36,8 @@ WRITE_ADMISSION_TIMEOUT_SECONDS = 60.0
 # deterministic cadence so one transient Messaging wake failure cannot consume
 # the whole wait budget without another recovery attempt.
 RECONCILE_RETRY_INTERVAL_SECONDS = 5.0
+MOMENTS_COMPOSER_TIMEOUT_SECONDS = 15.0
+MOMENT_AUDIENCE_BY_VISIBILITY = {"private": "SELF", "followers": "FOLLOWERS"}
 PROFILE_FIELDS = (
     "displayName",
     "note",
@@ -54,6 +56,7 @@ OPTIONAL_DIAGNOSTIC_SCOPE = (
 PROVEN_SCOPE = (
     "source-bound same-account isolated iOS Simulators",
     "Profile and Notification owner readback on the second simulator",
+    "saved Profile visibility controls a blank native Moments composer",
     "device-setting isolation and iOS restart persistence",
 )
 
@@ -331,6 +334,9 @@ class SimulatorSettingsGate(AcceptanceGate):
         if persisted_device != changed_device:
             raise GateError("iOS device settings update changed requested values")
 
+        composer_audience = self._observe_moments_default_audience(
+            binding, changed_profile["defaultVisibility"],
+        )
         restart = binding.call_action(IOS_CLIENT, "lifecycle.restart")
         if restart != {"requested": True, "scope": "webview"}:
             raise GateError("iOS settings restart was not acknowledged")
@@ -385,6 +391,7 @@ class SimulatorSettingsGate(AcceptanceGate):
             "actorPtid": actor_ptid,
             "profileUpdate": profile_update,
             "profileReadback": second_profile,
+            "composerAudience": composer_audience,
             "notificationUpdate": notification_update,
             "notificationReadback": second_notifications,
             "deviceReadback": restarted_device,
@@ -873,6 +880,36 @@ class SimulatorSettingsGate(AcceptanceGate):
         )
 
     @staticmethod
+    def _observe_moments_default_audience(
+        binding: MobileSimulatorRuntimeBinding,
+        visibility: str,
+    ) -> dict[str, Any]:
+        expected = MOMENT_AUDIENCE_BY_VISIBILITY[visibility]
+        binding.call_action(
+            IOS_CLIENT, "navigation.apply", {"kind": "primary", "routeId": "tab:moments"},
+        )
+        deadline = time.monotonic() + MOMENTS_COMPOSER_TIMEOUT_SECONDS
+        while time.monotonic() < deadline:
+            opened = binding.semantic_click(IOS_CLIENT, '[data-acceptance-id="social-composer-open"]')
+            if opened.get("activated") is True:
+                break
+            time.sleep(POLL_INTERVAL_SECONDS)
+        else:
+            raise GateError("Could not open the native Moments composer after saving Profile")
+
+        selector = (
+            '[data-acceptance-id="social-composer"][data-draft-persisted="false"]'
+            f'[data-audience-choice="{expected}"] [data-acceptance-id="social-audience-select"]'
+        )
+        deadline = time.monotonic() + MOMENTS_COMPOSER_TIMEOUT_SECONDS
+        while time.monotonic() < deadline:
+            observed = binding.semantic_observe(IOS_CLIENT, selector)
+            if observed.get("visible") is True and observed.get("matched") is True:
+                return {"audience": expected, "observation": observed}
+            time.sleep(POLL_INTERVAL_SECONDS)
+        raise GateError(f"Native Moments composer did not show saved default audience {expected}")
+
+    @staticmethod
     def _changed_profile(
         profile: Mapping[str, Any],
         journey_id: str,
@@ -984,6 +1021,13 @@ class SimulatorSettingsGate(AcceptanceGate):
         fails closed before sealing the report.
         """
         binding_proofs = journey.get("bindingProofs")
+        profile = journey.get("profileReadback")
+        audience = journey.get("composerAudience")
+        audience_observation = audience.get("observation") if isinstance(audience, Mapping) else None
+        visibility = profile.get("defaultVisibility") if isinstance(profile, Mapping) else None
+        expected_audience = (
+            MOMENT_AUDIENCE_BY_VISIBILITY.get(visibility) if isinstance(visibility, str) else None
+        )
         assertions: list[dict[str, Any]] = [
             {
                 "name": "settings:same-actor-converges-on-both-simulators",
@@ -995,6 +1039,15 @@ class SimulatorSettingsGate(AcceptanceGate):
                 "passed": isinstance(journey.get("profileUpdate"), Mapping)
                 and isinstance(journey.get("profileReadback"), Mapping)
                 and bool(journey.get("profileReadback")),
+            },
+            {
+                "name": "settings:saved-visibility-preselects-native-moments-audience",
+                "passed": expected_audience is not None
+                and isinstance(audience, Mapping)
+                and audience.get("audience") == expected_audience
+                and isinstance(audience_observation, Mapping)
+                and audience_observation.get("visible") is True
+                and audience_observation.get("matched") is True,
             },
             {
                 "name": "settings:notification-update-and-readback-observed",

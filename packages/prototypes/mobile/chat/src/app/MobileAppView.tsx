@@ -6,7 +6,7 @@
  * file only routes and composes. All device chrome and overlay shapes are
  * @peers-touch/ui product primitives.
  */
-import { Activity, useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { MobileStatusBar, MobileTabBar, useMobileTabSwipe } from '@peers-touch/ui';
 import type { IconId } from '@peers-touch/ui';
 import { createInitialState, resolveConversation } from './model';
@@ -14,10 +14,11 @@ import type { AppState, ProductScenario, TabId } from './model';
 import { reducer, tabBarVisible, type Action } from './state';
 import { CallScreen } from './CallScreen';
 import { AgentScreen } from './AgentScreen';
+import { MobilePrototypeFrame } from './MobilePrototypeFrame';
 import { useMobileAgent } from './useMobileAgent';
 import {
   AboutScreen, ChatsScreen, ContactDetailScreen, CredentialsScreen, FindPeopleScreen,
-  GroupDetailScreen, MeScreen, MomentsScreen, SignedOutScreen, StationScreen, ThreadScreen,
+  GroupDetailScreen, LanguageScreen, MeScreen, MeSettingsDetailScreen, MomentsScreen, SignedOutScreen, StationScreen, ThreadScreen,
 } from './screens';
 
 // Single-Agent prototype extends the shell: messages → moments → Agent → me.
@@ -31,7 +32,7 @@ const TABS: { id: TabId; label: string; icon: IconId }[] = [
 ];
 const SWIPE_TABS = TABS.map(tab => tab.id);
 
-function resolveScreen(state: AppState, dispatch: (a: Action) => void, scenario: ProductScenario) {
+function resolveScreen(state: AppState, dispatch: (a: Action) => void) {
   const { route } = state;
 
   if (route.tab === 'chats') {
@@ -54,9 +55,11 @@ function resolveScreen(state: AppState, dispatch: (a: Action) => void, scenario:
   if (route.tab === 'moments') return <MomentsScreen state={state} dispatch={dispatch} />;
   if (route.tab === 'settings') {
     if (route.setting === 'credentials') return <CredentialsScreen state={state} dispatch={dispatch} />;
-    if (route.setting === 'station') return <StationScreen state={state} dispatch={dispatch} />;
-    if (route.setting === 'about') return <AboutScreen state={state} dispatch={dispatch} />;
-    return <MeScreen state={state} dispatch={dispatch} sampleCover={scenario === 'me-cover'} />;
+    if (route.setting === 'station-connection') return <StationScreen state={state} dispatch={dispatch} />;
+    if (route.setting === 'language') return <LanguageScreen dispatch={dispatch} />;
+    if (route.setting === 'about') return <AboutScreen dispatch={dispatch} />;
+    if (route.setting) return <MeSettingsDetailScreen detail={route.setting} state={state} dispatch={dispatch} />;
+    return <MeScreen state={state} dispatch={dispatch} />;
   }
   return null;
 }
@@ -117,14 +120,14 @@ export function MobileAppView({ scenario = 'default' }: { scenario?: ProductScen
     <div className="ma-root" data-tab={activeTab} data-me-home={activeTab === 'settings' && !detail ? '' : undefined}>
       <MobileStatusBar className="ma-statusbar" island time="9:41" carrier="5G" signalLevel={4} wifi battery={100} />
       <div className="ma-body" ref={body}>
-        {tabs.map(tab => <Activity key={tab} mode={tab === activeTab && !detail ? 'visible' : 'hidden'}>
+        {tabs.map(tab => <MobilePrototypeFrame key={tab} visible={tab === activeTab && !detail}>
           <div className="ma-navigation-frame" data-ma-page={tab}>
             {tab === 'agent' ? <AgentScreen {...agent} />
-              : resolveScreen({ ...state, route: { tab } }, dispatch, scenario)}
+              : resolveScreen({ ...state, route: { tab } }, dispatch)}
           </div>
-        </Activity>)}
+        </MobilePrototypeFrame>)}
         {detail ? <div className="ma-navigation-frame" key={detailKey} data-ma-detail={detailKey}>
-          {resolveScreen(state, dispatch, scenario)}
+          {resolveScreen(state, dispatch)}
         </div> : null}
       </div>
 

@@ -16,7 +16,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ChangeEvent } from 'react';
 import {
-  Search, MessageCircle, Sparkles, Settings, Bot, LayoutGrid,
+  Search, MessageCircle, Sparkles, Settings, LayoutGrid,
   Upload, ImageIcon,
   type LucideIcon,
 } from 'lucide-react';
@@ -28,8 +28,12 @@ import { ChatFeature, selectMessagingWindow } from './chat/ChatFeature';
 import type { ChatNavigationRequest } from './chat/ChatFeature';
 import { AgentFeature } from './agent/AgentFeature';
 import { ComputerUsePrototypeScene } from './computer-use/ComputerUsePrototypeScene';
+import { ContentReelScene } from './content-reel/ContentReelScene';
 import { PluginEventPrototype } from './extensibility/PluginEventPrototype';
+import { ToolPermissionScene } from './agent/intervention/ToolPermissionScene';
+import { AgentInterventionPrototypeScene } from './agent/intervention/AgentInterventionPrototypeScene';
 import { MarketPane } from '../../desktop/features/plugin-market/src/MarketSurface';
+import DashboardAppletRuntime from '../../desktop/applets/peers-dashboard/DashboardAppletRuntime';
 import { RailPins } from './RailPins';
 import type { AgentCommandCatalog, AgentNavigationRequest } from './agent/types';
 import { MomentsFeature, type MomentsNavigationRequest } from './moments/MomentsFeature';
@@ -51,6 +55,29 @@ import { makeTranslate, usePrefs } from './prefs';
 import './design-directions.css';
 
 type Skin = { id: string; name: string; desc: string };
+
+/**
+ * Framework-injected applets for the desktop shell prototype. These ship with
+ * the host (not catalog installs); opening one mounts its real bundle through
+ * the canonical market run surface (SubBar gantry + edge-to-edge runtime).
+ */
+const INJECTED_APPLETS = [
+  {
+    id: 'peers.dashboard',
+    name: 'Peers Dashboard',
+    version: '0.1.0',
+    glyph: 'PD',
+    hue: 152,
+    tagline: 'Station 运维仪表盘（官方 Lynx bundle 注入）',
+  },
+] as const;
+
+function renderInjectedApplet(meta: { id: string }) {
+  if (meta.id === 'peers.dashboard') {
+    return <DashboardAppletRuntime appletId="peers.dashboard" />;
+  }
+  return null;
+}
 
 /* UIProvider injects its own --pt-* tokens inline on the same root; pass this
    bridge via style (which merges after them) so peers-ui components follow the
@@ -141,16 +168,12 @@ type RailTab = 'peer' | 'moments' | 'chat' | 'agent' | 'market' | 'settings';
 const RAIL_NAV: { icon?: LucideIcon; peer?: boolean; key: RailTab; labelKey: 'nav.peer' | 'tab.chats' | 'nav.moments' | 'nav.agent' }[] = [
   { peer: true, key: 'peer', labelKey: 'nav.peer' },
   { icon: MessageCircle, key: 'chat', labelKey: 'tab.chats' },
-  { icon: Bot, key: 'agent', labelKey: 'nav.agent' },
   { icon: Sparkles, key: 'moments', labelKey: 'nav.moments' },
 ];
 
 export function DesignDirections({ assemblyStudy = false }: { assemblyStudy?: boolean }) {
   const [feedbackChannel] = useState(createFeedbackChannel);
   const pluginEntry = usePluginEntryPref();
-  // D22 event-wrapper lab: reachable from Settings → Plugins governance or
-  // the ?surface=event-bus deep link (mirrors the computer-use surface).
-  const [eventLabOpen, setEventLabOpen] = useState(false);
   const [skinId, setSkinId] = useState('glass');
   const [assemblyMode] = useState<'light' | 'dark'>(() =>
     new URLSearchParams(window.location.search).get('theme') === 'dark' ? 'dark' : 'light');
@@ -172,7 +195,7 @@ export function DesignDirections({ assemblyStudy = false }: { assemblyStudy?: bo
     if (params.get('state') === 'peer') return 'peer';
     if (['agent', 'next-agent'].includes(params.get('state') ?? '')) return 'agent';
     // Standalone review surfaces render inside the agent pane, so pin it.
-    if (['computer-use', 'event-bus'].includes(params.get('surface') ?? '')) return 'agent';
+    if (['computer-use', 'event-bus', 'content-reel', 'tool-permission', 'agent-intervention'].includes(params.get('surface') ?? '')) return 'agent';
     if (assemblyStudy || params.get('drawer') === 'assembly') return 'chat';
     return 'moments';
   });
@@ -335,6 +358,16 @@ export function DesignDirections({ assemblyStudy = false }: { assemblyStudy?: bo
   const [newChatSignal, setNewChatSignal] = useState(0);
   const [chatUnread, setChatUnread] = useState(0);
   const [settingsNav, setSettingsNav] = useState<SettingsNavigationRequest | null>(null);
+  const openPluginSettings = () => {
+    clearReplayNavigation();
+    setSettingsNav({
+      nonce: Date.now(),
+      group: 'advanced',
+      section: 'plugins',
+      highlightSelector: '[data-extension-add-source]',
+    });
+    setRailTab('settings');
+  };
   // The rail identity tile opens a FLOATING identity card (never a page
   // navigation); its manage action routes into Settings › Account.
   const [selfCardOpen, setSelfCardOpen] = useState(false);
@@ -601,9 +634,19 @@ export function DesignDirections({ assemblyStudy = false }: { assemblyStudy?: bo
           <div className="sk-feed-pane" data-pane-active={railTab === 'agent' ? 'true' : 'false'}>
             {new URLSearchParams(window.location.search).get('surface') === 'computer-use'
               ? <ComputerUsePrototypeScene />
-              : eventLabOpen || new URLSearchParams(window.location.search).get('surface') === 'event-bus'
+              : new URLSearchParams(window.location.search).get('surface') === 'content-reel'
+                ? <ContentReelScene />
+                : new URLSearchParams(window.location.search).get('surface') === 'tool-permission'
+                ? <ToolPermissionScene />
+                : new URLSearchParams(window.location.search).get('surface') === 'agent-intervention'
+                ? <AgentInterventionPrototypeScene />
+                : new URLSearchParams(window.location.search).get('surface') === 'event-bus'
                 ? <PluginEventPrototype />
-                : <AgentFeature navigation={agentNav} onCommandCatalog={setCommandCatalog} catalog={aiCatalog} />}
+                // The legacy standalone Agent surface (roster + rail dual
+                // column) is retired: every Agent entry/deep link now opens
+                // the same unified Peer rail. `navigation` keeps command-palette
+                // create/profile deep links working inside the locked surface.
+                : <AgentFeature peerLocked navigation={agentNav} onCommandCatalog={setCommandCatalog} catalog={aiCatalog} />}
           </div>
           <div className="sk-feed-pane" data-pane-active={railTab === 'moments' ? 'true' : 'false'}>
             <MomentsFeature navigation={momentsNav} projection={socialProjection}
@@ -611,13 +654,28 @@ export function DesignDirections({ assemblyStudy = false }: { assemblyStudy?: bo
               onSearchReturn={searchReturnRequest?.target.destination.kind === 'social' ? returnToSearch : undefined} />
           </div>
           <div className="sk-feed-pane" data-pane-active={railTab === 'market' ? 'true' : 'false'}>
-            <MarketPane skinId={skinId} theme={resolvedTheme} onOpenAgent={() => setRailTab('agent')} />
+            <MarketPane skinId={skinId} theme={resolvedTheme}
+              onOpenAgent={() => setRailTab('agent')} onAddSourceInSettings={openPluginSettings}
+              injectedApplets={INJECTED_APPLETS}
+              renderAppRuntime={renderInjectedApplet} />
           </div>
           <div className="sk-feed-pane" data-pane-active={railTab === 'settings' ? 'true' : 'false'}>
             <SettingsFeature feedback={feedbackChannel} navigation={settingsNav} cancelledOpenId={cancelledOpenId} onAnchorReady={acceptAnchor}
               onSearchReturn={searchReturnRequest?.target.destination.kind === 'settings' ? returnToSearch : undefined}
               onOpenMarket={() => { clearReplayNavigation(); setRailTab('market'); }}
-              onOpenEventLab={() => { setEventLabOpen(true); clearReplayNavigation(); setRailTab('agent'); }}
+              onOpenAgentConfig={(agentId, capabilityId) => {
+                clearReplayNavigation();
+                setRailTab('agent');
+                setAgentNav({
+                  nonce: Date.now(),
+                  kind: 'profile',
+                  agentId,
+                  profileTab: 'extensions',
+                  highlightSelector: capabilityId
+                    ? `[data-pt-agent-profile="${agentId}"] [data-pt-extension="${capabilityId}"]`
+                    : undefined,
+                });
+              }}
               catalog={aiCatalog}
               setProviders={setProviders} onDefaultModel={setDefaultModel} onCommand={command => {
               clearReplayNavigation();

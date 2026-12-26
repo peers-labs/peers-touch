@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
-import { ComposerResourceControls, ComposerResourcePicker,
-  type ComposerPluginFamily, type ComposerResourceItem, type ComposerResourceView } from '@peers-touch/ui';
+
+import { ComposerResourceControls, ComposerResourcePicker, ComposerPluginFamily, ComposerResourceItem, ComposerResourceView } from '@peers-touch/ui-composite';
 import { makeTranslate, usePrefs } from '../../prefs';
 import enChat from '../../../../../locales/en/chat.json';
 import zhChat from '../../../../../locales/zh-CN/chat.json';

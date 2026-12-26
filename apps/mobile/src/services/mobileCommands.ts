@@ -146,6 +146,19 @@ export async function discardNativeMomentMedia(
   });
 }
 
+export interface NativeStagedImagePreview {
+  assetUrl: string;
+  accessHandle: string;
+}
+
+export async function previewNativeMomentMedia(input: NativeMomentMediaInput): Promise<NativeStagedImagePreview> {
+  return invoke('moment_media_preview', { input });
+}
+
+export async function releaseNativeMomentMediaPreview(accessHandle: string): Promise<void> {
+  await invoke('moment_media_preview_release', { accessHandle });
+}
+
 const CROCKFORD_BASE32 = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 export function createNativeMediaRequestId(): string {
   const random = globalThis.crypto.getRandomValues(new Uint8Array(10));
@@ -165,11 +178,7 @@ export function createNativeMediaRequestId(): string {
   return encodedTime + encodedEntropy;
 }
 
-export interface NativeProfileImagePreview {
-  assetUrl: string;
-  accessHandle: string;
-}
-export async function previewNativeProfileImage(input: NativeMomentMediaInput): Promise<NativeProfileImagePreview> {
+export async function previewNativeProfileImage(input: NativeMomentMediaInput): Promise<NativeStagedImagePreview> {
   return invoke('profile_image_preview', { input });
 }
 export async function uploadNativeProfileImage(input: NativeMomentMediaInput): Promise<string> {

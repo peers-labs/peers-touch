@@ -373,7 +373,7 @@ LobeHub 对 UI/UX 一致性的控制不只靠组件库，而是通过“组件�
 
 建议动作：
 
-- 为 Desktop Agent、Atelier Applet、Station projection 建立登录、Station mock/real profile、LLM stream mock、failure artifact 规范。
+- 为 Desktop Agent、官方 Applet、Station projection 建立登录、Station mock/real profile、LLM stream mock、failure artifact 规范。
 - 引入 Case ID + priority tags，挂接到任务账本。
 - 失败时自动保存截图、DOM/HTML、console、network 或 runtime logs。
 

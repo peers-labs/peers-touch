@@ -1,5 +1,4 @@
 import { useMemo } from 'react';
-import { theme } from 'antd';
 import { useTranslation } from 'react-i18next';
 
 import { useChatStore, type ChatMessage, type Session } from '../../../../store/chat';
@@ -85,7 +84,6 @@ function formatElapsed(elapsedMs: number): string {
 }
 
 export function TaskSummaryDock() {
-  const { token } = theme.useToken();
   const { t } = useTranslation('chat');
   const active = useWorkbenchTabsStore((s) => s.active === 'summary');
   const currentSessionKey = useChatStore((s) => s.currentSessionKey);
@@ -110,7 +108,7 @@ export function TaskSummaryDock() {
           justifyContent: 'center',
           padding: 24,
           fontSize: 12,
-          color: token.colorTextTertiary,
+          color: 'var(--pt-muted)',
           textAlign: 'center',
         }}
       >
@@ -151,7 +149,7 @@ export function TaskSummaryDock() {
       <div
         style={{
           borderRadius: 10,
-          border: `1px solid ${token.colorBorderSecondary}`,
+          border: '1px solid var(--pt-border)',
           overflow: 'hidden',
           marginBottom: 16,
         }}
@@ -165,14 +163,14 @@ export function TaskSummaryDock() {
               justifyContent: 'space-between',
               gap: 12,
               padding: '8px 12px',
-              borderTop: index === 0 ? 'none' : `1px solid ${token.colorBorderSecondary}`,
+              borderTop: index === 0 ? 'none' : '1px solid var(--pt-border)',
               fontSize: 12,
             }}
           >
-            <span style={{ color: token.colorTextTertiary }}>{label}</span>
+            <span style={{ color: 'var(--pt-muted)' }}>{label}</span>
             <span
               style={{
-                color: token.colorText,
+                color: 'var(--pt-text)',
                 fontWeight: 500,
                 overflow: 'hidden',
                 textOverflow: 'ellipsis',
@@ -198,12 +196,12 @@ export function TaskSummaryDock() {
             data-pt-workbench-summary-metric={metric.key}
             style={{
               borderRadius: 10,
-              border: `1px solid ${token.colorBorderSecondary}`,
+              border: '1px solid var(--pt-border)',
               padding: '10px 10px 8px',
               background: metric.tone === 'danger'
-                ? token.colorErrorBg
+                ? 'var(--pt-dangerSubtle)'
                 : metric.tone === 'warn'
-                  ? token.colorWarningBg
+                  ? 'var(--pt-warningSubtle)'
                   : 'transparent',
             }}
           >
@@ -213,15 +211,15 @@ export function TaskSummaryDock() {
                 fontWeight: 600,
                 lineHeight: 1.2,
                 color: metric.tone === 'danger'
-                  ? token.colorError
+                  ? 'var(--pt-danger)'
                   : metric.tone === 'warn'
-                    ? token.colorWarning
-                    : token.colorText,
+                    ? 'var(--pt-warning)'
+                    : 'var(--pt-text)',
               }}
             >
               {metric.value}
             </div>
-            <div style={{ fontSize: 11, color: token.colorTextTertiary, marginTop: 2 }}>
+            <div style={{ fontSize: 11, color: 'var(--pt-muted)', marginTop: 2 }}>
               {metric.label}
             </div>
           </div>

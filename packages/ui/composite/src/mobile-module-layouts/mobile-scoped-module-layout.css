@@ -1,0 +1,39 @@
+.ptc-mobile-scoped-module,
+.ptc-mobile-scoped-module-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.ptc-mobile-scoped-module {
+  box-sizing: border-box;
+  height: 100%;
+  padding-top: var(--ptc-mobile-module-top-inset, 0px);
+}
+
+.ptc-mobile-scoped-module-header {
+  flex: none;
+}
+
+.ptc-mobile-scoped-module-bar {
+  min-height: 52px;
+  padding-block: 0;
+}
+
+.ptc-mobile-scoped-module-title {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.ptc-mobile-scoped-module-search {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}

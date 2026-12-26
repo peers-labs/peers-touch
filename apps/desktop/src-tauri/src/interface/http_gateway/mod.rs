@@ -40,6 +40,7 @@ use crate::application::agent_browser_session as app_browser_session;
 use crate::application::agent_terminal_session as app_terminal_session_rpc;
 use crate::application::auth::service as app_auth;
 use crate::application::capability_authority as app_capability_authority;
+use crate::application::tool_grant as app_tool_grant;
 use crate::application::channels as app_channels;
 use crate::application::evaluation as app_evaluation;
 use crate::application::federation as app_federation;
@@ -648,6 +649,19 @@ fn handle_request(
         None => raw_args,
     };
 
+    if RECOVERY_GATEWAY_COMMANDS.contains(&cmd)
+        && !recovery_request_origin_allowed(&request)
+    {
+        let body = json!({"ok": false, "error": "origin not allowed for recovery command"})
+            .to_string();
+        let response = tiny_http::Response::from_string(body)
+            .with_status_code(403)
+            .with_header(content_type_json())
+            .with_header(cors_origin());
+        let _ = request.respond(response);
+        return;
+    }
+
     let dispatch_started_at = std::time::Instant::now();
     report_foundation_gateway_debug(
         "gateway-dispatch-started",
@@ -1027,6 +1041,149 @@ fn gateway_key_exchange_context(
         .map_err(to_json)
 }
 
+fn gateway_recovery_session(
+    state: &AppState,
+) -> Result<crate::interface::tauri_commands::messaging_recovery::RecoverySession, Value> {
+    let (account_id, actor_ptid, token) = gateway_access_context(state)?;
+    Ok(crate::interface::tauri_commands::messaging_recovery::RecoverySession::from_gateway(
+        account_id, actor_ptid, token,
+    ))
+}
+
+fn gateway_session_matches(
+    state: &AppState,
+    account_id: &str,
+    actor_ptid: &str,
+    token: &str,
+) -> bool {
+    gateway_session(state).is_some_and(|session| {
+        session.account_id == account_id
+            && session.actor.ptid == actor_ptid
+            && session.jwt == token
+    })
+}
+
+/// Resolve the live webview session for the same actor. Backup creation needs
+/// the window-backed Secure Content supervisor, so the gateway arm reuses the
+/// window label/token of the newest non-gateway session for that account.
+fn gateway_window_session(
+    state: &AppState,
+    account_id: &str,
+    actor_ptid: &str,
+) -> Result<
+    (
+        crate::interface::tauri_commands::messaging_recovery::RecoverySession,
+        String,
+    ),
+    Value,
+> {
+    let active = state
+        .sessions
+        .snapshot_all()
+        .into_iter()
+        .find(|session| {
+            session.window_label != HTTP_GATEWAY_SESSION_LABEL
+                && session.account_id == account_id
+                && session.actor.ptid == actor_ptid
+        })
+        .ok_or_else(|| {
+            to_json(AppResult::<StubPayload>::fail(
+                ErrorCode::Conflict,
+                "the webview must be signed in and ready before creating a recovery backup",
+                None,
+            ))
+        })?;
+    window_session_tuple(active)
+}
+
+/// Resolve the newest active webview session without requiring a gateway
+/// session. Used by the one-time phrase generation/backup arms, which must not
+/// perform a competing password login (Station allows one active session).
+fn gateway_active_window_session(
+    state: &AppState,
+    actor_hint: Option<&str>,
+) -> Result<
+    (
+        crate::interface::tauri_commands::messaging_recovery::RecoverySession,
+        String,
+    ),
+    Value,
+> {
+    let mut sessions: Vec<_> = state
+        .sessions
+        .snapshot_all()
+        .into_iter()
+        .filter(|session| session.window_label != HTTP_GATEWAY_SESSION_LABEL)
+        .collect();
+    if let Some(hint) = actor_hint {
+        sessions.retain(|session| session.actor.ptid.split(':').any(|part| part == hint));
+    }
+    let active = sessions.into_iter().next().ok_or_else(|| {
+        to_json(AppResult::<StubPayload>::fail(
+            ErrorCode::Conflict,
+            "the webview must be signed in and ready before creating a recovery backup",
+            None,
+        ))
+    })?;
+    window_session_tuple(active)
+}
+
+fn window_session_tuple(
+    active: crate::domain::identity::ActiveSession,
+) -> Result<
+    (
+        crate::interface::tauri_commands::messaging_recovery::RecoverySession,
+        String,
+    ),
+    Value,
+> {
+    let label = active.window_label.clone();
+    let session =
+        crate::interface::tauri_commands::messaging_recovery::RecoverySession::from_gateway(
+            active.account_id,
+            active.actor.ptid,
+            active.jwt,
+        );
+    Ok((session, label))
+}
+
+fn gateway_window_session_current(
+    state: &AppState,
+    account_id: &str,
+    actor_ptid: &str,
+    token: &str,
+    label: &str,
+) -> bool {
+    state.sessions.snapshot_all().iter().any(|session| {
+        session.window_label == label
+            && session.account_id == account_id
+            && session.actor.ptid == actor_ptid
+            && session.jwt == token
+    })
+}
+
+/// Browser-origin guard for actor recovery commands. Non-browser clients
+/// (the Node mjs injection scripts) send no Origin header and are allowed;
+/// browser pages may only reach recovery from loopback or the local dev/Tauri
+/// origins, so a remote web page cannot drive identity recovery through a
+/// DNS-rebound loopback gateway.
+fn recovery_request_origin_allowed(request: &tiny_http::Request) -> bool {
+    let Some(header) = request
+        .headers()
+        .iter()
+        .find(|header| header.field.equiv("Origin"))
+    else {
+        return true;
+    };
+    let origin = header.value.as_str().trim();
+    origin == "tauri://localhost"
+        || origin == "http://tauri.localhost"
+        || origin == "https://tauri.localhost"
+        || origin.starts_with("http://localhost:")
+        || origin.starts_with("http://127.0.0.1:")
+        || origin.starts_with("http://[::1]:")
+}
+
 fn token_from_state(state: &AppState) -> Result<String, Value> {
     let Some(session) = gateway_session(state) else {
         return Err(serde_json::to_value(AppResult::<StubPayload>::fail(
@@ -1228,6 +1385,17 @@ fn string_arg(args: &Value, snake_case: &str, camel_case: &str) -> String {
         .and_then(Value::as_str)
         .unwrap_or_default()
         .to_string()
+}
+
+fn extensibility_command_result<T: serde::Serialize>(result: Result<T, String>) -> Value {
+    match result {
+        Ok(data) => to_json(AppResult::success(data)),
+        Err(error) => to_json(AppResult::<Value>::fail(
+            ErrorCode::InternalError,
+            &error,
+            None,
+        )),
+    }
 }
 
 fn optional_string_arg(args: &Value, snake_case: &str, camel_case: &str) -> Option<String> {
@@ -1716,6 +1884,30 @@ struct GwBrowserStationUpdateInput {
 struct GwBrowserStationListInput {
     conversation_id: String,
 }
+
+#[derive(Debug, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct GwRecoveryRestoreInput {
+    recovery_phrase: String,
+}
+
+#[derive(Debug, serde::Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+struct GwRecoveryCreateInput {
+    recovery_phrase: Option<String>,
+    retry_revision_id: Option<String>,
+}
+
+/// Gateway commands that touch the actor recovery archive. In addition to the
+/// bound gateway session, browser-origin requests must come from loopback or
+/// the Tauri/dev-server origin; non-browser clients (Node mjs injection) send
+/// no Origin header and are allowed.
+const RECOVERY_GATEWAY_COMMANDS: &[&str] = &[
+    "recovery_status",
+    "recovery_restore_latest",
+    "recovery_generate_phrase",
+    "recovery_create_revision",
+];
 
 /// Dispatch a command by name, returning the result as a JSON Value.
 ///
@@ -2887,6 +3079,110 @@ fn dispatch(cmd: &str, args: Value, state: &AppState, runtime: &GatewayRuntime) 
                 state,
             ))
         }
+        // Dev/acceptance-only actor recovery injection. The whole gateway
+        // module is cfg-gated to debug/acceptance builds, and these arms only
+        // work with a bound gateway session. Backup *creation* stays on the
+        // window-backed Tauri command because Secure Content leases require
+        // the webview supervisor.
+        "recovery_status" => {
+            let session = match gateway_recovery_session(state) {
+                Ok(session) => session,
+                Err(error) => return error,
+            };
+            let account_id = session.account_id.clone();
+            let actor_ptid = session.actor_ptid.clone();
+            let token = session.token.clone();
+            let session_current = move || {
+                gateway_session_matches(state, &account_id, &actor_ptid, &token)
+            };
+            to_json(
+                crate::interface::tauri_commands::messaging_recovery::recovery_status_core(
+                    state,
+                    session,
+                    session_current,
+                    None,
+                ),
+            )
+        }
+        "recovery_restore_latest" => {
+            let input = match parse_args::<GwRecoveryRestoreInput>(args) {
+                Ok(v) => v,
+                Err(e) => return e,
+            };
+            let session = match gateway_recovery_session(state) {
+                Ok(session) => session,
+                Err(error) => return error,
+            };
+            let account_id = session.account_id.clone();
+            let actor_ptid = session.actor_ptid.clone();
+            let token = session.token.clone();
+            let session_current = move || {
+                gateway_session_matches(state, &account_id, &actor_ptid, &token)
+            };
+            let result =
+                crate::interface::tauri_commands::messaging_recovery::recovery_restore_latest_core(
+                    state,
+                    session,
+                    session_current,
+                    zeroize::Zeroizing::new(input.recovery_phrase),
+                );
+            to_json(result)
+        }
+        "recovery_generate_phrase" => {
+            let actor_hint = std::env::var("PT_TEST_ACTOR").ok();
+            let (session, _label) = match gateway_active_window_session(
+                state,
+                actor_hint.as_deref(),
+            ) {
+                Ok(value) => value,
+                Err(error) => return error,
+            };
+            to_json(
+                crate::interface::tauri_commands::messaging_recovery::recovery_generate_phrase_core(
+                    state,
+                    session,
+                ),
+            )
+        }
+        "recovery_create_revision" => {
+            let input = match parse_args::<GwRecoveryCreateInput>(args) {
+                Ok(v) => v,
+                Err(e) => return e,
+            };
+            let actor_hint = std::env::var("PT_TEST_ACTOR").ok();
+            let (session, label) = match gateway_active_window_session(
+                state,
+                actor_hint.as_deref(),
+            ) {
+                Ok(value) => value,
+                Err(error) => return error,
+            };
+            let current_account = session.account_id.clone();
+            let current_ptid = session.actor_ptid.clone();
+            let current_token = session.token.clone();
+            let current_label = label.clone();
+            let session_current = move || {
+                gateway_window_session_current(
+                    state,
+                    &current_account,
+                    &current_ptid,
+                    &current_token,
+                    &current_label,
+                )
+            };
+            to_json(
+                crate::interface::tauri_commands::messaging_recovery::recovery_create_revision_core(
+                    state,
+                    crate::interface::tauri_commands::messaging_recovery::MessagingRecoveryCreateInput {
+                        recovery_phrase: input.recovery_phrase,
+                        retry_revision_id: input.retry_revision_id,
+                    },
+                    session,
+                    &label,
+                    session_current,
+                ),
+            )
+        }
         "acceptance_current_session" => {
             let (account_id, actor_ptid, token) = match gateway_access_context(state) {
                 Ok(context) => context,
@@ -4006,6 +4302,73 @@ fn dispatch(cmd: &str, args: Value, state: &AppState, runtime: &GatewayRuntime) 
                 &token,
             ))
         }
+        "agent_task_archive" => {
+            let input = match parse_args::<AgentTaskArchiveInput>(args) {
+                Ok(v) => v,
+                Err(e) => return e,
+            };
+            let token = match http_gateway_bearer_token(state) {
+                Some(t) => t,
+                None => return to_json(unauthorized_error()),
+            };
+            to_json(app_agent_turn::agent_task_archive(
+                state.station.client(),
+                input,
+                &token,
+            ))
+        }
+        "agent_task_restore" => {
+            let input = match parse_args::<AgentTaskArchiveInput>(args) {
+                Ok(v) => v,
+                Err(e) => return e,
+            };
+            let token = match http_gateway_bearer_token(state) {
+                Some(t) => t,
+                None => return to_json(unauthorized_error()),
+            };
+            to_json(app_agent_turn::agent_task_restore(
+                state.station.client(),
+                input,
+                &token,
+            ))
+        }
+        "agent_unified_work_list" => {
+            let input = match parse_args::<UnifiedWorkListInput>(args) {
+                Ok(v) => v,
+                Err(e) => return e,
+            };
+            let token = match http_gateway_bearer_token(state) {
+                Some(t) => t,
+                None => return to_json(unauthorized_error()),
+            };
+            to_json(app_agent_turn::agent_unified_work_list(
+                state.station.client(),
+                input,
+                &token,
+            ))
+        }
+        "agent_rail_order_get" => {
+            let token = match http_gateway_bearer_token(state) {
+                Some(t) => t,
+                None => return to_json(unauthorized_error()),
+            };
+            to_json(app_agent_turn::agent_rail_order_get(state.station.client(), &token))
+        }
+        "agent_rail_order_set" => {
+            let input = match parse_args::<RailOrderSetInput>(args) {
+                Ok(v) => v,
+                Err(e) => return e,
+            };
+            let token = match http_gateway_bearer_token(state) {
+                Some(t) => t,
+                None => return to_json(unauthorized_error()),
+            };
+            to_json(app_agent_turn::agent_rail_order_set(
+                state.station.client(),
+                input,
+                &token,
+            ))
+        }
         "agent_task_subtask_add" => {
             let input = match parse_args::<AgentTaskSubtaskAddInput>(args) {
                 Ok(v) => v,
@@ -4112,7 +4475,7 @@ fn dispatch(cmd: &str, args: Value, state: &AppState, runtime: &GatewayRuntime) 
             ))
         }
         "agent_execute_turn" => {
-            let input = match parse_args::<AgentExecuteTurnInput>(args) {
+            let mut input = match parse_args::<AgentExecuteTurnInput>(args) {
                 Ok(v) => v,
                 Err(e) => return e,
             };
@@ -4120,6 +4483,21 @@ fn dispatch(cmd: &str, args: Value, state: &AppState, runtime: &GatewayRuntime) 
                 Some(t) => t,
                 None => return to_json(unauthorized_error()),
             };
+            if let Ok((_, actor_ptid, _)) = gateway_access_context(state) {
+                if let Ok(app) = runtime.app_handle("agent_execute_turn") {
+                    let supervisor = app.state::<
+                        Arc<crate::application::desktop_executor_worker::CapabilityWorkerSupervisor>,
+                    >();
+                    if let Some(mode) =
+                        crate::interface::tauri_commands::agent_workspace::resolve_turn_permission_mode(
+                            supervisor.inner(),
+                            &actor_ptid,
+                        )
+                    {
+                        input.permission_mode = Some(mode);
+                    }
+                }
+            }
             to_json(app_agent_turn::agent_execute_turn(
                 state.station.client(),
                 input,
@@ -4128,7 +4506,7 @@ fn dispatch(cmd: &str, args: Value, state: &AppState, runtime: &GatewayRuntime) 
             ))
         }
         "agent_execute_turn_stream" => {
-            let input = match parse_args::<AgentExecuteTurnInput>(args) {
+            let mut input = match parse_args::<AgentExecuteTurnInput>(args) {
                 Ok(v) => v,
                 Err(e) => return e,
             };
@@ -4150,6 +4528,19 @@ fn dispatch(cmd: &str, args: Value, state: &AppState, runtime: &GatewayRuntime) 
                 Ok(app_handle) => app_handle,
                 Err(error) => return error,
             };
+            if let Ok((_, actor_ptid, _)) = gateway_access_context(state) {
+                let supervisor = app_for_task.state::<
+                    Arc<crate::application::desktop_executor_worker::CapabilityWorkerSupervisor>,
+                >();
+                if let Some(mode) =
+                    crate::interface::tauri_commands::agent_workspace::resolve_turn_permission_mode(
+                        supervisor.inner(),
+                        &actor_ptid,
+                    )
+                {
+                    input.permission_mode = Some(mode);
+                }
+            }
             let station_client = state.station.client().clone();
             tauri::async_runtime::spawn_blocking(move || {
                 app_agent_turn::agent_execute_turn_stream(
@@ -4609,6 +5000,33 @@ fn dispatch(cmd: &str, args: Value, state: &AppState, runtime: &GatewayRuntime) 
                 ),
             )
         }
+        "agent_workspace_set_permission_mode" => {
+            let input = match parse_args::<
+                crate::interface::tauri_commands::agent_workspace::WorkspacePermissionModeInput,
+            >(args)
+            {
+                Ok(input) => input,
+                Err(error) => return error,
+            };
+            let (_, actor_ptid, _) = match gateway_access_context(state) {
+                Ok(context) => context,
+                Err(error) => return error,
+            };
+            let app = match runtime.app_handle("agent_workspace_set_permission_mode") {
+                Ok(app) => app,
+                Err(error) => return error,
+            };
+            let supervisor = app.state::<
+                Arc<crate::application::desktop_executor_worker::CapabilityWorkerSupervisor>,
+            >();
+            to_json(
+                crate::interface::tauri_commands::agent_workspace::set_workspace_permission_mode(
+                    supervisor.inner(),
+                    &actor_ptid,
+                    &input.permission_mode,
+                ),
+            )
+        }
         "agent_runtime_activity_station" => {
             let input = match parse_args::<AgentRuntimeActivityInput>(args) {
                 Ok(input) => input,
@@ -4935,6 +5353,36 @@ fn dispatch(cmd: &str, args: Value, state: &AppState, runtime: &GatewayRuntime) 
                 None => return to_json(unauthorized_error()),
             };
             to_json(app_capability_authority::import_agent_package(
+                state.station.client(),
+                input,
+                &token,
+            ))
+        }
+        "agent_tool_grant_list" => {
+            let input = match parse_args::<app_tool_grant::ToolGrantListInput>(args) {
+                Ok(v) => v,
+                Err(e) => return e,
+            };
+            let token = match http_gateway_bearer_token(state) {
+                Some(t) => t,
+                None => return to_json(unauthorized_error()),
+            };
+            to_json(app_tool_grant::list_tool_grants(
+                state.station.client(),
+                input,
+                &token,
+            ))
+        }
+        "agent_tool_grant_revoke" => {
+            let input = match parse_args::<app_tool_grant::ToolGrantRevokeInput>(args) {
+                Ok(v) => v,
+                Err(e) => return e,
+            };
+            let token = match http_gateway_bearer_token(state) {
+                Some(t) => t,
+                None => return to_json(unauthorized_error()),
+            };
+            to_json(app_tool_grant::revoke_tool_grant(
                 state.station.client(),
                 input,
                 &token,
@@ -5912,6 +6360,104 @@ fn dispatch(cmd: &str, args: Value, state: &AppState, runtime: &GatewayRuntime) 
                     None,
                 )),
             }
+        }
+
+        // =================================================================
+        // Extensibility install kernel (local plugin records)
+        // =================================================================
+        "extensibility_list_sources" => extensibility_command_result(
+            crate::interface::tauri_commands::extensibility::extensibility_list_sources(),
+        ),
+        "extensibility_register_source" => {
+            let input = match parse_args::<
+                crate::interface::tauri_commands::extensibility::RegisterSourceInput,
+            >(args)
+            {
+                Ok(input) => input,
+                Err(error) => return error,
+            };
+            extensibility_command_result(
+                crate::interface::tauri_commands::extensibility::extensibility_register_source(input),
+            )
+        }
+        "extensibility_remove_source" => {
+            let source_id = string_arg(&args, "id", "id");
+            extensibility_command_result(
+                crate::interface::tauri_commands::extensibility::extensibility_remove_source(
+                    source_id,
+                ),
+            )
+        }
+        "extensibility_list_installed" => extensibility_command_result(
+            crate::interface::tauri_commands::extensibility::extensibility_list_installed(),
+        ),
+        "extensibility_get_installed" => {
+            let plugin_id = string_arg(&args, "id", "id");
+            extensibility_command_result(
+                crate::interface::tauri_commands::extensibility::extensibility_get_installed(
+                    plugin_id,
+                ),
+            )
+        }
+        "extensibility_install" => {
+            let input = match parse_args::<
+                crate::interface::tauri_commands::extensibility::InstallPluginInput,
+            >(args)
+            {
+                Ok(input) => input,
+                Err(error) => return error,
+            };
+            extensibility_command_result(
+                crate::interface::tauri_commands::extensibility::extensibility_install(input),
+            )
+        }
+        "extensibility_install_from_source" => {
+            let input = match parse_args::<
+                crate::interface::tauri_commands::extensibility::InstallFromSourceInput,
+            >(args)
+            {
+                Ok(input) => input,
+                Err(error) => return error,
+            };
+            extensibility_command_result(
+                crate::interface::tauri_commands::extensibility::extensibility_install_from_source(
+                    input,
+                ),
+            )
+        }
+        "extensibility_uninstall" => {
+            let plugin_id = string_arg(&args, "id", "id");
+            extensibility_command_result(
+                crate::interface::tauri_commands::extensibility::extensibility_uninstall(plugin_id),
+            )
+        }
+        "extensibility_set_state" => {
+            let input = match parse_args::<
+                crate::interface::tauri_commands::extensibility::SetStateInput,
+            >(args)
+            {
+                Ok(input) => input,
+                Err(error) => return error,
+            };
+            extensibility_command_result(
+                crate::interface::tauri_commands::extensibility::extensibility_set_state(input),
+            )
+        }
+        "extensibility_kernel_info" => extensibility_command_result(
+            crate::interface::tauri_commands::extensibility::extensibility_kernel_info(),
+        ),
+        "extensibility_resolve_applet" => {
+            let plugin_id = string_arg(&args, "id", "id");
+            let app = match runtime.app_handle("extensibility_resolve_applet") {
+                Ok(app) => app,
+                Err(error) => return error,
+            };
+            extensibility_command_result(
+                crate::interface::tauri_commands::extensibility::extensibility_resolve_applet(
+                    plugin_id,
+                    app,
+                ),
+            )
         }
 
         // =================================================================

@@ -467,6 +467,7 @@ return true;
         return {
             "clientId": spec["clientId"],
             "deviceName": spec["deviceName"],
+            "runtimeName": spec["runtimeName"],
             "viewportRole": cell,
             "coldStartMillis": cold_start_millis,
             "captures": {
@@ -513,7 +514,7 @@ return true;
         )
         if set(clients) != set(EXPECTED_CLIENTS):
             raise SimulatorGateBlocked(
-                "iOS layout runtime requires the current iPhone client",
+                "iOS layout runtime requires the selected iOS simulator client",
                 f"{ENVIRONMENT_ID}:clients",
             )
         harness = _required_object(
@@ -573,6 +574,11 @@ return true;
                     "deviceName": _required_text(
                         client,
                         "deviceName",
+                        f"{ENVIRONMENT_ID} client {client_id}",
+                    ),
+                    "runtimeName": _required_text(
+                        client,
+                        "runtimeName",
                         f"{ENVIRONMENT_ID} client {client_id}",
                     ),
                     "automationName": _required_text(

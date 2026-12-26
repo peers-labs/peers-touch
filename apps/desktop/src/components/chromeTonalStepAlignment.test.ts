@@ -1,9 +1,9 @@
-// Source-contract: chrome zones (icon rail / level-2 navigation column /
-// level-3 content field) separate by a neutral tonal step, never by an opaque
+// Source-contract: chrome zones separate by material, never by an opaque
 // vertical hairline. This is north-star frame grammar #2 — "Chrome 分区靠材质，
 // 不靠发丝线"; a border between chrome columns reads as a backend tile frame.
-// Chat's catalogue/reading roles follow north-star frame grammar #2,
-// accepted 2026-11-16; Settings uses white groups on the paper reading field.
+// Since the 2026-12-26 continuity decision (prototype-parity), rail-adjacent
+// directory columns share the continuous L1 frame base transparently and the
+// level-3 reading field stays white; inner wells keep their own materials.
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
@@ -55,20 +55,24 @@ describe('settings scroll lanes share one fixed right boundary', () => {
   });
 });
 
-describe('level-2 chrome columns use their catalogue material without a vertical hairline', () => {
+describe('rail-adjacent chrome columns share the continuous frame base without a vertical hairline', () => {
+  // 2026-12-26 continuity decision (prototype-parity): the rail-adjacent
+  // directory columns (chat sessions, settings sidebar) are transparent over
+  // the L1 frame base; white reading/content fields and selected-row washes
+  // carry the tonal step. Inner wells below keep their own materials.
   // Match the actual declaration (`border-right:`), not the word in comments.
   const noVerticalHairline = (body: string) =>
     expect(body).not.toMatch(/border-right\s*:/);
 
-  it('paints the chat session column catalogue with no border-right', () => {
+  it('makes the chat session column continuous with the frame base, no border-right', () => {
     const sessions = rule(chatCss, '.sc-sessions');
-    expect(sessions).toContain('background: var(--pt-catalog)');
+    expect(sessions).toContain('background: transparent');
     noVerticalHairline(sessions);
   });
 
-  it('paints the settings sidebar subtle with no border-right', () => {
+  it('makes the settings sidebar continuous with the frame base, no border-right', () => {
     const sidebar = rule(northstarCss, '.sc-settings__sidebar');
-    expect(sidebar).toContain('background: var(--pt-subtle)');
+    expect(sidebar).toContain('background: transparent');
     noVerticalHairline(sidebar);
   });
 

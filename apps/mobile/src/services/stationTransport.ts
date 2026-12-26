@@ -73,6 +73,8 @@ export type StationTransportOperation =
     limit: number;
     offset: number;
   }
+  | { operationId: 'social_follow'; target_actor_ptid: string }
+  | { operationId: 'social_unfollow'; target_actor_ptid: string }
   | { operationId: 'social_blocked_list'; limit: number; cursor?: string }
   | { operationId: 'social_friendship_status'; target_actor_ptid: string }
   | { operationId: 'social_circles_list'; limit: number; cursor?: string }
@@ -410,6 +412,8 @@ function operationAdmission(
     case 'notification_delete':
     case 'notification_preferences_update':
     case 'conversation_member_settings_update':
+    case 'social_follow':
+    case 'social_unfollow':
     case 'social_circle_create':
     case 'social_circle_update':
     case 'social_circle_delete':

@@ -149,8 +149,9 @@ async function bindAndLogin(page: TauriPage): Promise<void> {
 }
 
 async function gotoAgent(page: TauriPage): Promise<void> {
-  await poll(page, `(() => !!document.querySelector('[data-pt-primary-nav="agent"] [role="button"]'))()`, 30_000);
-  await page.click('[data-pt-primary-nav="agent"] [role="button"]');
+  // The first-level agent anchor was folded into Peer's unified rail; the
+  // generic agent workbench remains reachable via its deep route.
+  await page.evaluate(() => { window.location.hash = '#/agent'; });
   await poll(page, `(() => document.querySelector('[data-pt-agent-composer-input]') instanceof HTMLTextAreaElement ? 1 : null)()`, 60_000);
 }
 

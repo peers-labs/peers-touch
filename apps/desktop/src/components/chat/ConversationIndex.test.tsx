@@ -5,7 +5,8 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { URL as NodeURL } from 'node:url';
-import { ConversationIndex, UIProvider, activeDotTrackY } from '@peers-touch/ui';
+import { UIProvider } from '@peers-touch/ui';
+import { ConversationIndex, activeDotTrackY } from '@peers-touch/ui-composite';
 import {
   CONVERSATION_TOOL_RAIL_CENTER_INSET,
   CONVERSATION_TOOL_RAIL_WIDTH,
@@ -99,6 +100,17 @@ describe('right tool-rail / user avatar axis contract', () => {
     // right offset and card padding come from the 16/4 space tokens.
     expect(toolsCss).toMatch(/\.pt-conversation-tools\{[^}]*right:var\(--pt-space-md\)/);
     expect(toolsCss).toMatch(/\.pt-conversation-tools\{[^}]*padding:var\(--pt-space-xxs\)/);
+    // Idle rail collapses to a thick 8px line; hover / keyboard focus / open
+    // search expand it back to the 38px axis width and fade icons in.
+    expect(toolsCss).toMatch(/\.pt-conversation-tools\{[^}]*width:8px/);
+    expect(toolsCss).toMatch(/\.pt-conversation-tools:hover[^{}]*\{width:38px/);
+    expect(toolsCss).toMatch(/\.pt-conversation-tools>\*\{opacity:0/);
+    expect(toolsCss).toMatch(/data-search-open='true'\][^{]*\{[^}]*width:38px/);
+    const toolsTsx = readFileSync(
+      new NodeURL('../../../../../packages/ui/web/src/conversation-tools.tsx', import.meta.url),
+      'utf8',
+    );
+    expect(toolsTsx).toContain("data-search-open={searchOpen ? 'true' : 'false'}");
     // Compact tile width is the 28px control token.
     expect(stylesCss).toMatch(/\.pt-icon-button\[data-density=compact\]\{width:var\(--pt-control-compact\)\}/);
   });

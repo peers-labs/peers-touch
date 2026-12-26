@@ -38,12 +38,6 @@ import (
 // ---------------------------------------------------------------------------
 
 const (
-	// Auth
-	routeLogin          = "/dashboard/api/auth/login"
-	routeLogout         = "/dashboard/api/auth/logout"
-	routeMe             = "/dashboard/api/auth/me"
-	routeChangePassword = "/dashboard/api/auth/change-password"
-
 	// Overview
 	routeOverviewStats        = "/dashboard/api/overview/stats"
 	routeOverviewRecentActors = "/dashboard/api/overview/recent-actors"
@@ -54,13 +48,8 @@ const (
 	routeActorDetail        = "/dashboard/api/actors/:ptid"
 	routeActorSessions      = "/dashboard/api/actors/:ptid/sessions"
 	routeActorResetPassword = "/dashboard/api/actors/:ptid/reset-password"
+	routeActorMaintenance   = "/dashboard/api/actors/:ptid/maintenance"
 	routeActorRevokeSession = "/dashboard/api/actors/:ptid/sessions/:sid/revoke"
-
-	// Admins
-	routeAdmins       = "/dashboard/api/admins"
-	routeAdminDisable = "/dashboard/api/admins/:id/disable"
-	routeAdminEnable  = "/dashboard/api/admins/:id/enable"
-	routeAdminDelete  = "/dashboard/api/admins/:id"
 
 	// Audit logs
 	routeAuditLogs = "/dashboard/api/audit-logs"
@@ -84,10 +73,6 @@ const (
 	// Peers actor sessions
 	routePeersSessions      = "/dashboard/api/sessions/active"
 	routePeersRevokeSession = "/dashboard/api/sessions/:ptid/:sid/revoke"
-
-	// Dashboard admin sessions
-	routeDashboardSessions      = "/dashboard/api/dashboard-sessions"
-	routeDashboardRevokeSession = "/dashboard/api/dashboard-sessions/:sid/revoke"
 
 	// Chat debug (admin-only)
 	routeFriendChatStats = "/dashboard/api/chat/friend/stats"
@@ -141,23 +126,12 @@ const (
 )
 
 // handlers returns the full list of HTTP handlers for the dashboard SubServer.
-// All API endpoints use NewTypedHandler with the dashboard auth/meta wrapper;
+// All API endpoints use NewTypedHandler with the platform actor auth wrapper;
 // static file serving (embed.go) is registered separately and is NOT included.
 func (h *dashboardHandler) handlers() []server.Handler {
 	auth := h.authWrapper()
-	meta := h.metaWrapper() // no JWT required — used for login
 
 	return []server.Handler{
-		// -- Auth (login uses metaWrapper because it has no JWT yet) --
-		server.NewTypedHandler("dashboard-login", routeLogin, server.POST,
-			h.handleLogin, meta),
-		server.NewTypedHandler("dashboard-logout", routeLogout, server.POST,
-			h.handleLogout, auth),
-		server.NewTypedHandler("dashboard-me", routeMe, server.GET,
-			h.handleMe, auth),
-		server.NewTypedHandler("dashboard-change-password", routeChangePassword, server.POST,
-			h.handleChangePassword, auth),
-
 		// -- Overview --
 		server.NewTypedHandler("dashboard-overview-stats", routeOverviewStats, server.GET,
 			h.handleOverviewStats, auth),
@@ -175,20 +149,10 @@ func (h *dashboardHandler) handlers() []server.Handler {
 			h.handleGetActorSessions, auth),
 		server.NewTypedHandler("dashboard-actor-reset-password", routeActorResetPassword, server.POST,
 			h.handleResetActorPassword, auth),
+		server.NewTypedHandler("dashboard-actor-maintenance", routeActorMaintenance, server.POST,
+			h.handleActorMaintenance, auth),
 		server.NewTypedHandler("dashboard-actor-revoke-session", routeActorRevokeSession, server.POST,
 			h.handleRevokeActorSession, auth),
-
-		// -- Admins --
-		server.NewTypedHandler("dashboard-create-admin", routeAdmins, server.POST,
-			h.handleCreateAdmin, auth),
-		server.NewTypedHandler("dashboard-list-admins", routeAdmins, server.GET,
-			h.handleListAdmins, auth),
-		server.NewTypedHandler("dashboard-disable-admin", routeAdminDisable, server.POST,
-			h.handleDisableAdmin, auth),
-		server.NewTypedHandler("dashboard-enable-admin", routeAdminEnable, server.POST,
-			h.handleEnableAdmin, auth),
-		server.NewTypedHandler("dashboard-delete-admin", routeAdminDelete, server.DELETE,
-			h.handleDeleteAdmin, auth),
 
 		// -- Audit logs --
 		server.NewTypedHandler("dashboard-audit-logs", routeAuditLogs, server.GET,
@@ -258,12 +222,6 @@ func (h *dashboardHandler) handlers() []server.Handler {
 		server.NewTypedHandler("dashboard-peers-revoke-session", routePeersRevokeSession, server.POST,
 			h.handleRevokePeersSession, auth),
 
-		// -- Dashboard admin sessions --
-		server.NewTypedHandler("dashboard-admin-sessions", routeDashboardSessions, server.GET,
-			h.handleDashboardSessions, auth),
-		server.NewTypedHandler("dashboard-admin-revoke-session", routeDashboardRevokeSession, server.POST,
-			h.handleRevokeDashboardSession, auth),
-
 		// -- Chat debug --
 		server.NewTypedHandler("dashboard-friend-chat-stats", routeFriendChatStats, server.GET,
 			h.handleFriendChatStats, auth),
@@ -322,88 +280,6 @@ func (h *dashboardHandler) handlers() []server.Handler {
 		server.NewTypedHandler("dashboard-oss-workers", routeOSSWorkers, server.GET,
 			h.handleOSSListWorkers, auth),
 	}
-}
-
-// ===========================================================================
-// Auth handlers
-// ===========================================================================
-
-// handleLogin — POST /dashboard/api/auth/login
-// Uses metaWrapper (no auth) because login is the endpoint that issues tokens.
-func (h *dashboardHandler) handleLogin(ctx context.Context, req *domain.LoginRequest) (*domain.LoginResult, error) {
-	// Enforce local-only access if configured
-	cfg := GetConfig()
-	if cfg.Peers.Dashboard.LocalOnly && !domain.IsLocalRequest(getClientIP(ctx)) {
-		return nil, server.Forbidden("dashboard access is restricted to local network")
-	}
-
-	if req.Username == "" || req.Password == "" {
-		return nil, server.BadRequest("username and password are required")
-	}
-
-	result, err := h.sub.authSvc.Login(ctx, req.Username, req.Password, getClientIP(ctx), getUserAgent(ctx))
-	if err != nil {
-		switch err {
-		case domain.ErrInvalidCredentials:
-			return nil, server.Unauthorized(err.Error())
-		case domain.ErrAdminDisabled:
-			return nil, server.Forbidden(err.Error())
-		case domain.ErrSuperUserExpired:
-			return nil, server.Forbidden(err.Error())
-		default:
-			log.Errorf(ctx, "[dashboard] login error: %v", err)
-			return nil, server.InternalError("internal error")
-		}
-	}
-
-	return result, nil
-}
-
-// handleLogout — POST /dashboard/api/auth/logout
-func (h *dashboardHandler) handleLogout(ctx context.Context, _ *domain.EmptyRequest) (*domain.MessageResponse, error) {
-	claims := getClaims(ctx)
-
-	if err := h.sub.authSvc.Logout(ctx, claims.SessionID, claims.AdminID, getClientIP(ctx), getUserAgent(ctx)); err != nil {
-		log.Errorf(ctx, "[dashboard] logout error: %v", err)
-		return nil, server.InternalError("logout failed")
-	}
-
-	return &domain.MessageResponse{Message: "logged out"}, nil
-}
-
-// handleMe — GET /dashboard/api/auth/me
-func (h *dashboardHandler) handleMe(ctx context.Context, _ *domain.EmptyRequest) (*domain.AdminInfo, error) {
-	claims := getClaims(ctx)
-
-	return &domain.AdminInfo{
-		ID:          claims.AdminID,
-		Username:    claims.Username,
-		Role:        domain.AdminRole(claims.Role),
-		IsSuperUser: claims.Role == string(domain.AdminRoleSuper),
-	}, nil
-}
-
-// handleChangePassword — POST /dashboard/api/auth/change-password
-func (h *dashboardHandler) handleChangePassword(ctx context.Context, req *domain.ChangePasswordRequest) (*domain.MessageResponse, error) {
-	claims := getClaims(ctx)
-
-	if req.OldPassword == "" || req.NewPassword == "" {
-		return nil, server.BadRequest("old_password and new_password are required")
-	}
-
-	if len(req.NewPassword) < 8 {
-		return nil, server.BadRequest("new password must be at least 8 characters")
-	}
-
-	if err := h.sub.authSvc.ChangePassword(ctx, claims.AdminID, req.OldPassword, req.NewPassword, getClientIP(ctx), getUserAgent(ctx)); err != nil {
-		if err == domain.ErrInvalidCredentials {
-			return nil, server.Forbidden("old password is incorrect")
-		}
-		log.Errorf(ctx, "[dashboard] change password error: %v", err)
-		return nil, server.InternalError("failed to change password")
-	}
-
-	return &domain.MessageResponse{Message: "password changed, please re-login"}, nil
 }
 
 // ===========================================================================
@@ -522,10 +398,45 @@ func (h *dashboardHandler) handleResetActorPassword(ctx context.Context, req *do
 		return nil, server.InternalError("failed to reset password")
 	}
 
-	h.sub.authSvc.RecordAudit(ctx, claims.AdminID, claims.Username, "reset_actor_password", "actor",
+	h.sub.auditSvc.RecordAudit(ctx, claims.AdminID, claims.Username, "reset_actor_password", "actor",
 		"actor_ptid="+actorPTID, getClientIP(ctx), getUserAgent(ctx))
 
 	return &domain.MessageResponse{Message: "password reset successfully"}, nil
+}
+
+// handleActorMaintenance — POST /dashboard/api/actors/:ptid/maintenance.
+// Runs the privileged verification/key repair tiers and records an audit row
+// with the removed-row counts. The service is the single authority for the
+// maintenance semantics; this handler only adapts HTTP.
+func (h *dashboardHandler) handleActorMaintenance(
+	ctx context.Context,
+	req *domain.ActorMaintenanceRequest,
+) (*application.ActorMaintenanceResult, error) {
+	claims := getClaims(ctx)
+	actorPTID := strings.TrimSpace(req.PTID)
+	if actorPTID == "" {
+		return nil, server.BadRequest("actor PTID is required")
+	}
+
+	result, err := h.sub.maintenanceSvc.Repair(
+		ctx, actorPTID, application.MaintenanceOperation(strings.TrimSpace(req.Operation)), req.Confirm,
+	)
+	if err != nil {
+		switch {
+		case errors.Is(err, application.ErrActorNotFound):
+			return nil, server.NotFound("actor not found")
+		case errors.Is(err, application.ErrConfirmationRequired):
+			return nil, server.BadRequest("identity reset requires the RESET-IDENTITY confirmation token")
+		default:
+			log.Errorf(ctx, "[dashboard] actor maintenance error: %v", err)
+			return nil, server.InternalError("failed to run actor maintenance")
+		}
+	}
+
+	h.sub.auditSvc.RecordAudit(ctx, claims.AdminID, claims.Username, "actor_maintenance_"+string(result.Operation),
+		"actor", "actor_ptid="+actorPTID, getClientIP(ctx), getUserAgent(ctx))
+
+	return result, nil
 }
 
 // handleRevokeActorSession — POST /dashboard/api/actors/:ptid/sessions/:sid/revoke
@@ -546,106 +457,10 @@ func (h *dashboardHandler) handleRevokeActorSession(ctx context.Context, req *do
 		return nil, server.InternalError("failed to revoke session")
 	}
 
-	h.sub.authSvc.RecordAudit(ctx, claims.AdminID, claims.Username, "revoke_actor_session", "session",
+	h.sub.auditSvc.RecordAudit(ctx, claims.AdminID, claims.Username, "revoke_actor_session", "session",
 		"session_id="+sid, getClientIP(ctx), getUserAgent(ctx))
 
 	return &domain.MessageResponse{Message: "session revoked"}, nil
-}
-
-// ===========================================================================
-// Admin handlers
-// ===========================================================================
-
-// handleCreateAdmin — POST /dashboard/api/admins
-// NOTE: The old handler returned HTTP 201 (Created). TypedHandler always
-// returns HTTP 200 on success. The frontend uses axios which treats all 2xx
-// as success, so this semantic change does not break the frontend.
-func (h *dashboardHandler) handleCreateAdmin(ctx context.Context, req *domain.CreateAdminRequest) (*domain.AdminInfo, error) {
-	claims := getClaims(ctx)
-
-	if req.Username == "" || req.Password == "" {
-		return nil, server.BadRequest("username and password are required")
-	}
-
-	if len(req.Password) < 8 {
-		return nil, server.BadRequest("password must be at least 8 characters")
-	}
-
-	admin, err := h.sub.authSvc.CreateAdmin(ctx, *req, claims.AdminID, getClientIP(ctx), getUserAgent(ctx))
-	if err != nil {
-		if strings.Contains(err.Error(), "UNIQUE") || strings.Contains(err.Error(), "duplicate") {
-			return nil, conflict("username already exists")
-		}
-		log.Errorf(ctx, "[dashboard] create admin error: %v", err)
-		return nil, server.InternalError("failed to create admin")
-	}
-
-	return &domain.AdminInfo{
-		ID:          admin.ID,
-		Username:    admin.Username,
-		DisplayName: admin.DisplayName,
-		Role:        admin.Role,
-		IsSuperUser: admin.IsSuperUser,
-	}, nil
-}
-
-// handleListAdmins — GET /dashboard/api/admins
-func (h *dashboardHandler) handleListAdmins(ctx context.Context, _ *domain.EmptyRequest) (*domain.AdminListResponse, error) {
-	admins, err := h.sub.authSvc.ListAdmins(ctx)
-	if err != nil {
-		log.Errorf(ctx, "[dashboard] list admins error: %v", err)
-		return nil, server.InternalError("failed to list admins")
-	}
-
-	return &domain.AdminListResponse{Items: admins}, nil
-}
-
-// handleDisableAdmin — POST /dashboard/api/admins/:id/disable
-func (h *dashboardHandler) handleDisableAdmin(ctx context.Context, _ *domain.EmptyRequest) (*domain.MessageResponse, error) {
-	claims := getClaims(ctx)
-
-	adminID, err := parsePathParamUint64(ctx, "id")
-	if err != nil {
-		return nil, server.BadRequest("invalid admin id")
-	}
-
-	if err := h.sub.authSvc.DisableAdmin(ctx, adminID, claims.AdminID, getClientIP(ctx), getUserAgent(ctx)); err != nil {
-		return nil, server.BadRequest(err.Error())
-	}
-
-	return &domain.MessageResponse{Message: "admin disabled"}, nil
-}
-
-// handleEnableAdmin — POST /dashboard/api/admins/:id/enable
-func (h *dashboardHandler) handleEnableAdmin(ctx context.Context, _ *domain.EmptyRequest) (*domain.MessageResponse, error) {
-	claims := getClaims(ctx)
-
-	adminID, err := parsePathParamUint64(ctx, "id")
-	if err != nil {
-		return nil, server.BadRequest("invalid admin id")
-	}
-
-	if err := h.sub.authSvc.EnableAdmin(ctx, adminID, claims.AdminID, getClientIP(ctx), getUserAgent(ctx)); err != nil {
-		return nil, server.BadRequest(err.Error())
-	}
-
-	return &domain.MessageResponse{Message: "admin enabled"}, nil
-}
-
-// handleDeleteAdmin — DELETE /dashboard/api/admins/:id
-func (h *dashboardHandler) handleDeleteAdmin(ctx context.Context, _ *domain.EmptyRequest) (*domain.MessageResponse, error) {
-	claims := getClaims(ctx)
-
-	adminID, err := parsePathParamUint64(ctx, "id")
-	if err != nil {
-		return nil, server.BadRequest("invalid admin id")
-	}
-
-	if err := h.sub.authSvc.DeleteAdmin(ctx, adminID, claims.AdminID, getClientIP(ctx), getUserAgent(ctx)); err != nil {
-		return nil, server.BadRequest(err.Error())
-	}
-
-	return &domain.MessageResponse{Message: "admin deleted"}, nil
 }
 
 // ===========================================================================
@@ -660,7 +475,7 @@ func (h *dashboardHandler) handleAuditLogs(ctx context.Context, _ *domain.EmptyR
 		pageSize = 100
 	}
 
-	logs, total, err := h.sub.authSvc.GetAuditLogs(ctx, page, pageSize)
+	logs, total, err := h.sub.auditSvc.GetAuditLogs(ctx, page, pageSize)
 	if err != nil {
 		log.Errorf(ctx, "[dashboard] audit logs error: %v", err)
 		return nil, server.InternalError("failed to get audit logs")
@@ -709,7 +524,7 @@ func (h *dashboardHandler) handleUpdateAccessPolicy(ctx context.Context, req *ga
 	}
 
 	if claims != nil {
-		h.sub.authSvc.RecordAudit(ctx, claims.AdminID, claims.Username, "access_policy_update", "access_policy",
+		h.sub.auditSvc.RecordAudit(ctx, claims.AdminID, claims.Username, "access_policy_update", "access_policy",
 			"singleton:"+policy.Mode, getClientIP(ctx), getUserAgent(ctx))
 	}
 
@@ -769,7 +584,7 @@ func (h *dashboardHandler) handleCreateInviteCode(ctx context.Context, req *gate
 	}
 
 	if claims != nil {
-		h.sub.authSvc.RecordAudit(ctx, claims.AdminID, claims.Username, "invite_code_create", "invite_code",
+		h.sub.auditSvc.RecordAudit(ctx, claims.AdminID, claims.Username, "invite_code_create", "invite_code",
 			row.ID, getClientIP(ctx), getUserAgent(ctx))
 	}
 
@@ -789,7 +604,7 @@ func (h *dashboardHandler) handleRevokeInviteCode(ctx context.Context, _ *domain
 
 	claims := getClaims(ctx)
 	if claims != nil {
-		h.sub.authSvc.RecordAudit(ctx, claims.AdminID, claims.Username, "invite_code_revoke", "invite_code",
+		h.sub.auditSvc.RecordAudit(ctx, claims.AdminID, claims.Username, "invite_code_revoke", "invite_code",
 			row.ID, getClientIP(ctx), getUserAgent(ctx))
 	}
 
@@ -842,8 +657,8 @@ func (h *dashboardHandler) handleIssueRelayConnectionMaterial(
 		)
 	}
 
-	if claims := getClaims(ctx); claims != nil && h.sub.authSvc != nil {
-		h.sub.authSvc.RecordAudit(
+	if claims := getClaims(ctx); claims != nil && h.sub.auditSvc != nil {
+		h.sub.auditSvc.RecordAudit(
 			ctx,
 			claims.AdminID,
 			claims.Username,
@@ -967,8 +782,8 @@ func (h *dashboardHandler) recordRelayAttachmentAudit(
 	action string,
 	relayPeerID string,
 ) {
-	if claims := getClaims(ctx); claims != nil && h.sub.authSvc != nil {
-		h.sub.authSvc.RecordAudit(
+	if claims := getClaims(ctx); claims != nil && h.sub.auditSvc != nil {
+		h.sub.auditSvc.RecordAudit(
 			ctx,
 			claims.AdminID,
 			claims.Username,
@@ -1082,45 +897,10 @@ func (h *dashboardHandler) handleRevokePeersSession(ctx context.Context, _ *doma
 		return nil, server.InternalError("failed to revoke session")
 	}
 
-	h.sub.authSvc.RecordAudit(ctx, claims.AdminID, claims.Username, "revoke_peers_session", "session",
+	h.sub.auditSvc.RecordAudit(ctx, claims.AdminID, claims.Username, "revoke_peers_session", "session",
 		"session_id="+sid, getClientIP(ctx), getUserAgent(ctx))
 
 	return &domain.MessageResponse{Message: "session revoked"}, nil
-}
-
-// ===========================================================================
-// Dashboard admin session handlers
-// ===========================================================================
-
-// handleDashboardSessions — GET /dashboard/api/dashboard-sessions
-func (h *dashboardHandler) handleDashboardSessions(ctx context.Context, _ *domain.EmptyRequest) (*domain.DashboardSessionsResponse, error) {
-	sessions, err := h.sub.authSvc.GetActiveSessions(ctx)
-	if err != nil {
-		log.Errorf(ctx, "[dashboard] get dashboard sessions error: %v", err)
-		return nil, server.InternalError("failed to get dashboard sessions")
-	}
-
-	return &domain.DashboardSessionsResponse{
-		Count: len(sessions),
-		Items: sessions,
-	}, nil
-}
-
-// handleRevokeDashboardSession — POST /dashboard/api/dashboard-sessions/:sid/revoke
-func (h *dashboardHandler) handleRevokeDashboardSession(ctx context.Context, _ *domain.EmptyRequest) (*domain.MessageResponse, error) {
-	claims := getClaims(ctx)
-
-	sid := pathParam(ctx, "sid")
-	if sid == "" {
-		return nil, server.BadRequest("session id is required")
-	}
-
-	if err := h.sub.authSvc.RevokeSession(ctx, sid, claims.AdminID, getClientIP(ctx), getUserAgent(ctx)); err != nil {
-		log.Errorf(ctx, "[dashboard] revoke dashboard session error: %v", err)
-		return nil, server.InternalError("failed to revoke session")
-	}
-
-	return &domain.MessageResponse{Message: "dashboard session revoked"}, nil
 }
 
 // ===========================================================================
@@ -1266,7 +1046,7 @@ func (h *dashboardHandler) handleOSSCreateBucket(ctx context.Context, req *domai
 		return nil, server.InternalError("failed to create bucket")
 	}
 	h.recordOSSBucketAudit(ctx, claims, "bucket_create", row.ID, row.OwnerPTID, "ok", "")
-	h.sub.authSvc.RecordAudit(ctx, claims.AdminID, claims.Username, "oss_bucket_create", "oss_bucket",
+	h.sub.auditSvc.RecordAudit(ctx, claims.AdminID, claims.Username, "oss_bucket_create", "oss_bucket",
 		"bucket_id="+row.ID+" name="+row.Name, getClientIP(ctx), getUserAgent(ctx))
 	return row, nil
 }
@@ -1309,7 +1089,7 @@ func (h *dashboardHandler) handleOSSUpdateBucket(ctx context.Context, req *domai
 		return nil, server.InternalError("failed to update bucket")
 	}
 	h.recordOSSBucketAudit(ctx, claims, "bucket_update", row.ID, row.OwnerPTID, "ok", "")
-	h.sub.authSvc.RecordAudit(ctx, claims.AdminID, claims.Username, "oss_bucket_update", "oss_bucket",
+	h.sub.auditSvc.RecordAudit(ctx, claims.AdminID, claims.Username, "oss_bucket_update", "oss_bucket",
 		"bucket_id="+row.ID, getClientIP(ctx), getUserAgent(ctx))
 	return row, nil
 }
@@ -1352,7 +1132,7 @@ func (h *dashboardHandler) handleOSSDeleteBucket(ctx context.Context, _ *domain.
 		return nil, server.InternalError("failed to delete bucket")
 	}
 	h.recordOSSBucketAudit(ctx, claims, "bucket_delete", id, ownerID(row), "ok", "")
-	h.sub.authSvc.RecordAudit(ctx, claims.AdminID, claims.Username, "oss_bucket_delete", "oss_bucket",
+	h.sub.auditSvc.RecordAudit(ctx, claims.AdminID, claims.Username, "oss_bucket_delete", "oss_bucket",
 		"bucket_id="+id+" force="+strconv.FormatBool(force), getClientIP(ctx), getUserAgent(ctx))
 	return &domain.MessageResponse{Message: "bucket deleted"}, nil
 }
@@ -1492,7 +1272,7 @@ func (h *dashboardHandler) handleOSSAdminUpload(w http.ResponseWriter, r *http.R
 	}
 
 	h.recordOSSObjectAudit(ctx, claims, "admin_upload", row.ID, row, "ok", "")
-	h.sub.authSvc.RecordAudit(ctx, claims.AdminID, claims.Username, "oss_object_admin_upload", "oss_object",
+	h.sub.auditSvc.RecordAudit(ctx, claims.AdminID, claims.Username, "oss_object_admin_upload", "oss_object",
 		"object_id="+row.ID+" bucket_id="+bucketID, getClientIP(ctx), getUserAgent(ctx))
 
 	w.Header().Set("Content-Type", "application/json")
@@ -1593,11 +1373,11 @@ func (h *dashboardHandler) handleOSSListBucketObjects(ctx context.Context, _ *do
 // Returns the admin detail for a single file, including soft-
 // deleted rows so the operator can inspect the lifecycle history
 // before acting.
-func (h *dashboardHandler) handleOSSGetObject(ctx context.Context, _ *domain.EmptyRequest) (*domain.OSSObjectAdminDetail, error) {
+func (h *dashboardHandler) handleOSSGetObject(ctx context.Context, req *domain.OSSObjectPathRequest) (*domain.OSSObjectAdminDetail, error) {
 	if h.sub.ossSvc == nil {
 		return nil, serviceUnavailable("oss service unavailable")
 	}
-	id := pathParam(ctx, "id")
+	id := strings.TrimSpace(req.ID)
 	if id == "" {
 		return nil, server.BadRequest("object id is required")
 	}
@@ -1630,12 +1410,12 @@ func (h *dashboardHandler) handleOSSAdminPatchObject(ctx context.Context, req *d
 	if h.sub.ossSvc == nil {
 		return nil, serviceUnavailable("oss service unavailable")
 	}
-	id := pathParam(ctx, "id")
-	if id == "" {
-		return nil, server.BadRequest("object id is required")
-	}
 	if req == nil {
 		return nil, server.BadRequest("request body is required")
+	}
+	id := strings.TrimSpace(req.ID)
+	if id == "" {
+		return nil, server.BadRequest("object id is required")
 	}
 	claims := getClaims(ctx)
 
@@ -1662,7 +1442,7 @@ func (h *dashboardHandler) handleOSSAdminPatchObject(ctx context.Context, req *d
 		return nil, server.InternalError("failed to patch object")
 	}
 	h.recordOSSObjectAudit(ctx, claims, "admin_visibility_override", id, row, "ok", "")
-	h.sub.authSvc.RecordAudit(ctx, claims.AdminID, claims.Username, "oss_object_admin_patch", "oss_object",
+	h.sub.auditSvc.RecordAudit(ctx, claims.AdminID, claims.Username, "oss_object_admin_patch", "oss_object",
 		"object_id="+id, getClientIP(ctx), getUserAgent(ctx))
 	return row, nil
 }
@@ -1678,11 +1458,11 @@ func (h *dashboardHandler) handleOSSAdminPatchObject(ctx context.Context, req *d
 // own ground-truth reconciliation. Doing the debit synchronously
 // from the dashboard would risk drift between this path and the
 // OSS subserver's owner-scoped DeleteFile.
-func (h *dashboardHandler) handleOSSAdminDeleteObject(ctx context.Context, _ *domain.EmptyRequest) (*domain.OSSObjectAdminDetail, error) {
+func (h *dashboardHandler) handleOSSAdminDeleteObject(ctx context.Context, req *domain.OSSObjectPathRequest) (*domain.OSSObjectAdminDetail, error) {
 	if h.sub.ossSvc == nil {
 		return nil, serviceUnavailable("oss service unavailable")
 	}
-	id := pathParam(ctx, "id")
+	id := strings.TrimSpace(req.ID)
 	if id == "" {
 		return nil, server.BadRequest("object id is required")
 	}
@@ -1692,7 +1472,7 @@ func (h *dashboardHandler) handleOSSAdminDeleteObject(ctx context.Context, _ *do
 	if err != nil {
 		if errors.Is(err, infrastructure.ErrFileAlreadyDeleted) && row != nil {
 			h.recordOSSObjectAudit(ctx, claims, "admin_delete", id, row, "ok", "already_deleted")
-			h.sub.authSvc.RecordAudit(ctx, claims.AdminID, claims.Username, "oss_object_admin_delete", "oss_object",
+			h.sub.auditSvc.RecordAudit(ctx, claims.AdminID, claims.Username, "oss_object_admin_delete", "oss_object",
 				"object_id="+id+" already_deleted", getClientIP(ctx), getUserAgent(ctx))
 			return row, nil
 		}
@@ -1703,7 +1483,7 @@ func (h *dashboardHandler) handleOSSAdminDeleteObject(ctx context.Context, _ *do
 		return nil, server.InternalError("failed to delete object")
 	}
 	h.recordOSSObjectAudit(ctx, claims, "admin_delete", id, row, "ok", "")
-	h.sub.authSvc.RecordAudit(ctx, claims.AdminID, claims.Username, "oss_object_admin_delete", "oss_object",
+	h.sub.auditSvc.RecordAudit(ctx, claims.AdminID, claims.Username, "oss_object_admin_delete", "oss_object",
 		"object_id="+id, getClientIP(ctx), getUserAgent(ctx))
 	return row, nil
 }
@@ -1890,7 +1670,7 @@ func (h *dashboardHandler) setPeerPin(ctx context.Context, req *domain.Federatio
 		action = "oss_unpin_peer"
 		msg = "peer unpinned"
 	}
-	h.sub.authSvc.RecordAudit(ctx, claims.AdminID, claims.Username, action, "oss_peer",
+	h.sub.auditSvc.RecordAudit(ctx, claims.AdminID, claims.Username, action, "oss_peer",
 		"peer_station_id="+peerID, getClientIP(ctx), getUserAgent(ctx))
 	return &domain.MessageResponse{Message: msg}, nil
 }
@@ -1905,7 +1685,7 @@ func (h *dashboardHandler) setPeerPin(ctx context.Context, req *domain.Federatio
 //
 // Two audit rows are emitted:
 //   - the dashboard's own admin trail (who triggered it, from
-//     where), via `authSvc.RecordAudit`
+//     where), via `auditSvc.RecordAudit`
 //   - the OSS subserver's `oss_audit` trail (action=`key_rotate`,
 //     reason carries `prev_kid` / `new_kid`), via
 //     `recordOSSFederationAudit`
@@ -1927,7 +1707,7 @@ func (h *dashboardHandler) handleOSSFederationRotateLocalKey(ctx context.Context
 		// outcomes regardless of success.
 		h.recordOSSFederationAudit(ctx, claims, "", "", "error", err.Error())
 		if claims != nil {
-			h.sub.authSvc.RecordAudit(ctx, claims.AdminID, claims.Username,
+			h.sub.auditSvc.RecordAudit(ctx, claims.AdminID, claims.Username,
 				"oss_federation_rotate", "oss_federation",
 				"error="+err.Error(), getClientIP(ctx), getUserAgent(ctx))
 		}
@@ -1940,7 +1720,7 @@ func (h *dashboardHandler) handleOSSFederationRotateLocalKey(ctx context.Context
 		if resp.PreviousKID != "" {
 			reason += " prev_kid=" + resp.PreviousKID
 		}
-		h.sub.authSvc.RecordAudit(ctx, claims.AdminID, claims.Username,
+		h.sub.auditSvc.RecordAudit(ctx, claims.AdminID, claims.Username,
 			"oss_federation_rotate", "oss_federation",
 			reason, getClientIP(ctx), getUserAgent(ctx))
 	}
@@ -2008,7 +1788,7 @@ func (h *dashboardHandler) handleOSSFederationForgetPeer(ctx context.Context, re
 		// initiated a security-sensitive action.
 		h.recordOSSFederationAudit(ctx, claims, "", peerID, "error", err.Error())
 		if claims != nil {
-			h.sub.authSvc.RecordAudit(ctx, claims.AdminID, claims.Username,
+			h.sub.auditSvc.RecordAudit(ctx, claims.AdminID, claims.Username,
 				"oss_forget_peer", "oss_peer",
 				"peer_station_id="+peerID+" error="+err.Error(),
 				getClientIP(ctx), getUserAgent(ctx))
@@ -2018,7 +1798,7 @@ func (h *dashboardHandler) handleOSSFederationForgetPeer(ctx context.Context, re
 
 	h.recordOSSFederationAudit(ctx, claims, "", peerID, "ok", "")
 	if claims != nil {
-		h.sub.authSvc.RecordAudit(ctx, claims.AdminID, claims.Username,
+		h.sub.auditSvc.RecordAudit(ctx, claims.AdminID, claims.Username,
 			"oss_forget_peer", "oss_peer",
 			"peer_station_id="+peerID, getClientIP(ctx), getUserAgent(ctx))
 	}
@@ -2056,14 +1836,4 @@ func (h *dashboardHandler) handleOSSListWorkers(ctx context.Context, _ *domain.E
 		return nil, server.InternalError("failed to load workers")
 	}
 	return resp, nil
-}
-
-// ===========================================================================
-// Path param parsing helpers
-// ===========================================================================
-
-// parsePathParamUint64 extracts a named path parameter and parses it as uint64.
-func parsePathParamUint64(ctx context.Context, name string) (uint64, error) {
-	raw := pathParam(ctx, name)
-	return strconv.ParseUint(raw, 10, 64)
 }

@@ -2,7 +2,16 @@
  * Agent Pilot — Kanban page (project board, create/edit issue)
  */
 import { useState, useEffect, useCallback } from 'react';
-import { theme, Button, Select, message, Spin } from 'antd';
+import {
+  UIProvider,
+  FeedbackHost,
+  Button,
+  Select,
+  Spin,
+  Alert,
+  Dialog,
+  TextField,
+} from '@peers-touch/ui';
 import { Plus } from 'lucide-react';
 import {
   listProjects,
@@ -15,6 +24,7 @@ import {
 import type { Issue, Project, ProjectStatus } from '../types';
 import { KanbanBoard } from '../components/KanbanBoard';
 import { IssueFormModal } from '../components/IssueFormModal';
+import { feedbackChannel, notifyError, notifySuccess } from '../feedback';
 
 interface Props {
   onBack?: () => void;
@@ -22,9 +32,16 @@ interface Props {
   pinned?: boolean;
 }
 
-export function KanbanPage({ onBack, onPin, pinned }: Props) {
-  const { token } = theme.useToken();
+export function KanbanPage(props: Props) {
+  return (
+    <UIProvider style={{ height: '100%' }}>
+      <KanbanPageInner {...props} />
+      <FeedbackHost channel={feedbackChannel} />
+    </UIProvider>
+  );
+}
 
+function KanbanPageInner({ onBack, onPin, pinned }: Props) {
   const [projects, setProjects] = useState<Project[]>([]);
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
   const [statuses, setStatuses] = useState<ProjectStatus[]>([]);
@@ -36,6 +53,10 @@ export function KanbanPage({ onBack, onPin, pinned }: Props) {
   const [issueModalMode, setIssueModalMode] = useState<'create' | 'edit'>('create');
   const [issueModalInitial, setIssueModalInitial] = useState<Partial<Issue> | undefined>();
   const [issueModalDefaultStatusId, setIssueModalDefaultStatusId] = useState<string | undefined>();
+
+  const [projectDialogOpen, setProjectDialogOpen] = useState(false);
+  const [projectName, setProjectName] = useState('');
+  const [creatingProject, setCreatingProject] = useState(false);
 
   const loadProjects = useCallback(async () => {
     try {
@@ -137,7 +158,7 @@ export function KanbanPage({ onBack, onPin, pinned }: Props) {
             status_id: values.status_id,
             priority: values.priority,
           });
-          message.success('Issue created');
+          notifySuccess('Issue created');
         } else if (issueModalInitial?.id) {
           await updateIssue(issueModalInitial.id, {
             title: values.title,
@@ -145,29 +166,34 @@ export function KanbanPage({ onBack, onPin, pinned }: Props) {
             status_id: values.status_id,
             priority: values.priority,
           });
-          message.success('Issue updated');
+          notifySuccess('Issue updated');
         }
         setIssueModalOpen(false);
         refetch();
       } catch (e) {
-        message.error((e as Error).message);
+        notifyError((e as Error).message);
       }
     },
     [selectedProjectId, issueModalMode, issueModalInitial, refetch],
   );
 
   const handleCreateProject = useCallback(async () => {
-    const name = prompt('Project name');
-    if (!name?.trim()) return;
+    const name = projectName.trim();
+    if (!name) return;
+    setCreatingProject(true);
     try {
-      const p = await createProject({ name: name.trim() });
+      const p = await createProject({ name });
       setProjects((prev) => [...prev, p].sort((a, b) => a.sort_order - b.sort_order));
       setSelectedProjectId(p.id);
-      message.success('Project created');
+      notifySuccess('Project created');
+      setProjectDialogOpen(false);
+      setProjectName('');
     } catch (e) {
-      message.error((e as Error).message);
+      notifyError((e as Error).message);
+    } finally {
+      setCreatingProject(false);
     }
-  }, []);
+  }, [projectName]);
 
   if (loading && projects.length === 0) {
     return (
@@ -180,8 +206,10 @@ export function KanbanPage({ onBack, onPin, pinned }: Props) {
   if (error) {
     return (
       <div style={{ padding: 24 }}>
-        <p style={{ color: token.colorError }}>{error}</p>
-        <Button onClick={() => loadProjects()}>Retry</Button>
+        <Alert tone="danger" description={error} style={{ marginBottom: 12 }} />
+        <Button actionId="kanban.retry" emphasis="primary" onActivate={() => void loadProjects()}>
+          Retry
+        </Button>
       </div>
     );
   }
@@ -194,32 +222,52 @@ export function KanbanPage({ onBack, onPin, pinned }: Props) {
           alignItems: 'center',
           gap: 16,
           padding: '16px 24px',
-          borderBottom: `1px solid ${token.colorBorderSecondary}`,
+          borderBottom: '1px solid var(--pt-border)',
           flexShrink: 0,
         }}
       >
         {onBack && (
-          <Button type="text" onClick={onBack} size="small">
+          <Button actionId="kanban.back" emphasis="quiet" density="compact" onActivate={onBack}>
             Back
           </Button>
         )}
         <Select
           placeholder="Select project"
-          value={selectedProjectId}
-          onChange={setSelectedProjectId}
+          value={selectedProjectId ?? undefined}
+          onValueChange={(value) => setSelectedProjectId(typeof value === 'string' ? value : null)}
           style={{ minWidth: 200 }}
           options={projects.map((p) => ({ label: p.name, value: p.id }))}
-          notFoundContent="No projects"
+          emptyLabel="No projects"
         />
-        <Button type="primary" icon={<Plus size={14} />} onClick={handleCreateProject}>
+        <Button
+          actionId="kanban.new-project"
+          emphasis="primary"
+          density="compact"
+          leading={<Plus size={14} />}
+          onActivate={() => {
+            setProjectName('');
+            setProjectDialogOpen(true);
+          }}
+        >
           New project
         </Button>
-        <Button icon={<Plus size={14} />} onClick={() => handleAddIssue()}>
+        <Button
+          actionId="kanban.new-issue"
+          emphasis="secondary"
+          density="compact"
+          leading={<Plus size={14} />}
+          onActivate={() => handleAddIssue()}
+        >
           New issue
         </Button>
         <div style={{ flex: 1 }} />
         {onPin && (
-          <Button type="text" size="small" onClick={onPin}>
+          <Button
+            actionId="kanban.pin"
+            emphasis="quiet"
+            density="compact"
+            onActivate={onPin}
+          >
             {pinned ? 'Unpin' : 'Pin'} to sidebar
           </Button>
         )}
@@ -233,7 +281,7 @@ export function KanbanPage({ onBack, onPin, pinned }: Props) {
               justifyContent: 'center',
               alignItems: 'center',
               minHeight: 200,
-              color: token.colorTextSecondary,
+              color: 'var(--pt-secondary)',
             }}
           >
             Select or create a project
@@ -262,6 +310,41 @@ export function KanbanPage({ onBack, onPin, pinned }: Props) {
         onOk={handleIssueModalOk}
         onCancel={() => setIssueModalOpen(false)}
       />
+
+      <Dialog
+        open={projectDialogOpen}
+        title="New Project"
+        width={420}
+        onDismiss={() => setProjectDialogOpen(false)}
+        footer={
+          <>
+            <Button
+              actionId="kanban.project-cancel"
+              emphasis="secondary"
+              onActivate={() => setProjectDialogOpen(false)}
+            >
+              Cancel
+            </Button>
+            <Button
+              actionId="kanban.project-create"
+              emphasis="primary"
+              execution={creatingProject ? 'pending' : 'idle'}
+              availability={projectName.trim() ? undefined : { kind: 'disabled', reason: 'Enter a project name' }}
+              onActivate={() => void handleCreateProject()}
+            >
+              Create
+            </Button>
+          </>
+        }
+      >
+        <TextField
+          autoFocus
+          placeholder="Project name"
+          value={projectName}
+          onValueChange={setProjectName}
+          onEnter={() => void handleCreateProject()}
+        />
+      </Dialog>
     </div>
   );
 }

@@ -69,6 +69,10 @@ Full-width actions use block-level flex layout so a grouped picker measures the
 widest row, rather than summing the intrinsic widths of inline buttons.
 Popover/Menu compose the trigger's original ref with their anchor. Input
 triggers retain native focus and arrow-key editing; Escape restores the trigger.
+`RetainedOverlayFrame` suspends hidden pages without discarding local state.
+Its page-owned overlays leave the shared host's visible and focusable layers
+on deactivation, including deactivation inherited from a parent frame.
+Place shell-owned overlays outside the frame so navigation leaves them open.
 TerminalSurface accepts a caller-owned `input` slot for a shell prompt. The UI
 does not open a PTY or dispatch commands; those remain with the runtime owner.
 Workspace shells use `appearance="embedded"` to share the pane's drawing plane;
@@ -81,7 +85,10 @@ no blank row. Embedded input owns one token inset; callers lay out their prompt
 and input without adding another surface inset. The live log remains mounted
 for the first output and bounded tool logs retain their default placeholder.
 Tree supports controlled `expanded`/`onExpandedChange` and per-node `icon`/
-`trailing` slots. Rows are always start-aligned on fixed chevron/label tracks;
+`trailing` slots. Set `expandable` on nodes whose children have not loaded
+and `expandOnActivate` when activating a folder should toggle it instead of
+selecting it. `onExpandedChange` also identifies the toggled node so the
+consumer can load that directory. Rows are always start-aligned on fixed chevron/label tracks;
 nested groups own indentation and guide lines, so consumers never hand-roll
 tree alignment or ARIA.
 
@@ -98,7 +105,8 @@ Social shared presentation:
 - `moment-scope-bar.tsx`: controlled scope, nearby search and a fixed action slot, shared by prototype
   and production. The library owns collapsed-field focus and geometry.
 - `moment-composer.tsx`: controlled editor, images, audience and owner status/actions.
-  Native picker, upload, draft persistence and public/private validity remain outside UI.
+  `MomentComposerImages` also serves compact composers, with three columns and touch-sized remove controls.
+  Consumers supply preview URLs and own the native picker, upload, draft persistence and audience validity.
 - `moment-circles.tsx`: Circle card and draft editor; cancellation writes no membership.
   Original Circle command results and readback decide save completion.
 - `feed-sort-float.tsx`: controlled reader order plus the scroll-host-bound back-to-top morph.

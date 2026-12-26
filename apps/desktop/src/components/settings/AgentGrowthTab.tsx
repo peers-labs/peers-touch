@@ -8,7 +8,7 @@ import {
   Icon,
   IconButton,
   Select,
-  Spin,
+  LoadingLine,
   Statistic,
   Switch,
   Tag,
@@ -399,7 +399,7 @@ export function AgentGrowthTab({ agentId: initialAgentId }: AgentGrowthTabProps)
         </>
       )}
       {loading && !snapshot && memories.length === 0 ? (
-        <div className="sc-growth__loading"><Spin /></div>
+        <LoadingLine />
       ) : null}
       </div>
     </SettingsContainer>

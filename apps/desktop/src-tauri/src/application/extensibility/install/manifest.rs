@@ -282,6 +282,25 @@ pub fn copy_plugin_tree(src: &Path, dst: &Path) -> Result<(), InstallError> {
     copy_dir_recursive(src, dst)
 }
 
+fn ignored_copy_entry(name: &std::ffi::OsStr) -> bool {
+    matches!(
+        name.to_str(),
+        Some(
+            "node_modules"
+                | ".pnpm-store"
+                | ".venv"
+                | "venv"
+                | "__pycache__"
+                | ".vite"
+                | ".turbo"
+                | ".cache"
+                | "coverage"
+                | "target"
+                | ".DS_Store"
+        )
+    )
+}
+
 fn copy_dir_recursive(src: &Path, dst: &Path) -> Result<(), InstallError> {
     for entry in fs::read_dir(src).map_err(|error| InstallError::Io {
         detail: format!("cannot read {}: {error}", src.display()),
@@ -289,6 +308,9 @@ fn copy_dir_recursive(src: &Path, dst: &Path) -> Result<(), InstallError> {
         let entry = entry.map_err(|error| InstallError::Io {
             detail: format!("cannot read directory entry: {error}"),
         })?;
+        if ignored_copy_entry(&entry.file_name()) {
+            continue;
+        }
         let file_type = entry.file_type().map_err(|error| InstallError::Io {
             detail: format!("cannot stat {}: {error}", entry.path().display()),
         })?;
@@ -359,5 +381,31 @@ mod tests {
         assert!(!is_valid_semver("1.2"));
         assert!(!is_valid_semver("01.2.3"));
         assert!(!is_valid_semver("1.2.3-01"));
+    }
+
+    #[test]
+    fn copy_skips_local_development_directories() {
+        let unique = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let base = std::env::temp_dir().join(format!(
+            "peers-plugin-copy-test-{}-{unique}",
+            std::process::id()
+        ));
+        let src = base.join("src");
+        let dst = base.join("dst");
+        fs::create_dir_all(src.join("node_modules")).unwrap();
+        fs::write(src.join("plugin.json"), b"{}").unwrap();
+        fs::write(src.join("node_modules/pkg.js"), b"dev dependency").unwrap();
+        #[cfg(unix)]
+        std::os::unix::fs::symlink("/nonexistent-peers-plugin-dep", src.join("node_modules/linked"))
+            .unwrap();
+
+        copy_plugin_tree(&src, &dst).unwrap();
+
+        assert!(dst.join("plugin.json").is_file());
+        assert!(!dst.join("node_modules").exists());
+        let _ = fs::remove_dir_all(base);
     }
 }

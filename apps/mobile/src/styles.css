@@ -249,15 +249,19 @@ textarea {
 }
 
 .launch-screen {
-  position: relative;
+  /* The brand follows the host's layout viewport while the form scrolls
+     independently. Do not write viewport offsets from the Entry renderer. */
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
   display: flex;
   flex-direction: column;
-  height: 100dvh;
   width: 100%;
   /* North-star paper: surface cards float over the neutral canvas. */
   background: var(--pt-canvas);
-  overflow-y: auto;
-  -webkit-overflow-scrolling: touch;
+  overflow: hidden;
 }
 
 .launch-topbar {
@@ -420,7 +424,22 @@ textarea {
   width: min(100%, 480px);
   min-height: 0;
   margin-inline: auto;
-  padding: 24px 22px calc(var(--safe-area-bottom) + 12px);
+  /* The brand is a fixed flex child; only .launch-form-scroll scrolls. */
+  overflow: hidden;
+  padding: 24px 22px 0;
+}
+
+/* Sole scroll host for the interactive blocks. */
+.launch-form-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 26px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  padding-bottom: calc(var(--safe-area-bottom) + 12px);
 }
 
 /* North-star brand anatomy: logo tile stacked above a centered title, mirroring
@@ -515,6 +534,53 @@ textarea {
   margin-top: 4px;
 }
 
+/* Leave more of the independent form scroller visible while the keyboard is open. */
+.entry-screen--gate .launch-topbar {
+  min-height: calc(var(--safe-area-top) + 40px);
+}
+
+.entry-screen--gate .launch-content {
+  gap: 14px;
+  padding-top: 10px;
+}
+
+.entry-screen--gate .launch-brand {
+  gap: 8px;
+}
+
+.entry-screen--gate .launch-brand-logo {
+  width: 56px;
+  min-width: 56px;
+  height: 56px;
+  min-height: 56px;
+  border-radius: 15px;
+}
+
+.entry-screen--gate .launch-brand-copy h1 {
+  font-size: 20px;
+}
+
+.entry-screen--gate .launch-form-scroll {
+  gap: 14px;
+  padding-bottom: calc(var(--safe-area-bottom) + 10px);
+}
+
+.entry-screen--gate .entry-active-station {
+  padding: 9px 12px;
+}
+
+.entry-screen--gate .auth-gate-embedded {
+  gap: 12px;
+}
+
+.entry-screen--gate .auth-gate-embedded .auth-gate-brand-embedded .auth-gate-title {
+  font-size: 19px;
+}
+
+.entry-screen--gate .auth-gate-embedded .auth-gate-subtitle {
+  font-size: 12.5px;
+}
+
 @media (orientation: landscape) and (max-height: 500px) {
   .launch-topbar {
     position: absolute;
@@ -527,22 +593,33 @@ textarea {
 
   .launch-content {
     flex-direction: row;
-    align-items: center;
+    align-items: stretch;
     justify-content: center;
     gap: 32px;
     width: min(100%, 760px);
-    padding: calc(var(--safe-area-top) + 16px) 56px
-      calc(var(--safe-area-bottom) + 16px);
+    padding: calc(var(--safe-area-top) + 16px) 56px 0;
   }
 
   .launch-brand {
     flex: 0 0 210px;
+    align-self: center;
+  }
+
+  .launch-form-scroll {
+    flex: 1 1 auto;
+    min-width: 0;
+    padding-bottom: calc(var(--safe-area-bottom) + 16px);
   }
 
   .launch-panel {
     flex: 1 1 auto;
     min-width: 0;
     gap: 8px;
+  }
+
+  .launch-panel--first-station {
+    /* Keep the first address and its action together at the safe-area edge. */
+    flex: 0 0 auto;
   }
 
   .station-selector {
@@ -986,87 +1063,14 @@ textarea {
 }
 
 .auth-account-history {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
   gap: 8px;
 }
 
-.auth-account-history-label {
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--pt-muted);
-}
-
-.auth-account-list {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.auth-account-row {
-  width: 100%;
-  min-height: 52px;
-  padding: 6px 12px !important;
-  border-radius: var(--pt-radius-md, 12px);
-  text-align: start;
-}
-
-.auth-account-row .pt-button-content {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  width: 100%;
+.auth-account-history .pt-select {
   min-width: 0;
-}
-
-.auth-account-avatar {
-  flex: 0 0 auto;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 34px;
-  height: 34px;
-  border-radius: 50%;
-  background: var(--pt-accentSubtle);
-  color: var(--pt-accent);
-  font-size: 14px;
-  font-weight: 700;
-}
-
-.auth-account-copy {
-  display: flex;
-  flex: 1 1 auto;
-  flex-direction: column;
-  justify-content: center;
-  gap: 1px;
-  min-width: 0;
-  text-align: start;
-}
-
-.auth-account-name {
-  font-size: 13px;
-  line-height: 1.3;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.auth-account-email {
-  font-size: 14px;
-  line-height: 1.35;
-  color: var(--pt-text);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.auth-account-check {
-  flex: 0 0 auto;
-  color: var(--pt-accent);
-}
-
-.auth-account-row.is-selected {
-  border-color: var(--pt-accent);
 }
 
 .auth-field-leading {
@@ -1246,6 +1250,10 @@ textarea {
   padding: 2px 0;
   font-size: 12px;
   line-height: 1.45;
+}
+
+.station-list:empty {
+  display: none;
 }
 
 .station-list {
@@ -1602,37 +1610,21 @@ textarea {
   display: none;
 }
 
-.mobile-messages-page {
-  display: flex;
-  flex-direction: column;
+.mobile-messages-page,
+.mobile-moments-page {
+  --ptc-mobile-module-top-inset: var(--safe-area-top);
   height: 100%;
   min-height: 0;
-  padding-top: var(--safe-area-top);
 }
 
-.mobile-messages-page > .mobile-navigation-host {
-  flex: 1;
-  min-height: 0;
-  overflow: hidden;
-}
-
-.mobile-messages-page .page-container {
+.mobile-messages-page .page-container,
+.mobile-moments-page .mobile-moments-scroll {
   padding-top: 0;
 }
 
-.mobile-moments-page {
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-  min-height: 0;
-  padding-top: var(--safe-area-top);
-  overflow: hidden;
-}
-
-.mobile-moments-scroll {
+.mobile-moments-page .mobile-moments-scroll {
   flex: 1;
   height: auto;
-  padding-top: 0;
   overscroll-behavior-y: contain;
 }
 
@@ -1710,36 +1702,6 @@ textarea {
 .mobile-route-state__action {
   display: flex;
   margin-top: 4px;
-}
-
-.mobile-messages-header,
-.mobile-moments-header {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex: 0 0 auto;
-  min-height: 52px;
-  padding: 0 14px;
-}
-
-.mobile-moments-header {
-  position: sticky;
-  top: 0;
-  z-index: 20;
-  background-color: inherit;
-}
-
-.mobile-messages-scopes,
-.mobile-moments-scopes {
-  min-width: 0;
-  margin-inline-end: auto;
-}
-
-.mobile-messages-search,
-.mobile-moments-search {
-  display: grid;
-  flex: 1;
-  min-width: 0;
 }
 
 .page-header {

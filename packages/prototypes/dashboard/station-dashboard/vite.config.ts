@@ -33,6 +33,12 @@ export default defineConfig({
           ),
         ),
       },
+      {
+        find: /^@peers-touch\/ui$/,
+        replacement: fileURLToPath(
+          new URL("./node_modules/@peers-touch/ui", import.meta.url),
+        ),
+      },
     ],
   },
   server: { port: 3109, strictPort: false },

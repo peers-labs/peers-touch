@@ -6,6 +6,11 @@ export interface TopicModelSelection {
   modelId: string;
   providerId: string;
   inherited: boolean;
+  // True when no Topic override and no account default identity existed and
+  // the composer substituted the first enabled catalog entry. The identity is
+  // not persisted, but send/capability projection must still pin it explicitly
+  // because Station has no account default to fall back to.
+  fallback?: boolean;
   unavailableReason?: TopicModelUnavailableReason;
   executionSelection?: ExecutionSelection;
 }
@@ -30,6 +35,7 @@ export function resolveTopicModelSelection(
   defaultProvider: string,
   overrideExecution?: ExecutionSelection,
   defaultExecution?: ExecutionSelection,
+  fallbackToFirstEnabled = false,
 ): TopicModelSelection {
   const inherited = !overrideExecution && !overrideModel.trim() && !overrideProvider.trim();
   const executionSelection = inherited ? defaultExecution : overrideExecution;
@@ -59,7 +65,24 @@ export function resolveTopicModelSelection(
   const modelId = (inherited ? defaultModel : overrideModel).trim();
   const providerId = (inherited ? defaultProvider : overrideProvider).trim();
   const selection: TopicModelSelection = { modelId, providerId, inherited };
-  if (!modelId && !providerId) return { ...selection, unavailableReason: 'unset' };
+  if (!modelId && !providerId) {
+    // A missing account default must not block the composer when the catalog
+    // already exposes usable models: present the first enabled entry as the
+    // tentative choice. Explicit but broken identities keep their errors.
+    if (fallbackToFirstEnabled) {
+      const firstEnabled = models.find((model) => model.enabled);
+      if (firstEnabled) {
+        return {
+          modelId: firstEnabled.id,
+          providerId: firstEnabled.provider_id,
+          inherited: true,
+          fallback: true,
+          executionSelection: firstEnabled.execution_selection,
+        };
+      }
+    }
+    return { ...selection, unavailableReason: 'unset' };
+  }
   if (!modelId || !providerId) return { ...selection, unavailableReason: 'partial' };
   const matches = models.filter((model) => {
     if (model.id !== modelId) return false;

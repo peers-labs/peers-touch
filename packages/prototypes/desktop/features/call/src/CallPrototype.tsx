@@ -102,7 +102,7 @@ function Avatar({ size, ring }: { size: number; ring?: boolean }) {
   );
 }
 
-/** A circular control button — mirrors antd `<Button shape="circle">` in the real HUD. */
+/** A circular control button matching the real HUD control shape. */
 function CircleButton({
   icon: Icon,
   title,
@@ -405,7 +405,7 @@ function Composer() {
 /* Faithful to apps/desktop CallSurface: incoming = centered modal;          */
 /* outgoing / active / reconnecting = bottom-right floating HUD.             */
 
-/** Incoming — centered ringing modal (real CallSurface uses antd Modal). */
+/** Incoming — centered ringing modal; the real CallSurface owns the dialog. */
 function IncomingModal({ media, onAccept, onReject }: { media: MediaKind; onAccept: () => void; onReject: () => void }) {
   return (
     <div

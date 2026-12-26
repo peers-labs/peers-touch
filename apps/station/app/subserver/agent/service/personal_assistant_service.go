@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"fmt"
 	"net/http"
 	"strings"
 	"time"
@@ -11,12 +12,25 @@ import (
 	"github.com/peers-labs/peers-touch/station/app/subserver/agent/domain"
 	"github.com/peers-labs/peers-touch/station/app/subserver/agent/errcode"
 	"github.com/peers-labs/peers-touch/station/app/subserver/agent/infrastructure/persistence"
+	"github.com/peers-labs/peers-touch/station/app/subserver/agent/model"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
 
 const personalAssistantKey = "peer"
 const personalAssistantCoreRevision uint64 = 1
+
+// personalAssistantBrowserObserveCapability is the read-only browser surface
+// (navigate/snapshot/screenshot/tabs/console/network inspection). Per D4 it is
+// product-default AUTO for the official first-party personal assistant. The
+// binding is only authoritative when the selected client runtime advertises
+// the capability READY, so runtimes without a browser host (remote managed
+// nodes, CLI) never expose it. browser.interact is intentionally not seeded:
+// mutations keep requiring the explicit approval kernel.
+const (
+	personalAssistantBrowserObserveCapability = "browser.observe"
+	personalAssistantBrowserObserveTool       = "browser_navigate"
+)
 const personalAssistantIdentity = `You are Peer, the user's personal assistant in Peers-Touch (小派 in Chinese).
 Use the user's language. Help with requests through the available, authorized capabilities.
 Your built-in identity does not grant additional permissions. Respect the intersection of the
@@ -109,6 +123,16 @@ func (s *AgentService) EnsurePersonalAssistant(ctx context.Context, actorPTID st
 				upgraded = upgraded || !created
 			}
 		}
+		// Read-only browser observation is a first-party default (D4 §8.1).
+		// It uses the same catalog manifest + binding authority as every other
+		// product default and never overrides an existing user policy.
+		insertedBrowserObserve, err := installPersonalAssistantBrowserObserveDefault(tx, record, now)
+		if err != nil {
+			return err
+		}
+		if insertedBrowserObserve {
+			upgraded = upgraded || !created
+		}
 		result = persistenceAgentToDomain(&record)
 		return nil
 	})
@@ -121,6 +145,59 @@ func (s *AgentService) EnsurePersonalAssistant(ctx context.Context, actorPTID st
 		}, actorPTID)
 	}
 	return &result, created, nil
+}
+
+// installPersonalAssistantBrowserObserveDefault seeds the product-default
+// AUTO binding for the system Peer's read-only browser observation capability.
+//
+// It deliberately reuses the compiled tool catalog manifest and the shared
+// binding upsert authority rather than introducing a browser-specific grant
+// path. Any existing row for the capability — enabled, disabled, or
+// tombstoned — is authoritative and causes a no-op, so an explicit user deny
+// or removal is never re-enabled by Ensure. It returns true only when a new
+// binding was inserted.
+func installPersonalAssistantBrowserObserveDefault(
+	tx *gorm.DB,
+	record persistence.Agent,
+	now time.Time,
+) (bool, error) {
+	definition := &domain.ToolDefinition{
+		Name:        personalAssistantBrowserObserveTool,
+		Description: builtinDescription(personalAssistantBrowserObserveTool),
+		JSONSchema:  builtinSchema(personalAssistantBrowserObserveTool),
+	}
+	manifest := capabilityToolManifestSeed(definition).manifest
+	if manifest.GetCapabilityId() != personalAssistantBrowserObserveCapability {
+		return false, fmt.Errorf(
+			"browser observe contract %q maps to unexpected capability %q",
+			personalAssistantBrowserObserveTool, manifest.GetCapabilityId(),
+		)
+	}
+	if _, err := upsertBackfillManifest(tx, manifest, now); err != nil {
+		return false, err
+	}
+	// Count every row, tombstones included: a removed grant must stay removed.
+	var count int64
+	if err := tx.Model(&persistence.AgentCapabilityBinding{}).
+		Where("ptid = ? AND agent_id = ? AND capability_id = ?",
+			record.OwnerActorPTID, record.ID, personalAssistantBrowserObserveCapability).
+		Count(&count).Error; err != nil {
+		return false, err
+	}
+	if count > 0 {
+		return false, nil
+	}
+	seed := bindingFromManifest("personal_assistant", record.ID, record, manifest, true)
+	// The catalog baseline flags every browser method as needs_approval /
+	// MANUAL, but the first-party read-only observation surface is product
+	// default AUTO. This overrides only this system-Peer binding's policy; the
+	// manifest default and every other agent's policy are unchanged.
+	seed.approvalPolicy = model.CapabilityApprovalPolicy_CAPABILITY_APPROVAL_POLICY_AUTO
+	inserted, err := upsertBackfillBinding(tx, seed, now)
+	if err != nil {
+		return false, err
+	}
+	return inserted, nil
 }
 
 func rejectBuiltinDeletion(record *persistence.Agent) error {

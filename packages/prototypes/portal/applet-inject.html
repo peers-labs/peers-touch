@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Applet Injection · Peers Prototype Portal</title>
+    <style>
+      :root {
+        --canvas:#f4f5f4; --surface:#ffffff; --subtle:#f6f7f6;
+        --text:#171a1c; --secondary:#5d6368; --muted:#8a9096;
+        --primary:#1a1d20; --on-primary:#fff; --border:rgba(22,26,24,.10); --border-strong:rgba(22,26,24,.18);
+        --accent:#2f6a50; --accent-subtle:#e7f1ec;
+        --success:#1f7d52; --danger:#c0392f; --warning:#9a5f00;
+        --r-sm:8px; --r-md:10px; --r-lg:14px; --r-full:999px;
+        --font:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Helvetica Neue",Arial,sans-serif;
+        --mono:"SF Mono",ui-monospace,Menlo,monospace;
+      }
+      *{box-sizing:border-box}
+      html,body{margin:0;height:100%;background:var(--canvas);color:var(--text);font-family:var(--font);overflow:hidden}
+      #app{height:100%;display:flex;flex-direction:column}
+      .host-header{flex:0 0 46px;background:var(--surface);border-bottom:1px solid var(--border);display:flex;align-items:center;gap:10px;padding:0 14px}
+      .lights{display:flex;gap:6px}.lights i{width:11px;height:11px;border-radius:50%;display:block}
+      .lights i:nth-child(1){background:#ff5f57}.lights i:nth-child(2){background:#febc2e}.lights i:nth-child(3){background:#28c840}
+      .iconbtn{width:28px;height:28px;border-radius:var(--r-sm);display:grid;place-items:center;color:var(--secondary);font-size:15px;border:0;background:transparent}
+      .brand{display:flex;align-items:center;gap:9px;min-width:0}
+      .pd{width:26px;height:26px;border-radius:8px;background:var(--accent);color:#fff;display:grid;place-items:center;font-size:11px;font-weight:700}
+      .brand .t{display:flex;flex-direction:column;line-height:1.15;min-width:0}
+      .brand .t b{font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+      .brand .t span{font-size:10px;color:var(--muted)}
+      .host-actions{margin-left:auto;display:flex;gap:6px;align-items:center}
+      .host-action{height:28px;padding:0 12px;border-radius:var(--r-sm);border:1px solid var(--border-strong);background:var(--surface);color:var(--text);font:inherit;font-size:12px;cursor:pointer}
+      .host-action.primary{background:var(--primary);color:var(--on-primary);border-color:var(--primary)}
+      .stage{flex:1;min-height:0;position:relative;background:var(--canvas)}
+      lynx-view{display:block;width:100%;height:100%}
+      .badge{position:absolute;left:14px;top:12px;z-index:5;display:flex;gap:8px;align-items:center;background:rgba(255,255,255,.92);backdrop-filter:blur(8px);border:1px solid var(--border);border-radius:var(--r-full);padding:5px 12px;font-size:11px;color:var(--secondary);box-shadow:0 4px 14px rgba(22,26,24,.08)}
+      .badge .pulse{width:7px;height:7px;border-radius:50%;background:var(--success)}
+      .badge b{color:var(--text);font-weight:600}
+      .log-toggle{position:absolute;right:14px;bottom:12px;z-index:6;height:30px;padding:0 12px;border-radius:var(--r-full);border:1px solid var(--border);background:rgba(255,255,255,.94);font:inherit;font-size:11.5px;color:var(--secondary);cursor:pointer;box-shadow:0 4px 14px rgba(22,26,24,.10)}
+      .log{position:absolute;right:14px;bottom:48px;z-index:6;width:380px;max-height:300px;overflow:auto;background:rgba(20,23,22,.94);color:#d7ddd8;border-radius:var(--r-md);padding:10px 12px;font:10.5px/1.5 var(--mono);display:none}
+      .log.open{display:block}
+      .log .row{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:1px 0}
+      .log .ok{color:#9ed7b8}.log .warn{color:#e5bd7d}.log .err{color:#f1a39b}
+      .error{position:absolute;inset:0;display:none;place-items:center;background:var(--canvas);z-index:10;padding:40px}
+      .error .box{max-width:560px;background:#fff;border:1px solid #e3b4b0;border-left:3px solid var(--danger);border-radius:var(--r-lg);padding:18px 20px}
+      .error h2{margin:0 0 8px;font-size:15px;color:var(--danger)}
+      .error pre{margin:8px 0 0;white-space:pre-wrap;font-size:12px;color:var(--secondary)}
+    </style>
+  </head>
+  <body>
+    <div id="app">
+      <header class="host-header">
+        <span class="lights"><i></i><i></i><i></i></span>
+        <button class="iconbtn" title="back">‹</button>
+        <span class="brand">
+          <span class="pd" id="brand-mark">PD</span>
+          <span class="t"><b id="host-title">Peers Dashboard</b><span id="host-subtitle">applet injection · prototype</span></span>
+        </span>
+        <span class="host-actions" id="host-actions"></span>
+      </header>
+      <div class="stage" id="stage">
+        <div class="badge"><span class="pulse"></span><span id="badge-text">loading official bundle…</span></div>
+        <lynx-view id="lynx"></lynx-view>
+        <button class="log-toggle" id="log-toggle">Bridge log</button>
+        <div class="log" id="log"></div>
+        <div class="error" id="error"><div class="box"><h2>Applet injection failed</h2><pre id="error-detail"></pre></div></div>
+      </div>
+    </div>
+    <script type="module" src="/src/applet-inject/main.ts"></script>
+  </body>
+</html>

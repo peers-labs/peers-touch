@@ -1,5 +1,6 @@
 import { useRef, useState, type ReactNode } from 'react';
-import { Button, MomentReactionBar } from '@peers-touch/ui';
+import { Button } from '@peers-touch/ui';
+import { MomentReactionBar } from '@peers-touch/ui-composite';
 import { useTranslation } from 'react-i18next';
 import { ReactionKind, type ReactionSummary } from '../../../gen/proto/domain/social/post_pb';
 import { REACTION_PRESENTATIONS } from '@peers-touch/client-social-feed/reactions';

@@ -10,47 +10,6 @@ package domain
 import "time"
 
 // ---------------------------------------------------------------------------
-// Auth DTOs
-// ---------------------------------------------------------------------------
-
-// LoginResult is the response payload for a successful login.
-type LoginResult struct {
-	Token     string    `json:"token"`
-	SessionID string    `json:"session_id"`
-	ExpiresAt time.Time `json:"expires_at"`
-	Admin     AdminInfo `json:"admin"`
-}
-
-// AdminInfo is a safe (password-free) representation of an admin.
-type AdminInfo struct {
-	ID          uint64    `json:"id"`
-	Username    string    `json:"username"`
-	DisplayName string    `json:"display_name"`
-	Role        AdminRole `json:"role"`
-	IsSuperUser bool      `json:"is_super_user"`
-}
-
-// CreateAdminRequest is the request body for creating a new admin.
-type CreateAdminRequest struct {
-	Username    string `json:"username"`
-	Password    string `json:"password"`
-	DisplayName string `json:"display_name"`
-	PTID        string `json:"ptid,omitempty"`
-}
-
-// DashboardSessionInfo is a safe representation of an admin session.
-type DashboardSessionInfo struct {
-	SessionID    string    `json:"session_id"`
-	AdminID      uint64    `json:"admin_id"`
-	Username     string    `json:"username"`
-	IPAddress    string    `json:"ip_address"`
-	UserAgent    string    `json:"user_agent"`
-	CreatedAt    time.Time `json:"created_at"`
-	LastActiveAt time.Time `json:"last_active_at"`
-	ExpiresAt    time.Time `json:"expires_at"`
-}
-
-// ---------------------------------------------------------------------------
 // Actor DTOs (for dashboard's view of Peers actors)
 // ---------------------------------------------------------------------------
 
@@ -282,22 +241,19 @@ type FederationPeerRequest struct {
 	ID string `json:"id"`
 }
 
-// LoginRequest is the request body for POST /auth/login.
-type LoginRequest struct {
-	Username string `json:"username"`
-	Password string `json:"password"`
-}
-
-// ChangePasswordRequest is the request body for POST /auth/change-password.
-type ChangePasswordRequest struct {
-	OldPassword string `json:"old_password"`
-	NewPassword string `json:"new_password"`
-}
-
 // ResetPasswordRequest is the request body for POST /actors/:ptid/reset-password.
 type ResetPasswordRequest struct {
 	PTID        string `json:"ptid"`
 	NewPassword string `json:"new_password"`
+}
+
+// ActorMaintenanceRequest is the body for POST /actors/:ptid/maintenance.
+// Operation is one of application.MaintenanceOperation; Confirm is required
+// for the high-risk reset-identity-keys tier and must equal the token.
+type ActorMaintenanceRequest struct {
+	PTID      string `json:"ptid"`
+	Operation string `json:"operation"`
+	Confirm   string `json:"confirm"`
 }
 
 // ActorPathRequest carries the :ptid path parameter for actor subroutes.
@@ -337,11 +293,6 @@ type ActorSessionsResponse struct {
 	Items []ActorSessionInfo `json:"items"`
 }
 
-// AdminListResponse wraps the full admin list.
-type AdminListResponse struct {
-	Items []DashboardAdmin `json:"items"`
-}
-
 // AuditLogsResponse is the paginated audit logs response.
 type AuditLogsResponse struct {
 	Items []DashboardAuditLog `json:"items"`
@@ -372,12 +323,6 @@ type SubserversResponse struct {
 type PeersSessionsResponse struct {
 	Count int                `json:"count"`
 	Items []PeersSessionInfo `json:"items"`
-}
-
-// DashboardSessionsResponse wraps active dashboard admin sessions.
-type DashboardSessionsResponse struct {
-	Count int                    `json:"count"`
-	Items []DashboardSessionInfo `json:"items"`
 }
 
 // FriendChatStatsResponse is returned by GET /chat/friend/stats.

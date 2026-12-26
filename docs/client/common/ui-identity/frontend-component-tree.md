@@ -185,8 +185,8 @@ Owns normalized design-system primitives.
 
 Rules:
 
-- Prefer shared component contracts and LobeUI-first primitives for Desktop.
-- Do not mix raw antd defaults, LobeUI defaults, and one-off CSS on one semantic surface.
+- Prefer shared component contracts and peers-ui primitives for Desktop.
+- Do not mix external component-library defaults and one-off CSS on one semantic surface.
 - Primitive props should not encode business state that belongs to a section or runtime projection.
 
 ### 4.10 OverlayHost

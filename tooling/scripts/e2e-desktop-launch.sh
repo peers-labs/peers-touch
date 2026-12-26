@@ -5,7 +5,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 
-# Inherit all PEERS_ATELIER_FULL_E2E_* env vars from parent
+# Inherit PT_DESKTOP_* / PT_STATION_* E2E env vars from parent (exported below)
 export PT_STATION_SKIP_DEPLOY=true
 export PT_STATION_MODE=remote
 export PEERS_STATION_URL="${PEERS_STATION_URL:-http://192.0.2.30:18080}"

@@ -41,6 +41,15 @@ func NewNodesRepository(db *gorm.DB) NodesRepository {
 // Peers without addresses are still returned so the dashboard can show
 // "registered but no addresses yet" cases honestly.
 func (r *nodesRepository) ListPersistedPeers(ctx context.Context) ([]domain.PersistedPeer, error) {
+	migrator := r.db.WithContext(ctx).Migrator()
+	// touch_peer is a legacy bootstrap projection. Current Station schemas
+	// may own only the live registry and touch_peer_address; a missing table
+	// must not make the whole Nodes dashboard fail. Live registrations are
+	// assembled separately by NodesService.
+	if !migrator.HasTable(&touchdb.Peer{}) {
+		return []domain.PersistedPeer{}, nil
+	}
+
 	var peers []touchdb.Peer
 	if err := r.db.WithContext(ctx).
 		Order("updated_at DESC").
@@ -60,7 +69,7 @@ func (r *nodesRepository) ListPersistedPeers(ctx context.Context) ([]domain.Pers
 	}
 
 	addrByPeer := make(map[string][]domain.PeerAddressInfo, len(peerIDs))
-	if len(peerIDs) > 0 {
+	if len(peerIDs) > 0 && migrator.HasTable(&touchdb.PeerAddress{}) {
 		var addrs []touchdb.PeerAddress
 		if err := r.db.WithContext(ctx).
 			Where("peer_id IN ?", peerIDs).

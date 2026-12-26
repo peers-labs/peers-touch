@@ -1,25 +1,32 @@
 import { useMemo, useState } from "react";
-import { UIProvider } from '@peers-touch/ui';
 import {
   Alert,
   Button,
-  ConfigProvider,
+  DataTable,
   Descriptions,
+  Dialog,
   Drawer,
+  FeedbackHost,
+  Field,
+  Flex,
   Form,
-  Input,
-  InputNumber,
-  Modal,
+  FormField,
+  Heading,
+  NumberField,
   Popconfirm,
   Segmented,
-  Space,
-  Table,
   Tag,
+  Text,
+  TextArea,
+  TextField,
   Tooltip,
-  Typography,
-  message,
-  type TableProps,
-} from "antd";
+  UIProvider,
+  createFeedbackChannel,
+  useFormController,
+  type FeedbackChannel,
+  type TableColumn,
+  type Tone,
+} from "@peers-touch/ui";
 import {
   Activity,
   ArrowRight,
@@ -61,8 +68,14 @@ import { isModelWireflow } from '../../../shared/modelServiceWireflowState';
 import { AIProviderSettingsPrototype } from './AIProviderSettingsPrototype';
 import { ProviderPluginManagerPrototype } from './ProviderPluginManagerPrototype';
 
-const { Text, Title } = Typography;
-const { TextArea } = Input;
+const dashboardFeedback = createFeedbackChannel();
+
+interface InvitationFormValues {
+  label: string;
+  stationPeerId: string;
+  clients: number;
+  bandwidth: number;
+}
 
 type StationPage = "overview" | "attachments" | "routes" | "node" | "models";
 type RelayPage = "invitations" | "attachments" | "service";
@@ -74,27 +87,27 @@ const SAMPLE_INVITATION =
 
 const stateMeta: Record<
   AttachmentState,
-  { label: string; color: string }
+  { label: string; tone: Tone }
 > = {
-  NOT_CONFIGURED: { label: "未配置", color: "default" },
-  INVITE_ISSUED: { label: "邀请已签发", color: "blue" },
-  STATION_ACCEPTED: { label: "已接受", color: "processing" },
-  PROVING_IDENTITY: { label: "身份证明", color: "processing" },
-  ENROLLING: { label: "准入中", color: "processing" },
-  RESERVING: { label: "预留中", color: "processing" },
-  PUBLISHING_ROUTE: { label: "发布路由", color: "processing" },
-  ACTIVE: { label: "可用", color: "success" },
-  RENEWING: { label: "续期中", color: "processing" },
-  DEGRADED: { label: "降级", color: "warning" },
-  RECOVERING: { label: "恢复中", color: "processing" },
-  REVOKING: { label: "撤销中", color: "warning" },
-  DETACHED: { label: "已卸载", color: "default" },
+  NOT_CONFIGURED: { label: "未配置", tone: "neutral" },
+  INVITE_ISSUED: { label: "邀请已签发", tone: "info" },
+  STATION_ACCEPTED: { label: "已接受", tone: "info" },
+  PROVING_IDENTITY: { label: "身份证明", tone: "info" },
+  ENROLLING: { label: "准入中", tone: "info" },
+  RESERVING: { label: "预留中", tone: "info" },
+  PUBLISHING_ROUTE: { label: "发布路由", tone: "info" },
+  ACTIVE: { label: "可用", tone: "success" },
+  RENEWING: { label: "续期中", tone: "info" },
+  DEGRADED: { label: "降级", tone: "warning" },
+  RECOVERING: { label: "恢复中", tone: "info" },
+  REVOKING: { label: "撤销中", tone: "warning" },
+  DETACHED: { label: "已卸载", tone: "neutral" },
 };
 
 function AttachmentStateTag({ state }: { state: AttachmentState }) {
   const meta = stateMeta[state];
   return (
-    <Tag className="state-tag" color={meta.color}>
+    <Tag className="state-tag" tone={meta.tone}>
       {meta.label}
     </Tag>
   );
@@ -112,8 +125,8 @@ function PageHeader({
   return (
     <header className="page-header">
       <div className="page-heading">
-        <Title level={4}>{title}</Title>
-        <Text type="secondary">{description}</Text>
+        <Heading level={4} className="page-title">{title}</Heading>
+        <Text tone="secondary" className="page-description">{description}</Text>
       </div>
       {actions ? <div className="page-actions">{actions}</div> : null}
     </header>
@@ -132,11 +145,11 @@ function SectionHeader({
   return (
     <div className="section-header">
       <div>
-        <Text strong>{title}</Text>
+        <Text strong className="section-title">{title}</Text>
         {description ? (
           <>
             <br />
-            <Text type="secondary">{description}</Text>
+            <Text tone="secondary" className="section-description">{description}</Text>
           </>
         ) : null}
       </div>
@@ -162,16 +175,16 @@ function IdentityPanel({
         {kind === "Station" ? <Network size={19} /> : <Server size={19} />}
       </span>
       <div className="identity-main">
-        <Space size={8}>
-          <Text strong>{name}</Text>
-          <Tag color="success">Ready</Tag>
-        </Space>
+        <Flex direction="row" gap={8} align="center">
+          <Text strong className="identity-name">{name}</Text>
+          <Tag tone="success">Ready</Tag>
+        </Flex>
         <br />
-        <Text type="secondary">{kind} role process</Text>
+        <Text tone="secondary" className="identity-role">{kind} role process</Text>
       </div>
       <div className="identity-meta">
         <div className="mono">{peerId}</div>
-        <Text type="secondary">{origin}</Text>
+        <Text tone="secondary">{origin}</Text>
       </div>
     </div>
   );
@@ -190,10 +203,11 @@ function NavButton({
 }) {
   return (
     <Button
+      actionId={`dashboard.nav.${label}`}
       className={`nav-button ${active ? "active" : ""}`}
-      icon={icon}
-      onClick={onClick}
-      type="text"
+      leading={icon}
+      onActivate={onClick}
+      emphasis="quiet"
     >
       {label}
     </Button>
@@ -201,21 +215,28 @@ function NavButton({
 }
 
 export function DashboardPrototype() {
-  if (new URLSearchParams(location.search).get('surface') === 'provider-plugins') {
-    return <UIProvider theme={new URLSearchParams(location.search).get('theme') === 'dark' ? 'dark' : 'light'}>
-      <ProviderPluginManagerPrototype />
-    </UIProvider>;
-  }
-  if (new URLSearchParams(location.search).get('surface') === 'ai-provider-settings') {
-    return <UIProvider theme={new URLSearchParams(location.search).get('theme') === 'dark' ? 'dark' : 'light'}>
-      <AIProviderSettingsPrototype />
-    </UIProvider>;
-  }
-  return <StationDashboardPrototype />;
+  const params = new URLSearchParams(location.search);
+  const theme = params.get('theme') === 'dark' ? 'dark' : 'light';
+  const surface = params.get('surface');
+  return (
+    <UIProvider theme={theme}>
+      <FeedbackHost channel={dashboardFeedback} />
+      {surface === 'provider-plugins' ? (
+        <ProviderPluginManagerPrototype />
+      ) : surface === 'ai-provider-settings' ? (
+        <AIProviderSettingsPrototype />
+      ) : (
+        <StationDashboardPrototype channel={dashboardFeedback} />
+      )}
+    </UIProvider>
+  );
 }
 
-function StationDashboardPrototype() {
-  const [messageApi, contextHolder] = message.useMessage();
+function StationDashboardPrototype({ channel }: { channel: FeedbackChannel }) {
+  const notify = useMemo(() => ({
+    success: (message: string) => channel.notify({ message, tone: "success" }),
+    error: (message: string) => channel.notify({ message, tone: "danger" }),
+  }), [channel]);
   const [operatorView, setOperatorView] = useState<OperatorView>("station");
   const [stationPage, setStationPage] = useState<StationPage>(isModelWireflow() ? "models" : "overview");
   const [relayPage, setRelayPage] = useState<RelayPage>("invitations");
@@ -231,6 +252,12 @@ function StationDashboardPrototype() {
   const [issueOpen, setIssueOpen] = useState(false);
   const [issuedPackage, setIssuedPackage] = useState("");
   const [migrationOpen, setMigrationOpen] = useState(false);
+  const invitationForm = useFormController<InvitationFormValues>({
+    label: "Home Station",
+    stationPeerId: STATION.stationPeerId,
+    clients: 8,
+    bandwidth: 64,
+  });
 
   const activeAttachments = useMemo(
     () => attachments.filter((item) => item.state !== "DETACHED"),
@@ -247,7 +274,7 @@ function StationDashboardPrototype() {
 
   const verifyInvitation = () => {
     if (!invitationPackage.trim().startsWith("pt-relay-invite:")) {
-      messageApi.error("无法验证邀请包，请粘贴 Relay 签发的完整内容。");
+      notify.error("无法验证邀请包，请粘贴 Relay 签发的完整内容。");
       return;
     }
     setImportStep("verified");
@@ -279,7 +306,7 @@ function StationDashboardPrototype() {
     if (attachMode === "migrate") {
       setMigrationOpen(true);
     }
-    messageApi.success(
+    notify.success(
       attachMode === "migrate"
         ? "目标 Relay 已独立挂载，源 Relay 保持可用。"
         : "Relay 已挂载并发布 Circuit 路由。",
@@ -301,7 +328,7 @@ function StationDashboardPrototype() {
           : item,
       ),
     );
-    messageApi.success("本地路由已撤回，Station 不再使用该 Relay。");
+    notify.success("本地路由已撤回，Station 不再使用该 Relay。");
   };
 
   const retryAttachment = (key: string) => {
@@ -312,7 +339,7 @@ function StationDashboardPrototype() {
           : item,
       ),
     );
-    messageApi.success("当前 generation 已恢复，未创建新的挂载。");
+    notify.success("当前 generation 已恢复，未创建新的挂载。");
   };
 
   const revokeFromRelay = (key: string) => {
@@ -330,7 +357,7 @@ function StationDashboardPrototype() {
           : item,
       ),
     );
-    messageApi.success("准入已撤销，旧 generation 已失效。");
+    notify.success("准入已撤销，旧 generation 已失效。");
   };
 
   const issueInvitation = (values: {
@@ -354,11 +381,11 @@ function StationDashboardPrototype() {
     setIssuedPackage(nextPackage);
   };
 
-  const stationAttachmentColumns: TableProps<AttachmentRow>["columns"] = [
+  const stationAttachmentColumns: TableColumn<AttachmentRow>[] = [
     {
-      title: "Relay 节点",
-      key: "relay",
-      render: (_, row) => (
+      id: "relay",
+      label: "Relay 节点",
+      renderCell: (row) => (
         <div>
           <Text strong>{row.relayName}</Text>
           <div className="mono">{row.relayPeerId}</div>
@@ -366,75 +393,83 @@ function StationDashboardPrototype() {
       ),
     },
     {
-      title: "Generation",
-      dataIndex: "generation",
+      id: "generation",
+      label: "Generation",
+      value: "generation",
       width: 108,
-      render: (value: number) => <span className="mono">gen {value}</span>,
+      renderCell: (row) => <span className="mono">gen {row.generation}</span>,
     },
     {
-      title: "凭据 / 预留 / 路由",
-      key: "facts",
+      id: "facts",
+      label: "凭据 / 预留 / 路由",
       width: 214,
-      render: (_, row) => (
-        <Text type="secondary">
+      renderCell: (row) => (
+        <Text tone="secondary">
           {row.credential} · {row.reservation} · {row.route}
         </Text>
       ),
     },
     {
-      title: "状态",
-      dataIndex: "state",
+      id: "state",
+      label: "状态",
+      value: "state",
       width: 92,
-      render: (state: AttachmentState) => (
-        <AttachmentStateTag state={state} />
-      ),
+      renderCell: (row) => <AttachmentStateTag state={row.state} />,
     },
     {
-      title: "",
-      key: "actions",
+      id: "actions",
+      label: "",
       width: 230,
-      render: (_, row) =>
+      renderCell: (row) =>
         row.state === "DETACHED" ? (
-          <Text type="secondary">{row.detachedReason}</Text>
+          <Text tone="secondary">{row.detachedReason}</Text>
         ) : (
-          <Space size={4}>
+          <Flex direction="row" gap={4} align="center">
             {row.state === "DEGRADED" ? (
               <Button
-                icon={<RefreshCw size={14} />}
-                onClick={() => retryAttachment(row.key)}
-                size="small"
+                actionId={`dashboard.attachment.retry.${row.key}`}
+                leading={<RefreshCw size={14} />}
+                onActivate={() => retryAttachment(row.key)}
+                density="compact"
               >
                 恢复
               </Button>
             ) : null}
             <Button
-              onClick={() => openAttachmentImport("migrate")}
-              size="small"
+              actionId={`dashboard.attachment.migrate.${row.key}`}
+              onActivate={() => openAttachmentImport("migrate")}
+              density="compact"
             >
               迁移
             </Button>
             <Popconfirm
+              actionId={`dashboard.attachment.detach.${row.key}`}
               title="卸载该 Relay？"
               description="Station 将先撤回本地路由，再关闭预留并销毁凭据。"
-              okText="卸载"
-              cancelText="取消"
+              confirmLabel="卸载"
+              cancelLabel="取消"
               onConfirm={() => detachRelay(row.key)}
             >
-              <Button danger icon={<Unplug size={14} />} size="small">
+              <Button
+                actionId={`dashboard.attachment.detach-trigger.${row.key}`}
+                tone="danger"
+                leading={<Unplug size={14} />}
+                density="compact"
+              >
                 卸载
               </Button>
             </Popconfirm>
-          </Space>
+          </Flex>
         ),
     },
   ];
 
-  const routeColumns: TableProps<RouteRow>["columns"] = [
+  const routeColumns: TableColumn<RouteRow>[] = [
     {
-      title: "路由",
-      key: "route",
-      render: (_, row) => (
-        <Space>
+      id: "route",
+      label: "路由",
+      renderCell: (row) => (
+        <Flex direction="row" gap={8} align="center">
           {row.kind === "Direct" ? (
             <ShieldCheck size={16} />
           ) : (
@@ -443,59 +478,63 @@ function StationDashboardPrototype() {
           <div>
             <Text strong>{row.via}</Text>
             <br />
-            <Text type="secondary">{row.kind}</Text>
+            <Text tone="secondary">{row.kind}</Text>
           </div>
-        </Space>
+        </Flex>
       ),
     },
     {
-      title: "目标",
-      dataIndex: "destination",
-      render: (value: string) => <span className="mono">{value}</span>,
+      id: "destination",
+      label: "目标",
+      value: "destination",
+      renderCell: (row) => <span className="mono">{row.destination}</span>,
     },
-    { title: "可见性", dataIndex: "visibility", width: 110 },
-    { title: "有效期", dataIndex: "expires", width: 120 },
+    { id: "visibility", label: "可见性", value: "visibility", width: 110 },
+    { id: "expires", label: "有效期", value: "expires", width: 120 },
     {
-      title: "状态",
-      dataIndex: "state",
+      id: "state",
+      label: "状态",
+      value: "state",
       width: 100,
-      render: (value: RouteRow["state"]) => (
-        <Tag color={value === "Active" ? "success" : "warning"}>{value}</Tag>
+      renderCell: (row) => (
+        <Tag tone={row.state === "Active" ? "success" : "warning"}>{row.state}</Tag>
       ),
     },
   ];
 
-  const invitationColumns: TableProps<InvitationRow>["columns"] = [
+  const invitationColumns: TableColumn<InvitationRow>[] = [
     {
-      title: "目标 Station",
-      key: "station",
-      render: (_, row) => (
+      id: "station",
+      label: "目标 Station",
+      renderCell: (row) => (
         <div>
           <Text strong>{row.label}</Text>
           <div className="mono">{row.stationPeerId}</div>
         </div>
       ),
     },
-    { title: "配额", dataIndex: "quota", width: 180 },
-    { title: "有效期", dataIndex: "expires", width: 110 },
+    { id: "quota", label: "配额", value: "quota", width: 180 },
+    { id: "expires", label: "有效期", value: "expires", width: 110 },
     {
-      title: "状态",
-      dataIndex: "status",
+      id: "status",
+      label: "状态",
+      value: "status",
       width: 100,
-      render: (value: InvitationRow["status"]) => (
-        <Tag color={value === "Active" ? "success" : "default"}>{value}</Tag>
+      renderCell: (row) => (
+        <Tag tone={row.status === "Active" ? "success" : "neutral"}>{row.status}</Tag>
       ),
     },
     {
-      title: "",
-      key: "action",
+      id: "action",
+      label: "",
       width: 92,
-      render: (_, row) =>
+      renderCell: (row) =>
         row.status === "Active" ? (
           <Popconfirm
+            actionId={`dashboard.invitation.revoke.${row.key}`}
             title="撤销邀请？"
-            okText="撤销"
-            cancelText="取消"
+            confirmLabel="撤销"
+            cancelLabel="取消"
             onConfirm={() =>
               setInvitations((current) =>
                 current.map((item) =>
@@ -506,7 +545,11 @@ function StationDashboardPrototype() {
               )
             }
           >
-            <Button danger size="small">
+            <Button
+              actionId={`dashboard.invitation.revoke-trigger.${row.key}`}
+              tone="danger"
+              density="compact"
+            >
               撤销
             </Button>
           </Popconfirm>
@@ -514,11 +557,11 @@ function StationDashboardPrototype() {
     },
   ];
 
-  const relayAttachmentColumns: TableProps<AttachmentRow>["columns"] = [
+  const relayAttachmentColumns: TableColumn<AttachmentRow>[] = [
     {
-      title: "已准入 Station",
-      key: "station",
-      render: (_, row) => (
+      id: "station",
+      label: "已准入 Station",
+      renderCell: (row) => (
         <div>
           <Text strong>{row.stationName}</Text>
           <div className="mono">{row.stationPeerId}</div>
@@ -526,43 +569,49 @@ function StationDashboardPrototype() {
       ),
     },
     {
-      title: "Node PeerID",
-      dataIndex: "nodePeerId",
-      render: (value: string) => <span className="mono">{value}</span>,
+      id: "nodePeerId",
+      label: "Node PeerID",
+      value: "nodePeerId",
+      renderCell: (row) => <span className="mono">{row.nodePeerId}</span>,
     },
     {
-      title: "Generation",
-      dataIndex: "generation",
+      id: "generation",
+      label: "Generation",
+      value: "generation",
       width: 110,
-      render: (value: number) => <span className="mono">gen {value}</span>,
+      renderCell: (row) => <span className="mono">gen {row.generation}</span>,
     },
     {
-      title: "状态",
-      dataIndex: "state",
+      id: "state",
+      label: "状态",
+      value: "state",
       width: 90,
-      render: (state: AttachmentState) => (
-        <AttachmentStateTag state={state} />
-      ),
+      renderCell: (row) => <AttachmentStateTag state={row.state} />,
     },
     {
-      title: "",
-      key: "action",
+      id: "action",
+      label: "",
       width: 116,
-      render: (_, row) =>
+      renderCell: (row) =>
         row.state !== "DETACHED" ? (
           <Popconfirm
+            actionId={`dashboard.admission.revoke.${row.key}`}
             title="撤销该 Station 的准入？"
             description="Relay 将推进 generation 并拒绝旧凭据和路由。"
-            okText="撤销准入"
-            cancelText="取消"
+            confirmLabel="撤销准入"
+            cancelLabel="取消"
             onConfirm={() => revokeFromRelay(row.key)}
           >
-            <Button danger size="small">
+            <Button
+              actionId={`dashboard.admission.revoke-trigger.${row.key}`}
+              tone="danger"
+              density="compact"
+            >
               撤销准入
             </Button>
           </Popconfirm>
         ) : (
-          <Text type="secondary">已清理</Text>
+          <Text tone="secondary">已清理</Text>
         ),
     },
   ];
@@ -576,9 +625,10 @@ function StationDashboardPrototype() {
             description="当前 Station 可挂载多个彼此独立的 Relay 目标"
             actions={
               <Button
-                icon={<Plus size={15} />}
-                onClick={() => openAttachmentImport("attach")}
-                type="primary"
+                actionId="dashboard.attachment.open-import"
+                leading={<Plus size={15} />}
+                onActivate={() => openAttachmentImport("attach")}
+                emphasis="primary"
               >
                 导入 Relay 邀请
               </Button>
@@ -586,8 +636,7 @@ function StationDashboardPrototype() {
           />
           <div className="page-canvas stable-page">
             <Alert
-              showIcon
-              type="info"
+              tone="info"
               title="每次挂载都从 Relay 签发的邀请包开始"
               description="不扫描、不推荐也不自动选择 Relay。迁移会创建新的独立挂载，源挂载在确认前保持可用。"
             />
@@ -596,11 +645,12 @@ function StationDashboardPrototype() {
                 title="已配置挂载"
                 description="可用状态要求凭据、Circuit v2 预留、签名路由与 generation 一致"
               />
-              <Table
+              <DataTable
+                className="data-table"
                 columns={stationAttachmentColumns}
-                dataSource={attachments}
-                pagination={false}
-                scroll={{ x: 900 }}
+                rows={attachments}
+                rowKey="key"
+                presentation="embedded"
               />
             </section>
           </div>
@@ -621,11 +671,12 @@ function StationDashboardPrototype() {
                 title="已验证路由"
                 description="一个 Relay 的故障或撤销不会改写其他路由"
               />
-              <Table
+              <DataTable
+                className="data-table"
                 columns={routeColumns}
-                dataSource={routes}
-                pagination={false}
-                scroll={{ x: 760 }}
+                rows={routes}
+                rowKey="key"
+                presentation="embedded"
               />
             </section>
           </div>
@@ -654,18 +705,18 @@ function StationDashboardPrototype() {
               />
               <Descriptions
                 className="padded-description"
-                column={1}
+                columns={1}
                 items={[
-                  { key: "role", label: "Role", children: "station" },
+                  { id: "role", label: "Role", content: "station" },
                   {
-                    key: "node",
+                    id: "node",
                     label: "Node PeerID",
-                    children: <span className="mono">{STATION.nodePeerId}</span>,
+                    content: <span className="mono">{STATION.nodePeerId}</span>,
                   },
                   {
-                    key: "relay",
+                    id: "relay",
                     label: "Relay pool",
-                    children: `${activeAttachments.length} independent target(s)`,
+                    content: `${activeAttachments.length} independent target(s)`,
                   },
                 ]}
               />
@@ -682,9 +733,10 @@ function StationDashboardPrototype() {
           description="Station 身份在 Direct 与 Relay 路由之间保持稳定"
           actions={
             <Button
-              icon={<Plus size={15} />}
-              onClick={() => openAttachmentImport("attach")}
-              type="primary"
+              actionId="dashboard.attachment.open-import-overview"
+              leading={<Plus size={15} />}
+              onActivate={() => openAttachmentImport("attach")}
+              emphasis="primary"
             >
               导入 Relay 邀请
             </Button>
@@ -699,25 +751,25 @@ function StationDashboardPrototype() {
           />
           <div className="fact-strip">
             <div className="fact">
-              <Text type="secondary">可用路由</Text>
+              <Text tone="secondary" className="fact-label">可用路由</Text>
               <span className="fact-value">
                 {routes.filter((item) => item.state === "Active").length}
               </span>
-              <Text className="fact-detail" type="secondary">
+              <Text className="fact-detail" tone="secondary">
                 Direct + Circuit candidates
               </Text>
             </div>
             <div className="fact">
-              <Text type="secondary">Relay 挂载</Text>
+              <Text tone="secondary" className="fact-label">Relay 挂载</Text>
               <span className="fact-value">{activeAttachments.length}</span>
-              <Text className="fact-detail" type="secondary">
+              <Text className="fact-detail" tone="secondary">
                 independent Relay generations
               </Text>
             </div>
             <div className="fact">
-              <Text type="secondary">当前 Node</Text>
+              <Text tone="secondary" className="fact-label">当前 Node</Text>
               <span className="fact-value">node-a</span>
-              <Text className="fact-detail mono" type="secondary">
+              <Text className="fact-detail mono" tone="secondary">
                 {STATION.nodePeerId}
               </Text>
             </div>
@@ -728,18 +780,20 @@ function StationDashboardPrototype() {
               description="Relay 故障不会重写 Direct 候选"
               action={
                 <Button
-                  onClick={() => setStationPage("routes")}
-                  type="text"
+                  actionId="dashboard.routes.view-all"
+                  onActivate={() => setStationPage("routes")}
+                  emphasis="quiet"
                 >
                   查看全部 <ArrowRight size={14} />
                 </Button>
               }
             />
-            <Table
+            <DataTable
+              className="data-table"
               columns={routeColumns}
-              dataSource={routes}
-              pagination={false}
-              scroll={{ x: 760 }}
+              rows={routes}
+              rowKey="key"
+              presentation="embedded"
             />
           </section>
           <section className="section">
@@ -749,18 +803,18 @@ function StationDashboardPrototype() {
             />
             <div className="authority-flow">
               <div>
-                <Text strong>Relay Operator</Text>
-                <Text type="secondary">签发邀请 · 配额 · 撤销准入</Text>
+                <Text strong className="flow-title">Relay Operator</Text>
+                <Text tone="secondary" className="flow-desc">签发邀请 · 配额 · 撤销准入</Text>
               </div>
               <ArrowRight size={18} />
               <div>
-                <Text strong>Station Operator</Text>
-                <Text type="secondary">导入邀请 · 迁移 · 卸载</Text>
+                <Text strong className="flow-title">Station Operator</Text>
+                <Text tone="secondary" className="flow-desc">导入邀请 · 迁移 · 卸载</Text>
               </div>
               <ArrowRight size={18} />
               <div>
-                <Text strong>Station Runtime</Text>
-                <Text type="secondary">证明 · 预留 · 发布 · 续期</Text>
+                <Text strong className="flow-title">Station Runtime</Text>
+                <Text tone="secondary" className="flow-desc">证明 · 预留 · 发布 · 续期</Text>
               </div>
             </div>
           </section>
@@ -787,11 +841,12 @@ function StationDashboardPrototype() {
                 title="当前挂载"
                 description="撤销只影响本 Relay，不会修改其他 Relay 的预留"
               />
-              <Table
+              <DataTable
+                className="data-table"
                 columns={relayAttachmentColumns}
-                dataSource={relayOwnedAttachments}
-                pagination={false}
-                scroll={{ x: 760 }}
+                rows={relayOwnedAttachments}
+                rowKey="key"
+                presentation="embedded"
               />
             </section>
           </div>
@@ -815,30 +870,29 @@ function StationDashboardPrototype() {
             />
             <div className="fact-strip">
               <div className="fact">
-                <Text type="secondary">Reservations</Text>
+                <Text tone="secondary" className="fact-label">Reservations</Text>
                 <span className="fact-value">
                   {RELAY_SERVICE.reservations}
                 </span>
-                <Text type="secondary">
+                <Text tone="secondary">
                   of {RELAY_SERVICE.maxReservations}
                 </Text>
               </div>
               <div className="fact">
-                <Text type="secondary">Published routes</Text>
+                <Text tone="secondary" className="fact-label">Published routes</Text>
                 <span className="fact-value">{RELAY_SERVICE.routes}</span>
-                <Text type="secondary">volatile projections</Text>
+                <Text tone="secondary">volatile projections</Text>
               </div>
               <div className="fact">
-                <Text type="secondary">Admitted nodes</Text>
+                <Text tone="secondary" className="fact-label">Admitted nodes</Text>
                 <span className="fact-value">
                   {RELAY_SERVICE.admittedNodes}
                 </span>
-                <Text type="secondary">this Relay only</Text>
+                <Text tone="secondary">this Relay only</Text>
               </div>
             </div>
             <Alert
-              showIcon
-              type="info"
+              tone="info"
               title="独立 Relay 节点"
               description="Relay Pool 是 Station 侧对多个独立 Relay 目标的配置；当前没有共享 Relay 集群身份或 Relay-to-Relay mesh。"
             />
@@ -854,12 +908,14 @@ function StationDashboardPrototype() {
           description="本 Relay 为指定 Station 签发一次性、有期限的邀请"
           actions={
             <Button
-              icon={<Plus size={15} />}
-              onClick={() => {
+              actionId="dashboard.invitation.open-issue"
+              leading={<Plus size={15} />}
+              onActivate={() => {
+                invitationForm.reset();
                 setIssuedPackage("");
                 setIssueOpen(true);
               }}
-              type="primary"
+              emphasis="primary"
             >
               签发邀请
             </Button>
@@ -877,11 +933,12 @@ function StationDashboardPrototype() {
               title="邀请记录"
               description="明文 secret 仅在签发时显示一次"
             />
-            <Table
+            <DataTable
+              className="data-table"
               columns={invitationColumns}
-              dataSource={invitations}
-              pagination={false}
-              scroll={{ x: 720 }}
+              rows={invitations}
+              rowKey="key"
+              presentation="embedded"
             />
           </section>
         </div>
@@ -890,39 +947,29 @@ function StationDashboardPrototype() {
   })();
 
   return (
-    <ConfigProvider
-      theme={{
-        token: {
-          borderRadius: 6,
-          colorPrimary: "#21665a",
-          colorText: "#1f2927",
-          fontSize: 13,
-        },
-      }}
-    >
-      {contextHolder}
-      <div className="app-shell">
-        <aside className="side-nav">
-          <div className="brand">
-            <span className="brand-mark">
-              {operatorView === "station" ? (
-                <Network size={18} />
-              ) : (
-                <Server size={18} />
-              )}
-            </span>
-            <div className="brand-copy">
-              <Text strong>
-                {operatorView === "station"
-                  ? "Station Dashboard"
-                  : "Relay Console"}
-              </Text>
-              <br />
-              <Text type="secondary">
-                {operatorView === "station" ? STATION.name : RELAY_EU.name}
-              </Text>
-            </div>
+    <>
+    <div className="app-shell">
+      <aside className="side-nav">
+        <div className="brand">
+          <span className="brand-mark">
+            {operatorView === "station" ? (
+              <Network size={18} />
+            ) : (
+              <Server size={18} />
+            )}
+          </span>
+          <div className="brand-copy">
+            <Text strong className="brand-title">
+              {operatorView === "station"
+                ? "Station Dashboard"
+                : "Relay Console"}
+            </Text>
+            <br />
+            <Text tone="secondary" className="brand-subtitle">
+              {operatorView === "station" ? STATION.name : RELAY_EU.name}
+            </Text>
           </div>
+        </div>
           <nav className="nav-list">
             {operatorView === "station" ? (
               <>
@@ -981,32 +1028,33 @@ function StationDashboardPrototype() {
             )}
           </nav>
           <Button
+            actionId="dashboard.operator"
             className="operator-button"
-            icon={<UserRound size={15} />}
-            type="text"
+            leading={<UserRound size={15} />}
+            emphasis="quiet"
           >
             A. Morgan
           </Button>
         </aside>
         <main className="work-area">
           <div className="context-bar acceptance-context">
-            <Space size={8}>
-              <Tag color="gold">原型验收专用</Tag>
-              <Text strong>验收视角</Text>
-              <Tooltip title="只切换两个独立模拟节点的运维界面；生产运行时没有此控件，也不会改变节点角色。">
+            <Flex direction="row" gap={8} align="center" className="context-group">
+              <Tag tone="warning">原型验收专用</Tag>
+              <Text strong className="context-label">验收视角</Text>
+              <Tooltip label="只切换两个独立模拟节点的运维界面；生产运行时没有此控件，也不会改变节点角色。">
                 <Segmented
                   options={[
                     { label: "Station 节点", value: "station" },
                     { label: "Relay 节点", value: "relay" },
                   ]}
-                  onChange={(value) =>
+                  onValueChange={(value) =>
                     setOperatorView(value as OperatorView)
                   }
                   value={operatorView}
                 />
               </Tooltip>
-            </Space>
-            <Text className="context-origin" type="secondary">
+            </Flex>
+            <Text className="context-origin" tone="secondary">
               {operatorView === "station"
                 ? `${STATION.name} · role=station · ${STATION.stationPeerId}`
                 : `${RELAY_EU.name} · role=relay · ${RELAY_EU.relayPeerId}`}
@@ -1020,10 +1068,9 @@ function StationDashboardPrototype() {
         </main>
       </div>
 
-      <Modal
-        destroyOnHidden
+      <Dialog
         footer={null}
-        onCancel={() => setAttachOpen(false)}
+        onDismiss={() => setAttachOpen(false)}
         open={attachOpen}
         title={
           attachMode === "migrate"
@@ -1035,68 +1082,66 @@ function StationDashboardPrototype() {
         {importStep === "import" ? (
           <div className="dialog-form">
             <Alert
-              showIcon
-              type="info"
+              tone="info"
               title="需要 Relay Operator 提供的邀请包"
               description="当前版本不提供 Relay 自动发现、目录、推荐或自动选择。"
             />
-            <Form layout="vertical">
-              <Form.Item
-                label="邀请包"
-                required
-                style={{ marginTop: 18 }}
+            <Field label="邀请包" required style={{ marginTop: 18 }}>
+              <TextArea
+                autoGrow
+                minimumRows={4}
+                maximumRows={6}
+                onChange={(event) =>
+                  setInvitationPackage(event.target.value)
+                }
+                value={invitationPackage}
+              />
+            </Field>
+            <Flex direction="row" gap={8} className="dialog-actions">
+              <Button actionId="dashboard.attach.cancel" onActivate={() => setAttachOpen(false)}>取消</Button>
+              <Button
+                actionId="dashboard.attach.verify"
+                emphasis="primary"
+                onActivate={verifyInvitation}
               >
-                <TextArea
-                  autoSize={{ minRows: 4, maxRows: 6 }}
-                  onChange={(event) =>
-                    setInvitationPackage(event.target.value)
-                  }
-                  value={invitationPackage}
-                />
-              </Form.Item>
-              <Space className="dialog-actions">
-                <Button onClick={() => setAttachOpen(false)}>取消</Button>
-                <Button onClick={verifyInvitation} type="primary">
-                  验证邀请
-                </Button>
-              </Space>
-            </Form>
+                验证邀请
+              </Button>
+            </Flex>
           </div>
         ) : (
           <div className="dialog-form">
             <Alert
-              showIcon
-              type="success"
+              tone="success"
               title="邀请签名与目标 Station 已验证"
               description="挂载只改变该 Node 的 Circuit 连接，不改变 Station 身份、Session、Federation 或业务权限。"
             />
             <Descriptions
               className="padded-description"
-              column={1}
+              columns={1}
               items={[
                 {
-                  key: "relay",
+                  id: "relay",
                   label: "Relay",
-                  children: RELAY_AP.name,
+                  content: RELAY_AP.name,
                 },
                 {
-                  key: "peer",
+                  id: "peer",
                   label: "Relay PeerID",
-                  children: (
+                  content: (
                     <span className="mono">{RELAY_AP.relayPeerId}</span>
                   ),
                 },
                 {
-                  key: "station",
+                  id: "station",
                   label: "Intended Station",
-                  children: (
+                  content: (
                     <span className="mono">{STATION.stationPeerId}</span>
                   ),
                 },
                 {
-                  key: "quota",
+                  id: "quota",
                   label: "Quota",
-                  children: "8 clients · 64 MiB/s · expires in 24h",
+                  content: "8 clients · 64 MiB/s · expires in 24h",
                 },
               ]}
             />
@@ -1113,20 +1158,23 @@ function StationDashboardPrototype() {
                 </li>
               ))}
             </ol>
-            <Space className="dialog-actions">
-              <Button onClick={() => setImportStep("import")}>返回</Button>
-              <Button onClick={attachDestination} type="primary">
+            <Flex direction="row" gap={8} className="dialog-actions">
+              <Button actionId="dashboard.attach.back" onActivate={() => setImportStep("import")}>返回</Button>
+              <Button
+                actionId="dashboard.attach.confirm"
+                emphasis="primary"
+                onActivate={attachDestination}
+              >
                 {attachMode === "migrate" ? "挂载目标 Relay" : "确认并挂载"}
               </Button>
-            </Space>
+            </Flex>
           </div>
         )}
-      </Modal>
+      </Dialog>
 
-      <Modal
-        destroyOnHidden
+      <Dialog
         footer={null}
-        onCancel={() => setIssueOpen(false)}
+        onDismiss={() => setIssueOpen(false)}
         open={issueOpen}
         title="签发 Station 准入邀请"
         width={640}
@@ -1134,94 +1182,96 @@ function StationDashboardPrototype() {
         {issuedPackage ? (
           <div className="dialog-form">
             <Alert
-              showIcon
-              type="warning"
+              tone="warning"
               title="一次性 secret 仅显示本次"
               description="请通过受控渠道交给目标 Station Operator。"
             />
             <div className="secret-block">
               <span className="mono">{issuedPackage}</span>
               <Button
+                actionId="dashboard.invitation.copy"
                 aria-label="复制邀请包"
-                icon={<Copy size={15} />}
-                onClick={() => {
+                leading={<Copy size={15} />}
+                onActivate={() => {
                   void navigator.clipboard.writeText(issuedPackage);
-                  messageApi.success("邀请包已复制");
+                  notify.success("邀请包已复制");
                 }}
               />
             </div>
-            <Button onClick={() => setIssueOpen(false)} type="primary">
+            <Button
+              actionId="dashboard.invitation.done"
+              emphasis="primary"
+              onActivate={() => setIssueOpen(false)}
+            >
               完成
             </Button>
           </div>
         ) : (
           <Form
             className="dialog-form"
-            initialValues={{
-              label: "Home Station",
-              stationPeerId: STATION.stationPeerId,
-              clients: 8,
-              bandwidth: 64,
-            }}
-            layout="vertical"
-            onFinish={issueInvitation}
+            controller={invitationForm}
+            onCommit={(values) => issueInvitation(values)}
           >
-            <Form.Item
-              label="Station 名称"
+            <FormField
               name="label"
-              rules={[{ required: true }]}
+              label="Station 名称"
+              rules={[{ required: true, message: "请填写 Station 名称" }]}
             >
-              <Input prefix={<Network size={14} />} />
-            </Form.Item>
-            <Form.Item
-              label="目标 Station PeerID"
+              <TextField leading={<Network size={14} />} />
+            </FormField>
+            <FormField
               name="stationPeerId"
-              rules={[{ required: true }]}
+              label="目标 Station PeerID"
+              rules={[{ required: true, message: "请填写目标 Station PeerID" }]}
             >
-              <Input prefix={<KeyRound size={14} />} />
-            </Form.Item>
+              <TextField leading={<KeyRound size={14} />} />
+            </FormField>
             <div className="form-grid">
-              <Form.Item label="最大客户端" name="clients">
-                <InputNumber min={1} />
-              </Form.Item>
-              <Form.Item label="带宽 MiB/s" name="bandwidth">
-                <InputNumber min={1} />
-              </Form.Item>
-              <Form.Item label="有效期">
-                <Input disabled value="24 hours" />
-              </Form.Item>
+              <FormField name="clients" label="最大客户端">
+                <NumberField min={1} />
+              </FormField>
+              <FormField name="bandwidth" label="带宽 MiB/s">
+                <NumberField min={1} />
+              </FormField>
+              <Field label="有效期">
+                <TextField disabled value="24 hours" />
+              </Field>
             </div>
-            <Space className="dialog-actions">
-              <Button onClick={() => setIssueOpen(false)}>取消</Button>
-              <Button htmlType="submit" icon={<Ticket size={15} />} type="primary">
+            <Flex direction="row" gap={8} className="dialog-actions">
+              <Button actionId="dashboard.invitation.cancel" onActivate={() => setIssueOpen(false)}>取消</Button>
+              <Button
+                actionId="dashboard.invitation.submit"
+                behavior="submit"
+                leading={<Ticket size={15} />}
+                emphasis="primary"
+              >
                 签发邀请
               </Button>
-            </Space>
+            </Flex>
           </Form>
         )}
-      </Modal>
+      </Dialog>
 
       <Drawer
-        onClose={() => setMigrationOpen(false)}
+        onDismiss={() => setMigrationOpen(false)}
         open={migrationOpen}
-        size={720}
+        width={720}
         title="迁移确认"
       >
         <Alert
-          showIcon
-          type="success"
+          tone="success"
           title="两个 Relay 路由均已可用"
           description="目标挂载拥有独立 generation；源挂载尚未被修改。"
         />
         <div className="migration-map">
           <div>
-            <Text type="secondary">源挂载</Text>
+            <Text tone="secondary">源挂载</Text>
             <Text strong>{RELAY_EU.name}</Text>
             <AttachmentStateTag state="ACTIVE" />
           </div>
           <ArrowRight size={18} />
           <div>
-            <Text type="secondary">目标挂载</Text>
+            <Text tone="secondary">目标挂载</Text>
             <Text strong>{RELAY_AP.name}</Text>
             <AttachmentStateTag state="ACTIVE" />
           </div>
@@ -1247,27 +1297,28 @@ function StationDashboardPrototype() {
                     <Text strong>{route.via}</Text>
                     <div className="mono">{route.destination}</div>
                   </div>
-                  <Text type="secondary">{route.expires}</Text>
-                  <Tag color="success">{route.state}</Tag>
+                  <Text tone="secondary">{route.expires}</Text>
+                  <Tag tone="success">{route.state}</Tag>
                 </div>
               ))}
           </div>
         </section>
-        <Space className="dialog-actions">
-          <Button onClick={() => setMigrationOpen(false)}>保留两个挂载</Button>
+        <Flex direction="row" gap={8} className="dialog-actions">
+          <Button actionId="dashboard.migration.keep" onActivate={() => setMigrationOpen(false)}>保留两个挂载</Button>
           <Button
-            icon={<Check size={15} />}
-            onClick={() => {
+            actionId="dashboard.migration.detach-source"
+            leading={<Check size={15} />}
+            onActivate={() => {
               detachRelay("attachment-eu");
               setMigrationOpen(false);
             }}
-            type="primary"
+            emphasis="primary"
           >
             卸载源 Relay
           </Button>
-        </Space>
+        </Flex>
       </Drawer>
-    </ConfigProvider>
+    </>
   );
 }
 

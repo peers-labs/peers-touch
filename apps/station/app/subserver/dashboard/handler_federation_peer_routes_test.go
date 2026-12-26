@@ -174,14 +174,8 @@ func TestFederationPeerTrustRoutesBindPeerStationID(t *testing.T) {
 			auditRepo := &federationPeerRouteAuditRepo{}
 			handlerOwner := &dashboardHandler{
 				sub: &subServer{
-					ossSvc: application.NewOSSService(ossRepo),
-					authSvc: application.NewAuthService(
-						nil,
-						nil,
-						auditRepo,
-						nil,
-						0,
-					),
+					ossSvc:   application.NewOSSService(ossRepo),
+					auditSvc: application.NewAuditService(auditRepo),
 				},
 			}
 			var handler server.Handler

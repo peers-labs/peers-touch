@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Button, Icon, MomentComposerSurface, TextArea } from '@peers-touch/ui';
+import { Button, Icon, TextArea } from '@peers-touch/ui';
+import { MomentComposerSurface } from '@peers-touch/ui-composite';
 import type { MomentDraft } from '../../services/social_api';
 import { useScopedFeedback } from '../../hooks/useAppFeedback';
 import { create } from '@bufbuild/protobuf';

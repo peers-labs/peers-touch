@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { BrowserSurface, resolveBrowserAddress } from '@peers-touch/ui';
+import { resolveBrowserAddress } from '@peers-touch/ui';
+import { BrowserSurface } from '@peers-touch/ui-composite';
 import { makeTranslate, usePrefs } from '../../../prefs';
 import type { BrowserSessionState } from '../types';
 import {

@@ -100,7 +100,7 @@ export function UserMessage({ message }: UserMessageProps) {
         </span>
         {/* Amended delivery badge: agent message-state contract kept from
             the task-workbench branch; rendered with the peers-ui Tag so the
-            north-star shell's antd-free component model stays intact. */}
+            north-star shell's peer-only component model stays intact. */}
         {message.deliveryStatus === 'amended' && (
           <Tag
             tone="warning"

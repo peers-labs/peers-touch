@@ -337,19 +337,22 @@ func TestProviderPlanFromCreateTaskRequestUsesTypedPlan(t *testing.T) {
 	}
 }
 
-func TestProviderPlanFromCreateTaskRequestRejectsUnknownAgentRole(t *testing.T) {
+func TestProviderPlanFromCreateTaskRequestAcceptsUnknownAgentRole(t *testing.T) {
 	req := &model.CreateCollaborationTaskRequest{
 		ProviderPlan: &model.TaskProviderPlan{
 			Providers: []*model.TaskProviderSpec{{
 				AgentId: "agent-unknown",
-				Role:    "shadow-admin",
+				Role:    "Shadow-Admin",
 			}},
 		},
 	}
 
-	if _, _, err := providerPlanFromCreateTaskRequest(req, copyStringMap(req.GetMeta())); err == nil ||
-		!strings.Contains(err.Error(), "known Atelier AgentRole") {
-		t.Fatalf("expected unknown AgentRole rejection, got %v", err)
+	plan, _, err := providerPlanFromCreateTaskRequest(req, copyStringMap(req.GetMeta()))
+	if err != nil {
+		t.Fatalf("unknown roles are free-form labels and must be accepted, got %v", err)
+	}
+	if got := plan.GetProviders()[0].GetRole(); got != "shadow_admin" {
+		t.Fatalf("expected neutral role canonicalization, got %q", got)
 	}
 }
 
@@ -511,7 +514,7 @@ func TestDirectRunRecordFromProviderPlanCreatesStationOwnedEntity(t *testing.T) 
 		WorkspaceID: "peers-touch",
 	}
 	record, err := directRunRecordFromProviderPlan(task, "actor-1", &model.TaskProviderPlan{
-		Source:             "atelier.direct_run.intent",
+		Source:             "collaboration.direct_run.intent",
 		SynthesizerAgentId: "agent-direct",
 		Providers: []*model.TaskProviderSpec{{
 			AgentId:         "agent-direct",
@@ -538,7 +541,7 @@ func TestDirectRunRecordFromProviderPlanCreatesStationOwnedEntity(t *testing.T) 
 		record.BudgetRef != "budget-direct" ||
 		record.PolicyRef != "policy-direct" ||
 		record.State != "pending_station_provider_route" ||
-		record.Source != "atelier.direct_run.intent" ||
+		record.Source != "collaboration.direct_run.intent" ||
 		record.CreatedAt != now ||
 		record.UpdatedAt != now {
 		t.Fatalf("unexpected DirectRun record: %+v", record)
@@ -620,7 +623,7 @@ func TestDirectRunLifecycleRecordsFromProviderPlanCreatesNoSessionTaskRunMarker(
 		WorkspaceID: "peers-touch",
 	}
 	records, err := directRunLifecycleRecordsFromProviderPlan(task, "actor-1", &model.TaskProviderPlan{
-		Source:             "atelier.direct_run.intent",
+		Source:             "collaboration.direct_run.intent",
 		SynthesizerAgentId: "agent-direct",
 		Providers: []*model.TaskProviderSpec{{
 			AgentId:         "agent-direct",
@@ -732,7 +735,7 @@ func TestDirectRunLifecycleMarkerPersistsDurableTaskCreatedEvent(t *testing.T) {
 		EndedAt:       now,
 	}
 	records, err := directRunLifecycleRecordsFromProviderPlan(task, "actor-1", &model.TaskProviderPlan{
-		Source:             "atelier.direct_run.intent",
+		Source:             "collaboration.direct_run.intent",
 		SynthesizerAgentId: "agent-direct",
 		Providers: []*model.TaskProviderSpec{{
 			AgentId:    "agent-direct",
@@ -1097,15 +1100,10 @@ func TestExecutePendingDirectRunBudgetPolicyPreflightEscalatesBeforeProviderCall
 			name: "policy hard deny",
 			configure: func(t *testing.T, db *gorm.DB, records *directRunLifecycleRecords) {
 				t.Helper()
-				if err := db.Create(&persistence.AtelierPolicy{
-					PolicyProjectionID: projectStateMachinePolicyProjectionID(records.Run.TaskID, records.Run.PolicyRef),
-					PolicyID:           records.Run.PolicyRef,
-					TaskID:             records.Run.TaskID,
-					HardDeny:           true,
-					CreatedAt:          time.Now(),
-					UpdatedAt:          time.Now(),
-				}).Error; err != nil {
-					t.Fatalf("create hard deny policy: %v", err)
+				if err := db.Model(&persistence.CollaborationTask{}).
+					Where("id = ?", records.Run.TaskID).
+					Update("meta_json", `{"policy_hard_deny":"true"}`).Error; err != nil {
+					t.Fatalf("set hard deny policy meta: %v", err)
 				}
 			},
 			wantState:     "policy_blocked",
@@ -1273,7 +1271,7 @@ func TestDirectRunRecordFromProviderPlanRejectsMissingModel(t *testing.T) {
 	now := time.Date(2026, 7, 5, 11, 10, 0, 0, time.UTC)
 	task := &persistence.CollaborationTask{ID: "task-direct-run-invalid"}
 	if _, err := directRunRecordFromProviderPlan(task, "actor-1", &model.TaskProviderPlan{
-		Source: "atelier.direct_run.intent",
+		Source: "collaboration.direct_run.intent",
 		Providers: []*model.TaskProviderSpec{{
 			AgentId: "agent-direct",
 		}},
@@ -1305,7 +1303,7 @@ func TestLoadRuntimeProviderOverrideForNodeUsesPersistedPlan(t *testing.T) {
 		EndedAt:   now,
 	}
 	planJSON, err := protojson.Marshal(&model.TaskProviderPlan{
-		Source:             "atelier.direct_run.intent",
+		Source:             "collaboration.direct_run.intent",
 		SynthesizerAgentId: "agent-direct",
 		Providers: []*model.TaskProviderSpec{{
 			AgentId:         "agent-direct",
@@ -1321,7 +1319,7 @@ func TestLoadRuntimeProviderOverrideForNodeUsesPersistedPlan(t *testing.T) {
 	if seedErr := db.Create(&persistence.TaskProviderPlan{
 		ProviderPlanID: "provider-plan-runtime",
 		TaskID:         task.ID,
-		Source:         "atelier.direct_run.intent",
+		Source:         "collaboration.direct_run.intent",
 		Status:         "active",
 		PlanJSON:       string(planJSON),
 		CreatedAt:      now,
@@ -1337,7 +1335,7 @@ func TestLoadRuntimeProviderOverrideForNodeUsesPersistedPlan(t *testing.T) {
 	if runtimeProvider.ProviderID != "openai" ||
 		runtimeProvider.Model != "gpt-4.1" ||
 		runtimeProvider.ReasoningEffort != "high" ||
-		runtimeProvider.Source != "atelier.direct_run.intent" {
+		runtimeProvider.Source != "collaboration.direct_run.intent" {
 		t.Fatalf("unexpected runtime provider override: %+v", runtimeProvider)
 	}
 
@@ -1364,7 +1362,7 @@ func TestLoadRuntimeProviderOverrideForNodeUsesPersistedPlan(t *testing.T) {
 	if conversation.ProviderID != "openai" || conversation.ModelName == nil || *conversation.ModelName != "gpt-4.1" {
 		t.Fatalf("expected conversation to use provider plan override, got %+v model=%v", conversation, conversation.ModelName)
 	}
-	if !strings.Contains(string(conversation.Meta), `"provider_plan_source":"atelier.direct_run.intent"`) {
+	if !strings.Contains(string(conversation.Meta), `"provider_plan_source":"collaboration.direct_run.intent"`) {
 		t.Fatalf("expected conversation meta to record provider plan source, got %s", string(conversation.Meta))
 	}
 }
@@ -1649,7 +1647,7 @@ func TestResumeCollaborationTaskTxResumesPausedTaskWithoutRunningNode(t *testing
 
 	var resumed bool
 	if err := db.Transaction(func(tx *gorm.DB) error {
-		_, _, didResume, err := resumeCollaborationTaskTx(context.Background(), tx, "actor-1", task.ID, "atelier.escalation.resolve")
+		_, _, didResume, err := resumeCollaborationTaskTx(context.Background(), tx, "actor-1", task.ID, "collaboration.escalation.resolve")
 		resumed = didResume
 		return err
 	}); err != nil {
@@ -1673,7 +1671,7 @@ func TestResumeCollaborationTaskTxResumesPausedTaskWithoutRunningNode(t *testing
 	if meta["existing"] != "kept" {
 		t.Fatalf("expected existing meta to be preserved, got %#v", meta)
 	}
-	if meta["resume_state"] != "ready" || meta["resume_reason"] != "atelier.escalation.resolve" {
+	if meta["resume_state"] != "ready" || meta["resume_reason"] != "collaboration.escalation.resolve" {
 		t.Fatalf("unexpected resume meta: %#v", meta)
 	}
 	if strings.TrimSpace(meta["resume_requested_at"]) == "" {
@@ -1708,7 +1706,7 @@ func TestResumeCollaborationTaskTxRejectsPausedTaskWithRunningNode(t *testing.T)
 
 	var resumed bool
 	err := db.Transaction(func(tx *gorm.DB) error {
-		_, _, didResume, err := resumeCollaborationTaskTx(context.Background(), tx, "actor-1", task.ID, "atelier.escalation.resolve")
+		_, _, didResume, err := resumeCollaborationTaskTx(context.Background(), tx, "actor-1", task.ID, "collaboration.escalation.resolve")
 		resumed = didResume
 		return err
 	})
@@ -1852,7 +1850,7 @@ func TestResolveCollaborationInterruptTxResumesPausedTaskAndPersistsResolvedEven
 			writer,
 			"actor-1",
 			task.ID,
-			"atelier.escalation.resolve",
+			"collaboration.escalation.resolve",
 			string(domain.EventTypeCollaborationInterruptResolved),
 			map[string]interface{}{
 				"interrupt_id":        "decision_1",
@@ -1946,7 +1944,7 @@ func TestResolveCollaborationInterruptTxAcceptsGateBlockedTask(t *testing.T) {
 			writer,
 			"actor-1",
 			task.ID,
-			"atelier.escalation.resolve",
+			"collaboration.escalation.resolve",
 			string(domain.EventTypeCollaborationInterruptResolved),
 			map[string]interface{}{
 				"interrupt_id":         "decision_accept",
@@ -2008,7 +2006,7 @@ func TestResolveCollaborationInterruptTxRerunsGateBlockedNode(t *testing.T) {
 			writer,
 			"actor-1",
 			task.ID,
-			"atelier.escalation.resolve",
+			"collaboration.escalation.resolve",
 			string(domain.EventTypeCollaborationInterruptResolved),
 			map[string]interface{}{
 				"interrupt_id":         "decision_rerun",
@@ -2099,7 +2097,7 @@ func TestResolveCollaborationInterruptTxRoutesHumanDecisionGateRerun(t *testing.
 			writer,
 			"actor-1",
 			task.ID,
-			"atelier.escalation.resolve",
+			"collaboration.escalation.resolve",
 			string(domain.EventTypeCollaborationInterruptResolved),
 			map[string]interface{}{
 				"interrupt_id": "decision_route_rerun",
@@ -2191,7 +2189,7 @@ func TestResolveCollaborationInterruptTxRoutesHumanDecisionBudgetContinue(t *tes
 			writer,
 			"actor-1",
 			task.ID,
-			"atelier.escalation.resolve",
+			"collaboration.escalation.resolve",
 			string(domain.EventTypeCollaborationInterruptResolved),
 			map[string]interface{}{
 				"interrupt_id": "decision_budget_continue",
@@ -2297,7 +2295,7 @@ func TestResolveCollaborationInterruptTxRejectsPolicyContinueRoute(t *testing.T)
 			writer,
 			"actor-1",
 			task.ID,
-			"atelier.escalation.resolve",
+			"collaboration.escalation.resolve",
 			string(domain.EventTypeCollaborationInterruptResolved),
 			map[string]interface{}{
 				"interrupt_id": "decision_policy_continue",
@@ -2377,7 +2375,7 @@ func TestResolveCollaborationInterruptTxCancelsGateBlockedTask(t *testing.T) {
 			writer,
 			"actor-1",
 			task.ID,
-			"atelier.escalation.resolve",
+			"collaboration.escalation.resolve",
 			string(domain.EventTypeCollaborationInterruptResolved),
 			map[string]interface{}{
 				"interrupt_id":         "decision_cancel",
@@ -2457,7 +2455,7 @@ func TestResolveCollaborationInterruptTxRejectsGateBlockedTaskWithActiveLease(t 
 			writer,
 			"actor-1",
 			task.ID,
-			"atelier.escalation.resolve",
+			"collaboration.escalation.resolve",
 			string(domain.EventTypeCollaborationInterruptResolved),
 			map[string]interface{}{
 				"interrupt_id":         "decision_active_lease",
@@ -2537,7 +2535,7 @@ func TestResolveCollaborationInterruptTxExpiresStaleLeaseBeforeGateRecovery(t *t
 			writer,
 			"actor-1",
 			task.ID,
-			"atelier.escalation.resolve",
+			"collaboration.escalation.resolve",
 			string(domain.EventTypeCollaborationInterruptResolved),
 			map[string]interface{}{
 				"interrupt_id":         "decision_expired_lease",
@@ -2594,7 +2592,7 @@ func TestResolveCollaborationInterruptTxRejectsPausedTaskWithRunningNodeWithoutE
 			writer,
 			"actor-1",
 			task.ID,
-			"atelier.escalation.resolve",
+			"collaboration.escalation.resolve",
 			string(domain.EventTypeCollaborationInterruptResolved),
 			map[string]interface{}{
 				"interrupt_id":        "decision_1",
@@ -2694,7 +2692,7 @@ func TestResolveCollaborationInterruptWithLiveResumeTxWakesWaitingTurn(t *testin
 			writer,
 			"actor-1",
 			task.ID,
-			"atelier.escalation.resolve",
+			"collaboration.escalation.resolve",
 			string(domain.EventTypeCollaborationInterruptResolved),
 			map[string]interface{}{
 				"interrupt_id":        "decision_live",
@@ -2979,7 +2977,7 @@ func TestTaskEventWriterAppendTxPersistsTaskArtifactStore(t *testing.T) {
 		`"preview_hint":"metadata_only"`,
 		`"preview_target"`,
 		`"mode":"sandbox_manifest"`,
-		`"sandbox_ref":"atelier-sandbox://task-artifact-store/artifact-report/preview"`,
+		`"sandbox_ref":"station-sandbox://task-artifact-store/artifact-report/preview"`,
 		`"body_ref":"artifact://task-artifact-store/artifact-report/body"`,
 	} {
 		if !strings.Contains(event.Payload, marker) {
@@ -3627,359 +3625,6 @@ func TestTaskEventWriterIndexesLegacyGateResultTurnEvent(t *testing.T) {
 	}
 }
 
-func TestPurgeAtelierTaskRecordsTxDeletesDurableIndexes(t *testing.T) {
-	db := openResumeCollaborationTaskDB(t, "purge_atelier_indexes")
-	now := time.Date(2026, 7, 4, 10, 0, 0, 0, time.UTC)
-	task := persistence.CollaborationTask{
-		ID:            "task-purge-indexes",
-		Title:         "Purge indexes",
-		GoalOwnerPTID: "actor-1",
-		Status:        int32(model.CollaborationTaskStatus_COLLABORATION_TASK_STATUS_CANCELLED),
-		MetaJSON:      `{"atelier_status":"deleted"}`,
-		CreatedAt:     now,
-		StartedAt:     now,
-		EndedAt:       now,
-	}
-	otherTask := persistence.CollaborationTask{
-		ID:            "task-keep-indexes",
-		Title:         "Keep indexes",
-		GoalOwnerPTID: "actor-1",
-		Status:        int32(model.CollaborationTaskStatus_COLLABORATION_TASK_STATUS_RUNNING),
-		CreatedAt:     now,
-		StartedAt:     now,
-		EndedAt:       now,
-	}
-	seedResumeCollaborationTask(t, db, task, []persistence.CollaborationTaskNode{{
-		ID:        "node-purge",
-		TaskID:    task.ID,
-		AgentID:   "agent-1",
-		Status:    int32(model.TaskNodeStatus_TASK_NODE_STATUS_COMPLETED),
-		StartedAt: now,
-		EndedAt:   now,
-	}})
-	seedResumeCollaborationTask(t, db, otherTask, []persistence.CollaborationTaskNode{{
-		ID:        "node-keep",
-		TaskID:    otherTask.ID,
-		AgentID:   "agent-1",
-		Status:    int32(model.TaskNodeStatus_TASK_NODE_STATUS_PENDING),
-		StartedAt: now,
-		EndedAt:   now,
-	}})
-	if err := db.Create(&persistence.TaskEvent{
-		ID:        "evt-purge",
-		TaskID:    task.ID,
-		EventSeq:  1,
-		EventType: int32(model.TaskEventType_TASK_EVENT_TYPE_GATE_RESULT),
-		Payload:   `{"block_kind":"gate_result","gate_id":"gate-purge"}`,
-		CreatedAt: now,
-	}).Error; err != nil {
-		t.Fatalf("seed task event: %v", err)
-	}
-	if err := db.Create(&persistence.InterruptRequest{
-		InterruptID: "interrupt-purge",
-		TaskID:      task.ID,
-		Status:      int32(model.InterruptStatus_INTERRUPT_STATUS_PENDING),
-		CreatedAt:   now,
-	}).Error; err != nil {
-		t.Fatalf("seed interrupt request: %v", err)
-	}
-	if err := db.Create(&persistence.TaskArtifact{
-		ArtifactID: "artifact-purge",
-		TaskID:     task.ID,
-		EventID:    "evt-purge",
-		EventSeq:   1,
-		CreatedAt:  now,
-	}).Error; err != nil {
-		t.Fatalf("seed task artifact: %v", err)
-	}
-	if err := db.Create(&persistence.TaskArtifactBlob{
-		BlobID:          "artifact-purge:markdown",
-		ArtifactID:      "artifact-purge",
-		TaskID:          task.ID,
-		EventID:         "evt-purge",
-		EventSeq:        1,
-		BodyKind:        "markdown",
-		BodyURI:         "artifact://task-purge-indexes/artifact-purge/body",
-		ContentHash:     "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-		ByteSize:        9,
-		RetentionPolicy: "task_lifetime",
-		RetentionStatus: "active",
-		BodyText:        "## Purge",
-		CreatedAt:       now,
-	}).Error; err != nil {
-		t.Fatalf("seed task artifact blob: %v", err)
-	}
-	if err := db.Create(&persistence.TaskBudgetUsage{
-		BudgetUsageID: "budget-usage-purge",
-		TaskID:        task.ID,
-		StepID:        "node-purge",
-		EventID:       "evt-purge",
-		EventSeq:      1,
-		BudgetID:      "budget-purge",
-		DirectRunID:   "direct-run-purge",
-		ProviderID:    "agent-1",
-		Model:         "gpt-4.1",
-		InputTokens:   10,
-		OutputTokens:  20,
-		TotalTokens:   30,
-		Source:        "station.direct_run",
-		CreatedAt:     now,
-	}).Error; err != nil {
-		t.Fatalf("seed task budget usage: %v", err)
-	}
-	if err := db.Create(&persistence.TaskProviderPlan{
-		ProviderPlanID: "provider-plan-purge",
-		TaskID:         task.ID,
-		Source:         "typed_request",
-		Status:         "active",
-		PlanJSON:       `{"providers":[{"agentId":"agent-1"}]}`,
-		CreatedAt:      now,
-		UpdatedAt:      now,
-	}).Error; err != nil {
-		t.Fatalf("seed provider plan: %v", err)
-	}
-	if err := db.Create(&persistence.DirectRun{
-		DirectRunID:       "direct-run-purge",
-		TaskID:            task.ID,
-		ProviderID:        "agent-1",
-		ModelIntent:       "gpt-4.1",
-		InputSnapshotJSON: `{"task_id":"task-purge-indexes"}`,
-		BudgetRef:         "budget-purge",
-		PolicyRef:         "policy-purge",
-		TraceID:           "trace-purge",
-		State:             "pending_station_provider_route",
-		Source:            "atelier.direct_run.intent",
-		CreatedAt:         now,
-		UpdatedAt:         now,
-	}).Error; err != nil {
-		t.Fatalf("seed direct run: %v", err)
-	}
-	if err := db.Create(&persistence.TaskGatePlan{
-		GatePlanID: "plan-purge",
-		TaskID:     task.ID,
-		StepID:     "node-purge",
-		Status:     "blocked",
-		PlanJSON:   "{}",
-		CreatedAt:  now,
-		UpdatedAt:  now,
-	}).Error; err != nil {
-		t.Fatalf("seed gate plan: %v", err)
-	}
-	if err := db.Create(&persistence.TaskGateResult{
-		GateResultID: "evt-purge",
-		TaskID:       task.ID,
-		StepID:       "node-purge",
-		EventID:      "evt-purge",
-		EventSeq:     1,
-		GateID:       "gate-purge",
-		Status:       "failed",
-		Blocking:     true,
-		CreatedAt:    now,
-	}).Error; err != nil {
-		t.Fatalf("seed gate result: %v", err)
-	}
-	if err := db.Create(&persistence.TaskGateResult{
-		GateResultID: "evt-keep",
-		TaskID:       otherTask.ID,
-		EventID:      "evt-keep",
-		EventSeq:     1,
-		GateID:       "gate-keep",
-		Status:       "passed",
-		CreatedAt:    now,
-	}).Error; err != nil {
-		t.Fatalf("seed kept gate result: %v", err)
-	}
-	if err := db.Create(&persistence.ProjectBlocker{
-		BlockerID:      "blocker-purge",
-		TaskID:         task.ID,
-		Scope:          "project",
-		Owner:          "verifier",
-		Severity:       "block",
-		State:          "open",
-		SourceEventID:  "evt-purge",
-		SourceEventSeq: 1,
-		CreatedAt:      now,
-		UpdatedAt:      now,
-	}).Error; err != nil {
-		t.Fatalf("seed project blocker: %v", err)
-	}
-	if err := db.Create(&persistence.ProjectResidualRisk{
-		RiskID:         "risk-purge",
-		TaskID:         task.ID,
-		Description:    "purge risk",
-		State:          "logged",
-		Owner:          "risk",
-		SourceEventID:  "evt-purge",
-		SourceEventSeq: 1,
-		CreatedAt:      now,
-		UpdatedAt:      now,
-	}).Error; err != nil {
-		t.Fatalf("seed project residual risk: %v", err)
-	}
-	if err := db.Create(&persistence.ProjectState{
-		ProjectID:      "project-purge",
-		TaskID:         task.ID,
-		ProjectState:   "executing",
-		MilestoneState: "active",
-		SourceEventID:  "evt-purge",
-		SourceEventSeq: 1,
-		CreatedAt:      now,
-		UpdatedAt:      now,
-	}).Error; err != nil {
-		t.Fatalf("seed project state: %v", err)
-	}
-	if err := db.Create(&persistence.AtelierMilestone{
-		MilestoneID:                "milestone-purge",
-		TaskID:                     task.ID,
-		Title:                      "Purge milestone",
-		State:                      "active",
-		TaskIDsJSON:                `["node-purge"]`,
-		AcceptancePredicateIDsJSON: `["predicate-purge"]`,
-		SourceEventID:              "evt-purge",
-		SourceEventSeq:             1,
-		CreatedAt:                  now,
-		UpdatedAt:                  now,
-	}).Error; err != nil {
-		t.Fatalf("seed atelier milestone: %v", err)
-	}
-	if err := db.Create(&persistence.AtelierTaskGraphNode{
-		NodeID:          "node-purge",
-		TaskID:          task.ID,
-		MilestoneID:     "milestone-purge",
-		Title:           "Purge node",
-		State:           "todo",
-		AgentRole:       "executor",
-		ArtifactIDsJSON: `["artifact-purge"]`,
-		GateIDsJSON:     `["gate-purge"]`,
-		SourceEventID:   "evt-purge",
-		SourceEventSeq:  1,
-		CreatedAt:       now,
-		UpdatedAt:       now,
-	}).Error; err != nil {
-		t.Fatalf("seed atelier task graph node: %v", err)
-	}
-	if err := db.Create(&persistence.AtelierTaskGraphEdge{
-		EdgeID:         "edge-purge",
-		TaskID:         task.ID,
-		FromID:         "node-prereq",
-		ToID:           "node-purge",
-		Type:           "blocks",
-		SourceEventID:  "evt-purge",
-		SourceEventSeq: 1,
-		CreatedAt:      now,
-		UpdatedAt:      now,
-	}).Error; err != nil {
-		t.Fatalf("seed atelier task graph edge: %v", err)
-	}
-	if err := db.Create(&persistence.AtelierPolicy{
-		PolicyProjectionID: "task-purge:policy-purge",
-		PolicyID:           "policy-purge",
-		TaskID:             task.ID,
-		HardDeny:           true,
-		SourceEventID:      "evt-purge",
-		SourceEventSeq:     1,
-		CreatedAt:          now,
-		UpdatedAt:          now,
-	}).Error; err != nil {
-		t.Fatalf("seed atelier policy: %v", err)
-	}
-	if err := db.Create(&persistence.AtelierPolicyRule{
-		RuleID:         "policy-purge:default",
-		PolicyID:       "policy-purge",
-		TaskID:         task.ID,
-		Scope:          "project",
-		Expr:           "policy_hard_deny == true",
-		Severity:       "block",
-		SourceEventID:  "evt-purge",
-		SourceEventSeq: 1,
-		CreatedAt:      now,
-		UpdatedAt:      now,
-	}).Error; err != nil {
-		t.Fatalf("seed atelier policy rule: %v", err)
-	}
-	if err := db.Create(&persistence.AtelierDefect{
-		DefectID:       "defect-purge",
-		TaskID:         task.ID,
-		Source:         "gate",
-		State:          "proposed",
-		EvidenceRef:    "artifact-purge",
-		Summary:        "purge defect",
-		ExpectedChange: "fix purge",
-		TargetRefsJSON: `["node-purge"]`,
-		SourceEventID:  "evt-purge",
-		SourceEventSeq: 1,
-		CreatedAt:      now,
-		UpdatedAt:      now,
-	}).Error; err != nil {
-		t.Fatalf("seed atelier defect: %v", err)
-	}
-	accepted := true
-	if err := db.Create(&persistence.AcceptancePredicate{
-		PredicateID:    "predicate-purge",
-		TaskID:         task.ID,
-		Scope:          "project",
-		Level:          "L1",
-		Evaluator:      "verifier",
-		Expr:           "typecheck.passed",
-		LastEval:       &accepted,
-		SourceEventID:  "evt-purge",
-		SourceEventSeq: 1,
-		CreatedAt:      now,
-		UpdatedAt:      now,
-	}).Error; err != nil {
-		t.Fatalf("seed acceptance predicate: %v", err)
-	}
-
-	if err := db.Transaction(func(tx *gorm.DB) error {
-		return purgeAtelierTaskRecordsTx(context.Background(), tx, "actor-1", task.ID)
-	}); err != nil {
-		t.Fatalf("purge task records: %v", err)
-	}
-
-	for _, item := range []struct {
-		label string
-		model interface{}
-		where string
-	}{
-		{label: "task", model: &persistence.CollaborationTask{}, where: "id = ?"},
-		{label: "node", model: &persistence.CollaborationTaskNode{}, where: "task_id = ?"},
-		{label: "event", model: &persistence.TaskEvent{}, where: "task_id = ?"},
-		{label: "interrupt", model: &persistence.InterruptRequest{}, where: "task_id = ?"},
-		{label: "artifact", model: &persistence.TaskArtifact{}, where: "task_id = ?"},
-		{label: "artifact blob", model: &persistence.TaskArtifactBlob{}, where: "task_id = ?"},
-		{label: "budget usage", model: &persistence.TaskBudgetUsage{}, where: "task_id = ?"},
-		{label: "provider plan", model: &persistence.TaskProviderPlan{}, where: "task_id = ?"},
-		{label: "direct run", model: &persistence.DirectRun{}, where: "task_id = ?"},
-		{label: "gate plan", model: &persistence.TaskGatePlan{}, where: "task_id = ?"},
-		{label: "gate result", model: &persistence.TaskGateResult{}, where: "task_id = ?"},
-		{label: "atelier milestone", model: &persistence.AtelierMilestone{}, where: "task_id = ?"},
-		{label: "atelier task graph node", model: &persistence.AtelierTaskGraphNode{}, where: "task_id = ?"},
-		{label: "atelier task graph edge", model: &persistence.AtelierTaskGraphEdge{}, where: "task_id = ?"},
-		{label: "atelier policy", model: &persistence.AtelierPolicy{}, where: "task_id = ?"},
-		{label: "atelier policy rule", model: &persistence.AtelierPolicyRule{}, where: "task_id = ?"},
-		{label: "atelier defect", model: &persistence.AtelierDefect{}, where: "task_id = ?"},
-		{label: "project state", model: &persistence.ProjectState{}, where: "task_id = ?"},
-		{label: "acceptance predicate", model: &persistence.AcceptancePredicate{}, where: "task_id = ?"},
-		{label: "project blocker", model: &persistence.ProjectBlocker{}, where: "task_id = ?"},
-		{label: "project residual risk", model: &persistence.ProjectResidualRisk{}, where: "task_id = ?"},
-	} {
-		var count int64
-		if err := db.Model(item.model).Where(item.where, task.ID).Count(&count).Error; err != nil {
-			t.Fatalf("count %s records: %v", item.label, err)
-		}
-		if count != 0 {
-			t.Fatalf("expected purged %s records, got %d", item.label, count)
-		}
-	}
-	var keptGateResults int64
-	if err := db.Model(&persistence.TaskGateResult{}).Where("task_id = ?", otherTask.ID).Count(&keptGateResults).Error; err != nil {
-		t.Fatalf("count kept gate results: %v", err)
-	}
-	if keptGateResults != 1 {
-		t.Fatalf("expected unrelated gate result to remain, got %d", keptGateResults)
-	}
-}
-
 func TestGateRunnerPassedGateDoesNotBlock(t *testing.T) {
 	task := &persistence.CollaborationTask{ID: "task-gate-pass"}
 	node := &persistence.CollaborationTaskNode{ID: "node-gate-pass", TaskID: task.ID, AgentID: "agent-runner"}
@@ -4068,57 +3713,6 @@ func TestCollaborationProjectionEventsFromNodeResultMetaRejectsArtifactPolicy(t 
 	)
 	if err == nil {
 		t.Fatal("expected artifact self-ref to be rejected")
-	}
-}
-
-func TestNodeResultProjectionEventsMapToAtelierArtifactAndGate(t *testing.T) {
-	events, err := collaborationProjectionEventsFromNodeResultMeta(
-		"task-provider",
-		"node-provider",
-		"executor-1",
-		map[string]string{
-			nodeResultArtifactsMetaKey: `{"artifact_id":"artifact-report","name":"Provider report","kind":"markdown","uri":"artifact://task-provider/artifact-report","checksum":"sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","markdown":"## Report"}`,
-			nodeResultGatesMetaKey:     `{"gate_id":"gate-typecheck","name":"Typecheck","status":"passed","summary":"tsc passed","artifactIds":["artifact-report"]}`,
-		},
-	)
-	if err != nil {
-		t.Fatalf("parse node result projection events: %v", err)
-	}
-	artifactPayload, _ := json.Marshal(events[0].Payload)
-	artifactEvent := &model.TaskEvent{
-		EventId:     "evt-artifact",
-		TaskId:      "task-provider",
-		EventSeq:    1,
-		Type:        model.TaskEventType_TASK_EVENT_TYPE_ARTIFACT_CREATED,
-		PayloadJson: string(artifactPayload),
-	}
-	artifactProjection, ok := BuildAtelierProjectionEvent(artifactEvent)
-	if !ok {
-		t.Fatal("expected artifact event to project")
-	}
-	if artifactProjection.Patch.Kind != "artifact.upsert" ||
-		artifactProjection.Patch.Artifact == nil ||
-		artifactProjection.Patch.Artifact.ID != "artifact-report" {
-		t.Fatalf("unexpected artifact projection: %+v", artifactProjection.Patch)
-	}
-
-	gatePayload, _ := json.Marshal(events[1].Payload)
-	gateEvent := &model.TaskEvent{
-		EventId:     "evt-gate",
-		TaskId:      "task-provider",
-		EventSeq:    2,
-		Type:        model.TaskEventType_TASK_EVENT_TYPE_TURN_EVENT,
-		PayloadJson: string(gatePayload),
-	}
-	gateProjection, ok := BuildAtelierProjectionEvent(gateEvent)
-	if !ok {
-		t.Fatal("expected gate event to project")
-	}
-	if gateProjection.Patch.Kind != "gate.upsert" ||
-		gateProjection.Patch.Gate == nil ||
-		gateProjection.Patch.Gate.ID != "gate-typecheck" ||
-		gateProjection.Patch.Gate.ArtifactIDs[0] != "artifact-report" {
-		t.Fatalf("unexpected gate projection: %+v", gateProjection.Patch)
 	}
 }
 
@@ -4352,7 +3946,7 @@ func TestRunCollaborationSupervisorTickTxRequestsWorkspaceConflictReplan(t *test
 	if !ok {
 		t.Fatalf("expected task_graph_diff in supervisor payload, got %+v", payload)
 	}
-	if diff["version"] != "atelier.task_graph_diff/v0" ||
+	if diff["version"] != "collaboration.task_graph_diff/v0" ||
 		diff["scope"] != "blocked_subgraph" ||
 		diff["reason"] != "workspace_conflict" ||
 		diff["requires_goal_owner_approval"] != true {
@@ -4492,7 +4086,7 @@ func TestResolveCollaborationInterruptTxAppliesSupervisorReplanDiff(t *testing.T
 			"interrupt_id":   interruptID,
 			"interrupt_type": collaborationSupervisorInterruptReplan,
 			"task_graph_diff": map[string]interface{}{
-				"version":                      "atelier.task_graph_diff/v0",
+				"version":                      "collaboration.task_graph_diff/v0",
 				"scope":                        "blocked_subgraph",
 				"task_id":                      task.ID,
 				"affected_node_ids":            []string{"node-affected"},
@@ -5241,87 +4835,6 @@ func openResumeCollaborationTaskDB(t *testing.T, name string) *gorm.DB {
                                   expr text,
                                   last_eval boolean,
                                   human_signoff boolean NOT NULL DEFAULT false,
-                                  source_event_id text,
-                                  source_event_seq integer NOT NULL DEFAULT 0,
-                                  payload_json text,
-                                  created_at datetime NOT NULL,
-                                  updated_at datetime NOT NULL
-                  )`,
-		`CREATE TABLE agent_atelier_milestones (
-                                  milestone_id text PRIMARY KEY,
-                                  task_id text NOT NULL,
-                                  parent_id text,
-                                  title text,
-                                  state text,
-                                  task_ids_json text,
-                                  acceptance_predicate_ids_json text,
-                                  depends_on_json text,
-                                  source_event_id text,
-                                  source_event_seq integer NOT NULL DEFAULT 0,
-                                  payload_json text,
-                                  created_at datetime NOT NULL,
-                                  updated_at datetime NOT NULL
-                  )`,
-		`CREATE TABLE agent_atelier_task_graph_nodes (
-                                  node_id text PRIMARY KEY,
-                                  task_id text NOT NULL,
-                                  milestone_id text,
-                                  title text,
-                                  state text,
-                                  agent_role text,
-                                  artifact_ids_json text,
-                                  gate_ids_json text,
-                                  source_event_id text,
-                                  source_event_seq integer NOT NULL DEFAULT 0,
-                                  payload_json text,
-                                  created_at datetime NOT NULL,
-                                  updated_at datetime NOT NULL
-                  )`,
-		`CREATE TABLE agent_atelier_task_graph_edges (
-                                  edge_id text PRIMARY KEY,
-                                  task_id text NOT NULL,
-                                  from_id text,
-                                  to_id text,
-                                  type text,
-                                  source_event_id text,
-                                  source_event_seq integer NOT NULL DEFAULT 0,
-                                  payload_json text,
-                                  created_at datetime NOT NULL,
-                                  updated_at datetime NOT NULL
-                  )`,
-		`CREATE TABLE agent_atelier_policies (
-                                  policy_projection_id text PRIMARY KEY,
-                                  policy_id text NOT NULL,
-                                  task_id text NOT NULL,
-                                  hard_deny boolean NOT NULL DEFAULT false,
-                                  source_event_id text,
-                                  source_event_seq integer NOT NULL DEFAULT 0,
-                                  payload_json text,
-                                  created_at datetime NOT NULL,
-                                  updated_at datetime NOT NULL
-                  )`,
-		`CREATE TABLE agent_atelier_policy_rules (
-                                  rule_id text PRIMARY KEY,
-                                  policy_id text NOT NULL,
-                                  task_id text NOT NULL,
-                                  scope text,
-                                  expr text,
-                                  severity text,
-                                  source_event_id text,
-                                  source_event_seq integer NOT NULL DEFAULT 0,
-                                  payload_json text,
-                                  created_at datetime NOT NULL,
-                                  updated_at datetime NOT NULL
-                  )`,
-		`CREATE TABLE agent_atelier_defects (
-                                  defect_id text PRIMARY KEY,
-                                  task_id text NOT NULL,
-                                  source text,
-                                  state text,
-                                  evidence_ref text,
-                                  summary text,
-                                  expected_change text,
-                                  target_refs_json text,
                                   source_event_id text,
                                   source_event_seq integer NOT NULL DEFAULT 0,
                                   payload_json text,

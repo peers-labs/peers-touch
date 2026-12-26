@@ -43,7 +43,9 @@ export async function dispatchOpenContactChat(
 
 export async function dispatchAcceptFriendRequest(requestId: string): Promise<void> {
   await useSocialStore.getState().acceptFriendRequest(requestId);
-  await wakeActiveMessagingSession();
+  // The accepted relationship is already projected. Messaging owns reporting
+  // and retrying a failed wake; that failure cannot undo the decision.
+  void wakeActiveMessagingSession().catch(() => undefined);
 }
 
 export async function dispatchRejectFriendRequest(requestId: string): Promise<void> {

@@ -1,7 +1,6 @@
 import { useState, type ReactNode } from 'react';
-import {
-  Alert, Button, CodeBlock, CodeDiff, Dialog, Flex, Icon, Tag, TerminalSurface, Text,
-} from '@peers-touch/ui';
+import { Alert, Button, CodeBlock, CodeDiff, Dialog, Flex, Icon, Tag, Text } from '@peers-touch/ui';
+import { TerminalSurface } from '@peers-touch/ui-composite';
 import { makeTranslate, usePrefs } from '../../prefs';
 import { ClarificationView } from './ClarificationView';
 import { OutputCollection } from './OutputCollection';

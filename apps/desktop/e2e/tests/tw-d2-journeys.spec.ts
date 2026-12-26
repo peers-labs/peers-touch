@@ -134,7 +134,7 @@ async function bindAndLogin(page: TauriPage): Promise<void> {
 }
 
 async function gotoAgent(page: TauriPage): Promise<void> {
-  await page.click('[data-pt-primary-nav="agent"] [role="button"]');
+  await page.evaluate(() => { window.location.hash = '#/agent'; });
   await poll(
     page,
     "document.querySelector('[data-pt-agent-composer-input]') instanceof HTMLTextAreaElement ? 1 : null",

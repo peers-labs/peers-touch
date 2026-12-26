@@ -324,6 +324,9 @@ class AgentDiagnosticsTest(unittest.TestCase):
             "apps/desktop/src/components/messages/TurnOrderedReading.tsx"
         )
         attribution = _read("apps/desktop/src/components/messages/TurnAttribution.tsx")
+        attribution_surface = _read(
+            "packages/ui/composite/src/agent-attribution/AgentAttributionSurface.tsx"
+        )
         self.assertIn(
             "if (useOrderedReading && !isTurnTail) return null;",
             assistant,
@@ -339,14 +342,22 @@ class AgentDiagnosticsTest(unittest.TestCase):
             ordered_reading,
             "the turn-tail ordered reading must consume the original Turn attribution",
         )
+        # The desktop adapter maps proto -> neutral VM; the stable hooks live in
+        # the shared composite surface after the full promotion.
+        self.assertIn(
+            "<AgentAttributionSurface",
+            attribution,
+            "TurnAttribution must render the shared attribution surface",
+        )
         for selector in (
             "data-turn-attribution",
-            "data-turn-attribution-turn-id={projection.turnId}",
-            "data-turn-attribution-attempt-id={projection.attemptId}",
-            "data-attribution-kind={meta.localeKey}",
+            "data-turn-attribution-turn-id={turnId}",
+            "data-turn-attribution-attempt-id={attemptId}",
+            "data-attribution-kind={chip.kindKey}",
+            "data-attribution-detail-kind={detail.kindKey}",
         ):
             with self.subTest(selector=selector):
-                self.assertIn(selector, attribution)
+                self.assertIn(selector, attribution_surface)
 
     def test_capability_warning_in_chat_input(self) -> None:
         source = _read("apps/desktop/src/components/ChatInput.tsx")
@@ -406,9 +417,9 @@ class AgentToolRuntimeTest(unittest.TestCase):
         source = _read("apps/desktop/src/runtimes/toolRuntime.ts")
         self.assertRegex(
             source,
-            r"submitDecision\(toolCallId: string, approved: boolean, answer\?: string,"
-            r" continueWithoutTool = false\)"
-            r": Promise<AgentToolDecisionIntentResponse>",
+            r"submitDecision\(\s*toolCallId: string,\s*approved: boolean,\s*answer\?: string,\s*"
+            r"continueWithoutTool = false,\s*grantScope\?: string,\s*\)"
+            r"\s*: Promise<AgentToolDecisionIntentResponse>",
         )
         for field in (
             "approval_id: projection.approvalId",
@@ -429,6 +440,8 @@ class AgentToolRuntimeTest(unittest.TestCase):
         source = _read("apps/station/app/subserver/agent/agent.go")
         for route in (
             "/agent/tool/decision",
+            "/agent/tool/grant/list",
+            "/agent/tool/grant/revoke",
             "/agent/capability/lease/register",
             "/agent/capability/requests/pull",
             "/agent/capability/receipt",
@@ -437,6 +450,73 @@ class AgentToolRuntimeTest(unittest.TestCase):
         ):
             with self.subTest(route=route):
                 self.assertIn(route, source)
+
+    def test_tool_grant_contract_is_additive_and_redacted(self) -> None:
+        proto = _read("model/domain/agent/agent_config.proto")
+        for message in (
+            "message ListToolGrantsRequest",
+            "message AgentToolGrantInfo",
+            "message ListToolGrantsResponse",
+            "message RevokeToolGrantRequest",
+            "message RevokeToolGrantResponse",
+        ):
+            with self.subTest(message=message):
+                self.assertIn(message, proto)
+
+        # The wire DTO must not expose locator/material fields. Extract the
+        # AgentToolGrantInfo block and assert its field set explicitly.
+        info_block = re.search(
+            r"message AgentToolGrantInfo \{(?P<body>.*?)\}", proto, re.S
+        )
+        self.assertIsNotNone(info_block)
+        body = info_block.group("body")
+        for field in (
+            "id = 1",
+            "scope = 2",
+            "capability = 3",
+            "resource_label = 4",
+            "conversation_bound = 5",
+            "created_at_unix = 6",
+            "expires_at_unix = 7",
+            "status = 8",
+        ):
+            with self.subTest(field=field):
+                self.assertIn(field, body)
+        for forbidden in (
+            "root",
+            "prefix",
+            "fingerprint",
+            "resource_ref",
+        ):
+            self.assertNotRegex(body, rf"string\s+{forbidden}\s*=")
+
+        # Go owner isolation and redacted mapping must exist.
+        store = _read(
+            "apps/station/app/subserver/agent/infrastructure/persistence/agent_tool_grant.go"
+        )
+        self.assertIn("func (s *ToolGrantStore) List(", store)
+        self.assertIn("ErrToolGrantNotFound", store)
+        self.assertIn("actor_id = ? AND device_id = ?", store)
+        service = _read(
+            "apps/station/app/subserver/agent/service/tool_grant_service.go"
+        )
+        self.assertIn("toolGrantResourceLabel", service)
+        self.assertNotIn("Root:", service.split("toolGrantInfoFromRow")[1])
+
+        # Desktop Rust + TS wiring through the existing gateway.
+        rust_app = _read(
+            "apps/desktop/src-tauri/src/application/tool_grant.rs"
+        )
+        self.assertIn("/sub-agent/agent/tool/grant/list", rust_app)
+        self.assertIn("/sub-agent/agent/tool/grant/revoke", rust_app)
+        gateway = _read(
+            "apps/desktop/src-tauri/src/interface/http_gateway/mod.rs"
+        )
+        self.assertIn('"agent_tool_grant_list"', gateway)
+        self.assertIn('"agent_tool_grant_revoke"', gateway)
+        desktop_api = _read("apps/desktop/src/services/desktop_api.ts")
+        self.assertIn("agent_tool_grant_list", desktop_api)
+        self.assertIn("agent_tool_grant_revoke", desktop_api)
 
 
 class AgentPersistenceModelsTest(unittest.TestCase):
@@ -499,6 +579,59 @@ class AgentUnitTestCoverageTest(unittest.TestCase):
         ]:
             with self.subTest(test=test):
                 self.assertIn(test, source)
+
+
+class AgentPermissionModeContractTest(unittest.TestCase):
+    def test_execute_turn_request_additive_field_28(self) -> None:
+        proto = _read("model/domain/agent/agent.proto")
+        block = re.search(
+            r"message ExecuteTurnRequest \{(?P<body>.*?)\}", proto, re.S
+        )
+        self.assertIsNotNone(block)
+        self.assertIn("string permission_mode = 28;", block.group("body"))
+
+    def test_station_normalizes_and_forwards_mode(self) -> None:
+        handler = _read("apps/station/app/subserver/agent/handler/turn_handler.go")
+        self.assertIn(
+            "NormalizePermissionMode(req.GetPermissionMode())", handler
+        )
+        service = _read(
+            "apps/station/app/subserver/agent/service/turn_service.go"
+        )
+        self.assertIn("NormalizePermissionMode(request.GetPermissionMode())", service)
+        self.assertIn("config.PermissionMode", service)
+        admission = _read(
+            "apps/station/app/subserver/agent/service/tool_grant_admission.go"
+        )
+        self.assertIn("func NormalizePermissionMode(raw string) string", admission)
+        policy = _read(
+            "apps/station/app/subserver/agent/domain/intervention/policy.go"
+        )
+        # Mode allowances must never masquerade as persisted grants.
+        self.assertIn("permission_mode_destructive_ask", policy)
+        mapping = _read(
+            "apps/station/app/subserver/agent/domain/intervention/tool_mapping.go"
+        )
+        self.assertIn("IsDestructiveTool", mapping)
+
+    def test_desktop_persists_mode_and_injects_into_turn(self) -> None:
+        contracts = _read(
+            "apps/desktop/src-tauri/src/contracts.rs"
+        )
+        self.assertIn("pub permission_mode: Option<String>", contracts)
+        main = _read("apps/desktop/src-tauri/src/main.rs")
+        self.assertIn("agent_workspace_set_permission_mode", main)
+        turn = _read(
+            "apps/desktop/src-tauri/src/application/agent_turn/mod.rs"
+        )
+        self.assertIn('body["permission_mode"]', turn)
+
+        api = _read("apps/desktop/src/services/desktop_api.ts")
+        self.assertIn("agentWorkspaceSetPermissionMode", api)
+        store = _read("apps/desktop/src/store/agentPermissionMode.ts")
+        for wire in ("ASK", "ACCEPT_EDITS", "TRUSTED_WORKSPACE", "PLAN"):
+            with self.subTest(wire=wire):
+                self.assertIn(wire, store)
 
 
 if __name__ == "__main__":

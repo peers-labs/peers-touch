@@ -4,7 +4,7 @@
 
 当前 Agent 聊天页面与原型（`packages/prototypes/desktop/features/agent/`）在布局架构、Composer 形态、Header 尺寸、面板结构上存在显著差异。用户要求整页对齐原型。
 
-目标：将 `AgentChatPage` 从当前三栏布局（Roster 230px + Sidebar 260px + Chat flex:1）重构为原型的 Atelier Surface 布局（LeftRail 230px + Center flex:1 + RightPanel 230px），同时完全重写 Composer 和 Header。
+目标：将 `AgentChatPage` 从当前三栏布局（Roster 230px + Sidebar 260px + Chat flex:1）重构为原型的统一工作面布局（LeftRail 230px + Center flex:1 + RightPanel 230px），同时完全重写 Composer 和 Header。
 
 ---
 

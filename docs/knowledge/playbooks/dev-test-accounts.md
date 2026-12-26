@@ -13,8 +13,8 @@ detected: 2026-07-06
 # Dev Test Accounts
 
 > **Status**: active
-> **Version**: v2.3
-> **Created**: 2026-07-06 | **Updated**: 2026-11-13
+> **Version**: v2.4
+> **Created**: 2026-07-06 | **Updated**: 2026-12-26
 > **Owner**: Peers-Touch Engineering
 
 ---
@@ -110,6 +110,120 @@ Email:    alice@p.t  (或 bob@p.t / carol@p.t / dave@p.t)
 Password: 1
 PIN:      111111
 ```
+
+#### Profile 驱动的恢复词注入（自动）
+
+profile 定义中可用 `PT_TEST_ACTOR=<username>` 选择实例账号，并为每个 actor
+保存恢复词 `PT_TEST_RECOVERY_PHRASE_<USERNAME>`（git-crypt 加密的
+`profile.env.example`，多词必须加引号）。`make desktop` 在 gateway 就绪后
+自动调用 `tooling/scripts/local-dev/provision-desktop-account.mjs`：
+
+- 已有匹配的 gateway 会话 → 复用且不重复登录（避免轮转 webview 会话）；
+- 无会话 → 经 `access_start/submit_login` 登录，再调 dev-only gateway
+  `recovery_status` / `recovery_restore_latest` 恢复归档与身份；
+- **自动 ensure（默认，`--ensure` / `PT_TEST_RECOVERY_ENSURE=1`）**：该 actor
+  在 Station 上没有备份时，在已登录 webview 的 Secure Content runtime 上自动
+  调用 `recovery_generate_phrase` / `recovery_create_revision`（窗口未就绪时
+  按 2s 间隔重试约 120s），短语自动写回 `$PT_ENV_REPO/peers-touch/<profile>/
+  profile.env.example` 的 `PT_TEST_RECOVERY_PHRASE_<USERNAME>`（git-crypt
+  工作树，**工具不 commit/push**，由 env 同步 agent 提交），同时在
+  `<runtime>/recovery-phrase-<actor>.secret` 写 0600 本地缓存；Station 清库后
+  备份为空但短语已存在时，直接用该短语 `recovery_create_revision` 重建，不再
+  生成新短语；
+- 不带 `--ensure`/`--bootstrap` 的纯查询模式在无备份时退出码 3（`NO_BACKUP`），
+  有备份但短语缺失时退出码 2（`MISSING_PHRASE`）；显式 `--bootstrap` 等价
+  首次生成路径；
+- `recovery_status` / `recovery_restore_latest` 可基于 gateway 会话 headless
+  执行；`recovery_generate_phrase` / `recovery_create_revision` 必须复用当前
+  已登录 webview 的窗口会话（Secure Content lease 绑定窗口 label）；
+- 成功后 devctl 在 `<runtime>/account-provision-<actor>.json` 写 marker，
+  后续启动直接跳过；`make env-desktop-reset` 会把 marker 一并移走（**不移动
+  短语缓存**），下次启动自动 ensure/恢复。手动强制注入：`make account-provision`
+  （等价 `devctl desktop account-provision`，同样带 `--ensure`）。
+
+机器控制面的 tracked-clean 守卫允许该 profile 目录存在**仅**
+`PT_TEST_RECOVERY_PHRASE_*` 行的未提交差异（其它拓扑/deploy 改动仍直接
+`PROFILE_UNAVAILABLE`），因此自动写回不会阻断下一次 `make desktop`。
+
+恢复词只存在于客户端 dev/acceptance 构建（HTTP gateway 本身仅在
+`debug_assertions` / `acceptance-webdriver` 构建编译启动），不下发 Station。
+Station 清库（`env-data-apply`）后恢复表为空，用同一短语自动重建备份；
+短语本身不随 PTID 变化而轮换。
+
+### 2.7 部署数据模式：clean / seeded
+
+部署/置备测试环境时用 `PT_ENV_DATA_MODE`（或 `MODE`）选择数据态，契约实现在
+`tooling/scripts/local-dev/env-data-mode.sh`：
+
+- `seeded`（默认）：播种上述 actor 与好友图，等价于 `peers.actor.dev_seed_enabled=true`。
+- `clean`：空业务数据且关闭播种（`dev_seed_enabled=false`），用于隔离 E2E/压力/安全测试。
+
+配置注入：Docker 入口 `tooling/docker/entrypoint.sh` 读取
+`PEERS_ACTOR_DEV_SEED_ENABLED` 并重写 `/app/conf/actor.yml` 的开关；
+`station-dev.sh` 本地 compose 部署会按模式透传该变量。Go 配置默认仍为 false，
+生产镜像不会被播种。
+
+常用命令（默认 dry-run，破坏性重置需显式确认）：
+
+```sh
+make test-accounts                 # list the canonical accounts parsed from actor.yml
+make env-data-plan MODE=seeded PROFILE=four HOST=shuxian@10.37.245.247
+I_UNDERSTAND_RESET=1 make env-data-apply MODE=seeded PROFILE=four HOST=shuxian@10.37.245.247
+make provision-desktop ACCOUNT=bob@p.t PASSWORD=1
+make ios-physical-check IOS_UDID=00008150-0012404C36C0401C
+make env-data-mode-test
+```
+
+`env-provision-data.sh --apply` 会先 `pg_dump -Fc` 备份再清空 public 业务表、
+重启 Station、健康检查并回读 `touch_actor/actor_devices` 计数；拒绝 `*prod*/*stable*`
+profile。常规 `make station` **不会**自动清库，重置必须走显式 apply。
+
+**设备身份边界与「双端登录」**：Station 只能注入 actor 与关系；每台客户端的消息
+设备密钥在本机首次登录时生成，无法由服务端脚本代注入。干净站上，每个账号在任一
+端的**首次登录**都会成为该账号的一台设备并正常工作（桌面由
+`provision-desktop-identity.mjs` 经本地 gateway 自动登录；iOS 模拟器复用
+acceptance provisioner；物理 iPhone 走 Appium/WDA `mobile_physical_identity.py`，
+需先安装并信任 WebDriverAgentRunner，未就绪时 fail-closed 回退手动首登）。
+
+同一账号要在**第二台设备同时在线**（如桌面和手机都登 bob）时，属于 peer device
+enrollment，纯密码不够：必须经 device-link（`device_link_offers/claims`，一端出
+offer、另一端 claim）或恢复短语转移 actor 身份；验收的
+`native_multi_device_runner.py` 用克隆身份密钥模拟该路径。因此两台设备做通信
+验收的默认拓扑是**两端各用不同账号**（桌面 bob、手机 alice；carol/dave 用于
+群与陌生人场景，可退出切换）。需要「同账号双端」时再做 device-link 自动化。
+
+**本机身份/路由漂移清理**：`env-data-apply` 只重置远端库；当 Station 被整卷重建或
+节点 peer 身份变化后，旧桌面会因本机 `desktop/data/secure-store` 钥匙指纹与 Station
+连续性记录不一致（`identity continuity conflict`）或 `*-app/config/stations.json`
+固定路由失效（`pinned Station route`）而无法创建消息引擎。此时先 `make desktop-stop`，
+再把本机漂移状态备份移走（默认 dry-run，多 workspace 根时必须显式指定）：
+
+```sh
+make env-desktop-reset PROFILE=fedlab-a WORKSPACE=<workspace-id>          # 预览
+I_UNDERSTAND_RESET=1 make env-desktop-reset PROFILE=fedlab-a WORKSPACE=<id> APPLY=1
+make desktop                                                              # 重启后首登一次
+make provision-desktop ACCOUNT=bob@p.t PASSWORD=1                         # 或 gateway 预置登录
+```
+
+该步骤只移动（不删除）`secure-store`、`auth/sessions`、`auth/event_cursors`、
+`$PT_PROFILE-app/data/auth/device_id` 与 `stations.json` 到时间戳备份目录；
+本地消息库默认保留，需要时加 `INCLUDE_DB=1`。
+
+用恢复词做**全新设备恢复**时必须带 `INCLUDE_DB=1`：本地 SQLCipher 库按旧设备
+密钥加密，仅移走 `secure-store` 会在恢复时 `database key verification failed`；
+而 `device_id` 是设备身份的一部分，必须一并移走（恢复在新设备地址上重建，
+产品侧 `rotate_device_id` 同样不复用旧地址），否则 Station 会以
+`device authorization is required` 拒绝恢复。恢复归档本身携带 actor 身份、
+消息与关系，`make desktop` 的自动注入会在登录后调用 `recovery_restore_latest`
+一次性重建。Provider/模型凭据不在此列，由 profile 的 `PT_AGENT_PROVIDER_*` 经
+`make station` 注入，运行时默认模型仍需每个 actor 显式选择一次。
+
+注意：移走 `secure-store` 但 Station 仍保留连续性记录时，重启后消息引擎会报
+`identity continuity conflict: no local identity seed matches the Station
+continuity record`，此时 Secure Content runtime 未激活，`recovery_*` 与
+`--bootstrap` 都无法执行。必须先让身份连续（在客户端完成身份恢复/连续性处理，
+或使用与 Station 记录匹配的旧身份种子），引擎 Active 后再做首次备份；
+有备份且短语已注入时，`recovery_restore_latest` 本身即负责重建身份种子。
 
 ---
 

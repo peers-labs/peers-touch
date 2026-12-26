@@ -2,7 +2,7 @@
   "id": "agent-chat-production",
   "status": "active",
   "product_area": "agent",
-  "owners": ["apps/desktop/src/pages/ChatPage.tsx", "apps/desktop/src/pages/AgentProfilePage.tsx", "apps/station/app/subserver/agent", "apps/station/app/subserver/dashboard/web/src/pages/AIPage.tsx"],
+  "owners": ["apps/desktop/src/pages/ChatPage.tsx", "apps/desktop/src/pages/AgentProfilePage.tsx", "apps/station/app/subserver/agent", "apps/station/app/subserver/extensibility/gateway/hertzadapter/dashboard_ai.go", "apps/station/app/subserver/dashboard/handler_ai.go"],
   "truth_sources": ["Station Agent documents and capability bindings", "Station Conversation, Turn, ToolCall and Provider configuration", "Desktop actor-scoped drafts and attachment references"],
   "visible_surfaces": [{"type": "ui", "surface": "Native Desktop Agent roster, Profile, Topic, composer, Models Settings and conversation; authenticated Dashboard Provider management"}],
   "required_gates": [
@@ -67,7 +67,6 @@
     "Ordinary Desktop Settings exposes no Provider, DM/CLI, credential, command or installation controls",
     "Duplicate, Set default, Queue and developer inspectors are absent from ordinary Agent Chat",
     "Periodic synchronization cannot replay entry loading or replace an accepted Topic action row",
-    "Atelier is hidden from Desktop navigation and launcher until its product design is accepted; restored Atelier routes enter Agent Chat",
     "API-only, Harness-only, prototype or source checks cannot prove a Native operation",
     "Missing, stale or failed operation evidence remains UNPROVEN",
     "Controlled Provider fixtures cannot prove live vendor responses; without the explicit live option that scope is NOT_RUN",

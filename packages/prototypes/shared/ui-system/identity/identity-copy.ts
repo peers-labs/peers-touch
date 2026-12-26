@@ -1,4 +1,5 @@
-import type { IdentityCardCopy } from '@peers-touch/ui';
+
+import type { IdentityCardCopy } from '@peers-touch/ui-composite';
 
 export const identityCopy: IdentityCardCopy = {
   localStation: '本站',

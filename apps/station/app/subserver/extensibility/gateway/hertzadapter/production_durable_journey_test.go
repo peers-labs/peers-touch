@@ -183,7 +183,7 @@ func TestProductionDurableStoresCompositionJourney(t *testing.T) {
 
 	// The thin production wrapper still reports the same enabled mount contract.
 	handlers, enabled, err := ProductionServerHandlers()
-	if err != nil || !enabled || len(handlers) != 8 {
+	if err != nil || !enabled || len(handlers) != 69 {
 		t.Fatalf("ProductionServerHandlers env happy path wrong: enabled=%v n=%d err=%v", enabled, len(handlers), err)
 	}
 }

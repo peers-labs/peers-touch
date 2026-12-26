@@ -30,15 +30,23 @@ class SameStationSocialContractTest(unittest.TestCase):
     def test_scope_and_actions_are_selected_before_fixture_authority(self):
         owner = self.provisioner()
         owner.bind_evidence_run(SimpleNamespace(gate_id=SOCIAL_SAME_STATION_MIXED_GATE_ID))
-        with patch("tooling.acceptance.core.provisioner.EnvironmentProvisioner.prepare_fixture_authority",
-                   return_value={}):
+
+        def verify_before_fixture_authority(*, budget_seconds: float) -> dict[str, str]:
+            self.assertEqual(set(owner.contract.services), {"station-primary"})
+            self.assertEqual({client.id for client in owner.contract.clients}, set(CLIENT_IDS))
+            self.assertEqual(owner.required_mobile_client_count, 1)
+            self.assertEqual(owner.allowed_desktop_client_sets, (frozenset({"desktop-alice"}),))
+            self.assertEqual(owner.child_harness_actions, SOCIAL_CROSS_STATION_MIXED_CHILD_HARNESS_ACTIONS)
+            return {}
+
+        with (
+            patch.object(owner, "_git_workspace_digest", return_value="clean"),
+            patch("tooling.acceptance.core.provisioner.EnvironmentProvisioner.prepare_fixture_authority",
+                  side_effect=verify_before_fixture_authority) as authority,
+        ):
             owner.prepare_fixture_authority(budget_seconds=1)
-        self.assertEqual(set(owner.contract.services), {"station-primary"})
-        self.assertEqual({client.id for client in owner.contract.clients}, set(CLIENT_IDS))
-        self.assertEqual(owner.required_mobile_client_count, 1)
-        self.assertEqual(owner.allowed_desktop_client_sets, (frozenset({"desktop-alice"}),))
+        authority.assert_called_once_with(budget_seconds=1)
         self.assertEqual(owner._cleanup_handlers, [])
-        self.assertEqual(owner.child_harness_actions, SOCIAL_CROSS_STATION_MIXED_CHILD_HARNESS_ACTIONS)
         self.assertEqual(set(owner._load_overlay()["harness"]["required_actions"]), owner.child_harness_actions)
         self.assertEqual(child_callable_harness_actions(SOCIAL_SAME_STATION_MIXED_GATE_ID), owner.child_harness_actions)
         self.assertNotIn("access.submit", owner.child_harness_actions)
@@ -56,8 +64,13 @@ class SameStationSocialContractTest(unittest.TestCase):
                         "sim-ios-peer": "station-secondary",
                     }
                 owner.bind_evidence_run(SimpleNamespace(gate_id=SOCIAL_SAME_STATION_MIXED_GATE_ID))
-                with patch.object(owner, "_load_overlay", return_value=overlay), self.assertRaises(BlockedError):
+                with (
+                    patch.object(owner, "_load_overlay", return_value=overlay),
+                    patch.object(owner, "_git_workspace_digest") as workspace_digest,
+                    self.assertRaisesRegex(BlockedError, "requires its declared actors on station-primary"),
+                ):
                     owner.prepare_fixture_authority(budget_seconds=1)
+                workspace_digest.assert_not_called()
                 self.assertEqual(owner._cleanup_handlers, [])
 
     def test_other_chat_gate_retains_original_harness(self):
@@ -78,7 +91,7 @@ class SameStationSocialContractTest(unittest.TestCase):
                 with (
                     patch.object(owner, "_load_overlay", return_value=overlay),
                     patch("tooling.acceptance.core.provisioner.EnvironmentProvisioner.prepare_fixture_authority") as authority,
-                    self.assertRaises(BlockedError),
+                    self.assertRaisesRegex(BlockedError, "requires its exact production Harness actions"),
                 ):
                     owner.prepare_fixture_authority(budget_seconds=1)
                 authority.assert_not_called()

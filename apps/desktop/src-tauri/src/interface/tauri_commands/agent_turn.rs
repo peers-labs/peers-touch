@@ -1,3 +1,4 @@
+use crate::application::desktop_executor_worker::CapabilityWorkerSupervisor;
 use crate::application::agent_turn as application_agent_turn;
 use crate::application::session_resolver;
 use crate::contracts::{
@@ -7,8 +8,9 @@ use crate::contracts::{
     AgentConversationUpdateInput, AgentEditAndResendInput,
     AgentExecuteTurnInput, AgentGroupCreateInput, AgentGroupDeleteInput, AgentGroupUpdateInput,
     AgentMessageTranslateInput, AgentRegenerateTurnInput, AgentRetryTurnInput,
-    AgentSelectActiveBranchInput, AgentTaskCreateInput, AgentTaskDeleteInput, AgentTaskListInput,
+    AgentSelectActiveBranchInput, AgentTaskArchiveInput, AgentTaskCreateInput, AgentTaskDeleteInput, AgentTaskListInput,
     AgentTaskStatusInput, AgentTaskSubtaskAddInput, AgentTaskSubtaskCompleteInput,
+    RailOrderSetInput, UnifiedWorkListInput,
     AgentThreadCreateInput, AgentThreadListInput, AgentThreadMessagesInput,
     AgentTombstoneMessageInput, AgentToolDecisionIntentInput, AgentTurnArtifactInput,
     AgentTurnArtifactListInput, AgentTurnArtifactLocalInput, AgentTurnAttributionsInput, AgentNativeArtifactCaptureInput,
@@ -26,8 +28,9 @@ use tauri::{Manager, State, Window};
 
 #[tauri::command]
 pub fn agent_execute_turn(
-    input: AgentExecuteTurnInput,
+    mut input: AgentExecuteTurnInput,
     state: State<'_, Arc<AppState>>,
+    supervisor: State<'_, Arc<CapabilityWorkerSupervisor>>,
     window: Window,
 ) -> AppResult<StubPayload> {
     let token = session_resolver::token_for_window(state.inner(), &window).unwrap_or_default();
@@ -35,13 +38,20 @@ pub fn agent_execute_turn(
         return AppResult::fail(ErrorCode::Unauthorized, "authentication required", None);
     }
     let actor_ptid = session_resolver::ptid_for_window(state.inner(), &window).unwrap_or_default();
+    // The persisted workspace preference is authoritative over renderer input.
+    input.permission_mode =
+        crate::interface::tauri_commands::agent_workspace::resolve_turn_permission_mode(
+            supervisor.inner(),
+            &actor_ptid,
+        );
     application_agent_turn::agent_execute_turn(state.station.client(), input, &token, &actor_ptid)
 }
 
 #[tauri::command]
 pub fn agent_execute_turn_stream(
-    input: AgentExecuteTurnInput,
+    mut input: AgentExecuteTurnInput,
     state: State<'_, Arc<AppState>>,
+    supervisor: State<'_, Arc<CapabilityWorkerSupervisor>>,
     window: Window,
     app: tauri::AppHandle,
 ) -> AppResult<StubPayload> {
@@ -53,6 +63,11 @@ pub fn agent_execute_turn_stream(
     if ptid.is_empty() {
         return AppResult::fail(ErrorCode::Unauthorized, "authenticated PTID required", None);
     }
+    input.permission_mode =
+        crate::interface::tauri_commands::agent_workspace::resolve_turn_permission_mode(
+            supervisor.inner(),
+            &ptid,
+        );
     let stream_id = input
         .stream_id
         .as_deref()
@@ -951,6 +966,70 @@ pub fn agent_task_delete(
         return AppResult::fail(ErrorCode::Unauthorized, "authentication required", None);
     }
     application_agent_turn::agent_task_delete(state.station.client(), input, &token)
+}
+
+#[tauri::command]
+pub fn agent_task_archive(
+    input: AgentTaskArchiveInput,
+    state: State<'_, Arc<AppState>>,
+    window: Window,
+) -> AppResult<StubPayload> {
+    let token = session_resolver::token_for_window(state.inner(), &window).unwrap_or_default();
+    if token.trim().is_empty() {
+        return AppResult::fail(ErrorCode::Unauthorized, "authentication required", None);
+    }
+    application_agent_turn::agent_task_archive(state.station.client(), input, &token)
+}
+
+#[tauri::command]
+pub fn agent_task_restore(
+    input: AgentTaskArchiveInput,
+    state: State<'_, Arc<AppState>>,
+    window: Window,
+) -> AppResult<StubPayload> {
+    let token = session_resolver::token_for_window(state.inner(), &window).unwrap_or_default();
+    if token.trim().is_empty() {
+        return AppResult::fail(ErrorCode::Unauthorized, "authentication required", None);
+    }
+    application_agent_turn::agent_task_restore(state.station.client(), input, &token)
+}
+
+#[tauri::command]
+pub fn agent_unified_work_list(
+    input: UnifiedWorkListInput,
+    state: State<'_, Arc<AppState>>,
+    window: Window,
+) -> AppResult<StubPayload> {
+    let token = session_resolver::token_for_window(state.inner(), &window).unwrap_or_default();
+    if token.trim().is_empty() {
+        return AppResult::fail(ErrorCode::Unauthorized, "authentication required", None);
+    }
+    application_agent_turn::agent_unified_work_list(state.station.client(), input, &token)
+}
+
+#[tauri::command]
+pub fn agent_rail_order_get(
+    state: State<'_, Arc<AppState>>,
+    window: Window,
+) -> AppResult<StubPayload> {
+    let token = session_resolver::token_for_window(state.inner(), &window).unwrap_or_default();
+    if token.trim().is_empty() {
+        return AppResult::fail(ErrorCode::Unauthorized, "authentication required", None);
+    }
+    application_agent_turn::agent_rail_order_get(state.station.client(), &token)
+}
+
+#[tauri::command]
+pub fn agent_rail_order_set(
+    input: RailOrderSetInput,
+    state: State<'_, Arc<AppState>>,
+    window: Window,
+) -> AppResult<StubPayload> {
+    let token = session_resolver::token_for_window(state.inner(), &window).unwrap_or_default();
+    if token.trim().is_empty() {
+        return AppResult::fail(ErrorCode::Unauthorized, "authentication required", None);
+    }
+    application_agent_turn::agent_rail_order_set(state.station.client(), input, &token)
 }
 
 #[tauri::command]

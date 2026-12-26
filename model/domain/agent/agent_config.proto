@@ -30,6 +30,11 @@ message SubmitToolApprovalDecisionRequest {
   string answer = 8;
   // Explicit rejection and continuation admission; absent means ordinary denial.
   ToolApprovalRecoveryIntent recovery = 9;
+  // Remember scope for an allow decision: "ONCE" (default/legacy), "SESSION",
+  // or "WORKSPACE". Only SESSION/WORKSPACE create a durable grant; an empty or
+  // unknown value normalizes to ONCE. Additive field; old clients omit it and
+  // the payload hash stays unchanged unless a non-default scope is present.
+  string grant_scope = 10;
 }
 
 message ToolApprovalRecoveryIntent {
@@ -71,4 +76,54 @@ message SubmitToolApprovalDecisionResponse {
   ToolApprovalDecisionErrorCode error_code = 9;
   ErrorPayload outcome_error = 10;
   ToolApprovalRecoveryAcknowledgement recovery = 11;
+}
+
+// Authenticated listing of the caller's remembered tool grants. Actor is
+// derived from coreauth; device_id isolates the device-bound ledger rows.
+// The response never carries root, prefix, fingerprint or the raw opaque
+// resource_ref: resource_label is a short non-reversible display token.
+message ListToolGrantsRequest {
+  string device_id = 1;
+  // Empty means all conversations for the actor+device. When set, SESSION
+  // rows are restricted to that conversation while unbound WORKSPACE rows
+  // remain visible (same binding rule as grant admission).
+  string conversation_id = 2;
+  // When true, only active, unexpired grants are returned. False includes
+  // revoked/expired rows for management/audit views.
+  bool active_only = 3;
+}
+
+message AgentToolGrantInfo {
+  string id = 1;
+  // "SESSION" or "WORKSPACE" (legacy ONCE rows are never persisted).
+  string scope = 2;
+  // Tool/capability identifier, e.g. "filesystem.write" or "local_shell_exec".
+  string capability = 3;
+  // Short path-free display label derived from the opaque resource identity
+  // or a row-derived token; never the raw resource_ref/root/prefix.
+  string resource_label = 4;
+  // True when the grant is bound to a specific conversation (SESSION).
+  bool conversation_bound = 5;
+  // Unix seconds; 0 when the grant has no expiry.
+  int64 created_at_unix = 6;
+  // Unix seconds; 0 when the grant never expires.
+  int64 expires_at_unix = 7;
+  // "active" or "revoked".
+  string status = 8;
+}
+
+message ListToolGrantsResponse {
+  repeated AgentToolGrantInfo grants = 1;
+}
+
+message RevokeToolGrantRequest {
+  string grant_id = 1;
+}
+
+message RevokeToolGrantResponse {
+  // True only when this call transitioned the row active -> revoked.
+  // Revoking an already-revoked grant owned by the actor is idempotent:
+  // it returns ok with revoked=false; a foreign or unknown id is not found.
+  bool revoked = 1;
+  string grant_id = 2;
 }

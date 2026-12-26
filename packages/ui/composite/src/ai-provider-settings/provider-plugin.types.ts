@@ -193,7 +193,7 @@ export function isEnrollmentConflict(error: unknown): boolean {
 // The host-owned token workspace seam. The shared surface owns the row tags,
 // legacy count, reason copy, toggle and expansion placement; the host owns
 // enrollment request lifetime and may render its own token administration
-// panel (for example an antd workspace) behind this contract.
+// panel (for example a legacy workspace) behind this contract.
 export interface ProviderPluginEnrollmentAccessoryProps {
   pluginId: string;
   version: string;

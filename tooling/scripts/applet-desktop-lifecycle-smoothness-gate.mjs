@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -36,7 +36,7 @@ function main() {
   const checks = [];
   const pageRuntimeLease = read('apps/desktop/src/kernel/pageRuntimeLease.ts');
   const appletRuntimePage = read('apps/desktop/src/pages/AppletRuntimePage.tsx');
-  const appletsPage = read('apps/desktop/src/pages/AppletsPage.tsx');
+  const appletsPageRemoved = !existsSync(path.join(repoRoot, 'apps/desktop/src/pages/AppletsPage.tsx'));
   const pageRuntimeLeaseTest = read('apps/desktop/src/kernel/pageRuntimeLease.test.ts');
   const appletsRuntimeTest = read('apps/desktop/src/runtimes/appletsRuntime.test.ts');
 
@@ -49,14 +49,14 @@ function main() {
   assertCheck(
     checks,
     'close-navigates-before-release',
-    /navigation\.navigateTo\(exitPage\);[\s\S]*requestPageRuntimeRelease\(pageId, 'explicit-close'\)/.test(appletRuntimePage),
-    '`AppletRuntimePage` close must navigate to its owning exit surface before requesting runtime release.',
+    /exitToExtensions\(\);[\s\S]*requestPageRuntimeRelease\(pageId, 'explicit-close'\)/.test(appletRuntimePage),
+    '`AppletRuntimePage` close must navigate to Settings → Extensions before requesting runtime release.',
   );
   assertCheck(
     checks,
-    'launcher-refresh-keeps-content',
-    appletsPage.includes('loading && applets.length === 0'),
-    '`AppletsPage` must only show fullscreen loading during empty initial load, not refresh/wakeup with existing content.',
+    'legacy-grid-launcher-removed',
+    appletsPageRemoved,
+    'The legacy `AppletsPage` grid launcher must be deleted; applets open at `applet:<id>` from Storefront/Extensions.',
   );
   assertCheck(
     checks,
@@ -101,13 +101,13 @@ function main() {
     }],
     provenScope: [
       'A->B applet runtime switch acquires the second applet without releasing the previous LRU applet.',
-      'Explicit close releases only the closed applet page after navigation has already moved to launcher.',
+      'Explicit close releases only the closed applet page after navigation has moved to Settings → Extensions.',
       'LRU eviction remains the release path for the previous hidden applet.',
-      'Launcher wakeup/refresh with existing applets does not fall back to fullscreen loading.',
+      'The legacy grid launcher is removed; applets are opened directly at `applet:<id>` routes.',
     ],
     unprovenScope: [
-      'This local acceptance gate is not a packaged Desktop product-window browser E2E.',
-      'Full visual A->B switching with two installed applet cards still requires a product-window harness with two catalog entries.',
+      'This local SOURCE_CHECK gate is not a packaged Desktop product-window browser E2E.',
+      'The in-app lifecycle driver was migrated from launcher tiles to direct `applet:<id>` routes; full visual A->B switching still requires a product-window harness with two catalog entries and a native re-baseline run.',
     ],
   };
 

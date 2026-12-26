@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import {
   AgentAvatar, AvatarEdit, Button, ConfirmAction, CopyButton, Dialog, Empty, Field, Flex,
-  Icon, IconButton, ListRow, ListSection, Menu, Select, Spin, Switch, Tag, Text, TextField,
+  Icon, IconButton, ListRow, ListSection, LoadingLine, Menu, Select, Switch, Tag, Text, TextField,
 } from '@peers-touch/ui';
 import { botsCopy } from './bots.copy';
 import type { BotsSurfaceProps } from './bots.types';
@@ -33,7 +33,7 @@ export function BotsSurface({ model: m, intents, locale, renderAvatar, renderAva
           onActivate={() => act('create-open')} />}>
         <div className="ptc-bots-content" aria-busy={m.loading}>
           {m.loading && m.bots.length === 0 ? (
-            <Empty data-bots-state="loading" description={<Spin label={c.loading} />} />
+            <div data-bots-state="loading"><LoadingLine label={c.loading} /></div>
           ) : m.error && m.bots.length === 0 ? (
             <Empty data-bots-state="error" description={<Flex direction="column" gap={8}>
               <Text strong>{c.loadFailed}</Text><Text tone="secondary" role="alert">{m.error}</Text>
@@ -188,7 +188,7 @@ export function BotsSurface({ model: m, intents, locale, renderAvatar, renderAva
               execution={m.loading ? 'pending' : 'idle'} onActivate={() => act('binding-reload')} />
           </Flex>}
           <Field label={c.agent}>
-            {m.agentsLoading ? <Spin label={c.loadingAgents} /> : m.agentsError ? <Flex direction="column" gap={8}>
+            {m.agentsLoading ? <LoadingLine label={c.loadingAgents} /> : m.agentsError ? <Flex direction="column" gap={8}>
               <Text role="alert" tone="danger">{m.agentsError}</Text>
               <Button actionId="bots-agents-retry" emphasis="secondary" density="compact" label={c.retry}
                 onActivate={() => act('agents-retry')} />

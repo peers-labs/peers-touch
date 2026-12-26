@@ -11,6 +11,8 @@ const app = read('../../App.tsx');
 const api = read('../../services/desktop_api.ts');
 const northstar = read('../../ui/northstar.css');
 const chatStyles = read('../../ui/chat.css');
+const gantryStyles = read('../../../../../packages/ui/composite/src/frame/module-gantry.css');
+const uiStyles = read('../../../../../packages/ui/web/src/styles.css');
 const trafficLightRs = read('../../../src-tauri/src/application/traffic_lights.rs');
 
 it('switches traffic-light chrome with the auth and ready surfaces', () => {
@@ -83,15 +85,21 @@ describe('native auth/ready window surface', () => {
     expect(northstar).toContain('--pt-titlebar-inset: 8px');
     expect(northstar).toContain('--pt-rail-top: 40px');
     expect(northstar).toContain('padding: var(--pt-rail-top) 0 14px');
-    expect(chatStyles).toMatch(/\.sc-rail-header\s*\{[^}]*height: 48px/);
-    expect(chatStyles).toMatch(/\.sc-rail-header\s*\{[^}]*overflow: hidden/);
-    expect(chatStyles).not.toMatch(/\.sc-rail-header\s*\{[^}]*min-height: 40px/);
+    // The chat rail box geometry is owned by the ModuleGantry chrome density.
+    expect(gantryStyles).toMatch(/\.pt-module-gantry--rail\.pt-module-gantry--chrome\s*\{[^}]*height: 48px/);
+    expect(gantryStyles).toMatch(/\.pt-module-gantry--rail\.pt-module-gantry--chrome\s*\{[^}]*overflow: hidden/);
+    expect(gantryStyles).not.toMatch(/\.pt-module-gantry--rail\.pt-module-gantry--chrome\s*\{[^}]*min-height: 40px/);
+    // The page hook class no longer re-declares frame geometry.
+    expect(chatStyles).not.toMatch(/\.sc-rail-header\s*\{[^}]*height:/);
   });
   it('keeps the native cluster inside the rail without shifting stage headers', () => {
     expect(northstar).not.toContain('--pt-stage-traffic-inset');
-    expect(northstar).toMatch(/\.sc-settings__subbar\s*\{[^}]*padding: 8px 14px 10px;/);
+    // Settings bar padding is the canonical `.pt-subbar` geometry (8/10 block,
+    // 14 inline), identical to the former page shorthand `8px 14px 10px`.
+    expect(uiStyles).toMatch(/\.pt-subbar\s*\{[^}]*padding-block:8px 10px/);
+    expect(uiStyles).toMatch(/\.pt-subbar\s*\{[^}]*--pt-subbar-px,14px/);
     expect(chatStyles).not.toContain('--pt-stage-traffic-inset');
-    expect(chatStyles).toMatch(/\.sc-rail-header\s*\{[^}]*padding: 6px 8px;/);
+    expect(gantryStyles).toMatch(/\.pt-module-gantry--rail\.pt-module-gantry--chrome\s*\{[^}]*padding: 6px 8px;/);
     const nativeConstant = (name: string) =>
       Number(trafficLightRs.match(new RegExp(`${name}: f64 = ([\\d.]+)`))?.[1]);
     const diameter = nativeConstant('LIGHT_DIAMETER');

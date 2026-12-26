@@ -163,9 +163,14 @@ conversation eligibility become `messaging-wake` control intents.
 `messagingRuntime` alone reconciles Direct/Group conversations, settings,
 materialized messages, and group-command outcomes. Social handlers do not call
 Conversation refresh functions. Data loss marks only affected Social-owned
-projections stale; control loss closes write admission and requires session
-revalidation. Moments feed, Profile, and Notification freshness remain alive
-with the runtime when their pages unmount.
+projections stale. Control loss closes shared write admission and requires
+session revalidation; shared admission resumes only after the current
+Messaging scope is ready. Projection repair determines admission for the
+operations that depend on each projection. Boot and resume do not wait on
+individual business reads. A pending or failed Moments read cannot hold the
+shared fence closed or make an unrelated repaired projection unavailable.
+Moments feed, Profile, and Notification freshness remain alive with the
+runtime when their pages unmount.
 
 `stationRuntime`, `authRuntime`, and `accessRuntime` run before admission.
 `accessRuntime` requests credentials through typed `authRuntime` intents; it
@@ -190,6 +195,12 @@ intents; they do not set top-level launch state directly.
 - tab-bar visibility derived from the active descriptor;
 - focus and scroll restoration;
 - route-to-visible evidence.
+
+An overlay opened by a page is dismissed when its owning frame or an ancestor
+frame stops being active, even when it renders in the shared portal host.
+Returning to the frame retains scroll, draft and selection state without
+reopening a dismissed overlay. Shell-owned overlays, such as an active call,
+are independent of the current route.
 
 Primary tabs remain `on-visit + none` as established by the frontend component
 tree contract. Promotion to LRU requires measured remount cost and a bounded
@@ -546,7 +557,7 @@ retention checkpoint, draft membership, and quarantine actions.
   overwrites, or silently evicts unresolved commands.
 - Realtime reconnect uses bounded exponential backoff and cursor resume.
 - Push marks projections stale and schedules targeted reconcile.
-- Background pauses expensive streams; resume closes write admission, validates Station/session, reconciles required projections, then reopens writes.
+- Background pauses expensive streams. On resume, Station/session and Messaging readiness govern shared admission; each business projection independently governs the writes that depend on it.
 - Logout/Station change cancels inflight work, tears down runtimes, clears
   actor/session scoped cache, then changes visible lifecycle state.
 - Lists use cursor pagination and preserve scroll anchors.
@@ -774,6 +785,12 @@ Content encrypts before upload; Social accepts only committed object
 descriptors. Cancel, permission downgrade, limited-photo revocation, process
 death, submission failure, publish success, draft discard, and scope teardown
 have explicit staging retention or cleanup outcomes.
+
+The composer displays the selected image through a temporary native preview
+grant in the active Station, actor, session, and WebView. Drafts retain staged
+references, not preview grants; reopening a draft resolves the preview again
+from its reference. Displaying a preview neither publishes an object nor changes
+its audience.
 
 ### 12.7 Settings Ownership
 

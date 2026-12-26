@@ -1,0 +1,133 @@
+.ptc-mobile-profile {
+  --ptc-mobile-profile-avatar-size: 68px;
+  width: 100%;
+  flex-shrink: 0;
+}
+
+.ptc-mobile-profile-cover {
+  position: relative;
+  height: clamp(144px, 38vw, 210px);
+  overflow: hidden;
+}
+
+.ptc-mobile-profile[data-variant=self-bleed] .ptc-mobile-profile-cover {
+  margin-top: calc(0px - var(--ptc-mobile-profile-offset, var(--ptc-mobile-profile-top-inset, 0px)));
+  height: calc(196px + var(--ptc-mobile-profile-top-inset, 0px) + var(--ptc-mobile-profile-cover-extension, 0px));
+  --pt-profile-cover-inset: 0;
+  --pt-profile-cover-radius: 0;
+}
+
+.ptc-mobile-profile-cover > img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+}
+
+.ptc-mobile-profile-action {
+  position: absolute;
+  z-index: 2;
+}
+
+.ptc-mobile-profile-action--header {
+  right: 12px;
+  bottom: 12px;
+}
+
+.ptc-mobile-profile[data-variant=self-bleed] .ptc-mobile-profile-cover:not([data-cover-image]) .ptc-mobile-profile-action--header {
+  right: 26px;
+}
+
+.ptc-mobile-profile-action--avatar {
+  right: -12px;
+  bottom: -8px;
+}
+
+.ptc-mobile-profile-identity {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  padding-inline: 20px;
+}
+
+.ptc-mobile-profile[data-profile-self] .ptc-mobile-profile-identity {
+  align-items: flex-end;
+  gap: 14px;
+  margin-top: calc(0px - var(--ptc-mobile-profile-avatar-size) / 2);
+}
+
+.ptc-mobile-profile[data-variant=peer] .ptc-mobile-profile-identity {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: -28px;
+}
+
+.ptc-mobile-profile-avatar {
+  position: relative;
+  flex: none;
+  align-self: flex-start;
+}
+
+.ptc-mobile-profile-avatar-ring {
+  display: flex;
+  border-radius: 8px;
+  box-shadow: 0 0 0 2px var(--pt-surface), var(--pt-shadow-rest);
+}
+
+.ptc-mobile-profile[data-profile-self] .ptc-mobile-profile-avatar-ring {
+  --mobile-user-avatar-radius: 18px;
+  border-radius: 18px;
+}
+
+.ptc-mobile-profile-name-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+
+.ptc-mobile-profile[data-profile-self] .ptc-mobile-profile-name-row {
+  padding-top: calc(var(--ptc-mobile-profile-avatar-size) / 2);
+}
+
+.ptc-mobile-profile-name {
+  font-size: var(--pt-type-title-size, 24px);
+  overflow-wrap: anywhere;
+}
+
+.ptc-mobile-profile-body {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 0 20px 20px;
+}
+
+.ptc-mobile-profile[data-profile-self] .ptc-mobile-profile-body {
+  gap: 10px;
+  padding-block: 14px 22px;
+}
+
+.ptc-mobile-profile-meta,
+.ptc-mobile-profile-stats {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.ptc-mobile-profile-stats {
+  gap: 16px;
+}
+
+.ptc-mobile-profile-stats > span {
+  display: inline-flex;
+  gap: 4px;
+}

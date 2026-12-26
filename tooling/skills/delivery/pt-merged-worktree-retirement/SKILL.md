@@ -13,7 +13,8 @@ description: Retire or reuse a feature worktree after its PR merges. Verify the 
   disk after a merge.
 
 Do not use for pre-merge cache cleanup (use `pt-debug-space-clean` alone),
-opening/reviewing PRs (`pt-github-*`), or resetting stable Profile data.
+opening/reviewing PRs (`pt-github-*`), or resetting Profile data (use the
+canonical runtime reset owner with its capability and lease).
 
 ## Core Rule
 
@@ -69,5 +70,5 @@ history; remote branch deletion requires separate explicit authorization.
 
 - Does not open, update, or review PRs.
 - Does not define cache classification or own compilation-cache rules.
-- Does not touch other worktrees or stable Profile data.
+- Does not touch other worktrees or reset Profile data.
 - Does not merge or release.

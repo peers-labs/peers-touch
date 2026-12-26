@@ -1,19 +1,19 @@
 import { memo, useCallback, type HTMLAttributes } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Flexbox } from 'react-layout-kit';
-import { Empty } from '@lobehub/ui';
 import {
   Alert,
   Button,
+  DataTable,
+  Empty,
+  Flex,
+  Heading,
   Popconfirm,
   Progress,
-  Space,
-  Table,
   Tag,
-  Typography,
-} from 'antd';
+  Text,
+  type TableColumn,
+} from '@peers-touch/ui';
 import { ClipboardList, Play, RotateCcw, Square, Trash2 } from 'lucide-react';
-import type { ColumnsType } from 'antd/es/table';
 
 import {
   EvaluationRunStatus,
@@ -30,7 +30,7 @@ import {
   canDeleteRun,
   mutationPending,
   retryableCaseIds,
-  statusColor,
+  statusTone,
 } from './shared';
 
 interface EvaluationRunDetailProps {
@@ -67,127 +67,139 @@ export const EvaluationRunDetail = memo<EvaluationRunDetailProps>(({
   const focusDetail = useCallback((node: HTMLDivElement | null) => {
     node?.focus();
   }, []);
-  const resultColumns: ColumnsType<EvaluationResult> = [
+  const resultColumns: TableColumn<EvaluationResult>[] = [
     {
-      title: t('agent.eval.input'),
-      key: 'input',
-      render: (_, result) => (
+      id: 'input',
+      label: t('agent.eval.input'),
+      renderCell: (result) => (
         cases.find((testCase) => testCase.caseId === result.caseId)?.input
         ?? result.caseId
       ),
     },
     {
-      title: t('agent.eval.expected'),
-      key: 'expected',
-      render: (_, result) => (
+      id: 'expected',
+      label: t('agent.eval.expected'),
+      renderCell: (result) => (
         cases.find((testCase) => testCase.caseId === result.caseId)?.expected
         ?? ''
       ),
     },
     {
-      title: t('agent.eval.actual'),
-      dataIndex: 'output',
-      key: 'output',
-      ellipsis: true,
+      id: 'output',
+      label: t('agent.eval.actual'),
+      value: 'output',
     },
     {
-      title: t('agent.eval.score'),
-      dataIndex: 'score',
-      key: 'score',
+      id: 'score',
+      label: t('agent.eval.score'),
+      value: 'score',
       width: 90,
     },
     {
-      title: t('agent.eval.latency'),
-      key: 'latency',
+      id: 'latency',
+      label: t('agent.eval.latency'),
       width: 100,
-      render: (_, result) => t('agent.eval.latencyValue', {
+      renderCell: (result) => t('agent.eval.latencyValue', {
         value: Number(result.latencyMs),
       }),
     },
   ];
 
+  const progressTone = status === 'failed'
+    ? 'danger'
+    : status === 'completed'
+      ? 'success'
+      : 'neutral';
+
   return (
-    <Flexbox
+    <Flex
       ref={focusDetail}
       data-pt-evaluation-run-detail={run.runId}
       data-pt-evaluation-run-state={status}
       gap={16}
       tabIndex={-1}
     >
-      <Flexbox horizontal align="center" justify="space-between" gap={12}>
-        <Space>
-          <Button data-pt-evaluation-back-to-runs onClick={onBack}>
+      <Flex direction="row" align="center" justify="space-between" gap={12}>
+        <Flex direction="row" align="center" gap={8}>
+          <Button actionId="evaluation.back-to-runs" data-pt-evaluation-back-to-runs onActivate={onBack}>
             {t('agent.eval.back')}
           </Button>
-          <Typography.Title level={5} style={{ margin: 0 }}>
+          <Heading level={5} style={{ margin: 0 }}>
             {t('agent.eval.runDetail')}
-          </Typography.Title>
-          <Tag color={statusColor(run.status)}>
+          </Heading>
+          <Tag tone={statusTone(run.status)}>
             {t(`agent.eval.state.${status}`)}
           </Tag>
-        </Space>
-        <Space>
+        </Flex>
+        <Flex direction="row" align="center" gap={8} wrap="wrap">
           {run.status === EvaluationRunStatus.PENDING && (
             <Button
+              actionId={`evaluation.start-run.${run.runId}`}
               data-pt-evaluation-start-run={run.runId}
-              icon={<Play size={14} />}
-              loading={mutationPending(
+              emphasis="primary"
+              leading={<Play size={14} />}
+              execution={mutationPending(
                 pendingMutations,
                 `evaluation:run:start:${run.runId}:`,
-              )}
-              type="primary"
-              onClick={() => void onStart(run)}
+              ) ? 'pending' : 'idle'}
+              onActivate={() => void onStart(run)}
             >
               {t('agent.eval.start')}
             </Button>
           )}
           {canCancelRun(run) && (
             <Button
+              actionId={`evaluation.cancel-run.${run.runId}`}
               data-pt-evaluation-cancel-run={run.runId}
-              danger
-              icon={<Square size={13} />}
-              loading={mutationPending(
+              tone="danger"
+              leading={<Square size={13} />}
+              execution={mutationPending(
                 pendingMutations,
                 `evaluation:run:cancel:${run.runId}:`,
-              )}
-              onClick={() => void onCancel(run)}
+              ) ? 'pending' : 'idle'}
+              onActivate={() => void onCancel(run)}
             >
               {t('agent.eval.cancel')}
             </Button>
           )}
           {retryCaseIds.length > 0 && (
             <Button
+              actionId={`evaluation.retry-run.${run.runId}`}
               data-pt-evaluation-retry-run={run.runId}
-              icon={<RotateCcw size={14} />}
-              loading={mutationPending(
+              leading={<RotateCcw size={14} />}
+              execution={mutationPending(
                 pendingMutations,
                 `evaluation:run:retry:${run.runId}:`,
-              )}
-              onClick={() => void onRetry(run, retryCaseIds)}
+              ) ? 'pending' : 'idle'}
+              onActivate={() => void onRetry(run, retryCaseIds)}
             >
               {t('agent.eval.retryCases', { count: retryCaseIds.length })}
             </Button>
           )}
           {canDeleteRun(run) && (
             <Popconfirm
+              actionId={`evaluation.delete-run-detail.${run.runId}`}
               title={t('agent.eval.deleteRunConfirm')}
+              confirmLabel={t('agent.eval.delete')}
+              cancelLabel={t('agent.eval.cancel')}
               onConfirm={() => void onDelete(run)}
             >
               <Button
+                actionId={`evaluation.delete-run-detail-trigger.${run.runId}`}
                 data-pt-evaluation-delete-run={run.runId}
-                danger
-                icon={<Trash2 size={14} />}
-                loading={mutationPending(
+                tone="danger"
+                leading={<Trash2 size={14} />}
+                execution={mutationPending(
                   pendingMutations,
                   `evaluation:run:delete:${run.runId}:`,
-                )}
+                ) ? 'pending' : 'idle'}
               >
                 {t('agent.eval.delete')}
               </Button>
             </Popconfirm>
           )}
-        </Space>
-      </Flexbox>
+        </Flex>
+      </Flex>
 
       {(status === 'cancelling'
         || status === 'partial'
@@ -203,44 +215,34 @@ export const EvaluationRunDetail = memo<EvaluationRunDetailProps>(({
                 })
               : t(`agent.eval.stateDescription.${status}`)
           }
-          type={status === 'failed' ? 'error' : 'warning'}
-          showIcon
+          tone={status === 'failed' ? 'danger' : 'warning'}
         />
       )}
 
-      <Progress
-        percent={percent}
-        status={
-          status === 'failed'
-            ? 'exception'
-            : status === 'completed'
-              ? 'success'
-              : 'active'
-        }
-      />
+      <Progress value={percent} tone={progressTone} />
 
-      <Flexbox
+      <Flex
         data-pt-evaluation-metrics
-        horizontal
+        direction="row"
         gap={8}
         wrap="wrap"
       >
         <Tag>{t('agent.eval.totalCasesValue', { count: metrics?.totalCases ?? run.totalCases })}</Tag>
         <Tag>{t('agent.eval.terminalCasesValue', { count: metrics?.terminalCases ?? run.completedCases })}</Tag>
-        <Tag color="success">{t('agent.eval.passedCasesValue', { count: metrics?.passedCases ?? 0 })}</Tag>
-        <Tag color={metrics?.comparable ? 'success' : 'warning'}>
+        <Tag tone="success">{t('agent.eval.passedCasesValue', { count: metrics?.passedCases ?? 0 })}</Tag>
+        <Tag tone={metrics?.comparable ? 'success' : 'warning'}>
           {metrics?.comparable
             ? t('agent.eval.comparable')
             : t('agent.eval.notComparable')}
         </Tag>
         <Tag>{t('agent.eval.averageScoreValue', { value: metrics?.averageScore ?? 0 })}</Tag>
-      </Flexbox>
+      </Flex>
 
-      <Typography.Text
+      <Text
         data-pt-evaluation-target-snapshot={
           run.targetAgentSnapshot?.runtimeProfileId ?? ''
         }
-        type="secondary"
+        tone="secondary"
       >
         {t('agent.eval.targetSnapshot', {
           agent: run.targetAgentId,
@@ -249,29 +251,28 @@ export const EvaluationRunDetail = memo<EvaluationRunDetailProps>(({
             run.targetAgentSnapshot?.runtimeProfileId
             || t('agent.eval.pending'),
         })}
-      </Typography.Text>
+      </Text>
 
       {results.length === 0 ? (
         <Empty
-          icon={ClipboardList}
-          title={t('agent.eval.noResults')}
+          icon={<ClipboardList size={24} />}
+          description={t('agent.eval.noResults')}
           data-pt-evaluation-empty="results"
-          padding="48px 16px"
+          style={{ padding: '48px 16px' }}
         />
       ) : (
-        <Table
+        <DataTable
           data-pt-evaluation-results
           columns={resultColumns}
-          dataSource={results}
-          pagination={false}
+          rows={results}
           rowKey="resultId"
-          size="small"
-          onRow={(result) => ({
+          emptyLabel={t('agent.eval.noResults')}
+          rowAttributes={(result) => ({
             'data-pt-evaluation-result': result.resultId,
           } as HTMLAttributes<HTMLTableRowElement>)}
         />
       )}
-    </Flexbox>
+    </Flex>
   );
 });
 

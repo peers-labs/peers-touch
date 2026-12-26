@@ -25,7 +25,6 @@
     "docs/architecture/domains/agent/scheduled-session-wake",
     "docs/architecture/domains/agent/provider-plugin-lifecycle",
     "docs/architecture/domains/identity/device-login-approval",
-    "docs/architecture/domains/applets/atelier",
     "docs/architecture/domains/chat/calling/prototype",
     "docs/architecture/domains/chat/encryption",
     "docs/architecture/domains/chat/lifecycle",
@@ -841,7 +840,8 @@
         "LDCP-D23",
         "LDCP-D25",
         "LDCP-D26",
-        "LDCP-D27"
+        "LDCP-D27",
+        "LDCP-D28"
       ],
       "governedPaths": [
         "docs/architecture/engineering/local-dev",

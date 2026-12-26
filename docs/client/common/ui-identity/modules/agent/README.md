@@ -68,18 +68,11 @@ Conversation 操作。Pin 与 Unpin 分区各自读取 `meta.sort_order`：数�
 工具无法继续时，消息提示使用可理解的文案，引导查看该工具记录中的具体原因和
 下一步操作，不能把内部批次原因码作为用户提示。
 
-Agent is one Desktop product module with two sibling task surfaces:
+Agent is one Desktop product module with the Chat task surface:
 
 - **Chat**: select an execution unit, converse, and configure its profile.
-- **Atelier**: operate goals and tasks, compose multiple Agents, and inspect execution progress.
 
-These surfaces share identity, navigation, panel behavior, density, and interaction primitives. A child surface must not introduce another global navigation system.
-
-Atelier is currently withheld pending product design. The shipping Shell and
-Shell prototype expose Chat only, omit Atelier/Orchestrator launch actions,
-and return old Atelier/orchestration routes to Chat. Existing applet data and
-implementation are retained. Atelier-specific contracts below describe the
-withheld surface, not a currently available user Journey.
+The surface shares identity, navigation, panel behavior, density, and interaction primitives with the rest of the module. A child surface must not introduce another global navigation system.
 
 ## Shell Contract
 
@@ -87,14 +80,12 @@ withheld surface, not a currently available user Journey.
 Desktop Shell
   Agent Module Navigation
     Chat
-    Atelier
   Active Surface
 ```
 
-- The Agent module navigation is owned by Desktop Shell and remains visually stable across Chat and Atelier.
+- The Agent module navigation is owned by Desktop Shell and remains visually stable across Chat and Profile.
 - Surface-local navigation may switch tabs, tasks, topics, or panels, but must not duplicate the module navigation.
 - Agent Profile is a route within Chat, not a third sibling module.
-- Orchestration is an Atelier-owned work mode, not a global or Agent sibling destination.
 
 ## Panel Contract
 
@@ -438,15 +429,11 @@ Canonical widths:
 | --- | ---: | ---: |
 | Agent roster | 230px | 48px |
 | Agent Chat Topic rail | 238px | 48px |
-| Atelier task rail | 230px | 48px |
-| Atelier context rail | 230px | 48px |
 | Profile Builder | remaining center work surface | remains beside the collapsed roster |
-| Atelier orchestration Agent library | 230px | 48px |
-| Atelier orchestration context rail | 230px | 48px |
 
 ## Continuous Workspace Contract
 
-- Chat and Atelier use the same continuous split-workspace anatomy: left rail, dominant center rail, and optional right rail.
+- Chat uses the continuous split-workspace anatomy: left rail, dominant center rail, and optional right rail.
 - Chrome zones separate by MATERIAL, not hairlines (north-star grammar 2). The roster rail paints `--pt-glass-surface-alt` with the shared backdrop blur; Workbench paints its header glass over its own opaque paper plane so the covered conversation cannot show through either header or body. The topic rail stays transparent. They are never independent rounded cards with page gutters. Hairlines remain legal only for in-zone content grouping (count bars, tab strips, list separators).
 - Surface-local headers are compact rows inside their owning rail. They must not duplicate the Desktop Shell module navigation.
 - The center work surface owns its own scroll boundary. Its composer or prompt input remains fixed at the bottom of that center rail.
@@ -464,7 +451,7 @@ Canonical widths:
   content/actions with loading feedback. Identical projections retain row
   identity; real changes update only their affected projections. Topic actions,
   reading position, focused composer and draft survive periodic reconciliation.
-- `Chat` and `Atelier` mount on first visit and remain mounted while the Desktop Shell is alive.
+- `Chat` mounts on first visit and remains mounted while the Desktop Shell is alive.
 - Module-tab switching changes frame visibility; it must not conditionally replace the active surface tree.
 - Local drafts, selected inner tabs, panel state, scroll position, and canvas state survive sibling surface switches.
 - A hidden alive surface must ignore zero-width `ResizeObserver` samples.
@@ -473,23 +460,9 @@ Canonical widths:
 ## Content Rail Contract
 
 - The central conversation, editor, or canvas is always the dominant reading and action rail.
-- Chat and Atelier composers align to the central content rail and remain fully usable at narrow widths.
+- Chat composers align to the central content rail and remain fully usable at narrow widths.
 - SOUL / AGENTS cards stack vertically when two columns would make editing cramped.
-- Atelier orchestration mode collapses secondary rails before the execution graph becomes cramped; opening one narrow rail closes the other.
 - No surface may preserve fixed side columns that leave the central rail clipped or narrower than its primary controls.
-
-## Atelier Orchestration Contract
-
-- The left rail owns recent runs and participant selection. It must not become a separate template marketplace or duplicate Agent administration.
-- The center rail is lifecycle-owned: participant composition in `draft`, generated read-only execution graph from `plan_ready` through execution, and acceptance coverage in terminal states.
-- The generated graph is inspectable but not a generic manual workflow editor.
-- Runtime stages expose participant attribution, state, exit criteria, and evidence without showing long Agent transcripts by default.
-- `awaiting_human` appears inline at the blocked stage with reason, evidence, cost, rollback impact, recommendation, and explicit choices.
-- `replanning` shows a bounded graph patch that distinguishes retained, reset, and added work.
-- `resuming` identifies the accepted checkpoint and reused work; accepted nodes must not look as if they are executing again.
-- `completed`, `partially_completed`, `failed`, and `cancelled` replace the center work surface. A detached result dashboard must not be appended below the three-rail workspace.
-- The right rail is a contextual inspector for the selected run, stage, participant, evidence, decision, or coverage item.
-- Human-readable collaboration method and selection rationale may be shown. Internal engine ids, policy names, reducer configuration, and convergence rules are progressive technical detail, never the primary product model.
 
 ## Identity And Components
 
@@ -530,12 +503,12 @@ Each Agent surface must verify:
 
 ## AI Agent Checklist
 
-- [ ] Desktop Shell owns `Chat / Atelier` inside the Agent module.
+- [ ] Desktop Shell owns `Chat` inside the Agent module.
 - [ ] No nested global navigation exists inside a child surface.
 - [ ] Every collapse/expand control uses `PanelToggleDock`.
-- [ ] Chat and Atelier preserve drafts, inner modes, and panel state across switching.
+- [ ] Chat preserves drafts, inner modes, and panel state across Topic and Profile navigation.
 - [ ] Compact desktop rails remain layout-owned and mutually exclusive when expanded; ultra-narrow uses chat → Topic list → left-side full-height Agent drawer navigation with no retained desktop rail.
 - [ ] The center rail remains usable after every panel transition.
 - [ ] Agent tiles are square and rounded.
-- [ ] L2 evidence covers Chat, Profile, and Atelier orchestration mode at desktop and narrow widths.
+- [ ] L2 evidence covers Chat and Profile at desktop and narrow widths.
 - [ ] L3 evidence covers module switching and every panel open/close path.

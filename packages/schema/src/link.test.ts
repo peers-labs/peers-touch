@@ -27,6 +27,13 @@ describe('cross-runtime strict link vectors', () => {
     const value = { resource: 'cron' as const, id: 'job-1', subResource: 'runs' as const, subId: 'run-2' };
     expect(parse(encode({ kind: 'navigation', value }))).toEqual({ status: 'recognized', link: { kind: 'navigation', value } });
   });
+  it('round-trips applet navigation by applet id', () => {
+    const value = { resource: 'applet' as const, id: 'peers.dashboard' };
+    const encoded = encode({ kind: 'navigation', value });
+    expect(encoded).toBe('pt://applet/peers.dashboard');
+    expect(parse(encoded)).toEqual({ status: 'recognized', link: { kind: 'navigation', value } });
+    expect(parse('pt://applet')).toMatchObject({ status: 'malformed' });
+  });
   it('uses canonical Base32 only for compact Device Link references', () => {
     const reference = create(DeviceLinkLocatorSchema, {
       protocolVersion: 1,

@@ -57,10 +57,6 @@ dist/
 # Drift is guarded by a `model/build.sh` + `git diff --exit-code` CI check,
 # not by .gitignore.
 
-# Station dashboard SPA is embedded via go:embed; keep dist tracked.
-!apps/station/app/subserver/dashboard/web/dist/
-!apps/station/app/subserver/dashboard/web/dist/**
-
 # Logs
 *.log
 logs/
@@ -139,3 +135,7 @@ apps/official-site/public/architecture-assets/
 /reports/
 /output/
 /tooling/distribution/build/
+
+# Generated official applet bundles injected into the Prototype Portal.
+# Prepared by tooling/scripts/prototype/prepare-applet-assets.mjs.
+packages/prototypes/portal/public/applets/

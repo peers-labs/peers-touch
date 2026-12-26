@@ -1,9 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { ActionIcon, Dropdown, toast } from '@lobehub/ui';
-import type { MenuProps } from '@lobehub/ui';
-import { Tooltip } from 'antd';
-import { TextField } from '@peers-touch/ui';
-import { MoreHorizontal, Pencil, Pin, PinOff } from 'lucide-react';
+import { IconButton, Menu, TextField, Tooltip, type MenuEntry } from '@peers-touch/ui';
+import { Pin } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 import { resolveI18nValue } from '../../i18n';
@@ -11,6 +8,7 @@ import { useAgentStore } from '../../store/agent';
 import { useAgentTopicStore } from '../../store/agentTopics';
 import { useChatStore } from '../../store/chat';
 import { truncateTitleForDisplay } from '../../utils/truncateTitle';
+import { notifyError } from '../../ui/feedback';
 import { WindowDragRegion } from '../shell/WindowDragRegion';
 import './AgentConversationTitleBar.css';
 
@@ -85,35 +83,39 @@ export function AgentConversationTitleBar({ leftInset, rightInset }: AgentConver
     setRenaming(false);
     if (!topicBacked || !nextTitle || nextTitle === fullTitle) return;
     renameTopic(currentSessionKey, nextTitle).catch((error: unknown) => {
-      toast.error(error instanceof Error ? error.message : String(error));
+      notifyError(error instanceof Error ? error.message : String(error));
     });
   };
 
   const togglePin = () => {
     if (!topicBacked) return;
     pinTopic(currentSessionKey, !pinned).catch((error: unknown) => {
-      toast.error(error instanceof Error ? error.message : String(error));
+      notifyError(error instanceof Error ? error.message : String(error));
     });
   };
 
-  const menuItems: MenuProps['items'] = [
+  const menuActions: readonly MenuEntry[] = [
     {
-      key: 'rename',
-      icon: <Pencil size={14} />,
+      id: 'rename',
+      iconId: 'pencil-line',
       label: <span data-pt-topic-menu-action="rename">{t('agent.sidebar.menu.rename')}</span>,
-      disabled: !topicBacked,
-      onClick: startRename,
+      availability: !topicBacked
+        ? { kind: 'disabled', reason: t('agent.sidebar.menu.rename') }
+        : undefined,
+      onActivate: startRename,
     },
     {
-      key: 'pin',
-      icon: pinned ? <PinOff size={14} /> : <Pin size={14} />,
+      id: 'pin',
+      iconId: pinned ? 'pin-off' : 'pin',
       label: (
         <span data-pt-topic-menu-action="pin">
           {pinned ? t('agent.sidebar.menu.unpin') : t('agent.sidebar.menu.pin')}
         </span>
       ),
-      disabled: !topicBacked,
-      onClick: togglePin,
+      availability: !topicBacked
+        ? { kind: 'disabled', reason: t('agent.sidebar.menu.pin') }
+        : undefined,
+      onActivate: togglePin,
     },
   ];
 
@@ -150,8 +152,17 @@ export function AgentConversationTitleBar({ leftInset, rightInset }: AgentConver
                 }
               }}
             />
-          ) : (
-            <Tooltip title={display.overflow ? fullTitle : undefined} mouseEnterDelay={0.4}>
+          ) : display.overflow ? (
+              <Tooltip label={fullTitle}>
+                <span
+                  className="pt-agent-titlebar__title"
+                  data-overflow={display.overflow || undefined}
+                  title={fullTitle}
+                >
+                  {display.visible}
+                </span>
+              </Tooltip>
+            ) : (
               <span
                 className="pt-agent-titlebar__title"
                 data-overflow={display.overflow || undefined}
@@ -159,24 +170,25 @@ export function AgentConversationTitleBar({ leftInset, rightInset }: AgentConver
               >
                 {display.visible}
               </span>
-            </Tooltip>
-          )}
+            )}
           <WindowDragRegion mode="none">
             <div className="pt-agent-titlebar__actions">
-              <Dropdown
-                menu={{ items: menuItems }}
-                trigger={['click']}
-                placement="bottomLeft"
+              <Menu
+                label={t('agent.sidebar.topicActions')}
+                actions={menuActions}
+                placement="bottom"
               >
-                <ActionIcon
+                <IconButton
+                  actionId="agent.topic.menu"
+                  iconId="more-horizontal"
+                  iconSize={16}
+                  label={t('agent.sidebar.topicActions')}
+                  emphasis="quiet"
+                  density="compact"
                   className="pt-agent-titlebar__menu-trigger"
                   data-pt-agent-topic-menu
-                  icon={MoreHorizontal}
-                  size={{ blockSize: 28, size: 16 }}
-                  aria-label={t('agent.sidebar.topicActions')}
-                  title={t('agent.sidebar.topicActions')}
                 />
-              </Dropdown>
+              </Menu>
             </div>
           </WindowDragRegion>
         </div>

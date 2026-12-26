@@ -18,6 +18,7 @@ import {
   type AccessDecision,
 } from '../../services/accessGate';
 import { useStationRegistry } from './useStationRegistry';
+import { useDevStationAutoActivation } from './useDevStationAutoActivation';
 import {
   resolveAuthGateStage,
   type AuthGateStage,
@@ -130,6 +131,13 @@ export function useLoginController({
   const gateStage: AuthGateStage = embedded
     ? 'auth'
     : resolveAuthGateStage(gateInput);
+
+  // Development convenience: auto-activate the Profile environment candidate
+  // on the unified login surface (see useDevStationAutoActivation).
+  useDevStationAutoActivation(
+    stationRegistry.hydrated,
+    stationRegistry.loadStations,
+  );
 
   const [tab, setTab] = useState<LoginTab>('quick');
   const [selectedAccount, setSelectedAccount] = useState<SessionUser | null>(null);

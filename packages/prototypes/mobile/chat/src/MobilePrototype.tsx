@@ -4,7 +4,7 @@
  * There is no second phone UI here: this host only mounts the real product
  * (`MobileApp`) inside a device frame and injects a scenario as its initial
  * AppState. Controlled evidence is a matter of STATE, never a parallel skin
- * (the historical antd-era MobileShell / pages / English demo seeds are
+ * (the historical foreign-library-era MobileShell / pages / English demo seeds are
  * deleted). Scenario controls live outside the device.
  *
  * URL contract is preserved: `?scenario=<id>` deep-links a scenario for the

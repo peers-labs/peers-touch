@@ -6,7 +6,7 @@ import {
   Empty,
   Icon,
   IconButton,
-  Spin,
+  LoadingLine,
   Tag,
   Text,
   Tooltip,
@@ -205,7 +205,7 @@ export function CronJobsSettings() {
 
       <div className="sc-cron-body">
         {loading ? (
-          <div className="sc-cron-loading"><Spin /></div>
+          <LoadingLine />
         ) : filteredJobs.length === 0 ? (
           <div className="sc-cron-empty">
             <Empty
@@ -352,7 +352,7 @@ export function CronJobsSettings() {
         onDismiss={() => { historyGeneration.current += 1; setRunsDrawer(null); }}
       >
         {runsLoading ? (
-          <div className="sc-cron-loading"><Spin /></div>
+          <LoadingLine />
         ) : runsDrawer?.runs.length === 0 ? (
           <div className="sc-cron-empty">
             <Empty

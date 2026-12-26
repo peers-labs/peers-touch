@@ -1,0 +1,2457 @@
+{
+  "/api/v1/extensibility/dashboard/overview/stats": {
+    "method": "GET",
+    "status": 200,
+    "body": {
+      "allowed": true,
+      "data": {
+        "actors": {
+          "total": 4,
+          "active": 0,
+          "new_today": 0,
+          "new_this_week": 4
+        },
+        "nodes": {
+          "registered": 1
+        },
+        "sub_servers": {
+          "total": 25,
+          "running": 25,
+          "stopped": 0,
+          "list": [
+            {
+              "name": "libp2p-bootstrap",
+              "type": "bootstrap",
+              "status": "running"
+            },
+            {
+              "name": "actor_identity",
+              "type": "http",
+              "status": "running"
+            },
+            {
+              "name": "agent",
+              "type": "http",
+              "status": "running"
+            },
+            {
+              "name": "bot",
+              "type": "http",
+              "status": "running"
+            },
+            {
+              "name": "conversation",
+              "type": "http",
+              "status": "running"
+            },
+            {
+              "name": "peers-debug-server",
+              "type": "http",
+              "status": "running"
+            },
+            {
+              "name": "applet_store",
+              "type": "http",
+              "status": "running"
+            },
+            {
+              "name": "channel",
+              "type": "http",
+              "status": "running"
+            },
+            {
+              "name": "federation",
+              "type": "http",
+              "status": "running"
+            },
+            {
+              "name": "groupcall",
+              "type": "http",
+              "status": "running"
+            },
+            {
+              "name": "login_approval",
+              "type": "http",
+              "status": "running"
+            },
+            {
+              "name": "presence",
+              "type": "http",
+              "status": "running"
+            },
+            {
+              "name": "turn",
+              "type": "turn",
+              "status": "running"
+            },
+            {
+              "name": "dashboard",
+              "type": "http",
+              "status": "running"
+            },
+            {
+              "name": "events",
+              "type": "http",
+              "status": "running"
+            },
+            {
+              "name": "key_exchange",
+              "type": "http",
+              "status": "running"
+            },
+            {
+              "name": "notification",
+              "type": "http",
+              "status": "running"
+            },
+            {
+              "name": "official_applet_note",
+              "type": "http",
+              "status": "running"
+            },
+            {
+              "name": "social",
+              "type": "http",
+              "status": "running"
+            },
+            {
+              "name": "app_meta",
+              "type": "http",
+              "status": "running"
+            },
+            {
+              "name": "device_link",
+              "type": "http",
+              "status": "running"
+            },
+            {
+              "name": "frontend_telemetry",
+              "type": "http",
+              "status": "running"
+            },
+            {
+              "name": "oauth",
+              "type": "http",
+              "status": "running"
+            },
+            {
+              "name": "oss",
+              "type": "http",
+              "status": "running"
+            },
+            {
+              "name": "recovery",
+              "type": "http",
+              "status": "running"
+            }
+          ]
+        },
+        "social": {
+          "total_posts": 0,
+          "total_comments": 0,
+          "total_likes": 0,
+          "total_follows": 10,
+          "posts_today": 0
+        },
+        "system": {
+          "started_at": "2026-12-24T03:38:41.34098562Z",
+          "go_version": "go1.26.11",
+          "listen_addr": ":18080",
+          "hostname": "0d36fd777818",
+          "go_max_procs": 16,
+          "num_cpu": 16,
+          "num_goroutine": 228,
+          "mem_alloc_mb": 41,
+          "mem_sys_mb": 98,
+          "gc_count": 4303
+        }
+      }
+    }
+  },
+  "/api/v1/extensibility/dashboard/overview/recent-actors": {
+    "method": "GET",
+    "status": 200,
+    "body": {
+      "allowed": true,
+      "items": [
+        {
+          "ptid": "ptid:v1:actor:peers:p:dave:122099ed60e9c68d45522851705eb766dd0639ad84969c66274a28d3c46118b83ab3",
+          "preferred_username": "dave",
+          "name": "Dave four",
+          "email": "dave@p.t",
+          "summary": "",
+          "avatar_url": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMjggMTI4IiB3aWR0aD0iMTI4IiBoZWlnaHQ9IjEyOCI+PHJlY3Qgd2lkdGg9IjEyOCIgaGVpZ2h0PSIxMjgiIGZpbGw9IiM5QjVDQ0YiLz48dGV4dCB4PSI2NCIgeT0iNzgiIHRleHQtYW5jaG9yPSJtaWRkbGUiIGZpbGw9IndoaXRlIiBmb250LWZhbWlseT0ic3lzdGVtLXVpLHNhbnMtc2VyaWYiIGZvbnQtc2l6ZT0iNTYiIGZvbnQtd2VpZ2h0PSI2MDAiPkQ8L3RleHQ+PC9zdmc+",
+          "created_at": "2026-12-22T03:08:52.276752Z"
+        },
+        {
+          "ptid": "ptid:v1:actor:peers:p:carol:1220288c7d6fdb7ccab2c55d26eff8e03fab0ab510b6c6928b4cb49507530f520785",
+          "preferred_username": "carol",
+          "name": "Carol four",
+          "email": "carol@p.t",
+          "summary": "",
+          "avatar_url": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMjggMTI4IiB3aWR0aD0iMTI4IiBoZWlnaHQ9IjEyOCI+PHJlY3Qgd2lkdGg9IjEyOCIgaGVpZ2h0PSIxMjgiIGZpbGw9IiNBNzhCRkEiLz48dGV4dCB4PSI2NCIgeT0iNzgiIHRleHQtYW5jaG9yPSJtaWRkbGUiIGZpbGw9IndoaXRlIiBmb250LWZhbWlseT0ic3lzdGVtLXVpLHNhbnMtc2VyaWYiIGZvbnQtc2l6ZT0iNTYiIGZvbnQtd2VpZ2h0PSI2MDAiPkM8L3RleHQ+PC9zdmc+",
+          "created_at": "2026-12-22T03:08:33.589865Z"
+        },
+        {
+          "ptid": "ptid:v1:actor:peers:p:bob:1220888ef0f82d6f9b438686357f5ae4d1d3bed72a60780e6da29aed13fd4cc759a6",
+          "preferred_username": "bob",
+          "name": "Bob four",
+          "email": "bob@p.t",
+          "summary": "",
+          "avatar_url": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMjggMTI4IiB3aWR0aD0iMTI4IiBoZWlnaHQ9IjEyOCI+PHJlY3Qgd2lkdGg9IjEyOCIgaGVpZ2h0PSIxMjgiIGZpbGw9IiM0RUNEQzQiLz48dGV4dCB4PSI2NCIgeT0iNzgiIHRleHQtYW5jaG9yPSJtaWRkbGUiIGZpbGw9IndoaXRlIiBmb250LWZhbWlseT0ic3lzdGVtLXVpLHNhbnMtc2VyaWYiIGZvbnQtc2l6ZT0iNTYiIGZvbnQtd2VpZ2h0PSI2MDAiPkI8L3RleHQ+PC9zdmc+",
+          "created_at": "2026-12-22T03:08:33.107487Z"
+        },
+        {
+          "ptid": "ptid:v1:actor:peers:p:alice:1220335cefb992beb3b84285b25552110ec35cc91e823856f1f306cf9fbe28c67b29",
+          "preferred_username": "alice",
+          "name": "Alice four",
+          "email": "alice@p.t",
+          "summary": "",
+          "avatar_url": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMjggMTI4IiB3aWR0aD0iMTI4IiBoZWlnaHQ9IjEyOCI+PHJlY3Qgd2lkdGg9IjEyOCIgaGVpZ2h0PSIxMjgiIGZpbGw9IiNGRjZCNkIiLz48dGV4dCB4PSI2NCIgeT0iNzgiIHRleHQtYW5jaG9yPSJtaWRkbGUiIGZpbGw9IndoaXRlIiBmb250LWZhbWlseT0ic3lzdGVtLXVpLHNhbnMtc2VyaWYiIGZvbnQtc2l6ZT0iNTYiIGZvbnQtd2VpZ2h0PSI2MDAiPkE8L3RleHQ+PC9zdmc+",
+          "created_at": "2026-12-22T03:08:32.619518Z"
+        }
+      ]
+    }
+  },
+  "/api/v1/extensibility/dashboard/overview/recent-audit-logs": {
+    "method": "GET",
+    "status": 200,
+    "body": {
+      "allowed": true,
+      "items": [
+        {
+          "id": 13,
+          "admin_id": 1,
+          "username": "peers",
+          "action": "login_success",
+          "resource": "auth",
+          "detail": "ip=10.254.242.52",
+          "ip_address": "10.254.242.52",
+          "user_agent": "curl/8.7.1",
+          "created_at": "2026-12-23T05:38:57.634758Z"
+        },
+        {
+          "id": 12,
+          "admin_id": 1,
+          "username": "peers",
+          "action": "login_success",
+          "resource": "auth",
+          "detail": "ip=10.254.242.52",
+          "ip_address": "10.254.242.52",
+          "user_agent": "curl/8.7.1",
+          "created_at": "2026-12-23T05:37:49.201774Z"
+        },
+        {
+          "id": 11,
+          "admin_id": 1,
+          "username": "peers",
+          "action": "login_success",
+          "resource": "auth",
+          "detail": "ip=10.254.242.52",
+          "ip_address": "10.254.242.52",
+          "user_agent": "curl/8.7.1",
+          "created_at": "2026-12-23T02:22:14.785094Z"
+        },
+        {
+          "id": 10,
+          "admin_id": 1,
+          "username": "peers",
+          "action": "login_success",
+          "resource": "auth",
+          "detail": "ip=10.254.242.52",
+          "ip_address": "10.254.242.52",
+          "user_agent": "node",
+          "created_at": "2026-12-23T02:06:42.922404Z"
+        },
+        {
+          "id": 9,
+          "admin_id": 1,
+          "username": "peers",
+          "action": "login_success",
+          "resource": "auth",
+          "detail": "ip=10.254.242.52",
+          "ip_address": "10.254.242.52",
+          "user_agent": "node",
+          "created_at": "2026-12-23T02:04:39.653055Z"
+        },
+        {
+          "id": 8,
+          "admin_id": 1,
+          "username": "peers",
+          "action": "login_success",
+          "resource": "auth",
+          "detail": "ip=10.254.242.52",
+          "ip_address": "10.254.242.52",
+          "user_agent": "Python-urllib/3.15",
+          "created_at": "2026-12-23T01:48:54.088832Z"
+        },
+        {
+          "id": 7,
+          "admin_id": 0,
+          "username": "alice@p.t",
+          "action": "login_failed",
+          "resource": "auth",
+          "detail": "user not found",
+          "ip_address": "10.254.242.52",
+          "user_agent": "curl/8.7.1",
+          "created_at": "2026-12-23T01:39:46.278548Z"
+        },
+        {
+          "id": 6,
+          "admin_id": 1,
+          "username": "peers",
+          "action": "actor_maintenance_reset-identity-keys",
+          "resource": "actor",
+          "detail": "actor_ptid=ptid:v1:actor:peers:p:dave:122099ed60e9c68d45522851705eb766dd0639ad84969c66274a28d3c46118b83ab3",
+          "ip_address": "172.21.0.1",
+          "user_agent": "curl/7.64.0",
+          "created_at": "2026-12-22T10:32:10.186971Z"
+        },
+        {
+          "id": 5,
+          "admin_id": 1,
+          "username": "peers",
+          "action": "actor_maintenance_repair-verification",
+          "resource": "actor",
+          "detail": "actor_ptid=ptid:v1:actor:peers:p:carol:1220288c7d6fdb7ccab2c55d26eff8e03fab0ab510b6c6928b4cb49507530f520785",
+          "ip_address": "172.21.0.1",
+          "user_agent": "curl/7.64.0",
+          "created_at": "2026-12-22T10:31:51.337603Z"
+        },
+        {
+          "id": 4,
+          "admin_id": 1,
+          "username": "peers",
+          "action": "actor_maintenance_repair-verification",
+          "resource": "actor",
+          "detail": "actor_ptid=ptid:v1:actor:peers:p:carol:1220288c7d6fdb7ccab2c55d26eff8e03fab0ab510b6c6928b4cb49507530f520785",
+          "ip_address": "172.21.0.1",
+          "user_agent": "curl/7.64.0",
+          "created_at": "2026-12-22T10:31:11.154504Z"
+        }
+      ]
+    }
+  },
+  "/api/v1/extensibility/dashboard/actors": {
+    "method": "GET",
+    "status": 200,
+    "body": {
+      "allowed": true,
+      "data": {
+        "total": 4,
+        "page": 1,
+        "items": [
+          {
+            "ptid": "ptid:v1:actor:peers:p:dave:122099ed60e9c68d45522851705eb766dd0639ad84969c66274a28d3c46118b83ab3",
+            "preferred_username": "dave",
+            "name": "Dave four",
+            "email": "dave@p.t",
+            "summary": "",
+            "avatar_url": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMjggMTI4IiB3aWR0aD0iMTI4IiBoZWlnaHQ9IjEyOCI+PHJlY3Qgd2lkdGg9IjEyOCIgaGVpZ2h0PSIxMjgiIGZpbGw9IiM5QjVDQ0YiLz48dGV4dCB4PSI2NCIgeT0iNzgiIHRleHQtYW5jaG9yPSJtaWRkbGUiIGZpbGw9IndoaXRlIiBmb250LWZhbWlseT0ic3lzdGVtLXVpLHNhbnMtc2VyaWYiIGZvbnQtc2l6ZT0iNTYiIGZvbnQtd2VpZ2h0PSI2MDAiPkQ8L3RleHQ+PC9zdmc+",
+            "status": "offline",
+            "created_at": "2026-12-22T03:08:52.276752Z",
+            "post_count": 0,
+            "follower_count": 2,
+            "following_count": 2,
+            "session_count": 0
+          },
+          {
+            "ptid": "ptid:v1:actor:peers:p:carol:1220288c7d6fdb7ccab2c55d26eff8e03fab0ab510b6c6928b4cb49507530f520785",
+            "preferred_username": "carol",
+            "name": "Carol four",
+            "email": "carol@p.t",
+            "summary": "",
+            "avatar_url": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMjggMTI4IiB3aWR0aD0iMTI4IiBoZWlnaHQ9IjEyOCI+PHJlY3Qgd2lkdGg9IjEyOCIgaGVpZ2h0PSIxMjgiIGZpbGw9IiNBNzhCRkEiLz48dGV4dCB4PSI2NCIgeT0iNzgiIHRleHQtYW5jaG9yPSJtaWRkbGUiIGZpbGw9IndoaXRlIiBmb250LWZhbWlseT0ic3lzdGVtLXVpLHNhbnMtc2VyaWYiIGZvbnQtc2l6ZT0iNTYiIGZvbnQtd2VpZ2h0PSI2MDAiPkM8L3RleHQ+PC9zdmc+",
+            "status": "offline",
+            "created_at": "2026-12-22T03:08:33.589865Z",
+            "last_login_at": "2026-12-23T13:53:27.93111Z",
+            "post_count": 0,
+            "follower_count": 3,
+            "following_count": 3,
+            "session_count": 2
+          },
+          {
+            "ptid": "ptid:v1:actor:peers:p:bob:1220888ef0f82d6f9b438686357f5ae4d1d3bed72a60780e6da29aed13fd4cc759a6",
+            "preferred_username": "bob",
+            "name": "Bob four",
+            "email": "bob@p.t",
+            "summary": "",
+            "avatar_url": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMjggMTI4IiB3aWR0aD0iMTI4IiBoZWlnaHQ9IjEyOCI+PHJlY3Qgd2lkdGg9IjEyOCIgaGVpZ2h0PSIxMjgiIGZpbGw9IiM0RUNEQzQiLz48dGV4dCB4PSI2NCIgeT0iNzgiIHRleHQtYW5jaG9yPSJtaWRkbGUiIGZpbGw9IndoaXRlIiBmb250LWZhbWlseT0ic3lzdGVtLXVpLHNhbnMtc2VyaWYiIGZvbnQtc2l6ZT0iNTYiIGZvbnQtd2VpZ2h0PSI2MDAiPkI8L3RleHQ+PC9zdmc+",
+            "status": "offline",
+            "created_at": "2026-12-22T03:08:33.107487Z",
+            "last_login_at": "2026-12-23T17:03:27.550276Z",
+            "post_count": 0,
+            "follower_count": 3,
+            "following_count": 3,
+            "session_count": 3
+          },
+          {
+            "ptid": "ptid:v1:actor:peers:p:alice:1220335cefb992beb3b84285b25552110ec35cc91e823856f1f306cf9fbe28c67b29",
+            "preferred_username": "alice",
+            "name": "Alice four",
+            "email": "alice@p.t",
+            "summary": "",
+            "avatar_url": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMjggMTI4IiB3aWR0aD0iMTI4IiBoZWlnaHQ9IjEyOCI+PHJlY3Qgd2lkdGg9IjEyOCIgaGVpZ2h0PSIxMjgiIGZpbGw9IiNGRjZCNkIiLz48dGV4dCB4PSI2NCIgeT0iNzgiIHRleHQtYW5jaG9yPSJtaWRkbGUiIGZpbGw9IndoaXRlIiBmb250LWZhbWlseT0ic3lzdGVtLXVpLHNhbnMtc2VyaWYiIGZvbnQtc2l6ZT0iNTYiIGZvbnQtd2VpZ2h0PSI2MDAiPkE8L3RleHQ+PC9zdmc+",
+            "status": "offline",
+            "created_at": "2026-12-22T03:08:32.619518Z",
+            "last_login_at": "2026-12-24T14:32:01.084478Z",
+            "post_count": 0,
+            "follower_count": 2,
+            "following_count": 2,
+            "session_count": 17
+          }
+        ]
+      }
+    }
+  },
+  "/api/v1/extensibility/dashboard/nodes": {
+    "method": "GET",
+    "status": 200,
+    "body": {
+      "allowed": true,
+      "data": {
+        "persisted": [],
+        "registrations": [
+          {
+            "id": "",
+            "name": "12D3KooWFzMCwMPCxKbX7iYddJqbLPXmSmGGm5qNKVVPBCjRYe3N",
+            "type": "peer",
+            "namespaces": [
+              "dht"
+            ],
+            "addresses": [],
+            "metadata": {
+              "address": "[]",
+              "registerType": "connected"
+            }
+          }
+        ]
+      }
+    }
+  },
+  "/api/v1/extensibility/dashboard/sessions/active": {
+    "method": "GET",
+    "status": 200,
+    "body": {
+      "allowed": true,
+      "items": [
+        {
+          "session_id": "6c7c685229fd8d63f9df762a3aee56e8ba7f5ea780915398fe3db5c477de7ecb",
+          "actor_ptid": "ptid:v1:actor:peers:p:alice:1220335cefb992beb3b84285b25552110ec35cc91e823856f1f306cf9fbe28c67b29",
+          "preferred_username": "alice",
+          "email": "alice@p.t",
+          "device_type": "desktop",
+          "ip_address": "127.0.0.1",
+          "user_agent": "",
+          "created_at": "2026-12-24T14:32:01.084478Z",
+          "expires_at": "2027-01-23T14:32:01.084478Z",
+          "last_active_at": "2026-12-24T14:32:01.084478Z"
+        },
+        {
+          "session_id": "6097df3b1477d0daaf8981424fd47355781195558ff1e0f2717ca7680238176f",
+          "actor_ptid": "ptid:v1:actor:peers:p:alice:1220335cefb992beb3b84285b25552110ec35cc91e823856f1f306cf9fbe28c67b29",
+          "preferred_username": "alice",
+          "email": "alice@p.t",
+          "device_type": "desktop",
+          "ip_address": "127.0.0.1",
+          "user_agent": "",
+          "created_at": "2026-12-24T00:45:39.0598Z",
+          "expires_at": "2027-01-23T00:45:39.0598Z",
+          "last_active_at": "2026-12-24T00:45:39.0598Z"
+        },
+        {
+          "session_id": "695d82fc23b02e4b877ec1cf895bc173802b97bc22af6af03ba25befacbb08f0",
+          "actor_ptid": "ptid:v1:actor:peers:p:bob:1220888ef0f82d6f9b438686357f5ae4d1d3bed72a60780e6da29aed13fd4cc759a6",
+          "preferred_username": "bob",
+          "email": "bob@p.t",
+          "device_type": "desktop",
+          "ip_address": "127.0.0.1",
+          "user_agent": "",
+          "created_at": "2026-12-23T17:03:27.550276Z",
+          "expires_at": "2027-01-22T17:03:27.550276Z",
+          "last_active_at": "2026-12-23T17:03:27.550276Z"
+        },
+        {
+          "session_id": "9a24019de5de4e70bb7727e92888d0fd64f28fc0a89a4d69b17b8a4e1e454cd1",
+          "actor_ptid": "ptid:v1:actor:peers:p:alice:1220335cefb992beb3b84285b25552110ec35cc91e823856f1f306cf9fbe28c67b29",
+          "preferred_username": "alice",
+          "email": "alice@p.t",
+          "device_type": "desktop",
+          "ip_address": "10.254.236.106",
+          "user_agent": "Go-http-client/1.1",
+          "created_at": "2026-12-23T15:38:25.683176Z",
+          "expires_at": "2027-01-22T15:38:25.683176Z",
+          "last_active_at": "2026-12-23T15:38:25.683176Z"
+        },
+        {
+          "session_id": "307def2369b9f1a5b98597425396c178ddc4d2ea7a027e3154583c84eceb2512",
+          "actor_ptid": "ptid:v1:actor:peers:p:alice:1220335cefb992beb3b84285b25552110ec35cc91e823856f1f306cf9fbe28c67b29",
+          "preferred_username": "alice",
+          "email": "alice@p.t",
+          "device_type": "desktop",
+          "ip_address": "10.254.236.106",
+          "user_agent": "Go-http-client/1.1",
+          "created_at": "2026-12-23T15:27:18.196693Z",
+          "expires_at": "2027-01-22T15:27:18.196693Z",
+          "last_active_at": "2026-12-23T15:27:18.196693Z"
+        },
+        {
+          "session_id": "3b76b6b4a5a8af8c2ff79a13d00bf321164aa6426215fd0b1768c74430902a69",
+          "actor_ptid": "ptid:v1:actor:peers:p:carol:1220288c7d6fdb7ccab2c55d26eff8e03fab0ab510b6c6928b4cb49507530f520785",
+          "preferred_username": "carol",
+          "email": "carol@p.t",
+          "device_type": "desktop",
+          "ip_address": "10.254.252.237",
+          "user_agent": "Go-http-client/1.1",
+          "created_at": "2026-12-23T13:53:27.93111Z",
+          "expires_at": "2027-01-22T13:53:27.93111Z",
+          "last_active_at": "2026-12-23T13:53:27.93111Z"
+        },
+        {
+          "session_id": "79727e0b9b3cf341c52cbe03eb92d3c60b81e3b31199e9cca8646b0215a9a0ab",
+          "actor_ptid": "ptid:v1:actor:peers:p:bob:1220888ef0f82d6f9b438686357f5ae4d1d3bed72a60780e6da29aed13fd4cc759a6",
+          "preferred_username": "bob",
+          "email": "bob@p.t",
+          "device_type": "desktop",
+          "ip_address": "10.254.252.237",
+          "user_agent": "Go-http-client/1.1",
+          "created_at": "2026-12-23T13:53:25.105535Z",
+          "expires_at": "2027-01-22T13:53:25.105535Z",
+          "last_active_at": "2026-12-23T13:53:25.105535Z"
+        },
+        {
+          "session_id": "3f1cb50aade9872792282c5c6fa85eadfd34b42972be6ce61102a29c04af8bc2",
+          "actor_ptid": "ptid:v1:actor:peers:p:alice:1220335cefb992beb3b84285b25552110ec35cc91e823856f1f306cf9fbe28c67b29",
+          "preferred_username": "alice",
+          "email": "alice@p.t",
+          "device_type": "desktop",
+          "ip_address": "10.254.252.237",
+          "user_agent": "Go-http-client/1.1",
+          "created_at": "2026-12-23T13:53:20.853731Z",
+          "expires_at": "2027-01-22T13:53:20.853731Z",
+          "last_active_at": "2026-12-23T13:53:20.853731Z"
+        },
+        {
+          "session_id": "d879cb8eda83031fdad6acf413c0404cbc6861bb85110b1a159e816371583755",
+          "actor_ptid": "ptid:v1:actor:peers:p:alice:1220335cefb992beb3b84285b25552110ec35cc91e823856f1f306cf9fbe28c67b29",
+          "preferred_username": "alice",
+          "email": "alice@p.t",
+          "device_type": "desktop",
+          "ip_address": "10.254.242.52",
+          "user_agent": "Go-http-client/1.1",
+          "created_at": "2026-12-23T07:02:52.71243Z",
+          "expires_at": "2027-01-22T07:02:52.71243Z",
+          "last_active_at": "2026-12-23T07:02:52.71243Z"
+        },
+        {
+          "session_id": "6776a055c6855beb7a54a61e532e07e4390d1ed60011d393e661a4ff89d94e8e",
+          "actor_ptid": "ptid:v1:actor:peers:p:carol:1220288c7d6fdb7ccab2c55d26eff8e03fab0ab510b6c6928b4cb49507530f520785",
+          "preferred_username": "carol",
+          "email": "carol@p.t",
+          "device_type": "desktop",
+          "ip_address": "10.254.242.52",
+          "user_agent": "Go-http-client/1.1",
+          "created_at": "2026-12-23T06:51:04.466037Z",
+          "expires_at": "2027-01-22T06:51:04.466037Z",
+          "last_active_at": "2026-12-23T06:51:04.466037Z"
+        },
+        {
+          "session_id": "cf6446c906c305aa7dbf1b6d8a52c1a43640ac5e93ce434a35f586a31d92630c",
+          "actor_ptid": "ptid:v1:actor:peers:p:alice:1220335cefb992beb3b84285b25552110ec35cc91e823856f1f306cf9fbe28c67b29",
+          "preferred_username": "alice",
+          "email": "alice@p.t",
+          "device_type": "desktop",
+          "ip_address": "10.254.242.52",
+          "user_agent": "Go-http-client/1.1",
+          "created_at": "2026-12-23T06:51:03.942337Z",
+          "expires_at": "2027-01-22T06:51:03.942337Z",
+          "last_active_at": "2026-12-23T06:51:03.942337Z"
+        },
+        {
+          "session_id": "384f9eec2d02f030dfaa97debadfceb880876e466d39423b273777c8e1e62d56",
+          "actor_ptid": "ptid:v1:actor:peers:p:bob:1220888ef0f82d6f9b438686357f5ae4d1d3bed72a60780e6da29aed13fd4cc759a6",
+          "preferred_username": "bob",
+          "email": "bob@p.t",
+          "device_type": "desktop",
+          "ip_address": "10.254.242.52",
+          "user_agent": "Go-http-client/1.1",
+          "created_at": "2026-12-23T05:36:40.383894Z",
+          "expires_at": "2027-01-22T05:36:40.383894Z",
+          "last_active_at": "2026-12-23T05:36:40.383894Z"
+        },
+        {
+          "session_id": "e823839c75e96c86d1195766b636e8b40094e695ac46fc7d8d71a654cc4a077b",
+          "actor_ptid": "ptid:v1:actor:peers:p:alice:1220335cefb992beb3b84285b25552110ec35cc91e823856f1f306cf9fbe28c67b29",
+          "preferred_username": "alice",
+          "email": "alice@p.t",
+          "device_type": "desktop",
+          "ip_address": "10.254.242.52",
+          "user_agent": "Go-http-client/1.1",
+          "created_at": "2026-12-23T05:36:39.849759Z",
+          "expires_at": "2027-01-22T05:36:39.849759Z",
+          "last_active_at": "2026-12-23T05:36:39.849759Z"
+        },
+        {
+          "session_id": "135babcfcc22a466ee37cda060d67f2a10e9d8eb56e532955bd4053a4dbabe74",
+          "actor_ptid": "ptid:v1:actor:peers:p:alice:1220335cefb992beb3b84285b25552110ec35cc91e823856f1f306cf9fbe28c67b29",
+          "preferred_username": "alice",
+          "email": "alice@p.t",
+          "device_type": "desktop",
+          "ip_address": "10.254.242.52",
+          "user_agent": "Go-http-client/1.1",
+          "created_at": "2026-12-23T04:53:43.727194Z",
+          "expires_at": "2027-01-22T04:53:43.727194Z",
+          "last_active_at": "2026-12-23T04:53:43.727194Z"
+        },
+        {
+          "session_id": "570dbf836bcac7bef10c009b33141e64af8098b7a17e152122a17e9e4a17a3a7",
+          "actor_ptid": "ptid:v1:actor:peers:p:alice:1220335cefb992beb3b84285b25552110ec35cc91e823856f1f306cf9fbe28c67b29",
+          "preferred_username": "alice",
+          "email": "alice@p.t",
+          "device_type": "desktop",
+          "ip_address": "10.254.242.52",
+          "user_agent": "Go-http-client/1.1",
+          "created_at": "2026-12-23T04:46:16.947986Z",
+          "expires_at": "2027-01-22T04:46:16.947986Z",
+          "last_active_at": "2026-12-23T04:46:16.947986Z"
+        },
+        {
+          "session_id": "6316de8503bfc3172fd8091e8fa53771ee0b97d19b3c41a3dc4869faa6c242fd",
+          "actor_ptid": "ptid:v1:actor:peers:p:alice:1220335cefb992beb3b84285b25552110ec35cc91e823856f1f306cf9fbe28c67b29",
+          "preferred_username": "alice",
+          "email": "alice@p.t",
+          "device_type": "desktop",
+          "ip_address": "10.254.242.52",
+          "user_agent": "Go-http-client/1.1",
+          "created_at": "2026-12-23T04:09:01.563087Z",
+          "expires_at": "2027-01-22T04:09:01.563087Z",
+          "last_active_at": "2026-12-23T04:09:01.563087Z"
+        },
+        {
+          "session_id": "4aa11c5b1e566d6fb8d90316e125e2ad0e6247455f0f8aed9eb1183d6123d2c2",
+          "actor_ptid": "ptid:v1:actor:peers:p:alice:1220335cefb992beb3b84285b25552110ec35cc91e823856f1f306cf9fbe28c67b29",
+          "preferred_username": "alice",
+          "email": "alice@p.t",
+          "device_type": "desktop",
+          "ip_address": "10.254.242.52",
+          "user_agent": "Go-http-client/1.1",
+          "created_at": "2026-12-23T04:05:34.03979Z",
+          "expires_at": "2027-01-22T04:05:34.03979Z",
+          "last_active_at": "2026-12-23T04:05:34.03979Z"
+        },
+        {
+          "session_id": "6edd90dca25fff33b8459fa95b441127ac2520a872a5b82fd2d974f673da7c6e",
+          "actor_ptid": "ptid:v1:actor:peers:p:alice:1220335cefb992beb3b84285b25552110ec35cc91e823856f1f306cf9fbe28c67b29",
+          "preferred_username": "alice",
+          "email": "alice@p.t",
+          "device_type": "desktop",
+          "ip_address": "10.254.242.52",
+          "user_agent": "Go-http-client/1.1",
+          "created_at": "2026-12-23T03:54:43.204611Z",
+          "expires_at": "2027-01-22T03:54:43.204611Z",
+          "last_active_at": "2026-12-23T03:54:43.204611Z"
+        },
+        {
+          "session_id": "c50a10f2f9e5a86589b12f16f8d8f5eca4660c09d976d4b19a987465b935f8ad",
+          "actor_ptid": "ptid:v1:actor:peers:p:alice:1220335cefb992beb3b84285b25552110ec35cc91e823856f1f306cf9fbe28c67b29",
+          "preferred_username": "alice",
+          "email": "alice@p.t",
+          "device_type": "desktop",
+          "ip_address": "10.254.242.52",
+          "user_agent": "Go-http-client/1.1",
+          "created_at": "2026-12-23T03:54:04.766301Z",
+          "expires_at": "2027-01-22T03:54:04.766301Z",
+          "last_active_at": "2026-12-23T03:54:04.766301Z"
+        },
+        {
+          "session_id": "01717004f328ef2062f3aaed82fa38f31190ec8c3facce56f1a484a7321bc5f0",
+          "actor_ptid": "ptid:v1:actor:peers:p:alice:1220335cefb992beb3b84285b25552110ec35cc91e823856f1f306cf9fbe28c67b29",
+          "preferred_username": "alice",
+          "email": "alice@p.t",
+          "device_type": "desktop",
+          "ip_address": "10.254.242.52",
+          "user_agent": "Go-http-client/1.1",
+          "created_at": "2026-12-23T02:06:42.468951Z",
+          "expires_at": "2027-01-22T02:06:42.468951Z",
+          "last_active_at": "2026-12-23T02:06:42.468951Z"
+        },
+        {
+          "session_id": "320a32e4d650a1a59284b8a161198aa9dfb467e8c03bda4d3dbed551124cad5a",
+          "actor_ptid": "ptid:v1:actor:peers:p:alice:1220335cefb992beb3b84285b25552110ec35cc91e823856f1f306cf9fbe28c67b29",
+          "preferred_username": "alice",
+          "email": "alice@p.t",
+          "device_type": "desktop",
+          "ip_address": "10.254.242.52",
+          "user_agent": "Go-http-client/1.1",
+          "created_at": "2026-12-23T02:04:39.111009Z",
+          "expires_at": "2027-01-22T02:04:39.111009Z",
+          "last_active_at": "2026-12-23T02:04:39.111009Z"
+        },
+        {
+          "session_id": "b68787ec1574925db7a8bd8b8c21a43e8a109ceeeca9129a48c125561fd48341",
+          "actor_ptid": "ptid:v1:actor:peers:p:alice:1220335cefb992beb3b84285b25552110ec35cc91e823856f1f306cf9fbe28c67b29",
+          "preferred_username": "alice",
+          "email": "alice@p.t",
+          "device_type": "desktop",
+          "ip_address": "10.254.242.52",
+          "user_agent": "Go-http-client/1.1",
+          "created_at": "2026-12-23T01:43:39.733005Z",
+          "expires_at": "2027-01-22T01:43:39.733005Z",
+          "last_active_at": "2026-12-23T01:43:39.733005Z"
+        }
+      ]
+    }
+  },
+  "/api/v1/extensibility/dashboard/system/subservers": {
+    "method": "GET",
+    "status": 200,
+    "body": {
+      "allowed": true,
+      "items": [
+        {
+          "name": "libp2p-bootstrap",
+          "type": "bootstrap",
+          "status": "running"
+        },
+        {
+          "name": "actor_identity",
+          "type": "http",
+          "status": "running"
+        },
+        {
+          "name": "agent",
+          "type": "http",
+          "status": "running"
+        },
+        {
+          "name": "bot",
+          "type": "http",
+          "status": "running"
+        },
+        {
+          "name": "conversation",
+          "type": "http",
+          "status": "running"
+        },
+        {
+          "name": "peers-debug-server",
+          "type": "http",
+          "status": "running"
+        },
+        {
+          "name": "applet_store",
+          "type": "http",
+          "status": "running"
+        },
+        {
+          "name": "channel",
+          "type": "http",
+          "status": "running"
+        },
+        {
+          "name": "federation",
+          "type": "http",
+          "status": "running"
+        },
+        {
+          "name": "groupcall",
+          "type": "http",
+          "status": "running"
+        },
+        {
+          "name": "login_approval",
+          "type": "http",
+          "status": "running"
+        },
+        {
+          "name": "presence",
+          "type": "http",
+          "status": "running"
+        },
+        {
+          "name": "turn",
+          "type": "turn",
+          "status": "running"
+        },
+        {
+          "name": "dashboard",
+          "type": "http",
+          "status": "running"
+        },
+        {
+          "name": "events",
+          "type": "http",
+          "status": "running"
+        },
+        {
+          "name": "key_exchange",
+          "type": "http",
+          "status": "running"
+        },
+        {
+          "name": "notification",
+          "type": "http",
+          "status": "running"
+        },
+        {
+          "name": "official_applet_note",
+          "type": "http",
+          "status": "running"
+        },
+        {
+          "name": "social",
+          "type": "http",
+          "status": "running"
+        },
+        {
+          "name": "app_meta",
+          "type": "http",
+          "status": "running"
+        },
+        {
+          "name": "device_link",
+          "type": "http",
+          "status": "running"
+        },
+        {
+          "name": "frontend_telemetry",
+          "type": "http",
+          "status": "running"
+        },
+        {
+          "name": "oauth",
+          "type": "http",
+          "status": "running"
+        },
+        {
+          "name": "oss",
+          "type": "http",
+          "status": "running"
+        },
+        {
+          "name": "recovery",
+          "type": "http",
+          "status": "running"
+        }
+      ]
+    }
+  },
+  "/api/v1/extensibility/dashboard/system/info": {
+    "method": "GET",
+    "status": 200,
+    "body": {
+      "allowed": true,
+      "data": {
+        "started_at": "2026-12-24T03:38:41.34098562Z",
+        "go_version": "go1.26.11",
+        "listen_addr": ":18080",
+        "hostname": "0d36fd777818",
+        "go_max_procs": 16,
+        "num_cpu": 16,
+        "num_goroutine": 230,
+        "mem_alloc_mb": 45,
+        "mem_sys_mb": 98,
+        "gc_count": 4303
+      }
+    }
+  },
+  "/api/v1/extensibility/dashboard/storage/info": {
+    "method": "GET",
+    "status": 200,
+    "body": {
+      "allowed": true,
+      "data": {
+        "driver": "postgres",
+        "pool": {
+          "max_open_connections": 0,
+          "open_connections": 3,
+          "in_use": 1,
+          "idle": 2,
+          "wait_count": 0,
+          "wait_duration_ms": 0,
+          "max_idle_closed": 242144,
+          "max_idle_time_closed": 0,
+          "max_lifetime_closed": 0
+        },
+        "tables": [
+          {
+            "group": "Dashboard",
+            "table": "dashboard_admins",
+            "rows": 1
+          },
+          {
+            "group": "Dashboard",
+            "table": "dashboard_audit_logs",
+            "rows": 13
+          },
+          {
+            "group": "Dashboard",
+            "table": "dashboard_sessions",
+            "rows": 7
+          },
+          {
+            "group": "Identity",
+            "table": "actor_sessions",
+            "rows": 53
+          },
+          {
+            "group": "Identity",
+            "table": "touch_actor",
+            "rows": 4
+          },
+          {
+            "group": "Network",
+            "table": "touch_peer_address",
+            "rows": 0
+          },
+          {
+            "group": "OSS",
+            "table": "oss_audit",
+            "rows": 257
+          },
+          {
+            "group": "OSS",
+            "table": "oss_buckets",
+            "rows": 2
+          },
+          {
+            "group": "OSS",
+            "table": "oss_files",
+            "rows": 3
+          },
+          {
+            "group": "OSS",
+            "table": "oss_meta",
+            "rows": 2
+          },
+          {
+            "group": "Social",
+            "table": "follows",
+            "rows": 10
+          },
+          {
+            "group": "Social",
+            "table": "social_circle_members",
+            "rows": 0
+          },
+          {
+            "group": "Social",
+            "table": "social_circles",
+            "rows": 0
+          },
+          {
+            "group": "Social",
+            "table": "social_comments",
+            "rows": 0
+          },
+          {
+            "group": "Social",
+            "table": "social_private_comments",
+            "rows": 0
+          },
+          {
+            "group": "Social",
+            "table": "social_private_posts",
+            "rows": 0
+          },
+          {
+            "group": "Social",
+            "table": "social_public_posts",
+            "rows": 0
+          },
+          {
+            "group": "Social",
+            "table": "social_reactions",
+            "rows": 0
+          }
+        ]
+      }
+    }
+  },
+  "/api/v1/extensibility/dashboard/transport/friend-chat-stats": {
+    "method": "GET",
+    "status": 200,
+    "body": {
+      "allowed": true,
+      "data": {
+        "sessions": 0,
+        "messages": 0,
+        "friend_requests": 0,
+        "outbox": 0,
+        "attachments": 0,
+        "updated_at": "2026-12-24T15:09:14.449212401Z"
+      }
+    }
+  },
+  "/api/v1/extensibility/dashboard/relay/attachments": {
+    "method": "GET",
+    "status": 200,
+    "body": {
+      "allowed": true,
+      "items": []
+    }
+  },
+  "/api/v1/extensibility/dashboard/oss/buckets": {
+    "method": "GET",
+    "status": 200,
+    "body": {
+      "allowed": true,
+      "items": [
+        {
+          "id": "01MAHR7N7AB7G53GK97M940BP0",
+          "name": "device-verify",
+          "owner_ptid": "12D3KooWAsBipfEKLLciVEnAHS6GXGLDNZMY9FrNSD5VVZ4XnYUK",
+          "kind": "user",
+          "default_visibility": "private",
+          "quota_bytes": 0,
+          "used_bytes": 7808,
+          "file_count": 3,
+          "ttl_days": 0,
+          "created_at": "2026-12-23T15:27:35.658859Z",
+          "updated_at": "2026-12-24T01:07:37.924793Z"
+        }
+      ],
+      "total": 1
+    }
+  },
+  "/api/v1/extensibility/dashboard/oss/usage": {
+    "method": "GET",
+    "status": 200,
+    "body": {
+      "allowed": true,
+      "data": {
+        "total_bytes": 7808,
+        "total_files": 3,
+        "bucket_count": 2,
+        "top_owners": [
+          {
+            "owner_ptid": "12D3KooWAsBipfEKLLciVEnAHS6GXGLDNZMY9FrNSD5VVZ4XnYUK",
+            "bytes": 7808,
+            "files": 3
+          }
+        ],
+        "visibility_mix": [
+          {
+            "visibility": "private",
+            "files": 3,
+            "bytes": 7808
+          }
+        ]
+      }
+    }
+  },
+  "/api/v1/extensibility/dashboard/oss/audit": {
+    "method": "GET",
+    "status": 200,
+    "body": {
+      "allowed": true,
+      "items": [
+        {
+          "id": 257,
+          "ts": "2026-12-24T14:38:47.117268Z",
+          "action": "worker_run",
+          "file_key": "",
+          "bucket_id": "",
+          "actor_ptid": "",
+          "size_bytes": 0,
+          "outcome": "ok",
+          "reason": "blob_gc"
+        },
+        {
+          "id": 256,
+          "ts": "2026-12-24T14:38:47.109812Z",
+          "action": "worker_run",
+          "file_key": "",
+          "bucket_id": "",
+          "actor_ptid": "",
+          "size_bytes": 0,
+          "outcome": "ok",
+          "reason": "key_rotation_finalizer"
+        },
+        {
+          "id": 255,
+          "ts": "2026-12-24T14:38:47.10954Z",
+          "action": "worker_run",
+          "file_key": "",
+          "bucket_id": "",
+          "actor_ptid": "",
+          "size_bytes": 0,
+          "outcome": "ok",
+          "reason": "ttl_sweeper"
+        },
+        {
+          "id": 254,
+          "ts": "2026-12-24T13:38:47.118169Z",
+          "action": "worker_run",
+          "file_key": "",
+          "bucket_id": "",
+          "actor_ptid": "",
+          "size_bytes": 0,
+          "outcome": "ok",
+          "reason": "blob_gc"
+        },
+        {
+          "id": 253,
+          "ts": "2026-12-24T13:38:47.11184Z",
+          "action": "worker_run",
+          "file_key": "",
+          "bucket_id": "",
+          "actor_ptid": "",
+          "size_bytes": 0,
+          "outcome": "ok",
+          "reason": "ttl_sweeper"
+        },
+        {
+          "id": 252,
+          "ts": "2026-12-24T13:38:47.111038Z",
+          "action": "worker_run",
+          "file_key": "",
+          "bucket_id": "",
+          "actor_ptid": "",
+          "size_bytes": 0,
+          "outcome": "ok",
+          "reason": "key_rotation_finalizer"
+        },
+        {
+          "id": 251,
+          "ts": "2026-12-24T12:38:47.11832Z",
+          "action": "worker_run",
+          "file_key": "",
+          "bucket_id": "",
+          "actor_ptid": "",
+          "size_bytes": 0,
+          "outcome": "ok",
+          "reason": "blob_gc"
+        },
+        {
+          "id": 250,
+          "ts": "2026-12-24T12:38:47.110612Z",
+          "action": "worker_run",
+          "file_key": "",
+          "bucket_id": "",
+          "actor_ptid": "",
+          "size_bytes": 0,
+          "outcome": "ok",
+          "reason": "key_rotation_finalizer"
+        },
+        {
+          "id": 249,
+          "ts": "2026-12-24T12:38:47.110474Z",
+          "action": "worker_run",
+          "file_key": "",
+          "bucket_id": "",
+          "actor_ptid": "",
+          "size_bytes": 0,
+          "outcome": "ok",
+          "reason": "ttl_sweeper"
+        },
+        {
+          "id": 248,
+          "ts": "2026-12-24T11:38:47.116821Z",
+          "action": "worker_run",
+          "file_key": "",
+          "bucket_id": "",
+          "actor_ptid": "",
+          "size_bytes": 0,
+          "outcome": "ok",
+          "reason": "blob_gc"
+        },
+        {
+          "id": 247,
+          "ts": "2026-12-24T11:38:47.111291Z",
+          "action": "worker_run",
+          "file_key": "",
+          "bucket_id": "",
+          "actor_ptid": "",
+          "size_bytes": 0,
+          "outcome": "ok",
+          "reason": "ttl_sweeper"
+        },
+        {
+          "id": 246,
+          "ts": "2026-12-24T11:38:47.110438Z",
+          "action": "worker_run",
+          "file_key": "",
+          "bucket_id": "",
+          "actor_ptid": "",
+          "size_bytes": 0,
+          "outcome": "ok",
+          "reason": "key_rotation_finalizer"
+        },
+        {
+          "id": 245,
+          "ts": "2026-12-24T10:38:47.117946Z",
+          "action": "worker_run",
+          "file_key": "",
+          "bucket_id": "",
+          "actor_ptid": "",
+          "size_bytes": 0,
+          "outcome": "ok",
+          "reason": "blob_gc"
+        },
+        {
+          "id": 244,
+          "ts": "2026-12-24T10:38:47.112123Z",
+          "action": "worker_run",
+          "file_key": "",
+          "bucket_id": "",
+          "actor_ptid": "",
+          "size_bytes": 0,
+          "outcome": "ok",
+          "reason": "ttl_sweeper"
+        },
+        {
+          "id": 243,
+          "ts": "2026-12-24T10:38:47.111886Z",
+          "action": "worker_run",
+          "file_key": "",
+          "bucket_id": "",
+          "actor_ptid": "",
+          "size_bytes": 0,
+          "outcome": "ok",
+          "reason": "key_rotation_finalizer"
+        },
+        {
+          "id": 242,
+          "ts": "2026-12-24T09:38:47.125296Z",
+          "action": "worker_run",
+          "file_key": "",
+          "bucket_id": "",
+          "actor_ptid": "",
+          "size_bytes": 0,
+          "outcome": "ok",
+          "reason": "blob_gc"
+        },
+        {
+          "id": 241,
+          "ts": "2026-12-24T09:38:47.115011Z",
+          "action": "worker_run",
+          "file_key": "",
+          "bucket_id": "",
+          "actor_ptid": "",
+          "size_bytes": 0,
+          "outcome": "ok",
+          "reason": "ttl_sweeper"
+        },
+        {
+          "id": 240,
+          "ts": "2026-12-24T09:38:47.113461Z",
+          "action": "worker_run",
+          "file_key": "",
+          "bucket_id": "",
+          "actor_ptid": "",
+          "size_bytes": 0,
+          "outcome": "ok",
+          "reason": "key_rotation_finalizer"
+        },
+        {
+          "id": 239,
+          "ts": "2026-12-24T08:38:47.117477Z",
+          "action": "worker_run",
+          "file_key": "",
+          "bucket_id": "",
+          "actor_ptid": "",
+          "size_bytes": 0,
+          "outcome": "ok",
+          "reason": "blob_gc"
+        },
+        {
+          "id": 238,
+          "ts": "2026-12-24T08:38:47.110677Z",
+          "action": "worker_run",
+          "file_key": "",
+          "bucket_id": "",
+          "actor_ptid": "",
+          "size_bytes": 0,
+          "outcome": "ok",
+          "reason": "ttl_sweeper"
+        }
+      ],
+      "page": 1,
+      "total": 257
+    }
+  },
+  "/api/v1/extensibility/dashboard/security/owners": {
+    "method": "GET",
+    "status": 200,
+    "body": {
+      "allowed": true,
+      "items": [
+        "ptid:v1:actor:peers:p:alice:1220335cefb992beb3b84285b25552110ec35cc91e823856f1f306cf9fbe28c67b29",
+        "ptid:v1:actor:peers:p:uea-mac-accept:12204ac1af3bcca8c73956c577e364a88ae0c7b7bcb168d6b0b5186c718ba6a70f26"
+      ]
+    }
+  },
+  "/api/v1/extensibility/dashboard/access-gates/policy": {
+    "method": "GET",
+    "status": 200,
+    "body": {
+      "allowed": true,
+      "data": {
+        "mode": "open",
+        "allowed_emails": null,
+        "allowed_usernames": null,
+        "allowed_actor_ptids": null,
+        "enabled_gates": [],
+        "self_service_invite": false,
+        "device_approval_enabled": false,
+        "device_approval_max_devices": 0,
+        "updated_by": "",
+        "updated_at": "2026-12-22T03:14:14Z"
+      }
+    }
+  },
+  "/api/v1/extensibility/dashboard/access-gates/invite-codes": {
+    "method": "GET",
+    "status": 200,
+    "body": {
+      "allowed": true,
+      "items": []
+    }
+  },
+  "/api/v1/extensibility/dashboard/ai/providers": {
+    "method": "GET",
+    "status": 200,
+    "body": {
+      "allowed": true,
+      "items": [
+        {
+          "id": "ark",
+          "name": "ByteDance Ark",
+          "description": "ByteDance Ark AI platform",
+          "enabled": true,
+          "builtin": true,
+          "protocol": "openai-compatible",
+          "discovery": "openai-models",
+          "runtime_kind": "http",
+          "base_url": "https://ark-cn-beijing.bytedance.net/api/v3",
+          "home_url": "https://www.volcengine.com/product/ark",
+          "api_key_url": "https://console.volcengine.com/ark",
+          "show_api_key": true,
+          "credential_status": "configured",
+          "version": 14,
+          "source": "catalog",
+          "models": [
+            {
+              "id": "ep-20260623145021-n4xdm",
+              "display_name": "Doubao Seed 2.1 Pro (Ark endpoint)",
+              "type": "chat",
+              "enabled": true,
+              "context_window": 256000,
+              "capabilities": {
+                "flags": {
+                  "file-input": true,
+                  "image-input": true,
+                  "native-tools": true,
+                  "parallel-tools": true,
+                  "reasoning": true,
+                  "streaming": true,
+                  "structured-output": true,
+                  "text-input": true,
+                  "text-output": true
+                }
+              }
+            },
+            {
+              "id": "doubao-pro-256k",
+              "display_name": "Doubao Pro",
+              "type": "chat",
+              "enabled": true,
+              "context_window": 256000,
+              "capabilities": {
+                "flags": {
+                  "native-tools": true,
+                  "parallel-tools": true,
+                  "streaming": true,
+                  "structured-output": true,
+                  "text-input": true,
+                  "text-output": true
+                }
+              }
+            },
+            {
+              "id": "doubao-embedding",
+              "display_name": "Doubao Embedding",
+              "type": "embedding",
+              "enabled": true,
+              "context_window": 8192,
+              "capabilities": {
+                "flags": {
+                  "native-tools": true,
+                  "parallel-tools": true,
+                  "reasoning": true,
+                  "streaming": true,
+                  "structured-output": true,
+                  "text-input": true,
+                  "text-output": true
+                }
+              }
+            }
+          ],
+          "runtime_config": {
+            "timeout_seconds": 120,
+            "target_id": "default"
+          },
+          "default_runtime_config": {
+            "timeout_seconds": 120,
+            "target_id": "default"
+          },
+          "adapter_capabilities": {},
+          "owner": {
+            "scope": 2
+          },
+          "record_id": "eb1f2054-4723-4a43-afd3-147829bf5c09"
+        },
+        {
+          "id": "openai",
+          "name": "OpenAI",
+          "description": "GPT models from OpenAI",
+          "builtin": true,
+          "protocol": "openai-compatible",
+          "discovery": "openai-models",
+          "runtime_kind": "http",
+          "base_url": "https://api.openai.com/v1",
+          "home_url": "https://openai.com",
+          "api_key_url": "https://platform.openai.com/api-keys",
+          "show_checker": true,
+          "show_api_key": true,
+          "credential_status": "not_configured",
+          "source": "catalog",
+          "models": [
+            {
+              "id": "gpt-4o",
+              "display_name": "GPT-4o",
+              "type": "chat",
+              "enabled": true,
+              "context_window": 128000,
+              "capabilities": {
+                "flags": {
+                  "file-input": true,
+                  "image-input": true,
+                  "native-tools": true,
+                  "parallel-tools": true,
+                  "prompt-cache": true,
+                  "reasoning": true,
+                  "streaming": true,
+                  "structured-output": true,
+                  "text-input": true,
+                  "text-output": true
+                }
+              }
+            },
+            {
+              "id": "gpt-4o-mini",
+              "display_name": "GPT-4o Mini",
+              "type": "chat",
+              "enabled": true,
+              "context_window": 128000,
+              "capabilities": {
+                "flags": {
+                  "file-input": true,
+                  "image-input": true,
+                  "native-tools": true,
+                  "parallel-tools": true,
+                  "prompt-cache": true,
+                  "reasoning": true,
+                  "streaming": true,
+                  "structured-output": true,
+                  "text-input": true,
+                  "text-output": true
+                }
+              }
+            }
+          ],
+          "runtime_config": {
+            "timeout_seconds": 120,
+            "target_id": "default"
+          },
+          "default_runtime_config": {
+            "timeout_seconds": 120,
+            "target_id": "default"
+          },
+          "adapter_capabilities": {},
+          "owner": {
+            "scope": 2
+          }
+        },
+        {
+          "id": "anthropic",
+          "name": "Anthropic",
+          "description": "Claude models from Anthropic",
+          "builtin": true,
+          "protocol": "anthropic",
+          "discovery": "anthropic-models",
+          "runtime_kind": "http",
+          "base_url": "https://api.anthropic.com",
+          "home_url": "https://www.anthropic.com",
+          "api_key_url": "https://console.anthropic.com/settings/keys",
+          "show_checker": true,
+          "show_api_key": true,
+          "credential_status": "not_configured",
+          "source": "catalog",
+          "models": [
+            {
+              "id": "claude-sonnet-4-20250514",
+              "display_name": "Claude Sonnet 4",
+              "type": "chat",
+              "enabled": true,
+              "context_window": 200000,
+              "capabilities": {
+                "flags": {
+                  "file-input": true,
+                  "image-input": true,
+                  "native-tools": true,
+                  "parallel-tools": true,
+                  "prompt-cache": true,
+                  "reasoning": true,
+                  "streaming": true,
+                  "structured-output": true,
+                  "text-input": true,
+                  "text-output": true
+                }
+              }
+            }
+          ],
+          "runtime_config": {
+            "timeout_seconds": 120,
+            "target_id": "default"
+          },
+          "default_runtime_config": {
+            "timeout_seconds": 120,
+            "target_id": "default"
+          },
+          "adapter_capabilities": {},
+          "owner": {
+            "scope": 2
+          }
+        },
+        {
+          "id": "google",
+          "name": "Google",
+          "description": "Gemini models from Google",
+          "builtin": true,
+          "protocol": "gemini",
+          "discovery": "gemini-models",
+          "runtime_kind": "http",
+          "base_url": "https://generativelanguage.googleapis.com/v1beta",
+          "home_url": "https://ai.google.dev",
+          "api_key_url": "https://aistudio.google.com/apikey",
+          "show_checker": true,
+          "show_api_key": true,
+          "credential_status": "not_configured",
+          "source": "catalog",
+          "models": [
+            {
+              "id": "gemini-2.0-flash",
+              "display_name": "Gemini 2.0 Flash",
+              "type": "chat",
+              "enabled": true,
+              "context_window": 1048576,
+              "capabilities": {
+                "flags": {
+                  "file-input": true,
+                  "image-input": true,
+                  "native-tools": true,
+                  "parallel-tools": true,
+                  "reasoning": true,
+                  "streaming": true,
+                  "structured-output": true,
+                  "text-input": true,
+                  "text-output": true
+                }
+              }
+            }
+          ],
+          "runtime_config": {
+            "timeout_seconds": 120,
+            "target_id": "default"
+          },
+          "default_runtime_config": {
+            "timeout_seconds": 120,
+            "target_id": "default"
+          },
+          "adapter_capabilities": {},
+          "owner": {
+            "scope": 2
+          }
+        },
+        {
+          "id": "deepseek",
+          "name": "DeepSeek",
+          "description": "DeepSeek models",
+          "builtin": true,
+          "protocol": "openai-compatible",
+          "discovery": "openai-models",
+          "runtime_kind": "http",
+          "base_url": "https://api.deepseek.com/v1",
+          "home_url": "https://deepseek.com",
+          "api_key_url": "https://platform.deepseek.com/api_keys",
+          "show_checker": true,
+          "show_api_key": true,
+          "credential_status": "not_configured",
+          "source": "catalog",
+          "models": [
+            {
+              "id": "deepseek-chat",
+              "display_name": "DeepSeek Chat",
+              "type": "chat",
+              "enabled": true,
+              "context_window": 128000,
+              "capabilities": {
+                "flags": {
+                  "native-tools": true,
+                  "reasoning": true,
+                  "streaming": true,
+                  "structured-output": true,
+                  "text-input": true,
+                  "text-output": true
+                }
+              }
+            }
+          ],
+          "runtime_config": {
+            "timeout_seconds": 120,
+            "target_id": "default"
+          },
+          "default_runtime_config": {
+            "timeout_seconds": 120,
+            "target_id": "default"
+          },
+          "adapter_capabilities": {},
+          "owner": {
+            "scope": 2
+          }
+        },
+        {
+          "id": "ollama",
+          "name": "Ollama",
+          "description": "Run open-source models locally",
+          "builtin": true,
+          "protocol": "ollama",
+          "discovery": "ollama-tags",
+          "runtime_kind": "http",
+          "base_url": "http://localhost:11434",
+          "home_url": "https://ollama.com",
+          "show_checker": true,
+          "credential_status": "not_configured",
+          "source": "catalog",
+          "runtime_config": {
+            "timeout_seconds": 120,
+            "target_id": "default"
+          },
+          "default_runtime_config": {
+            "timeout_seconds": 120,
+            "target_id": "default"
+          },
+          "adapter_capabilities": {},
+          "owner": {
+            "scope": 2
+          }
+        },
+        {
+          "id": "openrouter",
+          "name": "OpenRouter",
+          "description": "Unified routing for multiple LLM providers",
+          "builtin": true,
+          "protocol": "openai-compatible",
+          "discovery": "openai-models",
+          "runtime_kind": "http",
+          "base_url": "https://openrouter.ai/api/v1",
+          "home_url": "https://openrouter.ai",
+          "api_key_url": "https://openrouter.ai/keys",
+          "show_checker": true,
+          "show_api_key": true,
+          "credential_status": "not_configured",
+          "source": "catalog",
+          "models": [
+            {
+              "id": "openai/gpt-4o-mini",
+              "display_name": "GPT-4o Mini (OpenRouter)",
+              "type": "chat",
+              "enabled": true,
+              "context_window": 128000,
+              "capabilities": {
+                "flags": {
+                  "file-input": true,
+                  "image-input": true,
+                  "native-tools": true,
+                  "parallel-tools": true,
+                  "prompt-cache": true,
+                  "streaming": true,
+                  "structured-output": true,
+                  "text-input": true,
+                  "text-output": true
+                }
+              }
+            }
+          ],
+          "runtime_config": {
+            "timeout_seconds": 120,
+            "target_id": "default"
+          },
+          "default_runtime_config": {
+            "timeout_seconds": 120,
+            "target_id": "default"
+          },
+          "adapter_capabilities": {},
+          "owner": {
+            "scope": 2
+          }
+        },
+        {
+          "id": "mistral",
+          "name": "Mistral",
+          "description": "Mistral AI models",
+          "builtin": true,
+          "protocol": "openai-compatible",
+          "discovery": "openai-models",
+          "runtime_kind": "http",
+          "base_url": "https://api.mistral.ai/v1",
+          "home_url": "https://mistral.ai",
+          "api_key_url": "https://console.mistral.ai/api-keys",
+          "show_checker": true,
+          "show_api_key": true,
+          "credential_status": "not_configured",
+          "source": "catalog",
+          "models": [
+            {
+              "id": "mistral-large-latest",
+              "display_name": "Mistral Large",
+              "type": "chat",
+              "enabled": true,
+              "context_window": 131072,
+              "capabilities": {
+                "flags": {
+                  "native-tools": true,
+                  "parallel-tools": true,
+                  "streaming": true,
+                  "structured-output": true,
+                  "text-input": true,
+                  "text-output": true
+                }
+              }
+            }
+          ],
+          "runtime_config": {
+            "timeout_seconds": 120,
+            "target_id": "default"
+          },
+          "default_runtime_config": {
+            "timeout_seconds": 120,
+            "target_id": "default"
+          },
+          "adapter_capabilities": {},
+          "owner": {
+            "scope": 2
+          }
+        },
+        {
+          "id": "groq",
+          "name": "Groq",
+          "description": "Groq low-latency inference platform",
+          "builtin": true,
+          "protocol": "openai-compatible",
+          "discovery": "openai-models",
+          "runtime_kind": "http",
+          "base_url": "https://api.groq.com/openai/v1",
+          "home_url": "https://groq.com",
+          "api_key_url": "https://console.groq.com/keys",
+          "show_checker": true,
+          "show_api_key": true,
+          "credential_status": "not_configured",
+          "source": "catalog",
+          "models": [
+            {
+              "id": "llama-3.3-70b-versatile",
+              "display_name": "Llama 3.3 70B",
+              "type": "chat",
+              "enabled": true,
+              "context_window": 131072,
+              "capabilities": {
+                "flags": {
+                  "native-tools": true,
+                  "parallel-tools": true,
+                  "streaming": true,
+                  "structured-output": true,
+                  "text-input": true,
+                  "text-output": true
+                }
+              }
+            }
+          ],
+          "runtime_config": {
+            "timeout_seconds": 120,
+            "target_id": "default"
+          },
+          "default_runtime_config": {
+            "timeout_seconds": 120,
+            "target_id": "default"
+          },
+          "adapter_capabilities": {},
+          "owner": {
+            "scope": 2
+          }
+        },
+        {
+          "id": "together",
+          "name": "Together",
+          "description": "Together AI model hosting",
+          "builtin": true,
+          "protocol": "openai-compatible",
+          "discovery": "openai-models",
+          "runtime_kind": "http",
+          "base_url": "https://api.together.xyz/v1",
+          "home_url": "https://www.together.ai",
+          "api_key_url": "https://api.together.xyz/settings/api-keys",
+          "show_checker": true,
+          "show_api_key": true,
+          "credential_status": "not_configured",
+          "source": "catalog",
+          "models": [
+            {
+              "id": "meta-llama/Llama-3.1-70B-Instruct-Turbo",
+              "display_name": "Llama 3.1 70B Turbo",
+              "type": "chat",
+              "enabled": true,
+              "context_window": 131072,
+              "capabilities": {
+                "flags": {
+                  "native-tools": true,
+                  "parallel-tools": true,
+                  "streaming": true,
+                  "structured-output": true,
+                  "text-input": true,
+                  "text-output": true
+                }
+              }
+            }
+          ],
+          "runtime_config": {
+            "timeout_seconds": 120,
+            "target_id": "default"
+          },
+          "default_runtime_config": {
+            "timeout_seconds": 120,
+            "target_id": "default"
+          },
+          "adapter_capabilities": {},
+          "owner": {
+            "scope": 2
+          }
+        },
+        {
+          "id": "cohere",
+          "name": "Cohere",
+          "description": "Cohere language models",
+          "builtin": true,
+          "protocol": "openai-compatible",
+          "discovery": "openai-models",
+          "runtime_kind": "http",
+          "base_url": "https://api.cohere.com/compatibility/v1",
+          "home_url": "https://cohere.com",
+          "api_key_url": "https://dashboard.cohere.com/api-keys",
+          "show_checker": true,
+          "show_api_key": true,
+          "credential_status": "not_configured",
+          "source": "catalog",
+          "models": [
+            {
+              "id": "command-r-plus",
+              "display_name": "Command R+",
+              "type": "chat",
+              "enabled": true,
+              "context_window": 128000,
+              "capabilities": {
+                "flags": {
+                  "native-tools": true,
+                  "streaming": true,
+                  "text-input": true,
+                  "text-output": true
+                }
+              }
+            }
+          ],
+          "runtime_config": {
+            "timeout_seconds": 120,
+            "target_id": "default"
+          },
+          "default_runtime_config": {
+            "timeout_seconds": 120,
+            "target_id": "default"
+          },
+          "adapter_capabilities": {},
+          "owner": {
+            "scope": 2
+          }
+        },
+        {
+          "id": "external-agent",
+          "name": "External Agent",
+          "description": "Stateful session runtime managed by the Station",
+          "builtin": true,
+          "protocol": "session-cli-v1",
+          "discovery": "environment",
+          "runtime_kind": "external-agent",
+          "credential_status": "not_configured",
+          "source": "catalog",
+          "models": [
+            {
+              "id": "default",
+              "display_name": "Default",
+              "type": "chat",
+              "enabled": true,
+              "context_window": 200000,
+              "capabilities": {
+                "flags": {
+                  "external-resume": true,
+                  "streaming": true,
+                  "text-input": true,
+                  "text-output": true
+                }
+              }
+            }
+          ],
+          "runtime_config": {
+            "timeout_seconds": 120,
+            "target_id": "default"
+          },
+          "default_runtime_config": {
+            "timeout_seconds": 120,
+            "target_id": "default"
+          },
+          "adapter_capabilities": {},
+          "owner": {
+            "scope": 2
+          }
+        },
+        {
+          "id": "codex-cli",
+          "name": "Codex CLI",
+          "description": "Local Codex CLI adapter running in the Agent workspace",
+          "builtin": true,
+          "protocol": "cli",
+          "discovery": "static",
+          "runtime_kind": "cli",
+          "home_url": "https://developers.openai.com/codex",
+          "api_key_url": "https://platform.openai.com/api-keys",
+          "show_api_key": true,
+          "credential_status": "not_configured",
+          "source": "catalog",
+          "cli_command": "codex",
+          "runtime_config": {
+            "timeout_seconds": 120,
+            "target_id": "default"
+          },
+          "default_runtime_config": {
+            "timeout_seconds": 120,
+            "target_id": "default"
+          },
+          "adapter_capabilities": {
+            "startup_args": true,
+            "environment": true,
+            "configurable_timeout": true,
+            "runtime_capabilities": [
+              "streaming"
+            ]
+          },
+          "workspace_policy": "isolated-agent-workspace",
+          "install_state": "ready",
+          "install_supported": true,
+          "manual_install_url": "https://developers.openai.com/codex",
+          "owner": {
+            "scope": 2
+          },
+          "cli_adapter_id": "codex-cli",
+          "native_account_paths": [
+            "codex/auth.json",
+            "codex/config.toml"
+          ]
+        },
+        {
+          "id": "cursor-cli",
+          "name": "Cursor CLI",
+          "description": "Local Cursor Agent CLI adapter running in the Agent workspace",
+          "builtin": true,
+          "protocol": "cli",
+          "discovery": "static",
+          "runtime_kind": "cli",
+          "home_url": "https://cursor.com",
+          "api_key_url": "https://cursor.com/dashboard/cloud-agents",
+          "show_api_key": true,
+          "credential_status": "not_configured",
+          "source": "catalog",
+          "cli_command": "cursor-agent",
+          "runtime_config": {
+            "timeout_seconds": 120,
+            "target_id": "default"
+          },
+          "default_runtime_config": {
+            "timeout_seconds": 120,
+            "target_id": "default"
+          },
+          "adapter_capabilities": {
+            "model_discovery": true,
+            "startup_args": true,
+            "environment": true,
+            "configurable_timeout": true,
+            "runtime_capabilities": [
+              "streaming"
+            ]
+          },
+          "workspace_policy": "isolated-agent-workspace",
+          "install_state": "missing",
+          "install_supported": true,
+          "manual_install_url": "https://cursor.com",
+          "owner": {
+            "scope": 2
+          },
+          "cli_adapter_id": "cursor-cli",
+          "native_account_paths": [
+            "config/cursor/auth.json",
+            "cursor/cli-config.json"
+          ]
+        },
+        {
+          "id": "claude-cli",
+          "name": "Claude CLI",
+          "description": "Local Claude CLI adapter running in the Agent workspace",
+          "builtin": true,
+          "protocol": "cli",
+          "discovery": "static",
+          "runtime_kind": "cli",
+          "home_url": "https://www.anthropic.com/claude-code",
+          "api_key_url": "https://platform.claude.com/settings/keys",
+          "show_api_key": true,
+          "credential_status": "not_configured",
+          "source": "catalog",
+          "cli_command": "claude",
+          "runtime_config": {
+            "timeout_seconds": 120,
+            "target_id": "default"
+          },
+          "default_runtime_config": {
+            "timeout_seconds": 120,
+            "target_id": "default"
+          },
+          "adapter_capabilities": {
+            "startup_args": true,
+            "environment": true,
+            "configurable_timeout": true,
+            "runtime_capabilities": [
+              "streaming"
+            ]
+          },
+          "workspace_policy": "isolated-agent-workspace",
+          "install_state": "ready",
+          "install_supported": true,
+          "manual_install_url": "https://www.anthropic.com/claude-code",
+          "owner": {
+            "scope": 2
+          },
+          "cli_adapter_id": "claude-cli",
+          "native_account_paths": [
+            "claude/.credentials.json",
+            "claude/settings.json"
+          ]
+        },
+        {
+          "id": "trae-cli",
+          "name": "TRAE CLI",
+          "description": "Local TRAE CLI adapter running in the Agent workspace",
+          "builtin": true,
+          "protocol": "cli",
+          "discovery": "static",
+          "runtime_kind": "cli",
+          "home_url": "https://www.trae.ai",
+          "credential_status": "not_configured",
+          "source": "catalog",
+          "cli_command": "traecli",
+          "runtime_config": {
+            "timeout_seconds": 120,
+            "target_id": "default"
+          },
+          "default_runtime_config": {
+            "timeout_seconds": 120,
+            "target_id": "default"
+          },
+          "adapter_capabilities": {
+            "model_discovery": true,
+            "startup_args": true,
+            "environment": true,
+            "configurable_timeout": true,
+            "runtime_capabilities": [
+              "streaming",
+              "reasoning",
+              "image-input"
+            ]
+          },
+          "workspace_policy": "isolated-agent-workspace",
+          "install_state": "ready",
+          "manual_install_url": "https://www.trae.ai",
+          "owner": {
+            "scope": 2
+          },
+          "cli_adapter_id": "trae-cli",
+          "native_account_paths": [
+            "trae/cli/auth.json",
+            "trae/cli/config.toml",
+            "trae/traecli.toml"
+          ]
+        },
+        {
+          "id": "opencode-cli",
+          "name": "OpenCode CLI",
+          "description": "OpenCode running in the Agent workspace",
+          "builtin": true,
+          "protocol": "cli",
+          "discovery": "static",
+          "runtime_kind": "cli",
+          "home_url": "https://opencode.ai",
+          "credential_status": "not_configured",
+          "source": "catalog",
+          "cli_command": "opencode",
+          "runtime_config": {
+            "timeout_seconds": 120,
+            "target_id": "default"
+          },
+          "default_runtime_config": {
+            "timeout_seconds": 120,
+            "target_id": "default"
+          },
+          "adapter_capabilities": {
+            "startup_args": true,
+            "environment": true,
+            "configurable_timeout": true,
+            "runtime_capabilities": [
+              "streaming"
+            ]
+          },
+          "workspace_policy": "isolated-agent-workspace",
+          "install_state": "missing",
+          "install_supported": true,
+          "manual_install_url": "https://opencode.ai/docs",
+          "owner": {
+            "scope": 2
+          },
+          "cli_adapter_id": "opencode-cli",
+          "native_account_paths": [
+            "config/opencode/opencode.json",
+            "config/opencode/opencode.jsonc",
+            "data/opencode/auth.json"
+          ]
+        },
+        {
+          "id": "local-qwen",
+          "name": "Local Qwen Plugin",
+          "description": "Qwen model adapter registered by a provider plugin",
+          "enabled": true,
+          "builtin": false,
+          "protocol": "plugin:local-qwen",
+          "discovery": "plugin",
+          "runtime_kind": "model",
+          "base_url": "",
+          "home_url": "",
+          "api_key_url": "",
+          "show_api_key": true,
+          "credential_status": {
+            "status": "configured"
+          },
+          "version": 1,
+          "source": "plugin",
+          "models": [
+            {
+              "id": "qwen3-32b",
+              "display_name": "Qwen3 32B"
+            },
+            {
+              "id": "qwen3-coder",
+              "display_name": "Qwen3 Coder"
+            }
+          ],
+          "install_state": "ready",
+          "install_supported": false
+        }
+      ]
+    }
+  },
+  "/api/v1/extensibility/dashboard/federation/list": {
+    "method": "GET",
+    "status": 404,
+    "body": "404 page not found"
+  },
+  "/api/v1/extensibility/dashboard/federation/stations": {
+    "method": "GET",
+    "status": 404,
+    "body": "404 page not found"
+  },
+  "/api/v1/extensibility/dashboard/audit-logs": {
+    "method": "GET",
+    "status": 200,
+    "body": {
+      "allowed": true,
+      "items": [
+        {
+          "id": 13,
+          "admin_id": 1,
+          "username": "peers",
+          "action": "login_success",
+          "resource": "auth",
+          "detail": "ip=10.254.242.52",
+          "ip_address": "10.254.242.52",
+          "user_agent": "curl/8.7.1",
+          "created_at": "2026-12-23T05:38:57.634758Z"
+        },
+        {
+          "id": 12,
+          "admin_id": 1,
+          "username": "peers",
+          "action": "login_success",
+          "resource": "auth",
+          "detail": "ip=10.254.242.52",
+          "ip_address": "10.254.242.52",
+          "user_agent": "curl/8.7.1",
+          "created_at": "2026-12-23T05:37:49.201774Z"
+        },
+        {
+          "id": 11,
+          "admin_id": 1,
+          "username": "peers",
+          "action": "login_success",
+          "resource": "auth",
+          "detail": "ip=10.254.242.52",
+          "ip_address": "10.254.242.52",
+          "user_agent": "curl/8.7.1",
+          "created_at": "2026-12-23T02:22:14.785094Z"
+        },
+        {
+          "id": 10,
+          "admin_id": 1,
+          "username": "peers",
+          "action": "login_success",
+          "resource": "auth",
+          "detail": "ip=10.254.242.52",
+          "ip_address": "10.254.242.52",
+          "user_agent": "node",
+          "created_at": "2026-12-23T02:06:42.922404Z"
+        },
+        {
+          "id": 9,
+          "admin_id": 1,
+          "username": "peers",
+          "action": "login_success",
+          "resource": "auth",
+          "detail": "ip=10.254.242.52",
+          "ip_address": "10.254.242.52",
+          "user_agent": "node",
+          "created_at": "2026-12-23T02:04:39.653055Z"
+        },
+        {
+          "id": 8,
+          "admin_id": 1,
+          "username": "peers",
+          "action": "login_success",
+          "resource": "auth",
+          "detail": "ip=10.254.242.52",
+          "ip_address": "10.254.242.52",
+          "user_agent": "Python-urllib/3.15",
+          "created_at": "2026-12-23T01:48:54.088832Z"
+        },
+        {
+          "id": 7,
+          "admin_id": 0,
+          "username": "alice@p.t",
+          "action": "login_failed",
+          "resource": "auth",
+          "detail": "user not found",
+          "ip_address": "10.254.242.52",
+          "user_agent": "curl/8.7.1",
+          "created_at": "2026-12-23T01:39:46.278548Z"
+        },
+        {
+          "id": 6,
+          "admin_id": 1,
+          "username": "peers",
+          "action": "actor_maintenance_reset-identity-keys",
+          "resource": "actor",
+          "detail": "actor_ptid=ptid:v1:actor:peers:p:dave:122099ed60e9c68d45522851705eb766dd0639ad84969c66274a28d3c46118b83ab3",
+          "ip_address": "172.21.0.1",
+          "user_agent": "curl/7.64.0",
+          "created_at": "2026-12-22T10:32:10.186971Z"
+        },
+        {
+          "id": 5,
+          "admin_id": 1,
+          "username": "peers",
+          "action": "actor_maintenance_repair-verification",
+          "resource": "actor",
+          "detail": "actor_ptid=ptid:v1:actor:peers:p:carol:1220288c7d6fdb7ccab2c55d26eff8e03fab0ab510b6c6928b4cb49507530f520785",
+          "ip_address": "172.21.0.1",
+          "user_agent": "curl/7.64.0",
+          "created_at": "2026-12-22T10:31:51.337603Z"
+        },
+        {
+          "id": 4,
+          "admin_id": 1,
+          "username": "peers",
+          "action": "actor_maintenance_repair-verification",
+          "resource": "actor",
+          "detail": "actor_ptid=ptid:v1:actor:peers:p:carol:1220288c7d6fdb7ccab2c55d26eff8e03fab0ab510b6c6928b4cb49507530f520785",
+          "ip_address": "172.21.0.1",
+          "user_agent": "curl/7.64.0",
+          "created_at": "2026-12-22T10:31:11.154504Z"
+        },
+        {
+          "id": 3,
+          "admin_id": 1,
+          "username": "peers",
+          "action": "actor_maintenance_repair-verification",
+          "resource": "actor",
+          "detail": "actor_ptid=ptid:v1:actor:peers:p:carol:1220288c7d6fdb7ccab2c55d26eff8e03fab0ab510b6c6928b4cb49507530f520785",
+          "ip_address": "172.21.0.1",
+          "user_agent": "curl/7.64.0",
+          "created_at": "2026-12-22T10:30:51.866609Z"
+        },
+        {
+          "id": 2,
+          "admin_id": 1,
+          "username": "peers",
+          "action": "actor_maintenance_repair-verification",
+          "resource": "actor",
+          "detail": "actor_ptid=ptid:v1:actor:peers:p:carol:1220288c7d6fdb7ccab2c55d26eff8e03fab0ab510b6c6928b4cb49507530f520785",
+          "ip_address": "172.21.0.1",
+          "user_agent": "curl/7.64.0",
+          "created_at": "2026-12-22T10:30:30.846897Z"
+        },
+        {
+          "id": 1,
+          "admin_id": 1,
+          "username": "peers",
+          "action": "login_success",
+          "resource": "auth",
+          "detail": "ip=172.21.0.1",
+          "ip_address": "172.21.0.1",
+          "user_agent": "curl/7.64.0",
+          "created_at": "2026-12-22T10:29:47.138928Z"
+        }
+      ],
+      "page": 1,
+      "total": 13
+    }
+  },
+  "/api/v1/extensibility/dashboard/ai/credentials/status": {
+    "method": "POST",
+    "status": 400,
+    "body": {
+      "allowed": false,
+      "code": "provider_id_required"
+    }
+  },
+  "/api/v1/extensibility/dashboard/ai/policy/get": {
+    "method": "POST",
+    "status": 200,
+    "body": {
+      "allowed": true,
+      "data": {
+        "policy": {
+          "ai_user_access": {
+            "all_actors": true
+          }
+        }
+      }
+    }
+  },
+  "/api/v1/extensibility/dashboard/ai/access/get": {
+    "method": "POST",
+    "status": 400,
+    "body": {
+      "allowed": false,
+      "code": "provider_id_required"
+    }
+  },
+  "/api/v1/extensibility/dashboard/ai/models/list": {
+    "method": "POST",
+    "status": 400,
+    "body": {
+      "allowed": false,
+      "code": "provider_id_required"
+    }
+  },
+  "/api/v1/extensibility/dashboard/ai/providers/get": {
+    "method": "POST",
+    "status": 400,
+    "body": {
+      "allowed": false,
+      "code": "provider_id_required"
+    }
+  },
+  "/api/v1/extensibility/dashboard/ai/provider-plugins/list": {
+    "method": "POST",
+    "status": 200,
+    "body": {
+      "allowed": true,
+      "data": {
+        "plugins": [
+          {
+            "plugin_id": "local-qwen",
+            "active_version": "1.4.2",
+            "versions": [
+              {
+                "version": "1.4.2",
+                "state": "active",
+                "enabled": true
+              },
+              {
+                "version": "1.3.0",
+                "state": "inactive",
+                "enabled": false
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "/api/v1/extensibility/dashboard/ai/models/discover": {
+    "method": "POST",
+    "status": 200,
+    "body": {
+      "allowed": true,
+      "data": {
+        "models": [
+          {
+            "id": "gpt-4o",
+            "display_name": "GPT-4o"
+          },
+          {
+            "id": "gpt-4o-mini-2025",
+            "display_name": "GPT-4o mini 2025"
+          }
+        ]
+      }
+    }
+  },
+  "/api/v1/extensibility/dashboard/ai/install/start": {
+    "method": "POST",
+    "status": 200,
+    "body": {
+      "allowed": true,
+      "data": {
+        "install_state": "installing",
+        "job_id": "job-1",
+        "install_supported": true
+      }
+    }
+  },
+  "/api/v1/extensibility/dashboard/ai/install/status": {
+    "method": "POST",
+    "status": 200,
+    "body": {
+      "allowed": true,
+      "data": {
+        "install_state": "ready",
+        "phase": "done",
+        "percent": 100
+      }
+    }
+  }
+}

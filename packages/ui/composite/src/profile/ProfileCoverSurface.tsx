@@ -1,4 +1,5 @@
-import { EmptyProfileCover, FilePicker, IconButton, Spin } from '@peers-touch/ui';
+import { FilePicker, IconButton, Spin } from '@peers-touch/ui';
+import { EmptyProfileCover } from '../identity/profile-cover';
 import { OptimisticImageLayer, usePrefersReducedMotion } from './profile-image';
 import './profile-cover.css';
 

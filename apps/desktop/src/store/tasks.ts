@@ -30,6 +30,8 @@ export interface AgentTask {
   createdAt: number;
   updatedAt: number;
   completedAt?: number;
+  /** Epoch ms when soft-archived; undefined while active. */
+  archivedAt?: number;
   result?: string;
   error?: string;
 }
@@ -44,11 +46,15 @@ export interface TaskCreateInput {
 
 interface TaskState {
   tasks: AgentTask[];
+  archivedTasks: AgentTask[];
   activeTaskId: string | null;
 
   loadTasks: () => Promise<void>;
+  loadArchivedTasks: () => Promise<void>;
   createTask: (input: TaskCreateInput) => Promise<void>;
   deleteTask: (taskId: string) => Promise<void>;
+  archiveTask: (taskId: string) => Promise<void>;
+  restoreTask: (taskId: string) => Promise<void>;
   startTask: (taskId: string) => Promise<void>;
   pauseTask: (taskId: string) => Promise<void>;
   cancelTask: (taskId: string) => Promise<void>;
@@ -81,6 +87,7 @@ function rowToTask(row: StationAgentTaskRow): AgentTask {
     createdAt: new Date(row.created_at).getTime(),
     updatedAt: new Date(row.updated_at).getTime(),
     completedAt: row.completed_at ? new Date(row.completed_at).getTime() : undefined,
+    archivedAt: row.archived_at ? new Date(row.archived_at).getTime() : undefined,
     result: row.result || undefined,
     error: row.error || undefined,
   };
@@ -109,6 +116,7 @@ export const useTaskStore = createDesktopStore<TaskState>('tasks', (set, get) =>
 
   return {
     tasks: [],
+    archivedTasks: [],
     activeTaskId: null,
 
     loadTasks: async () => {
@@ -118,6 +126,16 @@ export const useTaskStore = createDesktopStore<TaskState>('tasks', (set, get) =>
         log.info('tasks', 'Tasks loaded from Station', { count: rows.length });
       } catch (error) {
         log.error('tasks', 'Failed to load tasks from Station', { error });
+      }
+    },
+
+    loadArchivedTasks: async () => {
+      try {
+        const rows = await api.listAgentTasksRemote(undefined, true);
+        set({ archivedTasks: rows.map(rowToTask) });
+        log.info('tasks', 'Archived tasks loaded from Station', { count: rows.length });
+      } catch (error) {
+        log.error('tasks', 'Failed to load archived tasks', { error });
       }
     },
 
@@ -142,8 +160,33 @@ export const useTaskStore = createDesktopStore<TaskState>('tasks', (set, get) =>
         const activeTaskId = get().activeTaskId === taskId ? null : get().activeTaskId;
         set({ activeTaskId });
         await get().loadTasks();
+        await get().loadArchivedTasks();
       } catch (error) {
         log.error('tasks', 'Failed to delete task', { taskId, error });
+      }
+    },
+
+    archiveTask: async (taskId) => {
+      try {
+        await api.archiveAgentTaskRemote(taskId);
+        const activeTaskId = get().activeTaskId === taskId ? null : get().activeTaskId;
+        set({ activeTaskId });
+        await get().loadTasks();
+        await get().loadArchivedTasks();
+        log.info('tasks', 'Task archived', { taskId });
+      } catch (error) {
+        log.error('tasks', 'Failed to archive task', { taskId, error });
+      }
+    },
+
+    restoreTask: async (taskId) => {
+      try {
+        await api.restoreAgentTaskRemote(taskId);
+        await get().loadTasks();
+        await get().loadArchivedTasks();
+        log.info('tasks', 'Task restored', { taskId });
+      } catch (error) {
+        log.error('tasks', 'Failed to restore task', { taskId, error });
       }
     },
 

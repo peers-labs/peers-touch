@@ -6,7 +6,7 @@ import {
   Empty,
   Icon,
   IconButton,
-  Spin,
+  LoadingLine,
   Tag,
   TextField,
   TextArea,
@@ -179,7 +179,7 @@ function KnowledgeReader({ descriptor, onBack }: {
         <Tag>r{Number(descriptor.revision)}</Tag>
       </div>
       {loading ? (
-        <div className="sc-knowledge-loading"><Spin /></div>
+        <LoadingLine />
       ) : null}
       {error ? <Alert tone="danger" title={error} /> : null}
       {!loading && !error ? (
@@ -413,7 +413,7 @@ export function KnowledgeSettings() {
           onValueChange={setQuery}
         />
         {loading ? (
-          <div className="sc-knowledge-loading"><Spin /></div>
+          <LoadingLine />
         ) : null}
         {!loading && visible.length === 0 ? (
           <div className="sc-knowledge-empty">

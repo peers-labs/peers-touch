@@ -17,6 +17,7 @@ use tauri::{AppHandle, Emitter, Runtime, State};
 use crate::error::{MobileError, MobileResult};
 use crate::platform::secure_storage::SecureStorage;
 use crate::runtime::oauth::session::{authenticated_native_session, AuthenticatedNativeSession};
+use crate::secure_content::proto::social::v1::{TimelineSort, TimelineType};
 
 mod agent;
 pub(crate) mod capability;
@@ -176,6 +177,12 @@ enum StationOperation {
         limit: u32,
         offset: u32,
     },
+    SocialFollow {
+        target_actor_ptid: String,
+    },
+    SocialUnfollow {
+        target_actor_ptid: String,
+    },
     SocialBlockedList {
         limit: u32,
         cursor: Option<String>,
@@ -289,6 +296,8 @@ impl StationOperation {
             Self::ConversationMemberSettingsGet { .. } => "conversation_member_settings_get",
             Self::ConversationMemberSettingsUpdate { .. } => "conversation_member_settings_update",
             Self::SocialFriendRequestsList { .. } => "social_friend_requests_list",
+            Self::SocialFollow { .. } => "social_follow",
+            Self::SocialUnfollow { .. } => "social_unfollow",
             Self::SocialBlockedList { .. } => "social_blocked_list",
             Self::SocialFriendshipStatus { .. } => "social_friendship_status",
             Self::SocialCirclesList { .. } => "social_circles_list",
@@ -1046,6 +1055,20 @@ fn build_request(
                 .append_pair("offset", &offset.to_string());
             authenticated_request(client, session, Method::GET, url)
         }
+        StationOperation::SocialFollow { target_actor_ptid } => relationship_mutation_request(
+            client,
+            session,
+            "/api/v1/social/relationships/follow",
+            target_actor_ptid,
+            "social_follow",
+        )?,
+        StationOperation::SocialUnfollow { target_actor_ptid } => relationship_mutation_request(
+            client,
+            session,
+            "/api/v1/social/relationships/unfollow",
+            target_actor_ptid,
+            "social_unfollow",
+        )?,
         StationOperation::SocialBlockedList { limit, cursor } => {
             bounded_limit(limit, 200, "social_blocked_list")?;
             let mut url = fixed_url(session, "/api/v1/social/relationships/blocked")?;
@@ -1185,16 +1208,21 @@ fn build_request(
             limit,
         } => {
             bounded_limit(limit, 200, "moments_timeline")?;
+            let timeline_type = TimelineType::try_from(timeline_type)
+                .map_err(|_| transport_error("moments_timeline", "invalid_type"))?;
             let mut url = fixed_url(session, "/api/v1/social/timeline")?;
+            // Station's query binder consumes protobuf enum names, not ordinals.
             url.query_pairs_mut()
-                .append_pair("type", &timeline_type.to_string())
+                .append_pair("type", timeline_type.as_str_name())
                 .append_pair("limit", &limit.to_string());
             if let Some(actor) = actor_ptid {
                 let actor = clean_id(actor, "actor_ptid")?;
                 url.query_pairs_mut().append_pair("actor_ptid", &actor);
             }
             if let Some(sort) = sort {
-                url.query_pairs_mut().append_pair("sort", &sort.to_string());
+                let sort = TimelineSort::try_from(sort)
+                    .map_err(|_| transport_error("moments_timeline", "invalid_sort"))?;
+                url.query_pairs_mut().append_pair("sort", sort.as_str_name());
             }
             if let Some(cursor) = clean_optional(cursor.unwrap_or_default(), 2048, "cursor")? {
                 url.query_pairs_mut().append_pair("cursor", &cursor);
@@ -1538,6 +1566,22 @@ fn typed_json_body<T: Serialize>(input: &T, operation_id: &str) -> MobileResult<
     Ok(encoded)
 }
 
+fn relationship_mutation_request(
+    client: &Client,
+    session: &AuthenticatedNativeSession,
+    path: &'static str,
+    target_actor_ptid: String,
+    operation_id: &str,
+) -> MobileResult<RequestBuilder> {
+    let target_actor_ptid = clean_id(target_actor_ptid, "target_actor_ptid")?;
+    // Both existing Station relationship requests name only the target in proto JSON.
+    let body = typed_json_body(
+        &json!({ "target_actor_ptid": target_actor_ptid }),
+        operation_id,
+    )?;
+    json_request(client, session, Method::POST, path, body)
+}
+
 fn list_body(key: &str, values: Vec<String>, operation_id: &str) -> MobileResult<Vec<u8>> {
     if values.is_empty() || values.len() > 500 {
         return Err(transport_error(operation_id, "list_invalid"));
@@ -1792,8 +1836,105 @@ mod tests {
     }
 
     #[test]
+    fn moments_timeline_sends_station_enum_names() {
+        let client = Client::new();
+        let session =
+            crate::runtime::oauth::session::tests::capability_session("https://station.example");
+        for (timeline_type, actor_ptid, sort, expected) in [
+            (0, None, None, "type=TIMELINE_HOME&limit=20"),
+            (
+                1,
+                Some("ptid:alice"),
+                None,
+                "type=TIMELINE_USER&limit=20&actor_ptid=ptid%3Aalice",
+            ),
+            (
+                2,
+                None,
+                Some(1),
+                "type=TIMELINE_PUBLIC&limit=20&sort=TIMELINE_SORT_HOT",
+            ),
+        ] {
+            let operation = StationOperation::MomentsTimeline {
+                timeline_type,
+                actor_ptid: actor_ptid.map(str::to_owned),
+                sort,
+                cursor: Some("page+2".to_owned()),
+                limit: 20,
+            };
+            let request = build_request(&client, &session, operation)
+                .unwrap()
+                .build()
+                .unwrap();
+            assert_eq!(request.method(), Method::GET);
+            assert_eq!(request.url().path(), "/api/v1/social/timeline");
+            assert_eq!(
+                request.url().query().unwrap(),
+                format!("{expected}&cursor=page%2B2")
+            );
+        }
+    }
+
+    #[test]
+    fn moments_timeline_rejects_unknown_enums_instead_of_defaulting() {
+        let client = Client::new();
+        let session =
+            crate::runtime::oauth::session::tests::capability_session("https://station.example");
+        for (timeline_type, sort) in [(3, None), (2, Some(2))] {
+            let operation = StationOperation::MomentsTimeline {
+                timeline_type,
+                actor_ptid: None,
+                sort,
+                cursor: None,
+                limit: 20,
+            };
+            assert!(build_request(&client, &session, operation).is_err());
+        }
+    }
+
+    #[test]
     fn relationship_status_uses_the_proto_query_field() {
         assert_eq!(SOCIAL_RELATIONSHIP_TARGET_QUERY, "target_actor_ptid",);
+    }
+
+    #[test]
+    fn follow_and_unfollow_build_fixed_authenticated_post_requests() {
+        let client = Client::new();
+        let session =
+            crate::runtime::oauth::session::tests::capability_session("https://station.example");
+        for (operation_id, path) in [
+            ("social_follow", "/api/v1/social/relationships/follow"),
+            ("social_unfollow", "/api/v1/social/relationships/unfollow"),
+        ] {
+            let operation = serde_json::from_value::<StationOperation>(json!({
+                "operationId": operation_id,
+                "target_actor_ptid": "ptid:bob",
+            }))
+            .unwrap();
+            assert_eq!(operation.id(), operation_id);
+            let request = build_request(&client, &session, operation)
+                .unwrap()
+                .build()
+                .unwrap();
+
+            assert_eq!(request.method(), Method::POST);
+            assert_eq!(
+                request.url().as_str(),
+                format!("https://station.example{path}")
+            );
+            assert_eq!(request.headers()[CONTENT_TYPE], "application/json");
+            assert_eq!(request.headers()[ACCEPT], "application/json");
+            assert_eq!(
+                request.headers()[AUTHORIZATION].to_str().unwrap(),
+                format!("Bearer {}", session.access_token())
+            );
+            assert_eq!(request.headers()["X-Device-ID"], session.device_id());
+            let body = request.body().and_then(reqwest::Body::as_bytes).unwrap();
+            assert_eq!(
+                serde_json::from_slice::<Value>(body).unwrap(),
+                json!({ "target_actor_ptid": "ptid:bob" })
+            );
+        }
     }
 
     #[test]

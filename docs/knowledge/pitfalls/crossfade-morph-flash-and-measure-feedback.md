@@ -3,8 +3,8 @@ kind: pitfall
 title: Morphing capsule flashes empty when visibility delays the incoming layer and width measurement feeds back into the clipped layer
 status: active
 owns:
-  - packages/ui/web/src/feed-sort-float.tsx
-  - packages/ui/web/src/moments.css
+  - packages/ui/composite/src/moments/feed-sort-float.tsx
+  - packages/ui/composite/src/moments/moments.css
   - packages/prototypes/shared/ui-system/moments/moments.css
   - packages/prototypes/shared/ui-system/moments/MomentsFeature.tsx
   - tooling/scripts/ui-system/suites/north-star.suite.json
@@ -47,7 +47,7 @@ own layer geometry:
 
 Geometry ownership, not numeric tuning:
 
-实现现归 `packages/ui/web/src/feed-sort-float.tsx` 和 `moments.css`；
+实现现归 `packages/ui/composite/src/moments/feed-sort-float.tsx` 和 `moments.css`；
 原型及生产消费者传入滚动宿主与排序值，不再持有测量/变形代码。
 
 1. One `width: max-content; flex: 0 0 auto` grid **stage** inside the pill

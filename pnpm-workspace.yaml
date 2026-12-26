@@ -5,7 +5,6 @@ packages:
   - apps/desktop
   - apps/desktop/applets-dev/*
   - apps/applets/*/frontend
-  - apps/station/app/subserver/dashboard/web
   - packages/model
   - packages/schema
   - packages/client-chat-core

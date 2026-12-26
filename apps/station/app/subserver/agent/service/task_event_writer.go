@@ -334,7 +334,7 @@ func artifactPreviewTargetMetadata(taskID, artifactID, bodyKind, bodyURI string)
 		"kind":        artifactPreviewTargetKind(bodyKind),
 		"mode":        "sandbox_manifest",
 		"label":       "Host sandbox preview manifest",
-		"sandbox_ref": fmt.Sprintf("atelier-sandbox://%s/%s/preview", trimmedTaskID, trimmedArtifactID),
+		"sandbox_ref": fmt.Sprintf("station-sandbox://%s/%s/preview", trimmedTaskID, trimmedArtifactID),
 		"body_ref":    trimmedBodyURI,
 	}
 }

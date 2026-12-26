@@ -6,9 +6,9 @@
     "productDomains": 12,
     "domains": 13,
     "capabilities": 131,
-    "features": 137,
-    "gatesCatalog": 341,
-    "gatesReferencedUnique": 256,
+    "features": 139,
+    "gatesCatalog": 340,
+    "gatesReferencedUnique": 255,
     "requirements": 116,
     "apps": 5,
     "architectureModules": 25
@@ -78,12 +78,37 @@
         "web"
       ],
       "counts": {
-        "capabilities": 23,
-        "features": 28,
-        "gates": 52,
+        "capabilities": 24,
+        "features": 30,
+        "gates": 53,
         "requirements": 30
       },
       "capabilities": [
+        {
+          "id": "chat-details-panel-boundary",
+          "name": "Chat Details Panel Boundary",
+          "counts": {
+            "features": 1,
+            "gates": 1
+          },
+          "gateIds": [
+            "chat-native-single-station-two-client-e2e"
+          ],
+          "features": [
+            {
+              "id": "chat-details-panel-boundary",
+              "name": "Chat Details Panel Boundary",
+              "releaseState": "active",
+              "counts": {
+                "gates": 1,
+                "requirements": 5
+              },
+              "gateIds": [
+                "chat-native-single-station-two-client-e2e"
+              ]
+            }
+          ]
+        },
         {
           "id": "chat-proto-service-contract",
           "name": "Chat Proto Service Contract",
@@ -490,7 +515,7 @@
             "ios"
           ],
           "counts": {
-            "features": 1,
+            "features": 2,
             "gates": 5
           },
           "gateIds": [
@@ -511,13 +536,28 @@
                 "ios"
               ],
               "counts": {
-                "gates": 5
+                "gates": 4
               },
               "gateIds": [
                 "chat-lifecycle-call-resolution-e2e",
                 "chat-lifecycle-mixed-client-cross-station-e2e",
                 "chat-lifecycle-mixed-client-group-mls-e2e",
-                "chat-lifecycle-mixed-client-multi-device-e2e",
+                "chat-lifecycle-mixed-client-multi-device-e2e"
+              ]
+            },
+            {
+              "id": "chat-mixed-client-same-station",
+              "name": "Chat Mixed Client Same Station",
+              "releaseState": "active",
+              "platforms": [
+                "desktop",
+                "mobile",
+                "ios"
+              ],
+              "counts": {
+                "gates": 1
+              },
+              "gateIds": [
                 "chat-lifecycle-mixed-client-same-station-e2e"
               ]
             }
@@ -1049,9 +1089,9 @@
         "station"
       ],
       "counts": {
-        "capabilities": 43,
-        "features": 46,
-        "gates": 73,
+        "capabilities": 42,
+        "features": 45,
+        "gates": 72,
         "requirements": 38
       },
       "capabilities": [
@@ -2193,39 +2233,6 @@
               },
               "gateIds": [
                 "agent-event-stream-e2e"
-              ]
-            }
-          ]
-        },
-        {
-          "id": "agent-atelier-workspace",
-          "name": "Agent Atelier Workspace",
-          "platforms": [
-            "desktop",
-            "station"
-          ],
-          "counts": {
-            "features": 1,
-            "gates": 1
-          },
-          "gateIds": [
-            "agent-atelier-e2e"
-          ],
-          "features": [
-            {
-              "id": "agent-atelier-workspace",
-              "name": "Agent Atelier Workspace",
-              "summary": "Atelier workspace panel in Desktop shows active project with task progress and artifacts.",
-              "releaseState": "active",
-              "platforms": [
-                "desktop",
-                "station"
-              ],
-              "counts": {
-                "gates": 1
-              },
-              "gateIds": [
-                "agent-atelier-e2e"
               ]
             }
           ]
@@ -3911,7 +3918,7 @@
       "counts": {
         "capabilities": 2,
         "features": 2,
-        "gates": 2,
+        "gates": 1,
         "requirements": 0
       },
       "capabilities": [
@@ -3923,27 +3930,25 @@
           ],
           "counts": {
             "features": 1,
-            "gates": 2
+            "gates": 1
           },
           "gateIds": [
-            "station-dashboard-unit",
-            "station-dashboard-web-check"
+            "station-dashboard-unit"
           ],
           "features": [
             {
               "id": "station-dashboard-auth",
               "name": "Station Dashboard Auth",
-              "summary": "Dashboard login page is part of the typed web bundle.",
+              "summary": "The peers.dashboard login page is verified by the applet repository's own check, test and parity verifier.",
               "releaseState": "active",
               "platforms": [
                 "station"
               ],
               "counts": {
-                "gates": 2
+                "gates": 1
               },
               "gateIds": [
-                "station-dashboard-unit",
-                "station-dashboard-web-check"
+                "station-dashboard-unit"
               ]
             }
           ]
@@ -3956,27 +3961,25 @@
           ],
           "counts": {
             "features": 1,
-            "gates": 2
+            "gates": 1
           },
           "gateIds": [
-            "station-dashboard-unit",
-            "station-dashboard-web-check"
+            "station-dashboard-unit"
           ],
           "features": [
             {
               "id": "station-dashboard-operations",
               "name": "Station Dashboard Operations",
-              "summary": "Dashboard layout and core pages are included in the typed web bundle.",
+              "summary": "The peers.dashboard applet pages are verified by the applet repository's own check, test and parity verifier.",
               "releaseState": "active",
               "platforms": [
                 "station"
               ],
               "counts": {
-                "gates": 2
+                "gates": 1
               },
               "gateIds": [
-                "station-dashboard-unit",
-                "station-dashboard-web-check"
+                "station-dashboard-unit"
               ]
             }
           ]

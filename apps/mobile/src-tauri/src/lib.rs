@@ -14,6 +14,7 @@ pub use platform::ios::{
 };
 
 use messaging::lifecycle::MobileMessagingRuntime;
+use platform::media_picker::{StagedImageRuntime, StagedImageSurface};
 use platform::push_bridge::PushBridgeRuntime;
 #[cfg(not(target_os = "android"))]
 use platform::secure_storage::SecureStorage;
@@ -72,9 +73,18 @@ pub fn run() {
         })
         .register_uri_scheme_protocol("profile-image", |context, request| {
             let app = context.app_handle();
-            let runtime = app.state::<platform::media_picker::ProfileImageRuntime>();
+            let runtime = app.state::<StagedImageRuntime>();
             let storage = app.state::<platform::secure_storage::SecureStorage>();
-            runtime.asset_response(&storage, context.webview_label(), &request)
+            runtime.asset_response(&storage, StagedImageSurface::Profile, context.webview_label(), &request)
+        })
+        .register_asynchronous_uri_scheme_protocol("moment-preview", |context, request, responder| {
+            let app = context.app_handle().clone();
+            let owner = context.webview_label().to_owned();
+            tauri::async_runtime::spawn_blocking(move || {
+                let runtime = app.state::<StagedImageRuntime>();
+                let storage = app.state::<platform::secure_storage::SecureStorage>();
+                responder.respond(runtime.asset_response(&storage, StagedImageSurface::Moment, &owner, &request));
+            });
         })
         .register_uri_scheme_protocol("avatar-cache", |context, request| {
             platform::avatar_cache::serve_cached(context.app_handle(), &request)
@@ -130,7 +140,7 @@ pub fn run() {
         .manage(runtime::search::MobileSearchState::default())
         .manage(MobileXConfigRuntime::default())
         .manage(StationTransportRuntime::default());
-    let builder = builder.manage(platform::media_picker::ProfileImageRuntime::default());
+    let builder = builder.manage(StagedImageRuntime::default());
 
     #[cfg(mobile)]
     let builder = builder.plugin(platform::qr_scanner::init());

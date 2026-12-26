@@ -17,11 +17,12 @@
 - [Card](#ui.spec.card)
 
 <a id="ui.spec.drawerassembly"></a>
-## DrawerAssembly / DrawerRailResizer
+## DrawerAssembly / ResizeHandle
 
 Shared behavior is implemented by `useDrawerAssembly`, `resolveDrawerAssembly`
-and `DrawerRailResizer`; it is exercised inside its real Chat host, not as a
-disconnected slider. The [frame assembly contract](../prototype/drawer-assembly.md)
+and the single interaction atom `ResizeHandle` (with the `useResizable`
+controller for simple panels); it is exercised inside its real Chat host, not
+as a disconnected slider. The [frame assembly contract](../prototype/drawer-assembly.md)
 owns allocation, admission, reversal, cancellation, element budgets and
 retained working state. The host provides content, business intent, localized
 separator label and preference persistence. UI owns observer/RAF cleanup.
@@ -33,7 +34,28 @@ Catalogue presentation restores left-aligned names and direct tab/search/new
 controls at 200px exposure; Segmented owns the measured label fit. That
 budget is independent of the stable drag width, which can be any value in
 the 160..360 usable band.
+
+`ResizeHandle` is the ONE shared drag interaction (pointer capture, keyboard
+arrows/Home/End, double-click reset, Escape rollback, separator ARIA and
+focus modality). `ResizablePanel` and the agent work-tree rail both compose it
+instead of implementing their own pointer logic. Geometry is owned by a
+controller: `useResizable` for a plain panel/rail, or `useDrawerAssembly` for
+the animated chat frame. There is no second `*Resizer` component.
+
 Native physical-window and assistive-technology proof remains UNPROVEN.
+
+### 缩放 / 分栏组件选用规则（唯一口径）
+
+| 场景 | 用什么 | 不要用 |
+| --- | --- | --- |
+| 一个自包含、可拖宽/拖高的持久区域（会话侧栏、Agent Workbench 检视区、样本面板） | **`ResizablePanel`**（内部已含 `ResizeHandle` + `useResizable`，直接给 `size/min/max/axis/resizeEdge`） | 自写 pointer 拖拽、另造 `*Resizer` |
+| 只要一条拖拽手柄、几何/动画由宿主拥有（聊天 DrawerAssembly、跟随动画宽度的一级 rail、小派任务轨） | **`ResizeHandle` + 控制器**：简单宽度用 `useResizable`；聊天帧用 `useDrawerAssembly` 适配器 | 再写一套指针/键盘/ARIA 逻辑 |
+| 聊天「目录 + 工作区 + 详情叶」整套带运动/压缩停靠/焦点编排的窗框 | **`useDrawerAssembly` + `ResizeHandle`**（桌面 `ChatRailResizer` 是其 native 适配） | 用 `ResizablePanel` 重造导航/叶/动画 |
+| 临时细节、弹层、确认 | **`Drawer` / `Dialog`** | `ResizablePanel` |
+| 可自由拖动的浮窗 | **`FloatingPanel`** | `ResizablePanel`（它不是可拖浮窗） |
+| 纯排版伸缩 | **`Flex` / `Grid`** | 任何 resize 组件 |
+
+规则：**先判断是否需要用户改变尺寸**；需要才选 resize 族，并优先 `ResizablePanel`；只有当宿主已拥有复杂几何/动画控制器时才下沉到 `ResizeHandle`。同一交互（拖拽/键盘/双击/ARIA）只允许存在于 `ResizeHandle`，禁止在业务模块或新组件里复制。
 
 <a id="ui.spec.block"></a>
 ## Surface
@@ -212,13 +234,13 @@ specimen 当前为 **NOT_BUILT**；规范结构检查不等于视觉、交互、
 
 ### 意图、选择与边界
 
-可调整的持久工作区域。会话侧栏、Agent 检视区；min/max/折叠/恢复宽度。相邻选择：临时细节用 Drawer；浮动窗用 FloatingPanel。
+可调整的持久工作区域。会话侧栏、Agent 检视区；min/max/折叠/恢复宽度。相邻选择：临时细节用 Drawer；浮动窗用 FloatingPanel。选用总规则见上文[缩放/分栏组件选用规则](#缩放--分栏组件选用规则唯一口径)：本组件是自包含场景的默认选择，内部组合统一的 `ResizeHandle` + `useResizable`，不要另写拖拽。
 
 来源公共值逐项归属见 [符号处置](../public-symbol-dispositions.md#ui.spec.draggablepanel)；Provider、聚合入口和子槽位不是额外的独立控件。
 
 ### Anatomy 与状态所有权
 
-PanelContent/ResizeHandle/Collapse/Restore；ResizablePanel不是可拖浮窗。
+PanelContent/ResizeHandle（统一原子）/Collapse/Restore；ResizablePanel不是可拖浮窗。
 
 Page/Presentation Owner管layout及alive；UI管resize。人员映射：OWNER_UNASSIGNED。
 

@@ -107,18 +107,11 @@ func queryParamInt(ctx context.Context, name string, defaultVal int) int {
 // Wrapper constructors
 // ---------------------------------------------------------------------------
 
-// authWrapper returns a server.Wrapper that validates the dashboard JWT
-// and populates the context with claims + request metadata + params.
-// All authenticated endpoints use this wrapper.
+// authWrapper returns a server.Wrapper that validates the Station actor
+// token against the owner roster and populates the context with claims +
+// request metadata + params. All dashboard endpoints use this wrapper.
 func (h *dashboardHandler) authWrapper() server.Wrapper {
-	return h.buildContextWrapper(true)
-}
-
-// metaWrapper returns a server.Wrapper that populates context with request
-// metadata + params WITHOUT requiring authentication. Used for the login
-// endpoint which needs client IP but has no JWT yet.
-func (h *dashboardHandler) metaWrapper() server.Wrapper {
-	return h.buildContextWrapper(false)
+	return h.buildContextWrapper()
 }
 
 // connectionMaterialResponseWrapper prevents browsers and intermediaries from
@@ -149,10 +142,10 @@ func (h *dashboardHandler) connectionMaterialResponseWrapper() server.Wrapper {
 	}
 }
 
-// buildContextWrapper is the shared implementation for authWrapper and
-// metaWrapper. It extracts Hertz-level metadata (IP, UA, path/query params)
-// and optionally validates the dashboard JWT.
-func (h *dashboardHandler) buildContextWrapper(requireAuth bool) server.Wrapper {
+// buildContextWrapper extracts Hertz-level metadata (IP, UA, path/query
+// params), verifies the Station actor token against the owner roster, and
+// stores the resulting claims in the request context.
+func (h *dashboardHandler) buildContextWrapper() server.Wrapper {
 	return func(next server.EndpointHandler) server.EndpointHandler {
 		return func(ctx context.Context, req server.Request, resp server.Response) error {
 			dc := &dashboardCtx{
@@ -197,19 +190,30 @@ func (h *dashboardHandler) buildContextWrapper(requireAuth bool) server.Wrapper 
 				dc.userAgent = req.Header()["User-Agent"]
 			}
 
-			// JWT validation when authentication is required.
-			if requireAuth {
-				authHeader := req.Header()["Authorization"]
-				if authHeader == "" || !strings.HasPrefix(authHeader, "Bearer ") {
-					return server.Unauthorized("missing or invalid authorization header")
-				}
-				tokenStr := strings.TrimPrefix(authHeader, "Bearer ")
-				claims, err := h.sub.authSvc.ValidateToken(ctx, tokenStr)
-				if err != nil {
-					return server.Unauthorized("invalid or expired token")
-				}
-				dc.claims = claims
+			// Identity is verified on the Station actor plane and
+			// authorised against the owner roster; the dashboard-local
+			// password JWT has been retired.
+			deny := func(code int, message string) error {
+				writeDashboardAuthError(resp, code, message)
+				return nil
 			}
+			authHeader := req.Header()["Authorization"]
+			if authHeader == "" || !strings.HasPrefix(authHeader, "Bearer ") {
+				return deny(http.StatusUnauthorized, "missing or invalid authorization header")
+			}
+			tokenStr := strings.TrimPrefix(authHeader, "Bearer ")
+			owners := h.sub.ownerChecker
+			if owners == nil {
+				owners = newDefaultOwnerChecker()
+			}
+			claims, platformErr := validatePlatformActor(ctx, tokenStr, owners)
+			if platformErr != nil {
+				if errors.Is(platformErr, errPlatformActorForbidden) {
+					return deny(http.StatusForbidden, "actor is not an approved dashboard operator")
+				}
+				return deny(http.StatusUnauthorized, "invalid or expired token")
+			}
+			dc.claims = claims
 
 			ctx = context.WithValue(ctx, dashboardCtxKey{}, dc)
 			return next(ctx, req, resp)
@@ -220,6 +224,19 @@ func (h *dashboardHandler) buildContextWrapper(requireAuth bool) server.Wrapper 
 // ---------------------------------------------------------------------------
 // Internal helpers
 // ---------------------------------------------------------------------------
+
+// writeDashboardAuthError serialises an authentication/authorisation failure
+// directly onto the response and is paired with a nil return from the wrapper.
+// Returning a *server.HandlerError from a wrapper is not mapped by every HTTP
+// adapter (the Hertz outer path fell back to 500), so the wrapper owns the
+// status for the auth boundary.
+func writeDashboardAuthError(resp server.Response, code int, message string) {
+	resp.SetHeader("Cache-Control", "no-store")
+	resp.SetHeader("Content-Type", "application/json")
+	body, _ := json.Marshal(map[string]any{"error": message, "code": code})
+	resp.WriteHeader(code)
+	_, _ = resp.Write(body)
+}
 
 // extractClientIPFromHeaders derives the client IP from standard proxy
 // headers when the Hertz context is unavailable (fallback path).
@@ -239,9 +256,4 @@ func extractClientIPFromHeaders(headers map[string]string) string {
 // dashboard-specific use.
 func serviceUnavailable(message string) *server.HandlerError {
 	return server.NewHandlerError(http.StatusServiceUnavailable, message)
-}
-
-// Conflict creates a HandlerError with HTTP 409 status.
-func conflict(message string) *server.HandlerError {
-	return server.NewHandlerError(http.StatusConflict, message)
 }

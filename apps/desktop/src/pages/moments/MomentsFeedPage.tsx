@@ -1,6 +1,7 @@
 import { useMemo, useState, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Alert, Button, Empty, FeedSortFloat, Spin } from '@peers-touch/ui';
+import { Alert, Button, Empty, LoadingLine, Spin } from '@peers-touch/ui';
+import { FeedSortFloat } from '@peers-touch/ui-composite';
 import { MomentCard } from '../../components/moments/MomentCard';
 import { useActiveMomentsFederationSlice, useActiveMomentsSlice, useActivePrivateMomentsSlice,
   useActiveRelationshipsSlice, useActiveSocialChatSlice } from '../../components/moments/useActiveMomentsStore';
@@ -78,7 +79,7 @@ export function MomentsFeedView({ viewerActorPtid, onOpenPost, onAuthorClick, qu
     {!q && <FeedSortFloat value={sort} onChange={setSort} scrollRef={scrollRef}
       copy={{ label: t('moments.sort.label'), recent: t('moments.tab.recent'),
         hot: t('moments.tab.hot'), top: t('moments.action.backToTop') }} />}
-    {posts.length === 0 && (loading ? <Spin label={t('moments.follow.loading')} />
+    {posts.length === 0 && (loading ? <LoadingLine label={t('moments.follow.loading')} />
       : <Empty description={q ? t('moments.search.noMatch', { query }) : t('moments.placeholder.feedEmpty')} />)}
     {posts.map(post => <MomentCard key={momentResourceKey(post)} post={post}
       reactions={reactions[post.id]} explanation={explanations[post.id]} viewerActorPtid={viewerActorPtid}

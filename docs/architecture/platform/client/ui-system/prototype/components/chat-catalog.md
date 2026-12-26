@@ -14,9 +14,11 @@
 聊天代码迁入 `ui-system/chat/` 目录（`ChatFeature` 编排，替换原 DesignDirections
 内联实现）。目录轨在**左** 300px 列、对话在右（增量 20 对齐 desktop SocialChatPage）。
 
-- **头部薄板（增量 29 收敛，增量 33 修订）**：消息/联系人 `Segmented`（compact）＋
-  轨内搜索图标钮＋行尾一个「＋」方圆图标钮，收进一条薄板（`.sk-rail-header`）。
-  轨内搜索是**当前 tab 的就地列表过滤**：搜索钮展开单行 `TextField` 吃掉 tab 空间
+- **头部薄板（增量 29 收敛，增量 33 修订；2026-12-22 起几何归共享件）**：消息/联系人 `Segmented`（compact）＋
+  轨内搜索图标钮＋行尾一个「＋」方圆图标钮，收进一条薄板（`.sk-rail-header` 为语义钩子类）。
+  头部行高/间距/行内搜索替换的**唯一实现**是 `@peers-touch/ui-composite` 的 `CatalogRailHeader`
+  （根类 `pt-catalog-rail-header`，固定 52px、内容 36px）；小派 `NavRailHeader` 消费同一组件，
+  chat 不再持有独立头部几何。轨内搜索是**当前 tab 的就地列表过滤**：搜索钮在同一行展开单行 `TextField` 吃掉 tab 空间
   （Esc/关闭钮还原），消息轨按会话名/最后发言过滤；只要补出无会话好友，
   就固定出「联系人」小标题（即使会话零命中），其下补出**无会话的已知好友**
   （`[data-rail-extra-contacts]`，点人即按「点人即开聊」直接新建会话）；

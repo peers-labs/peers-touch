@@ -15,8 +15,6 @@ package persistence
 // 2026-07-04 — Added ProjectBlocker/ProjectResidualRisk for Station-owned acceptance query indexes.
 // 2026-07-04 — Added ProjectState for Station-owned Project/Milestone state query index.
 // 2026-07-04 — Added AcceptancePredicate for Station-owned acceptance registry/query index.
-// 2026-07-04 — Added AtelierMilestone/AtelierTaskGraph indexes for Station-owned project structure projection.
-// 2026-07-04 — Added AtelierPolicy/AtelierDefect indexes for Station-owned project policy projection.
 // 2026-07-05 — Added DirectRun for Station-owned direct model runtime records.
 // 2026-07-05 — Added TaskBudgetUsage for Station-owned budget usage evidence indexing.
 // 2026-08-14 — Added Ecosystem Agent Group and Topic Comment persistence for M11.
@@ -92,6 +90,7 @@ func AllModels() []interface{} {
 		&ProviderPluginEnrollmentToken{},
 		&CLIProfileDefault{},
 		&ProviderAccessGrant{},
+		&AgentToolGrant{},
 		&ProviderPolicy{},
 		&AgentTurn{},
 		&TurnArtifact{},
@@ -112,6 +111,7 @@ func AllModels() []interface{} {
 		&ScheduledJobRun{},
 		&BotInboundTurn{},
 		&AgentRuntimeDefault{},
+		&AgentRailOrder{},
 		&GrowthEvent{},
 		&UserFeedback{},
 		&SuspectedItem{},
@@ -132,12 +132,6 @@ func AllModels() []interface{} {
 		&DirectRun{},
 		&ProjectState{},
 		&AcceptancePredicate{},
-		&AtelierMilestone{},
-		&AtelierTaskGraphNode{},
-		&AtelierTaskGraphEdge{},
-		&AtelierPolicy{},
-		&AtelierPolicyRule{},
-		&AtelierDefect{},
 		&ProjectBlocker{},
 		&ProjectResidualRisk{},
 		&TaskGatePlan{},

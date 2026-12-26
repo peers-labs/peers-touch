@@ -316,6 +316,21 @@ describe('Moments Station protobuf JSON decoding', () => {
     });
   });
 
+  it('does not present a rejected read as a restriction on the viewing device', async () => {
+    commandMock.mockResolvedValueOnce({
+      ok: true, data: { post: snakePost(), explanation: { object_id: 'post-1' } },
+    });
+    signed.verifyPublicPosts.mockRejectedValueOnce(new Error('FEED_WRITER_NOT_AUTHORIZED'));
+
+    await expect(createMomentsGateway(session).getPost('post-1')).resolves.toMatchObject({
+      ok: false,
+      error: {
+        code: 'FEED_WRITER_NOT_AUTHORIZED',
+        message: 'moments.publicFeed.verificationFailed',
+      },
+    });
+  });
+
   it('only opens the verified canonical original even when the receiver uses a different ID', async () => {
     const reference = 'oss://station-a/post/42';
     const gateway = createMomentsGateway(session);

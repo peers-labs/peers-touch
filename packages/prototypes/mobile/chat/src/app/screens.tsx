@@ -5,15 +5,13 @@
  * Messages and Moments share one primary toolbar for scope, in-place search
  * and creation. Each view owns its results and action destinations.
  */
-import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode, type Ref, type RefObject } from 'react';
-import {
-  Alert, Avatar, AvatarGroup, BottomSheet, Button, Dialog, Empty, EmptyProfileCover, Field, FieldFrame, FilePicker, GroupAvatar,
-  Icon, IconButton, ListRow, ListSection, Menu, MobileNavBar, Popover, Segmented, Select,
-  MomentOriginalLink, MomentShareDialog, Spin, Switch, Tag, TextArea, TextField, geometry,
-} from '@peers-touch/ui';
-import type { IconButtonProps, IconId } from '@peers-touch/ui';
-import { ConversationList, ConversationListViewport } from '@peers-touch/ui-composite';
+import { useEffect, useRef, useState, type ChangeEvent, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
+import { Alert, Avatar, AvatarGroup, BottomSheet, Button, Dialog, Empty, Field, FieldFrame, FilePicker, GroupAvatar, Icon, IconButton, ListRow, ListSection, Menu, MobileNavBar, Popover, Segmented, Select, Spin, Switch, Tag, Text, TextArea, TextField, geometry } from '@peers-touch/ui';
+import { MomentOriginalLink, MomentShareDialog } from '@peers-touch/ui-composite';
+import type { IconId } from '@peers-touch/ui';
+import { ConversationList, ConversationListViewport, MobileScopedModuleLayout } from '@peers-touch/ui-composite';
 import type { ConversationRowProps } from '@peers-touch/ui-composite';
+import zhCommon from '../../../../../locales/zh-CN/common.json';
 import {
   REACTION_CATALOG, REACTION_BY_KIND, reactionLabel,
   QUICK_REACTION_KINDS, emojiForKind, orderedKinds,
@@ -37,13 +35,19 @@ import {
 import { AccessGateView } from './AccessGateView';
 import { nextLocalId, type Action, type CircleDraft } from './state';
 import type {
-  AppState, AudienceKind, ChatMessage, ChatPane, Circle, Conversation, Group, Moment, Person,
+  AppState, AudienceKind, ChatMessage, ChatPane, Circle, Conversation, Group, MeSettingsDetail, Moment, Person,
 } from './model';
 import { currentStation, ME, messagesFor, PROFILE } from './model';
-import { MOMENT_SHARE_COPY, VIEWER_COVER } from '../../../../shared/ui-system/moments/moments-data';
+import { MOMENT_SHARE_COPY } from '../../../../shared/ui-system/moments/moments-data';
+import { MeProfileIdentity } from './MeProfileIdentity';
+import { ME_SETTINGS_LABELS, MeSettingsPanel, useMeSettingsCopy } from './MeSettingsPanels';
+import { MomentDraftImages } from './MomentDraftImages';
 import { useMeCoverPull } from './useMeCoverPull';
 
 type Dispatch = (a: Action) => void;
+
+// The prototype supplies a sample for the native app metadata value.
+const APP_VERSION_SAMPLE = '0.1.0';
 
 /** Person avatar: the peers-ui Avatar owns shape and presence punctuation. */
 function PersonAvatar({ name, size, radius, tone, online }: {
@@ -81,63 +85,6 @@ function PressRow({ onClick, icon, label, description, control, ariaLabel }: {
 
 /* ── Messages (chats + contacts, one shared header and action menu) ──── */
 
-function PrimaryTool(props: IconButtonProps & { ref?: Ref<HTMLButtonElement> }) {
-  return <IconButton {...props} emphasis="quiet" density="comfortable" />;
-}
-
-function PrimaryToolbar<T extends string>({ scope, search, create }: {
-  scope: {
-    label: string;
-    value: T;
-    options: readonly { value: T; label: ReactNode }[];
-    onChange: (value: T) => void;
-  };
-  search: {
-    open: boolean;
-    query: string;
-    placeholder: string;
-    actionId: string;
-    cancelId: string;
-    onOpen: () => void;
-    onChange: (query: string) => void;
-    onClose: () => void;
-  };
-  create: ReactNode;
-}) {
-  const { t } = useT();
-  return (
-    <header className="ma-primary-toolbar" data-primary-search={search.open ? 'active' : 'idle'}>
-      {search.open ? (
-        <>
-          <span className="ma-primary-search">
-            <TextField appearance="search" framing="navigation" reveal density="comfortable"
-              leading={<Icon iconId="search" size={18} />}
-              aria-label={search.placeholder} placeholder={search.placeholder}
-              value={search.query} onValueChange={search.onChange}
-              onKeyDown={event => { if (event.key === 'Escape') search.onClose(); }} />
-          </span>
-          <Button actionId={search.cancelId} emphasis="quiet" density="comfortable"
-            className="ma-search-cancel" label={t('common.cancel')} onActivate={search.onClose} />
-        </>
-      ) : (
-        <>
-          <div className="ma-primary-scope">
-            <Segmented<T> label={scope.label} density="compact" appearance="navigation" value={scope.value}
-              options={scope.options} onValueChange={value => { if (value) scope.onChange(value); }} />
-          </div>
-          <PrimaryTool actionId={search.actionId} iconId="search" iconSize={17} label={t('rail.search')}
-            onActivate={search.onOpen} />
-          {create}
-        </>
-      )}
-    </header>
-  );
-}
-
-function primaryScopeLabel(iconId: IconId, label: string) {
-  return <span className="ma-subnav-label"><Icon iconId={iconId} size={13} />{label}</span>;
-}
-
 export function ChatsScreen({ state, dispatch }: { state: AppState; dispatch: Dispatch }) {
   const { t } = useT();
   const pane = state.chatPane;
@@ -167,30 +114,31 @@ export function ChatsScreen({ state, dispatch }: { state: AppState; dispatch: Di
 
   return (
     <div className="ma-page" data-chat-pane={pane}>
-      <PrimaryToolbar<ChatPane>
+      <MobileScopedModuleLayout<ChatPane>
         scope={{
           label: t('mobile.tabScope'), value: pane,
           options: [
-            { value: 'chats', label: primaryScopeLabel('message-circle', t('tab.chats')) },
-            { value: 'contacts', label: primaryScopeLabel('users', t('tab.contacts')) },
+            { value: 'chats', label: t('tab.chats'), leading: <Icon iconId="message-circle" size={13} /> },
+            { value: 'contacts', label: t('tab.contacts'), leading: <Icon iconId="users" size={13} /> },
           ],
           onChange: value => { closeSearch(); dispatch({ type: 'chats/pane', pane: value }); },
         }}
         search={{
-          open: searchOpen, query, actionId: 'ma.rail-search', cancelId: 'ma.rail-search-close',
+          open: searchOpen, query, openActionId: 'ma.rail-search', cancelActionId: 'ma.rail-search-close',
+          label: t('rail.search'), cancelLabel: t('common.cancel'),
           placeholder: pane === 'contacts' ? t('mobile.search.contacts') : t('mobile.search.chats'),
-          onOpen: () => setSearchOpen(true), onChange: setQuery, onClose: closeSearch,
+          onOpen: () => setSearchOpen(true), onQueryChange: setQuery, onClose: closeSearch,
         }}
-        create={<Menu placement="bottom" actions={[
+        actions={<Menu placement="bottom" actions={[
           { id: 'ma.new-person', label: t('mobile.newContact'), leading: <Icon iconId="user-plus" size={14} />,
             onActivate: () => dispatch({ type: 'navigate', route: { tab: 'chats', findPeople: true } }) },
           { id: 'ma.new-group', label: t('mobile.newGroup'), leading: <Icon iconId="users" size={14} />,
             onActivate: () => dispatch({ type: 'chats/sheet', sheet: 'start-group' }) },
         ]}>
-          <PrimaryTool actionId="ma.new-menu" iconId="plus" iconSize={19} label={t('mobile.newChatMenu')} />
+          <IconButton actionId="ma.new-menu" iconId="plus" iconSize={19} label={t('mobile.newChatMenu')}
+            emphasis="quiet" density="comfortable" />
         </Menu>}
-      />
-
+      >
       {pane === 'chats' ? (
         <ConversationListViewport aria-label={t('tab.chats')}>
           <ConversationList items={visibleSessions} itemKey={c => c.id} label={t('tab.chats')}
@@ -200,6 +148,7 @@ export function ChatsScreen({ state, dispatch }: { state: AppState; dispatch: Di
       ) : (
         <ContactsPane groups={visibleGroups} people={visiblePeople} dispatch={dispatch} />
       )}
+      </MobileScopedModuleLayout>
 
       <StartGroupSheet open={state.chatsSheet === 'start-group'} state={state} dispatch={dispatch}
         onClose={closeSheet} />
@@ -1221,6 +1170,7 @@ function FeedSortFloat({ value, onChange, scrollRef }: {
 }
 
 export function MomentsScreen({ state, dispatch }: { state: AppState; dispatch: Dispatch }) {
+  const { t } = useT();
   const [tab, setTab] = useState<MomentsTab>('feed');
   const [query, setQuery] = useState('');
   const [searchActive, setSearchActive] = useState(false);
@@ -1260,27 +1210,27 @@ export function MomentsScreen({ state, dispatch }: { state: AppState; dispatch: 
   }
   return (
     <div className="ma-page ma-moments-page">
-      <PrimaryToolbar<MomentsTab>
+      <MobileScopedModuleLayout<MomentsTab>
         scope={{
           label: '动态范围', value: tab,
           options: [
-            { value: 'feed', label: primaryScopeLabel('sparkles', '动态') },
-            { value: 'circles', label: primaryScopeLabel('users', '圈友') },
+            { value: 'feed', label: '动态', leading: <Icon iconId="sparkles" size={13} /> },
+            { value: 'circles', label: '圈友', leading: <Icon iconId="users" size={13} /> },
           ],
           onChange: switchTab,
         }}
         search={{
-          open: searchActive, query, actionId: 'ma.subbar-search', cancelId: 'ma.subbar-search-close',
+          open: searchActive, query, openActionId: 'ma.subbar-search', cancelActionId: 'ma.subbar-search-close',
+          label: t('rail.search'), cancelLabel: t('common.cancel'),
           placeholder: TAB_SEARCH_PLACEHOLDER, onOpen: () => setSearchActive(true),
-          onChange: setQuery, onClose: closeSearch,
+          onQueryChange: setQuery, onClose: closeSearch,
         }}
-        create={<PrimaryTool actionId={tab === 'feed' ? 'moments.compose' : 'circle.open-create'}
-          iconId="plus" iconSize={19} label={tab === 'feed' ? '发动态' : '新建圈子'}
+        actions={<IconButton actionId={tab === 'feed' ? 'moments.compose' : 'circle.open-create'}
+          iconId="plus" iconSize={19} emphasis="quiet" density="comfortable" label={tab === 'feed' ? '发动态' : '新建圈子'}
           onActivate={() => (tab === 'feed'
             ? dispatch({ type: 'composer/open' })
             : setCircleCreateOpen(true))} />}
-      />
-
+      >
       {tab === 'feed' ? (
         <div className="ma-moments-scroll" ref={scrollRef}>
           {!q && timeline.length > 0 && <FeedSortFloat value={sort} onChange={setSort} scrollRef={scrollRef} />}
@@ -1321,6 +1271,7 @@ export function MomentsScreen({ state, dispatch }: { state: AppState; dispatch: 
           )}
         </div>
       )}
+      </MobileScopedModuleLayout>
 
       <ComposerSheet state={state} dispatch={dispatch} />
 
@@ -1471,8 +1422,9 @@ function ComposerSheet({ state, dispatch }: { state: AppState; dispatch: Dispatc
   const circleMissing = audience === 'circle' && state.circles.length === 0;
   const groupMissing = audience === 'group' && state.audienceGroups.length === 0;
   const actorsMissing = (audience === 'allow' || audience === 'deny') && state.composerActorIds.length === 0;
-  const disabledReason = !state.composerDraft.trim()
-    ? '请输入动态内容'
+  const audienceRequired = zhCommon['mobile.moments.audience.required'];
+  const disabledReason = !audience ? audienceRequired
+    : !state.composerDraft.trim() && images.length === 0 ? '请输入动态内容'
     : circleMissing
       ? '还没有圈子，先去圈友新建分组'
       : groupMissing
@@ -1482,18 +1434,28 @@ function ComposerSheet({ state, dispatch }: { state: AppState; dispatch: Dispatc
           : undefined;
 
   return (
-    <BottomSheet open={state.composerOpen} title="发动态" onDismiss={() => dispatch({ type: 'composer/close' })}>
+    <BottomSheet
+      open={state.composerOpen}
+      title="发动态"
+      onDismiss={() => dispatch({ type: 'composer/close' })}
+      footer={<>
+        <Button actionId="ma.moment.cancel" emphasis="quiet" onActivate={() => dispatch({ type: 'composer/close' })}>取消</Button>
+        <Button actionId="ma.moment.publish" emphasis="primary"
+          availability={disabledReason ? { kind: 'disabled', reason: disabledReason } : undefined}
+          onActivate={() => dispatch({ type: 'moment/publish' })}>发布</Button>
+      </>}
+    >
       <div className="ma-composer-sheet">
         {/* Image attach is an in-field accessory on the textarea's own bottom
             rail (left, opposite the counter) — never a standalone pill row. */}
-        <TextArea aria-label="动态内容" value={state.composerDraft}
+        <TextArea aria-label="动态内容" value={state.composerDraft} disabled={!audience}
           onChange={e => dispatch({ type: 'composer/draft', value: e.target.value })}
           minimumRows={4} maxLength={280} characterCount
           placeholder="分享你身边正在发生的连接……"
           leadingAccessory={<>
             <FilePicker iconOnly iconId="image-plus"
               label={images.length > 0 ? `图片 ${images.length}/${MAX_COMPOSE_IMAGES}` : '添加图片'}
-              accept="image/*" multiple disabled={images.length >= MAX_COMPOSE_IMAGES}
+              accept="image/*" multiple disabled={!audience || images.length >= MAX_COMPOSE_IMAGES}
               onFiles={async files => {
                 const room = MAX_COMPOSE_IMAGES - images.length;
                 const picked = await Promise.all(files.slice(0, room).map(readImageDataUrl));
@@ -1502,24 +1464,16 @@ function ComposerSheet({ state, dispatch }: { state: AppState; dispatch: Dispatc
             {images.length > 0 && <span className="pt-textarea-accessory-count">{images.length}/{MAX_COMPOSE_IMAGES}</span>}
           </>} />
 
-        {images.length > 0 && (
-          <div className="ma-compose-thumbs" data-compose-image-count={images.length}>
-            {images.map((src, index) => (
-              <span className="ma-compose-thumb" key={`${src.slice(0, 24)}-${index}`}>
-                <img src={src} alt={`待发布图片 ${index + 1}`} />
-                <IconButton actionId={`compose.image.remove.${index}`} iconId="close" iconSize={12}
-                  density="compact" emphasis="quiet" label="移除图片"
-                  className="ma-compose-thumb-remove"
-                  onActivate={() => dispatch({ type: 'composer/removeImage', index })} />
-              </span>
-            ))}
-          </div>
-        )}
+        <MomentDraftImages sources={images} onRemove={index => dispatch({ type: 'composer/removeImage', index })} />
 
         <div className="ma-compose-audience">
           <Select<AudienceKind> aria-label="可见范围"
-            options={AUDIENCE_OPTIONS} value={audience}
-            onValueChange={value => dispatch({ type: 'composer/audience', audience: (Array.isArray(value) ? value[0] : value) ?? 'public' })} />
+            options={AUDIENCE_OPTIONS} value={audience ?? undefined}
+            placeholder={zhCommon['mobile.moments.audience.select']}
+            onValueChange={value => {
+              const selected = Array.isArray(value) ? value[0] : value;
+              if (selected) dispatch({ type: 'composer/audience', audience: selected });
+            }} />
           {audience === 'circle' && (circle
             ? <Select<string> aria-label="选择圈子"
               options={state.circles.map(c => ({ value: c.id, label: c.name }))}
@@ -1553,12 +1507,6 @@ function ComposerSheet({ state, dispatch }: { state: AppState; dispatch: Dispatc
               })}
             </fieldset>
           )}
-        </div>
-        <div className="ma-composer-foot">
-          <Button actionId="ma.moment.cancel" emphasis="quiet" onActivate={() => dispatch({ type: 'composer/close' })}>取消</Button>
-          <Button actionId="ma.moment.publish" emphasis="primary"
-            availability={disabledReason ? { kind: 'disabled', reason: disabledReason } : undefined}
-            onActivate={() => dispatch({ type: 'moment/publish' })}>发布</Button>
         </div>
       </div>
     </BottomSheet>
@@ -1831,7 +1779,7 @@ export function ContactDetailScreen({ person, state, dispatch }: { person: Perso
           onActivate={() => dispatch({ type: 'call/start', conversationId: `direct-${person.id}`, media: 'audio' })} />
       </div>
       <ListSection className="ma-settings" title="通知与隐私">
-        <ListRow label="消息免打扰" control={<Switch checked={!state.settings.notify} onCheckedChange={v => dispatch({ type: 'setting/set', key: 'notify', value: !v })} aria-label="消息免打扰" />} />
+        <ListRow label="消息免打扰" control={<Switch checked={!state.settings.notify} onCheckedChange={v => dispatch({ type: 'setting/commit', values: { notify: !v } })} aria-label="消息免打扰" />} />
       </ListSection>
       <div className="ma-settings ma-danger-zone">
         <Button actionId="ma.contact.block" emphasis="quiet" tone="danger" fullWidth leading={<Icon iconId="ban" size={16} />}>拉黑</Button>
@@ -1912,132 +1860,87 @@ export function CredentialsScreen({ dispatch }: { state: AppState; dispatch: Dis
   );
 }
 
-const ME_AVATAR_SIZE = 68;
-
-export function MeScreen({ state, dispatch, sampleCover }: { state: AppState; dispatch: Dispatch; sampleCover: boolean }) {
+export function MeScreen({ state, dispatch }: { state: AppState; dispatch: Dispatch }) {
   const { t, locale } = useT();
+  const copy = useMeSettingsCopy();
   const s = state.settings;
   const station = currentStation(state);
-  const [avatar, setAvatar] = useState('');
-  const [cover, setCover] = useState(sampleCover ? VIEWER_COVER : '');
   const [signOutOpen, setSignOutOpen] = useState(false);
-  const [identityEditing, setIdentityEditing] = useState(false);
   const page = useRef<HTMLDivElement>(null);
-  const coverFrame = useRef<HTMLDivElement>(null);
+  const avatarInput = useRef<HTMLInputElement>(null);
+  const coverInput = useRef<HTMLInputElement>(null);
   useMeCoverPull(page);
-  const cancelHold = useRef<(() => void) | null>(null);
-  useEffect(() => () => cancelHold.current?.(), []);
-  const beginHold = (event: { clientX: number; clientY: number }) => {
-    cancelHold.current?.();
-    const origin = { x: event.clientX, y: event.clientY };
-    const timer = window.setTimeout(() => setIdentityEditing(true), 500);
-    const cancel = () => {
-      window.clearTimeout(timer);
-      cancelHold.current = null;
-      window.removeEventListener('pointermove', move);
-      window.removeEventListener('pointerup', cancel);
-      window.removeEventListener('pointercancel', cancel);
+
+  const readImage = (field: 'avatar' | 'cover') => (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.currentTarget.files?.[0];
+    event.currentTarget.value = '';
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        dispatch({ type: 'setting/commit', values: { [field]: reader.result } });
+      }
     };
-    cancelHold.current = cancel;
-    const move = (e: PointerEvent) => {
-      if (Math.hypot(e.clientX - origin.x, e.clientY - origin.y) > 12) cancel();
-    };
-    window.addEventListener('pointermove', move);
-    window.addEventListener('pointerup', cancel);
-    window.addEventListener('pointercancel', cancel);
-  };
-  const editFromKeyboard = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (event.target !== event.currentTarget || !['Enter', ' '].includes(event.key)) return;
-    event.preventDefault();
-    setIdentityEditing(true);
+    reader.readAsDataURL(file);
   };
   const updateChrome = () => {
     const el = page.current;
-    if (!el || !coverFrame.current) return;
+    const cover = el?.querySelector('[data-hero-cover]');
+    if (!el || !cover) return;
     const bar = el.closest('.ma-root')?.querySelector<HTMLElement>('.ma-statusbar');
-    el.toggleAttribute('data-cover-scrolled', el.scrollTop >= coverFrame.current.offsetHeight - (bar?.offsetHeight ?? 0));
+    el.toggleAttribute('data-cover-scrolled', cover.getBoundingClientRect().bottom <= (bar?.getBoundingClientRect().bottom ?? 0));
   };
-  const readImage = (setter: (dataUrl: string) => void) => (files: readonly File[]) => {
-    const file = files[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => setter(String(reader.result));
-    reader.readAsDataURL(file);
-  };
+  const renderSetting = (setting: keyof typeof ME_SETTINGS_LABELS, description?: string) => (
+    <NavRow label={copy[ME_SETTINGS_LABELS[setting]]} actionId={`me.setting.${setting}`} description={description}
+      onActivate={() => dispatch({ type: 'navigate', route: { tab: 'settings', setting } })} />
+  );
   return (
     <div className="ma-page ma-me" ref={page} onScroll={updateChrome}>
-      {/* The empty frame fills the image crop. Its bottom edge runs behind
-          the avatar's center, with the white ring above both cover states. */}
-      <header className={`ma-hero${identityEditing ? ' is-editing' : ''}`}
-        data-has-cover={cover ? '' : undefined}
-        style={{ '--ma-hero-avatar-size': `${ME_AVATAR_SIZE}px` } as CSSProperties} data-me-profile>
-        {/* Identity-edit controls stay hidden until a long-press enters the
-            editing state; they render as small translucent dashed chips. */}
-        <div ref={coverFrame} className="ma-hero-cover" data-hero-cover data-cover-image={cover ? '' : undefined}
-          style={cover ? { backgroundImage: `url("${cover}")` } : undefined}
-          role="group" aria-label="个人封面" tabIndex={0} onKeyDown={editFromKeyboard} onPointerDown={beginHold}>
-          {!cover && <EmptyProfileCover />}
-          <span className="ma-hero-cover-action ma-hero-edit-chip">
-            <FilePicker iconOnly iconId="edit" accept="image/*" label="更换封面" onFiles={readImage(setCover)} />
-          </span>
-        </div>
-        <div className="ma-hero-identity">
-          <div className="ma-hero-name-row">
-            <strong data-hero-name>{ME.name}</strong>
-          </div>
-          <div className="ma-hero-avatar" data-hero-avatar role="group" aria-label="个人头像"
-            tabIndex={0} onKeyDown={editFromKeyboard} onPointerDown={beginHold}>
-            <Avatar name={ME.name} source={avatar || undefined} size={ME_AVATAR_SIZE} radius={18} background={ME.tone} />
-            <span className="ma-hero-avatar-action ma-hero-edit-chip">
-              <FilePicker iconOnly iconId="edit" accept="image/*" label="更换头像" onFiles={readImage(setAvatar)} />
-            </span>
-          </div>
-        </div>
-        <div className="ma-hero-body">
-          <div className="ma-hero-meta">
-            <span data-hero-tag><Tag>{PROFILE.localTag}</Tag></span>
-            <span className="ma-hero-handle" data-hero-handle>{ME.handle}</span>
-          </div>
-          <div className="ma-hero-stats" data-hero-stats>
-            <span><strong>{PROFILE.posts}</strong> 动态</span>
-            <span><strong>{PROFILE.follows}</strong> 关注</span>
-            <span><strong>{PROFILE.followers}</strong> 粉丝</span>
-            <em>{PROFILE.joined} 加入</em>
-          </div>
-        </div>
-      </header>
+      <MeProfileIdentity settings={s}
+        onPickImage={field => (field === 'avatar' ? avatarInput : coverInput).current?.click()} />
+      <input hidden ref={avatarInput} type="file" accept="image/*" data-profile-image-input="avatar" onChange={readImage('avatar')} />
+      <input hidden ref={coverInput} type="file" accept="image/*" data-profile-image-input="header" onChange={readImage('cover')} />
 
       {/* Layer 2 — credentials demoted to one entry row; the long PTID string
           exists only on the pushed page, never on this first screen. */}
-      <ListSection inset className="ma-settings ma-credentials-entry" aria-label="账号与凭证">
-        <NavRow label="账号与凭证" actionId="me.credentials"
+      <ListSection inset className="ma-settings ma-credentials-entry" aria-label={copy['mobile.settings.credentials.title']}>
+        <NavRow label={copy['mobile.settings.credentials.title']} actionId="me.credentials"
           description={`${PROFILE.username} · ${station.name}`}
           onActivate={() => dispatch({ type: 'navigate', route: { tab: 'settings', setting: 'credentials' } })} />
       </ListSection>
 
       {/* Layer 3 — touch-consumption settings only. Producer/ops surfaces
           (AI providers, channels, logs, statistics) are deliberately absent. */}
-      <ListSection inset className="ma-settings" data-section="preferences" title="偏好" description="这些默认只影响本机与本站。">
-        <ListRow label="消息通知" description="在本机通道接收提醒。" control={<Switch checked={s.notify} onCheckedChange={v => dispatch({ type: 'setting/set', key: 'notify', value: v })} aria-label="消息通知" />} />
-        <ListRow label="提示音" control={<Switch checked={s.sound} onCheckedChange={v => dispatch({ type: 'setting/set', key: 'sound', value: v })} aria-label="提示音" />} />
+      <ListSection inset className="ma-settings" data-section="preferences"
+        title={copy['mobile.settings.group.preferences']} description={copy['mobile.settings.preferencesHint']}>
+        {([['notify', 'mobile.settings.notifications.enabled'], ['sound', 'mobile.settings.notifications.sound']] as const)
+          .map(([field, key]) => (
+            <ListRow key={field} label={copy[key]} control={<Switch checked={s[field]} aria-label={copy[key]}
+              onCheckedChange={value => dispatch({ type: 'setting/commit', values: { [field]: value } })} />} />
+          ))}
       </ListSection>
-      <ListSection inset className="ma-settings" data-section="network" title="网络">
-        <NavRow label="当前站点"
-          description={`${station.name} · ${station.online ? '已连接' : '离线'} · 可切换或添加站点`}
-          onActivate={() => dispatch({ type: 'navigate', route: { tab: 'settings', setting: 'station' } })} />
-        <ListRow label="端到端加密" control={<span className="ma-ok">已开启</span>} />
+      <ListSection inset className="ma-settings" data-section="account" title={copy['mobile.settings.group.account']}>
+        {renderSetting('account-info')}
+        {renderSetting('notifications')}
+        {renderSetting('privacy-security')}
+        {renderSetting('blocked-users', '0')}
       </ListSection>
-      <ListSection inset className="ma-settings" data-section="general" title="通用">
-        <ListRow label={t('settings.language')} control={<Select appearance="ghost" aria-label={t('settings.language')} value={locale} onValueChange={v => setPrefs({ locale: v === 'en' ? 'en' : 'zh-CN' })}
-          options={[{ value: 'zh-CN', label: t('settings.lang.zh') }, { value: 'en', label: t('settings.lang.en') }]} />} />
-        <NavRow label="关于 Peers Touch" onActivate={() => dispatch({ type: 'navigate', route: { tab: 'settings', setting: 'about' } })} />
+      <ListSection inset className="ma-settings" data-section="chat" title={copy['mobile.settings.group.chat']}>
+        {renderSetting('chat-settings')}
+      </ListSection>
+      <ListSection inset className="ma-settings" data-section="network" title={copy['mobile.settings.group.network']}>
+        {renderSetting('station-connection', station.name)}
+        {renderSetting('language', t(locale === 'en' ? 'settings.lang.en' : 'settings.lang.zh'))}
+      </ListSection>
+      <ListSection inset className="ma-settings" data-section="about" title={copy['mobile.settings.group.about']}>
+        {renderSetting('about', APP_VERSION_SAMPLE)}
       </ListSection>
 
       <div className="ma-settings ma-danger-zone" data-danger-zone>
-        <Button actionId="me.signout" tone="danger" emphasis="quiet" fullWidth
+        <Button actionId="me.signout" tone="danger" emphasis="quiet" density="comfortable" fullWidth
           leading={<Icon iconId="log-out" size={16} />}
           onActivate={() => setSignOutOpen(true)}>
-          退出登录
+          {copy['mobile.settings.signOut']}
         </Button>
       </div>
 
@@ -2052,6 +1955,37 @@ export function MeScreen({ state, dispatch, sampleCover }: { state: AppState; di
           </>
         } />
     </div>
+  );
+}
+
+export function MeSettingsDetailScreen({ detail, state, dispatch }: {
+  detail: MeSettingsDetail;
+  state: AppState;
+  dispatch: Dispatch;
+}) {
+  return (
+    <MeSettingsPanel key={detail} detail={detail} saved={state.settings}
+      back={() => dispatch({ type: 'back' })}
+      save={values => dispatch({ type: 'setting/commit', values })}>
+      {(title, back, content) => <DetailPage title={title} onBack={back}>{content}</DetailPage>}
+    </MeSettingsPanel>
+  );
+}
+
+export function LanguageScreen({ dispatch }: { dispatch: Dispatch }) {
+  const { t, locale } = useT();
+  const label = t('settings.language');
+  return (
+    <DetailPage title={label} onBack={() => dispatch({ type: 'back' })}>
+      <ListSection inset className="ma-settings" title={label}>
+        <ListRow label={label} control={<Select aria-label={label} value={locale}
+          options={[
+            { value: 'zh-CN', label: t('settings.lang.zh') },
+            { value: 'en', label: t('settings.lang.en') },
+          ]}
+          onValueChange={value => setPrefs({ locale: value === 'en' ? 'en' : 'zh-CN' })} />} />
+      </ListSection>
+    </DetailPage>
   );
 }
 
@@ -2309,18 +2243,13 @@ export function StationScreen({ state, dispatch }: { state: AppState; dispatch: 
   );
 }
 
-export function AboutScreen({ dispatch }: { state: AppState; dispatch: Dispatch }) {
+export function AboutScreen({ dispatch }: { dispatch: Dispatch }) {
+  const copy = useMeSettingsCopy();
+  const title = copy['mobile.settings.aboutApp'];
   return (
-    <DetailPage title="关于" onBack={() => dispatch({ type: 'back' })}>
-      <div className="ma-detail-hero">
-        <Avatar name="Peers Touch" size={72} background={ME.tone} />
-        <strong>Peers Touch</strong>
-        <em>去中心化邻里网络 · 原型</em>
-      </div>
-      <ListSection className="ma-settings" title="版本">
-        <ListRow label="客户端" control={<span className="ma-version">0.1.0 · pine</span>} />
-        <NavRow label="开源许可" onActivate={() => undefined} />
-        <NavRow label="隐私与安全白皮书" onActivate={() => undefined} />
+    <DetailPage title={title} onBack={() => dispatch({ type: 'back' })}>
+      <ListSection inset className="ma-settings">
+        <ListRow label={title} control={<Text tone="secondary">{APP_VERSION_SAMPLE}</Text>} />
       </ListSection>
     </DetailPage>
   );

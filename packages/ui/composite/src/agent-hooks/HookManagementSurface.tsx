@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import {
   Alert, Button, Empty, Flex, IconButton, ListRow, ListSection,
-  Select, Spin, Switch, Tabs, Text, TextField, Dialog,
+  LoadingLine, Select, Switch, Tabs, Text, TextField, Dialog,
 } from '@peers-touch/ui';
 import { newHookDefinition } from './definition';
 import { HookRuleEditor, type HookEditorDraft } from './HookRuleEditor';
@@ -47,7 +47,7 @@ export function HookManagementSurface({ view, actions, t }: HookManagementSurfac
     actions={<Button actionId="hooks.create" label={t('hooks.create')} emphasis="primary" density="compact"
       availability={disabled ?? (view.loading ? { kind: 'disabled', reason: t('hooks.loading') } : undefined)}
       onActivate={() => { setError(''); setDraft({ id: '', version: '0', definition: newHookDefinition() }); }} />}>
-    {view.loading && !view.rules.length ? <Spin active label={t('hooks.loading')} />
+    {view.loading && !view.rules.length ? <LoadingLine active label={t('hooks.loading')} />
       : view.error && !view.rules.length ? null : !rules.length
       ? <Empty description={t(query ? 'hooks.noMatches' : 'hooks.empty')} />
       : rules.map(rule => <ListRow key={rule.id} data-pt-hook-rule={rule.id}
@@ -102,7 +102,7 @@ export function HookManagementSurface({ view, actions, t }: HookManagementSurfac
       { id: 'agents', label: t('hooks.agents'), content: agentContent, keepMounted: true },
       { id: 'runs', label: t('hooks.runs'), content: <ListSection inset aria-label={t('hooks.runs')}
         description={t('hooks.recentRuns')}>
-        {view.loading && !view.runs.length ? <Spin active label={t('hooks.loading')} />
+        {view.loading && !view.runs.length ? <LoadingLine active label={t('hooks.loading')} />
           : view.error && !view.runs.length ? null
           : <HookRunList runs={view.runs} busy={busy} t={t} onDecide={async (call, approved) => {
           await run(`decision:${call.id}`, () => actions.decide(call, approved));

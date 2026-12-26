@@ -149,12 +149,13 @@ class NativeAppletLifecycleSmoothnessGate(AcceptanceGate):
             and hidden["sessionFingerprint"] == opened["sessionFingerprint"],
         )
         self.save_screenshot(session, "applet-B-A-retained")
-        buttons = session.find_elements(f'[data-applet-runtime="{secondary}"] button')
-        close = next((button for button in buttons if "close" in button.text.lower() or "关闭" in button.text), None)
-        if close is None:
-            raise GateError("B's visible shell has no close control")
-        close.click()
-        self.wait(lambda: str(session.get_current_url()).endswith("#/applets"), "close-to-launcher")
+        close = session.find_elements(
+            f'[data-applet-runtime="{secondary}"] [data-applet-runtime-close]'
+        )
+        if not close:
+            raise GateError("B's visible shell has no close/back control")
+        close[0].click()
+        self.wait(lambda: str(session.get_current_url()).endswith("#/plugins"), "close-to-plugin-module")
         closed = self.wait(
             lambda: (state if not (state := self.observe(session, secondary))["state"] and not state["loaded"] and not state["hostPresent"] and not state["sessionFingerprint"] else None),
             "B registry, capability session and surface release",

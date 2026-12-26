@@ -69,4 +69,17 @@ const unknown = validateManifest(storefrontManifest({ permissions: ['store.insta
 assert.equal(unknown.valid, false);
 assert.ok(unknown.errors.some((e) => e.includes('store.bogus')));
 
+// The SDK binary upload / native file picker methods are dispatched by the
+// Desktop Rust host under these exact strings; the adoption gate must accept
+// them so a manifest declaring the OSS upload flow can be adopted.
+const HOST_METHODS = ['network.uploadBinary', 'file.pick'];
+for (const method of HOST_METHODS) {
+  assert.ok(isCapabilityMethod(method), `expected ${method} to be a known capability`);
+  assert.ok(CapabilityMethods.includes(method), `schema enum must include ${method}`);
+}
+const uploadManifest = validateManifest(
+  storefrontManifest({ permissions: ['network.uploadBinary', 'file.pick'] }),
+);
+assert.equal(uploadManifest.valid, true, `upload manifest should validate: ${uploadManifest.errors.join('; ')}`);
+
 console.log('PASS manifest store capability contract');

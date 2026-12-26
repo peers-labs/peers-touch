@@ -22,7 +22,7 @@
 
 **I09 原型**：当前 Shell 深链挂载已有 AgentChat/Profile/model/Search/Settings，没有独立 TaskWorkbench/Model/CSS 和伪工具 harness。既有基础的缺口记录明确；新的终态必须在同一组件边界扩展并经 EDX/admission，不能新搭基础库。
 
-**I10 Project/Atelier**：Project 遗留属于删除/清理，不迁移为另一实体；Atelier 不恢复入口、不作为单任务交付依赖，不擅自删除既有编排数据。
+**I10 Project/旧编排工作台**：Project 遗留属于删除/清理，不迁移为另一实体；旧编排工作台不恢复入口、不作为单任务交付依赖，不擅自删除既有编排数据。
 
 ## 架构阶段必须补齐
 

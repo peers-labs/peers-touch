@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -72,6 +73,40 @@ func TestNativeApprovalUsesOriginalDecisionAndNeverDispatchesAnotherTool(t *test
 				t.Fatal("permission fabricated execution or success", outboxCount, receiptCount)
 			}
 		})
+	}
+}
+
+func TestNativeApprovalBlacklistRefusesBeforeCreatingProposal(t *testing.T) {
+	f, turns, config := nativeApprovalFixture(t)
+	request := nativeApprovalTestRequest()
+	request.Params = json.RawMessage(`{"threadId":"original-session","turnId":"native-turn","itemId":"native-item","command":"rm -rf /"}`)
+
+	approved, err := turns.dispatchExternalRuntimeApproval(context.Background(), config, request)
+	if err != nil || approved {
+		t.Fatalf("blacklisted native approval must be a business refusal: approved=%v err=%v", approved, err)
+	}
+	var count int64
+	if err := f.db.Model(&persistence.ToolCall{}).Count(&count).Error; err != nil || count != 0 {
+		t.Fatalf("blacklisted native approval created %d ToolCalls: %v", count, err)
+	}
+}
+
+func TestNativeApprovalBlacklistReadsVendorFileChangeShapes(t *testing.T) {
+	request := cli.NativeApprovalRequest{
+		Method:   "item/fileChange/requestApproval",
+		ThreadID: "original-session", TurnID: "native-turn", ItemID: "native-item",
+		Params: json.RawMessage(`{"threadId":"original-session","turnId":"native-turn","itemId":"native-item","item":{"changes":[{"path":".ssh/id_rsa"}]}}`),
+	}
+	if rule := nativeApprovalBlacklistRule(request, "native_file_change"); rule != "credential_file" {
+		t.Fatalf("credential file change was not classified: %q", rule)
+	}
+
+	request.Params = json.RawMessage(fmt.Sprintf(
+		`{"threadId":"original-session","turnId":"native-turn","itemId":"native-item","changes":[{"path":"%s/.ssh/config"}]}`,
+		t.TempDir(),
+	))
+	if rule := nativeApprovalBlacklistRule(request, "native_file_change"); rule != "credential_file" {
+		t.Fatalf("top-level credential file change was not classified: %q", rule)
 	}
 }
 

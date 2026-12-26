@@ -39,10 +39,10 @@ try {
     // In-place rail filter narrows the list live; clearing restores volume.
     await device.locator('[data-action-id="ma.rail-search"]').click();
     await page.waitForTimeout(200);
-    await device.locator('.ma-primary-search input').fill('240');
+    await device.locator('[data-module-search] input').fill('240');
     await page.waitForTimeout(200);
     assert.equal(await convRows.count(), 1, 'filter 240 → one conversation');
-    await device.locator('.ma-primary-search input').fill('no-such-row-zzz');
+    await device.locator('[data-module-search] input').fill('no-such-row-zzz');
     await page.waitForTimeout(150);
     assert.equal(await convRows.count(), 0, 'no match → empty');
     await device.locator("[data-action-id='ma.rail-search-close']").click();

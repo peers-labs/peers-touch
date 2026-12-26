@@ -41,7 +41,7 @@ export function scanAssets(directory) {
   for (const name of INSTALL_ASSETS) {
     const text = fs.readFileSync(path.join(directory, name), 'utf8');
     // Variable names and instructions are legal; concrete assignments are not.
-    required(!/(?:PEERS_AUTH_SECRET|PEERS_DB_PASSWORD|PEERS_DASHBOARD_PASSWORD|PEERS_DASHBOARD_JWT_SECRET)\s*=\s*["']?[A-Za-z0-9+/]{16,}/u.test(text)
+    required(!/(?:PEERS_AUTH_SECRET|PEERS_DB_PASSWORD|PEERS_DASHBOARD_PASSWORD|PEERS_DASHBOARD_JWT_SECRET|PEERS_PLUGIN_GATEWAY_KEY)\s*=\s*["']?[A-Za-z0-9+/]{16,}/u.test(text)
       && !/-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----/u.test(text)
       && !/\b(?:ghp_|github_pat_)[a-zA-Z0-9_]{20,}/u.test(text), 'RD_SECRET_LITERAL_FOUND');
   }

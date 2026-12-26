@@ -16,9 +16,10 @@ describe scope but never grants authority.
 - canonical worktree, branch, and current HEAD;
 - exact action, targets, expected side effects, and rollback;
 - explicit request scope and applicable accepted product/architecture sources;
-- applicable authority: request scope for source work and local commit, Profile
-  capability for non-stable development operations, or explicit authorization
-  for stable mutation, publish, history rewrite, and destructive delivery;
+- applicable authority: request scope for source work and local commit,
+  Profile capability for operations on an existing reviewed Profile
+  (including a `stable` suffix), or explicit authorization for topology
+  creation, publish, history rewrite, and destructive delivery;
 - actual runtime resource state for operations that need it;
 - optional explicit Plan path/taskId as planning context.
 
@@ -47,11 +48,12 @@ source work.
 5. The action follows accepted architecture and platform standards.
 6. Local checkpoint commit is allowed for any useful coherent task-owned
    change. It may precede runtime proof and never implies completion or
-   delivery. Non-stable development operations derive authority from the
-   reviewed Profile and capability; separately governed operations have exact
-   authorization.
-7. Runtime actions pass Profile, capability, target/scope, stable protection,
-   topology, source, and OS-held lease checks at their concrete entrypoint.
+   delivery. Operations on an existing reviewed Profile derive authority from
+   the workspace binding capability and OS lease; topology creation, publish,
+   history rewrite, and destructive delivery remain separately authorized.
+7. Runtime actions pass Profile, capability, exact target/scope, topology,
+   source, and OS-held lease checks at their concrete entrypoint; Profile
+   name is never an authorization condition.
 8. Verification and cleanup are proportionate to the action.
 
 ## Boundaries

@@ -1,7 +1,22 @@
 import { useState, useEffect, useCallback } from 'react';
-import { Modal, Form, Input, Select, InputNumber, Switch, Divider, Alert, theme } from 'antd';
-import { Flexbox } from 'react-layout-kit';
-import { KeyRound, Server, User, Lock, FileKey2 } from 'lucide-react';
+import {
+  Dialog,
+  Form,
+  FormField,
+  TextField,
+  NumberField,
+  PasswordField,
+  Select,
+  Switch,
+  Alert,
+  Button,
+  Text,
+  Flex,
+  useFormController,
+  useFormValue,
+  type FormController,
+} from '@peers-touch/ui';
+import { KeyRound, Server, User, Lock } from 'lucide-react';
 import { api } from './api';
 import type { Connection } from './types';
 
@@ -21,21 +36,44 @@ interface SSHKeyFile {
   size: string;
 }
 
-const authTypeOptions = [
+interface ConnectionFormValues {
+  name: string;
+  host: string;
+  port: number | null;
+  username: string;
+  auth_type: Connection['auth_type'];
+  key_path: string;
+  password: string;
+  passphrase: string;
+  connect_now: boolean;
+}
+
+const authTypeOptions: { value: Connection['auth_type']; label: string }[] = [
   { value: 'key_file', label: 'Private Key File' },
   { value: 'password', label: 'Password' },
   { value: 'agent', label: 'SSH Agent' },
 ];
 
+const defaults: ConnectionFormValues = {
+  name: '',
+  host: '',
+  port: 22,
+  username: '',
+  auth_type: 'key_file',
+  key_path: '',
+  password: '',
+  passphrase: '',
+  connect_now: true,
+};
+
 export function ConnectDialog({ open, onClose, onConnect, onSave, connection, mode }: ConnectDialogProps) {
-  const { token } = theme.useToken();
-  const [form] = Form.useForm();
+  const controller: FormController<ConnectionFormValues> = useFormController<ConnectionFormValues>(defaults);
   const [loading, setLoading] = useState(false);
   const [needsPassphrase, setNeedsPassphrase] = useState(false);
   const [error, setError] = useState('');
   const [sshKeys, setSSHKeys] = useState<SSHKeyFile[]>([]);
 
-  const authType = Form.useWatch('auth_type', form);
+  const authType = useFormValue(controller, 'auth_type') as string | undefined;
   const isEditing = mode === 'edit' || mode === 'add';
 
   const loadSSHKeys = useCallback(async () => {
@@ -48,33 +86,38 @@ export function ConnectDialog({ open, onClose, onConnect, onSave, connection, mo
   }, []);
 
   useEffect(() => {
-    if (open) {
-      setError('');
-      setNeedsPassphrase(false);
-      loadSSHKeys();
-      if (connection && mode !== 'add') {
-        form.setFieldsValue({
-          name: connection.name,
-          host: connection.host,
-          port: connection.port || 22,
-          username: connection.username,
-          auth_type: connection.auth_type || 'key_file',
-          key_path: connection.key_path || '',
-          save_connection: true,
-        });
-      } else {
-        form.resetFields();
-        form.setFieldsValue({ port: 22, auth_type: 'key_file', save_connection: true });
-      }
+    if (!open) return;
+    setError('');
+    setNeedsPassphrase(false);
+    loadSSHKeys();
+    if (connection && mode !== 'add') {
+      controller.reset({
+        ...defaults,
+        name: connection.name,
+        host: connection.host,
+        port: connection.port || 22,
+        username: connection.username,
+        auth_type: connection.auth_type || 'key_file',
+        key_path: connection.key_path || '',
+      });
+    } else {
+      controller.reset(defaults);
     }
-  }, [open, connection, mode, form, loadSSHKeys]);
+  }, [open, connection, mode, controller, loadSSHKeys]);
 
   const handleSubmit = async () => {
+    let values: ConnectionFormValues;
     try {
-      const values = await form.validateFields();
-      setLoading(true);
-      setError('');
+      values = await controller.validate();
+    } catch (e: any) {
+      const message = e?.errors ? Object.values(e.errors as Record<string, string>)[0] : 'Invalid form';
+      setError(message || 'Invalid form');
+      return;
+    }
 
+    setLoading(true);
+    setError('');
+    try {
       if (mode === 'connect' && connection) {
         const isKeyAuth = connection.auth_type === 'key_file' || connection.auth_type === 'key';
         await onConnect(connection.id, isKeyAuth ? values.passphrase : undefined);
@@ -101,7 +144,7 @@ export function ConnectDialog({ open, onClose, onConnect, onSave, connection, mo
 
       onClose();
     } catch (e: any) {
-      const msg = e?.message || e?.errorFields?.[0]?.errors?.[0] || 'Failed';
+      const msg = e?.message || 'Failed';
       if (msg.includes('passphrase') || msg.includes('encrypted') || msg.includes('incorrect')) {
         setNeedsPassphrase(true);
         setError('This key requires a passphrase. Please enter it below.');
@@ -118,159 +161,147 @@ export function ConnectDialog({ open, onClose, onConnect, onSave, connection, mo
 
   const keyOptions = sshKeys.map((k) => ({
     value: k.path,
-    label: (
-      <Flexbox horizontal align="center" gap={6} style={{ width: '100%' }}>
-        <FileKey2 size={13} style={{ flexShrink: 0, opacity: 0.6 }} />
-        <span style={{ flex: 1 }}>{k.name}</span>
-        <span style={{ fontSize: 11, opacity: 0.4, fontFamily: 'monospace' }}>{k.size}</span>
-        {k.has_pub && (
-          <span style={{ fontSize: 10, opacity: 0.4 }}>.pub</span>
-        )}
-      </Flexbox>
-    ),
+    label: `${k.name} · ${k.size}${k.has_pub ? ' · .pub' : ''}`,
   }));
 
+  const passphraseVisible =
+    (mode === 'connect' &&
+      connection &&
+      (connection.auth_type === 'key_file' || connection.auth_type === 'key')) ||
+    (isEditing && (authType === 'key_file' || authType === 'key')) ||
+    needsPassphrase;
+
   return (
-    <Modal
-      title={
-        <Flexbox horizontal align="center" gap={8}>
-          <Server size={18} style={{ color: token.colorPrimary }} />
-          <span>{title}</span>
-        </Flexbox>
-      }
+    <Dialog
       open={open}
-      onCancel={onClose}
-      onOk={handleSubmit}
-      okText={okText}
-      confirmLoading={loading}
+      title={
+        <Flex direction="row" align="center" gap={8}>
+          <Server size={18} style={{ color: 'var(--pt-primary)' }} />
+          <span>{title}</span>
+        </Flex>
+      }
       width={520}
-      destroyOnHidden
+      onDismiss={onClose}
+      footer={
+        <>
+          <Button actionId="connect-dialog.cancel" emphasis="secondary" onActivate={onClose}>
+            Cancel
+          </Button>
+          <Button
+            actionId="connect-dialog.submit"
+            emphasis="primary"
+            execution={loading ? 'pending' : 'idle'}
+            onActivate={() => void handleSubmit()}
+          >
+            {okText}
+          </Button>
+        </>
+      }
     >
       {error && (
         <Alert
-          type={needsPassphrase ? 'warning' : 'error'}
-          message={error}
-          showIcon
-          closable
-          onClose={() => setError('')}
+          tone={needsPassphrase ? 'warning' : 'danger'}
+          description={error}
+          onDismiss={() => setError('')}
           style={{ marginBottom: 16 }}
         />
       )}
 
-      <Form form={form} layout="vertical" size="middle" requiredMark={false}>
+      <Form controller={controller}>
         {isEditing && (
           <>
-            <Form.Item label="Display Name" name="name">
-              <Input prefix={<Server size={14} />} placeholder="e.g. Production Server" />
-            </Form.Item>
+            <FormField name="name" label="Display Name">
+              <TextField leading={<Server size={14} />} placeholder="e.g. Production Server" />
+            </FormField>
 
-            <Flexbox horizontal gap={12}>
-              <Form.Item
-                label="Host"
+            <Flex direction="row" gap={12}>
+              <FormField
                 name="host"
+                label="Host"
                 rules={[{ required: true, message: 'Host is required' }]}
-                style={{ flex: 3 }}
+                style={{ flex: 3, minWidth: 0 }}
               >
-                <Input prefix={<Server size={14} />} placeholder="hostname or IP" />
-              </Form.Item>
-              <Form.Item label="Port" name="port" style={{ flex: 1 }}>
-                <InputNumber min={1} max={65535} style={{ width: '100%' }} />
-              </Form.Item>
-            </Flexbox>
+                <TextField leading={<Server size={14} />} placeholder="hostname or IP" />
+              </FormField>
+              <FormField name="port" label="Port" style={{ flex: 1, minWidth: 0 }}>
+                <NumberField min={1} max={65535} />
+              </FormField>
+            </Flex>
 
-            <Form.Item
-              label="Username"
+            <FormField
               name="username"
+              label="Username"
               rules={[{ required: true, message: 'Username is required' }]}
             >
-              <Input prefix={<User size={14} />} placeholder="ssh user" />
-            </Form.Item>
+              <TextField leading={<User size={14} />} placeholder="ssh user" />
+            </FormField>
 
-            <Divider style={{ margin: '12px 0' }} />
+            <Text strong style={{ fontSize: 13 }}>Authentication</Text>
 
-            <Form.Item label="Authentication" name="auth_type">
+            <FormField name="auth_type" label="Authentication method">
               <Select options={authTypeOptions} />
-            </Form.Item>
+            </FormField>
 
             {authType === 'key_file' && (
-              <Form.Item label="Private Key" name="key_path">
+              <FormField name="key_path" label="Private Key">
                 <Select
-                  showSearch
-                  placeholder="Select a key from ~/.ssh/"
+                  searchable
+                  clearable
+                  placeholder="Select a key from ~/.ssh/ or type a custom path"
+                  emptyLabel="No keys found in ~/.ssh/"
                   options={keyOptions}
-                  optionFilterProp="value"
-                  allowClear
-                  popupRender={(menu) => (
-                    <>
-                      {menu}
-                      <Divider style={{ margin: '4px 0' }} />
-                      <div style={{ padding: '4px 12px 8px', fontSize: 12, color: token.colorTextTertiary }}>
-                        Or type a custom path below
-                      </div>
-                    </>
-                  )}
-                  notFoundContent={
-                    <div style={{ padding: 12, textAlign: 'center', color: token.colorTextTertiary, fontSize: 13 }}>
-                      No keys found in ~/.ssh/
-                    </div>
-                  }
+                  createValue={(query) => query}
                 />
-              </Form.Item>
+              </FormField>
             )}
 
             {authType === 'password' && (
-              <Form.Item label="Password" name="password">
-                <Input.Password prefix={<Lock size={14} />} placeholder="SSH password" />
-              </Form.Item>
+              <FormField name="password" label="Password">
+                <PasswordField leading={<Lock size={14} />} placeholder="SSH password" />
+              </FormField>
             )}
 
             {authType === 'agent' && (
               <Alert
-                type="info"
-                message="Uses the running SSH agent (SSH_AUTH_SOCK) for authentication."
-                style={{ marginBottom: 12 }}
-                showIcon
+                tone="info"
+                description="Uses the running SSH agent (SSH_AUTH_SOCK) for authentication."
               />
             )}
           </>
         )}
 
-        {/* Passphrase field — shown for key-based auth */}
-        {((mode === 'connect' &&
-          connection &&
-          (connection.auth_type === 'key_file' || connection.auth_type === 'key')) ||
-          (isEditing && (authType === 'key_file' || authType === 'key')) ||
-          needsPassphrase) && (
+        {passphraseVisible && (
           <>
-            <Divider plain style={{ margin: '8px 0 12px', fontSize: 12, color: token.colorTextTertiary }}>
+            <Text strong tone="secondary" style={{ fontSize: 12 }}>
               Key Passphrase (if encrypted)
-            </Divider>
-            <Form.Item name="passphrase" extra="Not stored — you'll be asked each time the key requires it.">
-              <Input.Password
-                prefix={<KeyRound size={14} />}
+            </Text>
+            <FormField
+              name="passphrase"
+              description="Not stored — you'll be asked each time the key requires it."
+            >
+              <PasswordField
+                leading={<KeyRound size={14} />}
                 placeholder="Passphrase for private key (leave empty if none)"
               />
-            </Form.Item>
+            </FormField>
           </>
         )}
 
         {mode === 'connect' && connection && (
-          <div style={{ padding: '8px 0', color: token.colorTextSecondary, fontSize: 13 }}>
+          <Text tone="secondary" style={{ fontSize: 13 }}>
             Connecting to <strong>{connection.username}@{connection.host}:{connection.port}</strong>
             {connection.auth_type === 'key_file' && connection.key_path && (
               <span> using key <code style={{ fontSize: 12 }}>{connection.key_path}</code></span>
             )}
-          </div>
+          </Text>
         )}
 
         {mode === 'add' && (
-          <Flexbox horizontal gap={16} style={{ marginTop: 8 }}>
-            <Form.Item name="connect_now" valuePropName="checked" initialValue={true} style={{ marginBottom: 0 }}>
-              <Switch checkedChildren="Connect now" unCheckedChildren="Save only" defaultChecked />
-            </Form.Item>
-          </Flexbox>
+          <FormField name="connect_now" valueKind="checked">
+            <Switch checkedLabel="Connect now" uncheckedLabel="Save only" />
+          </FormField>
         )}
       </Form>
-    </Modal>
+    </Dialog>
   );
 }

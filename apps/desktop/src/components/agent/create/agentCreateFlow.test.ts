@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const createAgent = vi.hoisted(() => vi.fn());
-const toastError = vi.hoisted(() => vi.fn());
-vi.mock('@lobehub/ui', () => ({ toast: { error: toastError } }));
+const notifyError = vi.hoisted(() => vi.fn());
+vi.mock('../../../ui/feedback', () => ({ notifyError }));
 vi.mock('../../../store/agent', () => ({
   useAgentStore: {
     getState: () => ({
@@ -39,7 +39,7 @@ describe('shared Agent creation', () => {
     createAgent.mockRejectedValueOnce(creationError);
     const openProfile = vi.fn();
     openAgentCreateFlow(openProfile);
-    await vi.waitFor(() => expect(toastError).toHaveBeenCalledWith('station unavailable'));
+    await vi.waitFor(() => expect(notifyError).toHaveBeenCalledWith('station unavailable'));
     expect(openProfile).not.toHaveBeenCalled();
     createAgent.mockResolvedValueOnce({ name: 'recovered-agent' });
     openAgentCreateFlow(openProfile);

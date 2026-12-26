@@ -3,83 +3,76 @@
 import { useEffect, useState, useCallback, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { WindowDragRegion } from '../components/shell/WindowDragRegion';
-import { Flexbox } from 'react-layout-kit';
-import { Empty } from '@lobehub/ui';
 import {
   Button,
   Card,
-  Modal,
-  Form,
-  Input,
-  Select,
-  Tag,
+  Checkbox,
+  Empty,
+  Flex,
   Popconfirm,
   Progress,
   Segmented,
-  theme,
-  Checkbox,
-} from 'antd';
+  Tag,
+  TextField,
+  type Tone,
+} from '@peers-touch/ui';
 import {
-  PlusOutlined,
-  DeleteOutlined,
-  PlayCircleOutlined,
-  PauseCircleOutlined,
-  StopOutlined,
-  CheckCircleOutlined,
-  ClockCircleOutlined,
-  ExclamationCircleOutlined,
-  MinusCircleOutlined,
-} from '@ant-design/icons';
-import { ListChecks } from 'lucide-react';
+  AlertTriangle,
+  Check,
+  Clock,
+  ListChecks,
+  Minus,
+  Pause,
+  Play,
+  Plus,
+  Square,
+  Trash2,
+} from 'lucide-react';
 
 import { useTaskStore, type AgentTask, type TaskStatus, type TaskPriority } from '../store/tasks';
 import { useAgentStore } from '../store/agent';
 import { PageColumn } from '../layout/PageColumn';
+import { CreateTaskDialog } from '../components/agent/CreateTaskDialog';
 
 type FilterTab = 'all' | 'active' | 'completed';
 
-interface CreateFormValues {
-  title: string;
-  description: string;
-  agentId: string;
-  priority: TaskPriority;
-}
-
 const STATUS_ICON_MAP: Record<TaskStatus, React.ReactNode> = {
-  pending: <ClockCircleOutlined />,
-  running: <PlayCircleOutlined />,
-  paused: <PauseCircleOutlined />,
-  completed: <CheckCircleOutlined />,
-  failed: <ExclamationCircleOutlined />,
-  cancelled: <MinusCircleOutlined />,
+  pending: <Clock size={12} />,
+  running: <Play size={12} />,
+  paused: <Pause size={12} />,
+  completed: <Check size={12} />,
+  failed: <AlertTriangle size={12} />,
+  cancelled: <Minus size={12} />,
+};
+
+const STATUS_TONE_MAP: Record<TaskStatus, Tone> = {
+  pending: 'neutral',
+  running: 'info',
+  paused: 'warning',
+  completed: 'success',
+  failed: 'danger',
+  cancelled: 'neutral',
 };
 
 function StatusBadge({ status }: { status: TaskStatus }) {
   const { t } = useTranslation('agent');
-  const colorMap: Record<TaskStatus, string> = {
-    pending: 'default',
-    running: 'processing',
-    paused: 'warning',
-    completed: 'success',
-    failed: 'error',
-    cancelled: 'default',
-  };
   return (
-    <Tag icon={STATUS_ICON_MAP[status]} color={colorMap[status]}>
+    <Tag leading={STATUS_ICON_MAP[status]} tone={STATUS_TONE_MAP[status]}>
       {t(`agent.tasks.status.${status}`)}
     </Tag>
   );
 }
 
+const PRIORITY_TONE_MAP: Record<TaskPriority, Tone> = {
+  low: 'success',
+  medium: 'warning',
+  high: 'danger',
+};
+
 function PriorityIndicator({ priority }: { priority: TaskPriority }) {
   const { t } = useTranslation('agent');
-  const colorMap: Record<TaskPriority, string> = {
-    low: 'green',
-    medium: 'orange',
-    high: 'red',
-  };
   return (
-    <Tag color={colorMap[priority]}>
+    <Tag tone={PRIORITY_TONE_MAP[priority]}>
       {t(`agent.tasks.priority.${priority}`)}
     </Tag>
   );
@@ -87,7 +80,6 @@ function PriorityIndicator({ priority }: { priority: TaskPriority }) {
 
 function TaskCard({ task }: { task: AgentTask }) {
   const { t } = useTranslation('agent');
-  const { token } = theme.useToken();
   const agents = useAgentStore((s) => s.agents);
   const startTask = useTaskStore((s) => s.startTask);
   const pauseTask = useTaskStore((s) => s.pauseTask);
@@ -115,79 +107,78 @@ function TaskCard({ task }: { task: AgentTask }) {
 
   return (
     <Card
-      hoverable
       onClick={() => setExpanded(!expanded)}
       style={{ marginBottom: 12 }}
-      styles={{ body: { padding: '16px 20px' } }}
+      contentStyle={{ padding: '16px 20px' }}
     >
-      <Flexbox gap={12}>
+      <Flex gap={12}>
         {/* Header row */}
-        <Flexbox horizontal align="center" distribution="space-between">
-          <Flexbox horizontal align="center" gap={12} style={{ flex: 1, minWidth: 0 }}>
-            <Flexbox style={{ minWidth: 0, flex: 1 }}>
+        <Flex direction="row" align="center" justify="space-between">
+          <Flex direction="row" align="center" gap={12} style={{ flex: 1, minWidth: 0 }}>
+            <Flex style={{ minWidth: 0, flex: 1 }}>
               <span style={{ fontWeight: 600, fontSize: 15, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                 {task.title}
               </span>
               <span style={{ fontSize: 12, opacity: 0.6 }}>{agentName}</span>
-            </Flexbox>
-          </Flexbox>
-          <Flexbox horizontal align="center" gap={8} style={{ flexShrink: 0 }}>
+            </Flex>
+          </Flex>
+          <Flex direction="row" align="center" gap={8} style={{ flexShrink: 0 }}>
             <PriorityIndicator priority={task.priority} />
             <StatusBadge status={task.status} />
-          </Flexbox>
-        </Flexbox>
+          </Flex>
+        </Flex>
 
         {/* Progress bar */}
         {(task.status === 'running' || task.subtasks.length > 0) && (
           <Progress
-            percent={task.progress}
-            size="small"
-            status={task.status === 'failed' ? 'exception' : task.status === 'completed' ? 'success' : 'active'}
+            value={task.progress}
+            tone={task.status === 'failed' ? 'danger' : task.status === 'completed' ? 'success' : 'neutral'}
+            showValue={false}
           />
         )}
 
         {/* Expanded details */}
         {expanded && (
-          <Flexbox gap={12} style={{ marginTop: 4 }} onClick={(e) => e.stopPropagation()}>
+          <Flex gap={12} style={{ marginTop: 4 }} onClick={(e) => e.stopPropagation()}>
             {/* Description */}
             {task.description && (
-              <Flexbox style={{ padding: '8px 12px', borderRadius: 6, background: token.colorFillQuaternary }}>
+              <Flex style={{ padding: '8px 12px', borderRadius: 6, background: 'var(--pt-subtle)' }}>
                 <span style={{ fontSize: 13, lineHeight: 1.6 }}>{task.description}</span>
-              </Flexbox>
+              </Flex>
             )}
 
             {/* Linked topic */}
             {task.topicKey && (
-              <Flexbox horizontal align="center" gap={8}>
+              <Flex direction="row" align="center" gap={8}>
                 <span style={{ fontSize: 12, fontWeight: 500 }}>{t('agent.tasks.linkedTopic')}:</span>
                 <Tag>{task.topicKey}</Tag>
-              </Flexbox>
+              </Flex>
             )}
 
             {/* Result */}
             {task.result && (
-              <Flexbox style={{ padding: '8px 12px', borderRadius: 6, background: token.colorSuccessBg }}>
+              <Flex style={{ padding: '8px 12px', borderRadius: 6, background: 'var(--pt-success-subtle)' }}>
                 <span style={{ fontSize: 12, fontWeight: 500, marginBottom: 4 }}>{t('agent.tasks.result')}:</span>
                 <span style={{ fontSize: 13 }}>{task.result}</span>
-              </Flexbox>
+              </Flex>
             )}
 
             {/* Error */}
             {task.error && (
-              <Flexbox style={{ padding: '8px 12px', borderRadius: 6, background: token.colorErrorBg }}>
-                <span style={{ fontSize: 13, color: token.colorError }}>{task.error}</span>
-              </Flexbox>
+              <Flex style={{ padding: '8px 12px', borderRadius: 6, background: 'var(--pt-danger-subtle)' }}>
+                <span style={{ fontSize: 13, color: 'var(--pt-danger)' }}>{task.error}</span>
+              </Flex>
             )}
 
             {/* Subtasks */}
             {task.subtasks.length > 0 && (
-              <Flexbox gap={6}>
+              <Flex gap={6}>
                 <span style={{ fontSize: 12, fontWeight: 500 }}>{t('agent.tasks.subtasks')}:</span>
                 {task.subtasks.map((sub) => (
-                  <Flexbox key={sub.id} horizontal align="center" gap={8} style={{ paddingLeft: 8 }}>
+                  <Flex key={sub.id} direction="row" align="center" gap={8} style={{ paddingLeft: 8 }}>
                     <Checkbox
                       checked={sub.status === 'completed'}
-                      onChange={() => {
+                      onCheckedChange={() => {
                         if (sub.status !== 'completed') {
                           completeSubtask(task.id, sub.id);
                         }
@@ -196,75 +187,82 @@ function TaskCard({ task }: { task: AgentTask }) {
                     <span style={{ fontSize: 13, textDecoration: sub.status === 'completed' ? 'line-through' : undefined, opacity: sub.status === 'completed' ? 0.6 : 1 }}>
                       {sub.title}
                     </span>
-                  </Flexbox>
+                  </Flex>
                 ))}
-              </Flexbox>
+              </Flex>
             )}
 
             {/* Add subtask */}
-            <Flexbox horizontal align="center" gap={8}>
-              <Input
-                size="small"
+            <Flex direction="row" align="center" gap={8}>
+              <TextField
+                density="compact"
                 placeholder={t('agent.tasks.addSubtask')}
                 value={subtaskInput}
                 onChange={(e) => setSubtaskInput(e.target.value)}
-                onPressEnter={handleAddSubtask}
+                onEnter={handleAddSubtask}
                 style={{ flex: 1 }}
               />
-              <Button size="small" onClick={handleAddSubtask} disabled={!subtaskInput.trim()}>
+              <Button
+                actionId={`tasks.add-subtask.${task.id}`}
+                density="compact"
+                availability={!subtaskInput.trim() ? { kind: 'disabled', reason: t('agent.tasks.addSubtask') } : undefined}
+                onActivate={handleAddSubtask}
+              >
                 {t('agent.tasks.addSubtask')}
               </Button>
-            </Flexbox>
+            </Flex>
 
             {/* Actions */}
-            <Flexbox horizontal align="center" gap={8} style={{ marginTop: 4 }}>
+            <Flex direction="row" align="center" gap={8} style={{ marginTop: 4 }}>
               {canStart && (
-                <Button size="small" icon={<PlayCircleOutlined />} onClick={() => startTask(task.id)}>
+                <Button actionId={`tasks.start.${task.id}`} density="compact" leading={<Play size={14} />} onActivate={() => startTask(task.id)}>
                   {t('agent.tasks.start')}
                 </Button>
               )}
               {canPause && (
-                <Button size="small" icon={<PauseCircleOutlined />} onClick={() => pauseTask(task.id)}>
+                <Button actionId={`tasks.pause.${task.id}`} density="compact" leading={<Pause size={14} />} onActivate={() => pauseTask(task.id)}>
                   {t('agent.tasks.pause')}
                 </Button>
               )}
               {canCancel && (
-                <Button size="small" icon={<StopOutlined />} onClick={() => cancelTask(task.id)}>
+                <Button actionId={`tasks.cancel.${task.id}`} density="compact" leading={<Square size={14} />} onActivate={() => cancelTask(task.id)}>
                   {t('agent.tasks.cancel')}
                 </Button>
               )}
               <Popconfirm
+                actionId={`tasks.delete.${task.id}`}
                 title={t('agent.tasks.deleteConfirm')}
+                confirmLabel={t('agent.tasks.delete')}
+                cancelLabel={t('agent.common.cancel')}
                 onConfirm={() => deleteTask(task.id)}
               >
-                <Button size="small" danger icon={<DeleteOutlined />}>
+                <Button
+                  actionId={`tasks.delete-trigger.${task.id}`}
+                  density="compact"
+                  tone="danger"
+                  leading={<Trash2 size={14} />}
+                >
                   {t('agent.tasks.delete')}
                 </Button>
               </Popconfirm>
-            </Flexbox>
-          </Flexbox>
+            </Flex>
+          </Flex>
         )}
-      </Flexbox>
+      </Flex>
     </Card>
   );
 }
 
 export function TasksPage() {
   const { t } = useTranslation('agent');
-  const { token } = theme.useToken();
   const tasks = useTaskStore((s) => s.tasks);
   const loadTasks = useTaskStore((s) => s.loadTasks);
-  const createTask = useTaskStore((s) => s.createTask);
-  const agents = useAgentStore((s) => s.agents);
-  const loadAgents = useAgentStore((s) => s.loadAgents);
 
   const [filter, setFilter] = useState<FilterTab>('all');
   const [createModalOpen, setCreateModalOpen] = useState(false);
-  const [form] = Form.useForm<CreateFormValues>();
 
   useEffect(() => {
     loadTasks();
-    loadAgents();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const filteredTasks = useMemo(() => {
@@ -278,20 +276,7 @@ export function TasksPage() {
     }
   }, [tasks, filter]);
 
-  const handleCreate = useCallback(() => {
-    form.validateFields().then((values) => {
-      createTask({
-        title: values.title,
-        description: values.description || '',
-        agentId: values.agentId,
-        priority: values.priority,
-      });
-      form.resetFields();
-      setCreateModalOpen(false);
-    });
-  }, [form, createTask]);
-
-  const filterOptions = useMemo(() => [
+  const filterOptions = useMemo<{ label: string; value: FilterTab }[]>(() => [
     { label: t('agent.tasks.all'), value: 'all' },
     { label: t('agent.tasks.active'), value: 'active' },
     { label: t('agent.tasks.completed'), value: 'completed' },
@@ -300,99 +285,58 @@ export function TasksPage() {
   const emptyDescription = filter === 'active' ? t('agent.tasks.noActive') : t('agent.tasks.empty');
 
   return (
-    <Flexbox
+    <Flex
       style={{
         height: '100%',
         padding: '8px 0 24px',
         overflow: 'auto',
-        background: token.colorBgLayout,
+        background: 'var(--pt-frame)',
       }}
     >
       <PageColumn tier="standard">
       {/* Page header */}
-      <WindowDragRegion><Flexbox horizontal align="center" distribution="space-between" style={{ marginBottom: 20 }}>
+      <WindowDragRegion><Flex direction="row" align="center" justify="space-between" style={{ marginBottom: 20 }}>
         <h2 style={{ margin: 0, fontSize: 20, fontWeight: 600 }}>
           {t('agent.tasks.title')}
         </h2>
-        <Button type="primary" icon={<PlusOutlined />} onClick={() => setCreateModalOpen(true)}>
+        <Button actionId="tasks.create" emphasis="primary" leading={<Plus size={14} />} onActivate={() => setCreateModalOpen(true)}>
           {t('agent.tasks.create')}
         </Button>
-      </Flexbox></WindowDragRegion>
+      </Flex></WindowDragRegion>
 
       {/* Filter tabs */}
-      <Flexbox style={{ marginBottom: 16 }}>
-        <Segmented
+      <Flex style={{ marginBottom: 16 }}>
+        <Segmented<FilterTab>
           options={filterOptions}
           value={filter}
-          onChange={(val) => setFilter(val as FilterTab)}
+          onValueChange={setFilter}
         />
-      </Flexbox>
+      </Flex>
 
       {/* Task list */}
       {filteredTasks.length === 0 ? (
         <Empty
-          icon={ListChecks}
-          title={emptyDescription}
+          icon={<ListChecks size={24} />}
+          description={emptyDescription}
           action={
-            <Button type="primary" icon={<PlusOutlined />} onClick={() => setCreateModalOpen(true)}>
+            <Button actionId="tasks.create.empty" emphasis="primary" leading={<Plus size={14} />} onActivate={() => setCreateModalOpen(true)}>
               {t('agent.tasks.create')}
             </Button>
           }
-          padding="72px 16px"
+          style={{ padding: '72px 16px' }}
         />
       ) : (
-        filteredTasks
+        [...filteredTasks]
           .sort((a, b) => b.updatedAt - a.updatedAt)
           .map((task) => <TaskCard key={task.id} task={task} />)
       )}
 
-      {/* Create modal */}
-      <Modal
-        title={t('agent.tasks.create')}
+      {/* Create dialog */}
+      <CreateTaskDialog
         open={createModalOpen}
-        onOk={handleCreate}
-        onCancel={() => {
-          form.resetFields();
-          setCreateModalOpen(false);
-        }}
-        destroyOnClose
-      >
-        <Form form={form} layout="vertical" initialValues={{ priority: 'medium' }}>
-          <Form.Item
-            name="title"
-            label={t('agent.tasks.title')}
-            rules={[{ required: true }]}
-          >
-            <Input />
-          </Form.Item>
-          <Form.Item name="description" label={t('agent.tasks.description')}>
-            <Input.TextArea rows={3} />
-          </Form.Item>
-          <Form.Item
-            name="agentId"
-            label={t('agent.tasks.agent')}
-            rules={[{ required: true }]}
-          >
-            <Select
-              options={agents.map((a) => ({
-                value: a.id,
-                label: a.title || a.name,
-              }))}
-              placeholder={t('agent.tasks.selectAgent')}
-            />
-          </Form.Item>
-          <Form.Item name="priority" label={t('agent.tasks.priorityLabel')}>
-            <Select
-              options={[
-                { value: 'low', label: t('agent.tasks.priority.low') },
-                { value: 'medium', label: t('agent.tasks.priority.medium') },
-                { value: 'high', label: t('agent.tasks.priority.high') },
-              ]}
-            />
-          </Form.Item>
-        </Form>
-      </Modal>
+        onClose={() => setCreateModalOpen(false)}
+      />
       </PageColumn>
-    </Flexbox>
+    </Flex>
   );
 }

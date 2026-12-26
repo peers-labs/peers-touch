@@ -888,8 +888,7 @@
           "apps/station/frame/core/plugin/native/subserver/relay/handler_admin.go",
           "apps/station/frame/core/plugin/native/subserver/relay/infrastructure/repo.go",
           "apps/station/app/subserver/dashboard/handler.go",
-          "apps/station/app/subserver/dashboard/web/src/api/relayAttachments.ts",
-          "apps/station/app/subserver/dashboard/web/src/pages/RelayAttachmentsPage.tsx",
+          "apps/station/app/subserver/extensibility/gateway/hertzadapter/dashboard_relay.go",
           "docs/architecture/platform/runtime/node-connectivity/relay-attachment/**",
           "tooling/acceptance/environments/station-access-dual-relay.yaml",
           "tooling/acceptance/features/station-access-relay-attachment-lifecycle.yaml",
@@ -2385,8 +2384,7 @@
         ]
       },
       "require": [
-        "station-dashboard-unit",
-        "station-dashboard-web-check"
+        "station-dashboard-unit"
       ]
     },
     {
@@ -4074,23 +4072,6 @@
         "station-agent-unit",
         "desktop-check",
         "agent-event-stream-e2e"
-      ]
-    },
-    {
-      "id": "agent-atelier-workspace",
-      "features": [
-        "agent-atelier-workspace"
-      ],
-      "when": {
-        "paths": [
-          "apps/station/app/subserver/agent/**/atelier*",
-          "apps/desktop/src/store/agentAtelier.ts"
-        ]
-      },
-      "require": [
-        "station-agent-unit",
-        "desktop-check",
-        "agent-atelier-e2e"
       ]
     },
     {

@@ -30,6 +30,18 @@ const agentRailSource = readFileSync(
   new URL('./AgentRail.tsx', import.meta.url),
   'utf8',
 );
+const agentRailItemSource = readFileSync(
+  new URL('./AgentRailItem.tsx', import.meta.url),
+  'utf8',
+);
+const rosterRowSource = readFileSync(
+  new URL('../../../../../../packages/ui/composite/src/agent/AgentRosterRow.tsx', import.meta.url),
+  'utf8',
+);
+const agentProfileNavSource = readFileSync(
+  new URL('../../../../../../packages/ui/composite/src/agent/AgentProfileNavigation.tsx', import.meta.url),
+  'utf8',
+);
 const sharedTopicSource = readFileSync(
   new URL('../../../../../../packages/ui/composite/src/agent/AgentTopicRail.tsx', import.meta.url),
   'utf8',
@@ -101,14 +113,22 @@ describe('Agent workbench ownership contract', () => {
   });
 
   it('keeps Agent row menu actions from dispatching row selection', () => {
-    expect(agentRailSource).toContain(
-      'onClick: ({ domEvent }) => domEvent.stopPropagation()',
-    );
-    expect(agentRailSource).toContain('onClick={(event) => event.stopPropagation()}');
+    // Selection and overflow are separate sibling controls in the shared row.
+    expect(rosterRowSource).toContain('onActivate={onSelect}');
+    expect(rosterRowSource).toContain('onActivate: profile.onActivate');
+    expect(rosterRowSource).toContain('onActivate: deleteAction.onActivate');
+    expect(rosterRowSource).toContain('data-pt-agent-row');
+    expect(rosterRowSource).toContain('data-pt-agent-menu');
+    expect(agentRailItemSource).toContain('onSelect={onSelect}');
+    expect(agentRailItemSource).toContain('onActivate: onEdit');
+    expect(agentRailItemSource).toContain('onActivate: onDelete');
   });
 
   it('keeps Profile on identity documents and Station-backed extensions', () => {
-    expect(profileSource).toContain("type ProfileSection = 'identity' | 'extensions'");
+    expect(agentProfileNavSource).toContain(
+      "export type AgentProfileSection = 'identity' | 'extensions'",
+    );
+    expect(profileSource).toContain('AgentProfileSections');
     expect(profileSource).toContain('CapabilitySourceKind.SKILL');
     expect(profileSource).toContain('CapabilitySourceKind.MCP');
     expect(profileSource).toContain('upsertBinding({');

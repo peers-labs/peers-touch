@@ -811,8 +811,8 @@
 - **LobeHub 直接使用**：`DraggablePanel`（9 位点）；`DraggablePanelContainer`（1 位点）。
 - **Peers 代表调用**：[apps/desktop/src/components/BuilderPanel.tsx:3](../../../../../apps/desktop/src/components/BuilderPanel.tsx#L3) · [apps/desktop/src/components/portal/PortalPanel.tsx:3](../../../../../apps/desktop/src/components/portal/PortalPanel.tsx#L3)。
 - **LobeHub 代表调用**：[src/features/Acceptance/Viewer/Conversation/CollaboratorConversationRail.tsx:3](https://github.com/lobehub/lobehub/blob/1aeb26ae2c7458325e241e2b377417b2404a754f/src/features/Acceptance/Viewer/Conversation/CollaboratorConversationRail.tsx#L3) · [src/features/Acceptance/Viewer/History/AcceptanceLedgerRail.tsx:3](https://github.com/lobehub/lobehub/blob/1aeb26ae2c7458325e241e2b377417b2404a754f/src/features/Acceptance/Viewer/History/AcceptanceLedgerRail.tsx#L3)。
-- **何时选哪种 / 打样场景**：会话侧栏、Agent 检视区；min/max/折叠/恢复宽度。
-- **相邻选择与禁用场景**：临时细节用 Drawer；浮动窗用 FloatingPanel。
+- **何时选哪种 / 打样场景**：会话侧栏、Agent 检视区；min/max/折叠/恢复宽度。自包含可缩放区域默认用 `ResizablePanel`；只要手柄、几何由宿主拥有（聊天 DrawerAssembly、小派任务轨）用统一原子 `ResizeHandle` + `useResizable`/assembly 控制器。拖拽/键盘/双击/ARIA 只有 `ResizeHandle` 一套实现，禁止业务侧另写 `*Resizer`。
+- **相邻选择与禁用场景**：临时细节用 Drawer；浮动窗用 FloatingPanel；纯排版用 Flex/Grid。完整决策表见 [layout.md · 缩放/分栏组件选用规则](./specs/layout.md#缩放--分栏组件选用规则唯一口径)。
 - **状态、恢复与键盘合同**：拖拽和键盘步进等价；持久化由 shell owner 决定；拖动不启动网络请求。。
 - **Owner**：基础/组合能力归 UI System Owner；对象命令与状态真源归对应业务 Owner；平台壳归 Presentation Owner。具体人员未绑定，Agent 不得自报批准。
 - **状态**：规范 DRAFT；自有实现 NOT_IMPLEMENTED；specimen NOT_BUILT；产品等价 UNPROVEN。
@@ -3221,7 +3221,7 @@
 - **具体场景 / 打样**：Agent 工具使用、外部访问、设备授权；允许一次/有限期/拒绝。
 - **相邻选择**：普通确认用 ConfirmDialog。
 - **交互、状态与恢复**：resource/scope/duration/decision identity 明确；过期/竞争处理；不得默认批准。
-- **本地候选**：[apps/applets/atelier/frontend/src/presentation/pages/AtelierAppletPage.tsx:217](../../../../../apps/applets/atelier/frontend/src/presentation/pages/AtelierAppletPage.tsx#L217) · [apps/mobile/src/pages/settings/SettingsSections.tsx:1160](../../../../../apps/mobile/src/pages/settings/SettingsSections.tsx#L1160) · [packages/prototypes/desktop/applets/atelier/src/blocks.tsx:333](../../../../../packages/prototypes/desktop/applets/atelier/src/blocks.tsx#L333) · [packages/prototypes/desktop/features/agent/src/Page.tsx:103](../../../../../packages/prototypes/desktop/features/agent/src/Page.tsx#L103)。
+- **本地候选**：[apps/mobile/src/pages/settings/SettingsSections.tsx:1160](../../../../../apps/mobile/src/pages/settings/SettingsSections.tsx#L1160) · [packages/prototypes/desktop/features/agent/src/Page.tsx:103](../../../../../packages/prototypes/desktop/features/agent/src/Page.tsx#L103)。
 - **antd 候选**：无。
 - **归属**：ui.requirement 条目；不能与上游族相加称为唯一组件数量。能力去重后才能冻结自有 API。
 - **状态**：DRAFT / NOT_IMPLEMENTED / NOT_BUILT；替代等价 UNPROVEN。
@@ -3273,7 +3273,7 @@
 - **具体场景 / 打样**：offline/reconnecting/degraded/needs-user/failed。
 - **相邻选择**：EmptyState 不能隐藏离线。
 - **交互、状态与恢复**：runtime 含重试预算；页面说明作用域和可恢复工作；自动重试有界。
-- **本地候选**：[apps/mobile/src/components/recovery/CommandRecoveryPanel.tsx:25](../../../../../apps/mobile/src/components/recovery/CommandRecoveryPanel.tsx#L25) · [apps/mobile/src/components/recovery/RecoveryOverlayHost.tsx:101](../../../../../apps/mobile/src/components/recovery/RecoveryOverlayHost.tsx#L101) · [packages/prototypes/desktop/applets/atelier/src/Page.tsx:492](../../../../../packages/prototypes/desktop/applets/atelier/src/Page.tsx#L492)。
+- **本地候选**：[apps/mobile/src/components/recovery/CommandRecoveryPanel.tsx:25](../../../../../apps/mobile/src/components/recovery/CommandRecoveryPanel.tsx#L25) · [apps/mobile/src/components/recovery/RecoveryOverlayHost.tsx:101](../../../../../apps/mobile/src/components/recovery/RecoveryOverlayHost.tsx#L101)。
 - **antd 候选**：无。
 - **归属**：ui.requirement 条目；不能与上游族相加称为唯一组件数量。能力去重后才能冻结自有 API。
 - **状态**：DRAFT / NOT_IMPLEMENTED / NOT_BUILT；替代等价 UNPROVEN。
@@ -3351,7 +3351,7 @@
 - **具体场景 / 打样**：常用可见，低频收进 Menu；键盘命令相同。
 - **相邻选择**：单按钮不用工具栏；不能隐藏唯一恢复动作。
 - **交互、状态与恢复**：基于可用空间折叠；保持 action identity；溢出不产生双 handler。
-- **本地候选**：[apps/desktop/src/components/composer/ActionBar/ActionBar.tsx:23](../../../../../apps/desktop/src/components/composer/ActionBar/ActionBar.tsx#L23) · [apps/desktop/src/components/messages/MessageActionBar.tsx:12](../../../../../apps/desktop/src/components/messages/MessageActionBar.tsx#L12) · [apps/desktop/src/components/moments/surfaces/SocialActionBar.tsx:54](../../../../../apps/desktop/src/components/moments/surfaces/SocialActionBar.tsx#L54) · [packages/prototypes/desktop/features/applet-workspace/src/AppletWorkspacePrototype.tsx:531](../../../../../packages/prototypes/desktop/features/applet-workspace/src/AppletWorkspacePrototype.tsx#L531) · [packages/prototypes/desktop/features/call/src/CallPrototype.tsx:767](../../../../../packages/prototypes/desktop/features/call/src/CallPrototype.tsx#L767) · [packages/prototypes/desktop/features/social-chat/src/components/ChatArea.tsx:861](../../../../../packages/prototypes/desktop/features/social-chat/src/components/ChatArea.tsx#L861)。
+- **本地候选**：[apps/desktop/src/components/composer/ActionBar/ActionBar.tsx:23](../../../../../apps/desktop/src/components/composer/ActionBar/ActionBar.tsx#L23) · [apps/desktop/src/components/messages/MessageActionBar.tsx:12](../../../../../apps/desktop/src/components/messages/MessageActionBar.tsx#L12) · [apps/desktop/src/components/moments/surfaces/SocialActionBar.tsx:54](../../../../../apps/desktop/src/components/moments/surfaces/SocialActionBar.tsx#L54) · [packages/prototypes/desktop/features/call/src/CallPrototype.tsx:767](../../../../../packages/prototypes/desktop/features/call/src/CallPrototype.tsx#L767) · [packages/prototypes/desktop/features/social-chat/src/components/ChatArea.tsx:861](../../../../../packages/prototypes/desktop/features/social-chat/src/components/ChatArea.tsx#L861)。
 - **antd 候选**：无。
 - **归属**：ui.requirement 条目；不能与上游族相加称为唯一组件数量。能力去重后才能冻结自有 API。
 - **状态**：DRAFT / NOT_IMPLEMENTED / NOT_BUILT；替代等价 UNPROVEN。

@@ -46,15 +46,22 @@ const MOMENT_MEDIA_SURFACE: &str = "moment_media";
 const PROFILE_IMAGE_SURFACE: &str = "profile_image";
 const MAX_PROFILE_IMAGE_BYTES: u64 = 8 * 1024 * 1024;
 
+#[derive(Clone, Copy)]
+pub enum StagedImageSurface {
+    Profile,
+    Moment,
+}
+
 #[derive(Default)]
-pub struct ProfileImageRuntime {
-    access: AttachmentFileAccess,
+pub struct StagedImageRuntime {
+    profile: AttachmentFileAccess,
+    moment: AttachmentFileAccess,
     scope: Mutex<String>,
 }
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ProfileImageInput {
+pub struct StagedImageInput {
     station_peer_id: String,
     actor_ptid: String,
     session_id: String,
@@ -65,7 +72,7 @@ pub struct ProfileImageInput {
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct ProfileImagePreview {
+pub struct StagedImagePreview {
     pub asset_url: String,
     pub access_handle: String,
 }
@@ -244,10 +251,10 @@ pub async fn pick<R: Runtime>(
         });
     }
 
-    // Profile drafts never migrate to another session of the same account.
+    // A native picker result may arrive after the session that opened it ended.
     if matches!(
         input.surface_kind.as_str(),
-        PROFILE_IMAGE_SURFACE | "agent_attachment"
+        PROFILE_IMAGE_SURFACE | MOMENT_MEDIA_SURFACE | "agent_attachment"
     ) {
         let current = match current_authenticated_native_session(storage) {
             Ok(session) => session,
@@ -256,9 +263,9 @@ pub async fn pick<R: Runtime>(
                 return Err(error);
             }
         };
-        if profile_scope_key(&session) != profile_scope_key(&current) {
+        if image_scope_key(&session) != image_scope_key(&current) {
             cleanup_native_items(&response.items);
-            return Err(picker_error("profile image session changed"));
+            return Err(picker_error("native media picker session changed"));
         }
     }
     let mut root = staging_root(
@@ -268,7 +275,7 @@ pub async fn pick<R: Runtime>(
         &input.surface_kind,
     )?;
     if input.surface_kind == PROFILE_IMAGE_SURFACE {
-        root = root.join(profile_scope_key(&session));
+        root = root.join(image_scope_key(&session));
     }
     let staged = stage_selected_items(&root, &input, &response);
     cleanup_native_items(&response.items);
@@ -282,7 +289,7 @@ pub async fn pick<R: Runtime>(
     })
 }
 
-fn profile_scope_key(session: &AuthenticatedNativeSession) -> String {
+fn image_scope_key(session: &AuthenticatedNativeSession) -> String {
     scope_digest_parts(
         session.station_peer_id(),
         session.actor_ptid(),
@@ -295,9 +302,9 @@ fn profile_scope_key(session: &AuthenticatedNativeSession) -> String {
     )
 }
 
-fn profile_input_session(
+fn staged_image_session(
     storage: &SecureStorage,
-    input: &ProfileImageInput,
+    input: &StagedImageInput,
 ) -> MobileResult<AuthenticatedNativeSession> {
     let session = current_authenticated_native_session(storage)?;
     if session.station_peer_id() != input.station_peer_id
@@ -306,7 +313,7 @@ fn profile_input_session(
         || session.device_id() != input.device_id
         || session.lifecycle_generation() != input.lifecycle_generation
     {
-        return Err(picker_error("profile image session changed"));
+        return Err(picker_error("staged image session changed"));
     }
     Ok(session)
 }
@@ -321,7 +328,7 @@ fn profile_image_root<R: Runtime>(
         session.actor_ptid(),
         PROFILE_IMAGE_SURFACE,
     )?
-    .join(profile_scope_key(session)))
+    .join(image_scope_key(session)))
 }
 
 fn verified_profile_image(
@@ -385,56 +392,74 @@ fn verified_profile_image(
     Ok((metadata, path, mime, extension))
 }
 
-pub fn preview_profile_image<R: Runtime>(
+pub fn preview_staged_image<R: Runtime>(
     app: &AppHandle<R>,
     storage: &SecureStorage,
-    runtime: &ProfileImageRuntime,
+    runtime: &StagedImageRuntime,
+    surface: StagedImageSurface,
     owner: &str,
-    input: ProfileImageInput,
-) -> MobileResult<ProfileImagePreview> {
-    let session = profile_input_session(storage, &input)?;
-    let scope = profile_scope_key(&session);
-    let root = profile_image_root(app, &session)?;
-    let (metadata, path, mime, extension) = verified_profile_image(&root, &input.handle)?;
+    input: StagedImageInput,
+) -> MobileResult<StagedImagePreview> {
+    let session = staged_image_session(storage, &input)?;
+    let scope = image_scope_key(&session);
+    let (root, metadata, path, mime, filename) = match surface {
+        StagedImageSurface::Profile => {
+            let root = profile_image_root(app, &session)?;
+            let (metadata, path, mime, extension) = verified_profile_image(&root, &input.handle)?;
+            let filename = format!("{}.{}", metadata.handle, extension);
+            (root, metadata, path, mime.to_owned(), filename)
+        }
+        StagedImageSurface::Moment => {
+            let root = staging_root(
+                app, session.station_peer_id(), session.actor_ptid(), MOMENT_MEDIA_SURFACE,
+            )?;
+            let metadata = load_staged_metadata(&root, &input.handle)?;
+            if metadata.media_kind != "image" || !metadata.mime_type.starts_with("image/") {
+                return Err(picker_error("moment media handle is not an image"));
+            }
+            let path = root.join(format!("{}.stage", metadata.handle));
+            let mime = metadata.mime_type.clone();
+            let filename = metadata.filename.clone();
+            (root, metadata, path, mime, filename)
+        }
+    };
     {
         let mut current = runtime
             .scope
             .lock()
-            .map_err(|_| picker_error("profile preview is unavailable"))?;
+            .map_err(|_| picker_error("staged image preview is unavailable"))?;
+        staged_image_session(storage, &input)?;
         if *current != scope {
-            runtime.access.revoke_grants();
+            runtime.revoke_grants();
             *current = scope.clone();
         }
     }
-    let handle = runtime
-        .access
+    let access = runtime.access(surface);
+    let handle = access
         .grant(
             owner,
             &metadata.handle,
             &root,
             &path,
-            &format!("{}.{}", metadata.handle, extension),
-            mime,
+            &filename,
+            &mime,
             metadata.byte_length,
             &decode_sha256(&metadata.sha256_base64)?,
         )
         .map_err(picker_error)?;
-    if profile_input_session(storage, &input).is_err()
-        || runtime
-            .scope
-            .lock()
-            .map_err(|_| picker_error("profile preview is unavailable"))?
-            .as_str()
-            != scope
-    {
-        runtime.access.release(owner, &handle);
-        return Err(picker_error("profile image session changed"));
+    if staged_image_session(storage, &input).is_err() || !runtime.matches_scope(&scope) {
+        access.release(owner, &handle);
+        return Err(picker_error("staged image session changed"));
     }
+    let protocol = match surface {
+        StagedImageSurface::Profile => "profile-image",
+        StagedImageSurface::Moment => "moment-preview",
+    };
     #[cfg(target_os = "android")]
-    let asset_url = format!("http://profile-image.localhost/{handle}");
+    let asset_url = format!("http://{protocol}.localhost/{handle}");
     #[cfg(not(target_os = "android"))]
-    let asset_url = format!("profile-image://localhost/{handle}");
-    Ok(ProfileImagePreview {
+    let asset_url = format!("{protocol}://localhost/{handle}");
+    Ok(StagedImagePreview {
         asset_url,
         access_handle: handle,
     })
@@ -443,9 +468,9 @@ pub fn preview_profile_image<R: Runtime>(
 pub async fn upload_profile_image<R: Runtime>(
     app: &AppHandle<R>,
     storage: &SecureStorage,
-    input: ProfileImageInput,
+    input: StagedImageInput,
 ) -> MobileResult<String> {
-    let session = profile_input_session(storage, &input)?;
+    let session = staged_image_session(storage, &input)?;
     let root = profile_image_root(app, &session)?;
     let (metadata, path, mime, extension) = verified_profile_image(&root, &input.handle)?;
     let uploaded = upload_native_file(
@@ -460,7 +485,7 @@ pub async fn upload_profile_image<R: Runtime>(
         &hex_digest(&decode_sha256(&metadata.sha256_base64)?),
     )
     .await?;
-    profile_input_session(storage, &input)?;
+    staged_image_session(storage, &input)?;
     // Profiles use the OSS resource URL, never the encrypted-object CID.
     let origin = reqwest::Url::parse(session.station_origin())
         .map_err(|_| picker_error("profile station origin is invalid"))?;
@@ -489,9 +514,9 @@ pub async fn upload_profile_image<R: Runtime>(
 pub fn discard_profile_image<R: Runtime>(
     app: &AppHandle<R>,
     storage: &SecureStorage,
-    input: ProfileImageInput,
+    input: StagedImageInput,
 ) -> MobileResult<()> {
-    let session = profile_input_session(storage, &input)?;
+    let session = staged_image_session(storage, &input)?;
     let root = profile_image_root(app, &session)?;
     if Ulid::from_string(&input.handle).is_err() {
         return Err(picker_error("profile image handle is invalid"));
@@ -500,46 +525,57 @@ pub fn discard_profile_image<R: Runtime>(
     Ok(())
 }
 
-impl ProfileImageRuntime {
-    pub fn release(&self, owner: &str, handle: &str) {
-        self.access.release(owner, handle);
+impl StagedImageRuntime {
+    fn access(&self, surface: StagedImageSurface) -> &AttachmentFileAccess {
+        match surface {
+            StagedImageSurface::Profile => &self.profile,
+            StagedImageSurface::Moment => &self.moment,
+        }
+    }
+
+    fn matches_scope(&self, scope: &str) -> bool {
+        self.scope
+            .lock()
+            .is_ok_and(|current| current.as_str() == scope)
+    }
+
+    fn revoke_grants(&self) {
+        self.profile.revoke_grants();
+        self.moment.revoke_grants();
+    }
+
+    pub fn release(&self, surface: StagedImageSurface, owner: &str, handle: &str) {
+        self.access(surface).release(owner, handle);
     }
 
     pub fn asset_response(
         &self,
         storage: &SecureStorage,
+        surface: StagedImageSurface,
         owner: &str,
         request: &tauri::http::Request<Vec<u8>>,
     ) -> tauri::http::Response<Vec<u8>> {
         let result = (|| {
             let head = request.method() == tauri::http::Method::HEAD;
             if !head && request.method() != tauri::http::Method::GET {
-                return Err(picker_error("profile image method is invalid"));
+                return Err(picker_error("staged image method is invalid"));
             }
             let current = current_authenticated_native_session(storage)?;
-            let scope = profile_scope_key(&current);
-            if self
-                .scope
-                .lock()
-                .map_err(|_| picker_error("profile preview is unavailable"))?
-                .as_str()
-                != scope
-            {
-                self.access.revoke_grants();
-                return Err(picker_error("profile image session changed"));
+            let scope = image_scope_key(&current);
+            if !self.matches_scope(&scope) {
+                return Err(picker_error("staged image session changed"));
             }
-            let asset = self
-                .access
-                .read_asset(
-                    owner,
-                    request.uri().path().trim_start_matches('/'),
-                    None,
-                    head,
-                )
-                .map_err(picker_error)?;
-            if profile_scope_key(&current_authenticated_native_session(storage)?) != scope {
-                self.access.revoke_grants();
-                return Err(picker_error("profile image session changed"));
+            let handle = request.uri().path().trim_start_matches('/');
+            let access = self.access(surface);
+            let asset = match surface {
+                StagedImageSurface::Profile => access.read_asset(owner, handle, None, head),
+                StagedImageSurface::Moment => access.read_image_preview(owner, handle, head),
+            }
+            .map_err(picker_error)?;
+            if image_scope_key(&current_authenticated_native_session(storage)?) != scope
+                || !self.matches_scope(&scope)
+            {
+                return Err(picker_error("staged image session changed"));
             }
             Ok(asset)
         })();
@@ -552,11 +588,11 @@ impl ProfileImageRuntime {
                 .header("content-type", asset.mime_type)
                 .header("content-length", asset.total)
                 .body(asset.bytes)
-                .expect("profile image response"),
+                .expect("staged image response"),
             Err(_) => response
                 .status(404)
                 .body(Vec::new())
-                .expect("profile image unavailable response"),
+                .expect("staged image unavailable response"),
         }
     }
 }
@@ -599,7 +635,8 @@ pub async fn upload_moment_media<R: Runtime>(
     let _ = fs::remove_file(&prepared.ciphertext_path);
     let uploaded = upload?;
     let attachment = build_moment_image_attachment(&prepared, uploaded)?;
-    cleanup_staged_handle(&root, &metadata.handle);
+    // Upload does not commit the Moment. The composer still owns this staged
+    // image until the draft is discarded or publication is confirmed.
     Ok(attachment.encode_to_vec())
 }
 
@@ -1499,6 +1536,39 @@ mod tests {
 
     use super::*;
     use secure_content_core::object::{decrypt_object_chunk, EncryptedObjectChunk};
+
+    #[test]
+    fn moment_thumbnail_release_keeps_the_staged_draft_and_isolates_its_grant() {
+        let root = std::env::temp_dir().join(format!("peers-touch-moment-preview-{}", Ulid::new()));
+        fs::create_dir(&root).unwrap();
+        let source = root.join("image.stage");
+        let image = include_bytes!("../../../src/assets/logo.png");
+        fs::write(&source, image).unwrap();
+
+        let runtime = StagedImageRuntime::default();
+        let moment = runtime.access(StagedImageSurface::Moment);
+        let grant = |owner| {
+            moment.grant(
+                owner, "attachment", &root, &source, "selected.png", "image/png",
+                image.len() as u64, &Sha256::digest(image),
+            ).unwrap()
+        };
+        let first = grant("composer");
+        let preview = moment.read_image_preview("composer", &first, false).unwrap();
+        assert!(preview.bytes.starts_with(b"\x89PNG\r\n\x1a\n"));
+        assert!(moment.read_image_preview("other-view", &first, false).is_err());
+        assert!(runtime.access(StagedImageSurface::Profile).read_asset("composer", &first, None, false).is_err());
+
+        runtime.release(StagedImageSurface::Moment, "composer", &first);
+        assert!(moment.read_image_preview("composer", &first, false).is_err());
+        assert_eq!(fs::read(&source).unwrap(), image);
+        let restored = grant("composer");
+        assert_ne!(first, restored);
+        assert_eq!(moment.read_image_preview("composer", &restored, false).unwrap().bytes, preview.bytes);
+        runtime.revoke_grants();
+        assert!(moment.read_image_preview("composer", &restored, false).is_err());
+        fs::remove_dir_all(root).unwrap();
+    }
 
     #[test]
     fn retired_camera_selection_cleans_its_copy_without_consuming_another_selection() {

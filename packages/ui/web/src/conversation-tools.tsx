@@ -47,7 +47,9 @@ export function ConversationTools({
   const move = (delta: number) => {
     if (results.length) onLocate(results[(activeIndex + delta + results.length) % results.length].id);
   };
-  return <nav ref={railRef} className="pt-conversation-tools" aria-label={label} data-pt-workbench-rail data-pt-wb-rail>
+  return <nav ref={railRef} className="pt-conversation-tools" aria-label={label}
+    data-search-open={searchOpen ? 'true' : 'false'}
+    data-pt-workbench-rail data-pt-wb-rail>
     {topActions}
     {topActions ? <span className="pt-conversation-tools-separator" aria-hidden="true" /> : null}
     <Popover open={searchOpen} onOpenChange={onSearchOpenChange} placement="left"

@@ -79,6 +79,9 @@ export function useNavigation(router: HashRouter): Navigation {
         case 'moments':
           setPage('moments');
           break;
+        case 'applet':
+          if (nav.id) setPage(`applet:${nav.id}`);
+          break;
       }
     });
     return () => {

@@ -56,12 +56,6 @@
 - Also detects long-form documents (>= 600 chars with headings/tables)
 - Produces `MessageArtifact` objects with id, kind, language, content, sourceRange
 
-**System B — Atelier applet sandbox** (`applet/AtelierArtifactPreviewHost.ts`):
-- Protocol adapter for applet artifact preview (markdown, web, image, diff renderers)
-- Enforces sandboxing (no scripts/network/navigation)
-- **Not mounted in chat page** — only in `AppletRuntimePage`
-- **Completely independent from System A**
-
 ### 2.3 Artifact Rendering — The Disconnected Wire
 
 **AssistantMessage.tsx** (L63-128, L460):

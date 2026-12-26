@@ -39,8 +39,6 @@ TOP_LEVEL_KEYS = {
     "allowed_dispositions",
     "route_sets",
     "entrypoints",
-    "atelier_aliases",
-    "tooling_only",
 }
 GUARDED_DISPOSITIONS = {"guarded", "guarded-forwarder"}
 
@@ -216,67 +214,6 @@ def validate_schema(raw: Any) -> tuple[dict[str, Any], list[Issue]]:
                         "observed_fragments must contain non-empty strings",
                     )
                 )
-
-    aliases = _mapping(data.get("atelier_aliases"), "atelier_aliases", issues)
-    if set(aliases) != {"source", "symbol", "expected_count", "entries"}:
-        issues.append(
-            Issue(
-                "SCHEMA_ALIASES",
-                "atelier_aliases",
-                "must contain exactly source, symbol, expected_count, and entries",
-            )
-        )
-    _required_string(aliases, "source", "atelier_aliases", issues)
-    _required_string(aliases, "symbol", "atelier_aliases", issues)
-    alias_entries = _list(aliases.get("entries"), "atelier_aliases.entries", issues)
-    if aliases.get("expected_count") != 31 or len(alias_entries) != 31:
-        issues.append(
-            Issue(
-                "SCHEMA_ALIAS_COUNT",
-                "atelier_aliases",
-                "expected_count and entry count must both equal 31",
-            )
-        )
-    alias_names: set[str] = set()
-    for index, value in enumerate(alias_entries):
-        label = f"atelier_aliases.entries[{index}]"
-        alias = _mapping(value, label, issues)
-        if set(alias) != {"alias", "target", "disposition"}:
-            issues.append(
-                Issue(
-                    "SCHEMA_ALIAS",
-                    label,
-                    "must contain exactly alias, target, and disposition",
-                )
-            )
-        name = _required_string(alias, "alias", label, issues)
-        _required_string(alias, "target", label, issues)
-        if alias.get("disposition") not in allowed:
-            issues.append(
-                Issue(
-                    "SCHEMA_DISPOSITION",
-                    name or label,
-                    f"unknown disposition {alias.get('disposition')!r}",
-                )
-            )
-        if name in alias_names:
-            issues.append(Issue("SCHEMA_DUPLICATE_ALIAS", label, f"duplicate alias {name}"))
-        alias_names.add(name)
-
-    tooling_only = _list(data.get("tooling_only"), "tooling_only", issues)
-    for index, value in enumerate(tooling_only):
-        label = f"tooling_only[{index}]"
-        item = _mapping(value, label, issues)
-        if set(item) != {"source", "forbidden_production_root"}:
-            issues.append(
-                Issue(
-                    "SCHEMA_TOOLING_ONLY",
-                    label,
-                    "must contain exactly source and forbidden_production_root",
-                )
-            )
-        _required_string(item, "source", label, issues)
-        _required_string(item, "forbidden_production_root", label, issues)
 
     if not guard_symbol:
         issues.append(Issue("SCHEMA_GUARD_SYMBOL", "fixture", "guard_symbol is required"))
@@ -478,8 +415,6 @@ class Checker:
             return
         candidate_paths = (
             "apps/station/app/subserver/agent/handler/orchestration_handler.go",
-            "apps/station/app/subserver/agent/handler/atelier_projection_handler.go",
-            "apps/station/app/subserver/official_applets/atelier.go",
         )
         for relative in candidate_paths:
             text = self.read(relative, entry["id"])
@@ -573,27 +508,10 @@ class Checker:
             "apps/station/app/subserver/agent/agent.go", "station-generic"
         )
         actual_generic = set(
-            re.findall(r'"(/agent/(?:collaboration|atelier)/[^"]+)"', agent_text)
+            re.findall(r'"(/agent/collaboration/[^"]+)"', agent_text)
         )
         self.compare_set(
             "station-generic", actual_generic, expected.get("station-generic", set())
-        )
-
-        official_text = self.read(
-            "apps/station/app/subserver/official_applets/atelier.go",
-            "station-official-atelier",
-        )
-        official_handlers = find_symbol_scope(official_text, "Handlers") or ""
-        actual_official = {
-            "/applets/atelier/v1" + suffix
-            for suffix in re.findall(
-                r'atelierV1Prefix\s*\+\s*"([^"]+)"', official_handlers
-            )
-        }
-        self.compare_set(
-            "station-official-atelier",
-            actual_official,
-            expected.get("station-official-atelier", set()),
         )
 
         gateway_text = self.read(
@@ -650,97 +568,11 @@ class Checker:
                 )
             )
 
-    def validate_aliases(self) -> None:
-        aliases = self.data["atelier_aliases"]
-        text = self.read(aliases["source"], "atelier_aliases")
-        scope = find_symbol_scope(text, aliases["symbol"])
-        if scope is None:
-            self.issues.append(
-                Issue(
-                    "ALIAS_SCOPE_MISSING",
-                    "atelier_aliases",
-                    f"cannot locate {aliases['symbol']}",
-                )
-            )
-            return
-        matches = list(
-            re.finditer(
-                r'((?:"[^"]+"\s*(?:\|\s*)?)+)\s*=>',
-                scope,
-            )
-        )
-        actual: dict[str, str] = {}
-        for index, match in enumerate(matches):
-            end = matches[index + 1].start() if index + 1 < len(matches) else len(scope)
-            arm = scope[match.start() : end]
-            names = re.findall(r'"([^"]+)"', match.group(1))
-            target_match = re.search(r'"(/sub-agent/agent/atelier/[^"]+)"', arm)
-            if target_match:
-                target = target_match.group(1)
-            else:
-                target = next(
-                    (
-                        candidate
-                        for candidate in (
-                            "handle_atelier_workspace_open",
-                            "handle_atelier_artifact_preview_open",
-                            "start_atelier_projection_event_stream",
-                        )
-                        if candidate in arm
-                    ),
-                    "",
-                )
-            for name in names:
-                actual[name] = target
-        expected = {entry["alias"]: entry["target"] for entry in aliases["entries"]}
-        self.compare_set("atelier_aliases", set(actual), set(expected))
-        for name in sorted(set(actual) & set(expected)):
-            if actual[name] != expected[name]:
-                self.issues.append(
-                    Issue(
-                        "ALIAS_TARGET_MISMATCH",
-                        name,
-                        f"expected {expected[name]}, found {actual[name] or '<unknown>'}",
-                    )
-                )
-        if len(actual) != aliases["expected_count"]:
-            self.issues.append(
-                Issue(
-                    "ALIAS_COUNT",
-                    "atelier_aliases",
-                    f"expected {aliases['expected_count']}, found {len(actual)}",
-                )
-            )
-
-    def validate_tooling_only(self) -> None:
-        for item in self.data["tooling_only"]:
-            source = item["source"]
-            self.read(source, source)
-            root = self.repo_root / item["forbidden_production_root"]
-            source_parent = (self.repo_root / source).parent.resolve()
-            references: list[str] = []
-            for path in root.rglob("*.go"):
-                if path.resolve().is_relative_to(source_parent) or path.name.endswith("_test.go"):
-                    continue
-                text = path.read_text(encoding="utf-8")
-                if "atelier_gate_server" in text:
-                    references.append(str(path.relative_to(self.repo_root)))
-            if references:
-                self.issues.append(
-                    Issue(
-                        "TOOLING_REACHABLE",
-                        source,
-                        f"tooling-only server referenced by production sources: {references}",
-                    )
-                )
-
     def run(self) -> dict[str, Any]:
         self.load()
         if not any(issue.code.startswith("SCHEMA") or issue.code == "FIXTURE_LOAD" for issue in self.issues):
             self.validate_entrypoints()
             self.validate_discovered_routes()
-            self.validate_aliases()
-            self.validate_tooling_only()
         hard_failures = [
             issue
             for issue in self.issues
@@ -757,9 +589,6 @@ class Checker:
             "mode": "inventory-only" if self.inventory_only else "enforcement",
             "status": "pass" if not hard_failures else "fail",
             "entrypointCount": len(self.data.get("entrypoints", [])),
-            "atelierAliasCount": len(
-                self.data.get("atelier_aliases", {}).get("entries", [])
-            ),
             "guardedEntrypointCount": len(guard_entries),
             "knownDefectCount": len(known_defects),
             "knownDefects": [issue.as_dict() for issue in known_defects],
@@ -772,7 +601,7 @@ def render(report: dict[str, Any]) -> str:
         (
             f"agent D11 entrypoints: {report['status'].upper()} "
             f"mode={report['mode']} entrypoints={report['entrypointCount']} "
-            f"aliases={report['atelierAliasCount']} guarded={report['guardedEntrypointCount']}"
+            f"guarded={report['guardedEntrypointCount']}"
         )
     ]
     for issue in report["issues"]:

@@ -1,4 +1,5 @@
-import type { ComposerModelChoice } from '@peers-touch/ui';
+
+import type { ComposerModelChoice } from '../composer/composer-model-picker';
 
 export type MobileAgentPhase = 'running' | 'waiting-device' | 'clarification' | 'approval' | 'stopping' | 'stopped' | 'complete' | 'failed';
 /** Read-only presentation of the original TaskRun / Conversation and placement.

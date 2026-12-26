@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button, Icon, IconButton, Spin } from '@peers-touch/ui';
 
 import { useMobileI18n } from '../../app/mobileI18n';
@@ -17,6 +17,7 @@ import {
   type StationSelectorSurfaceFixture,
 } from '../station/StationSelector';
 import { stationDisplayName } from '../station/stationDisplayName';
+import { resolveDevDefaultStationUrl } from '../station/devDefaultStation';
 import {
   activeStationEntry,
   type StoredStationRegistry,
@@ -30,6 +31,7 @@ export interface EntryGateProps {
   error: string | null;
   loading: boolean;
   rememberedAccounts: RememberedLoginAccount[];
+  onForgetAccount: (email: string) => Promise<void>;
   oauthOverride?: Partial<AuthRuntimeSnapshot>;
   forceSessionExpired?: boolean;
   onBack: () => Promise<void>;
@@ -75,6 +77,19 @@ export function EntryScreen({
   const { t } = useMobileI18n();
   const activeStation = activeStationEntry(registry);
   const [changing, setChanging] = useState(false);
+  const devDefaultStation = useMemo(() => resolveDevDefaultStationUrl(), []);
+  const devStationAttempted = useRef(false);
+
+  // Development convenience: `make mobile` exports the Profile Station via
+  // VITE_DEFAULT_STATION_URL. On a clean registry, verify and add it once so
+  // the origin does not have to be typed; production/acceptance surfaces
+  // never supply it, and X Config remains the cloud-suggestion tier.
+  useEffect(() => {
+    if (!devDefaultStation || devStationAttempted.current) return;
+    if (registry.entries.length > 0 || gate?.decision) return;
+    devStationAttempted.current = true;
+    void onAddStation(devDefaultStation);
+  }, [devDefaultStation, registry.entries.length, gate?.decision, onAddStation]);
 
   // A fresh gate attempt means the picked Station is active again; collapse
   // the inline Station list without an extra round trip.
@@ -91,6 +106,7 @@ export function EntryScreen({
     : null;
   const gateActive = Boolean(gate?.decision) && !changing;
   const showSelector = !gate?.decision || changing;
+  const firstStation = showSelector && registry.entries.length === 0;
   const verifyingActive = Boolean(
     activeStation && verifyingUrls.includes(activeStation.url),
   );
@@ -104,7 +120,7 @@ export function EntryScreen({
 
   return (
     <main
-      className="launch-screen entry-screen"
+      className={`launch-screen entry-screen${gateActive ? ' entry-screen--gate' : ''}`}
       data-product-surface={
         gateActive ? 'entry.access-gate' : 'entry.station-selection'
       }
@@ -141,6 +157,7 @@ export function EntryScreen({
           </div>
         </header>
 
+        <div className="launch-form-scroll">
         {activeStation && gate?.decision && !changing ? (
           <div
             className="entry-active-station"
@@ -189,7 +206,7 @@ export function EntryScreen({
         ) : null}
 
         {showSelector ? (
-          <div className={`launch-panel${changing ? ' launch-panel--changing' : ''}`}>
+          <div className={`launch-panel${firstStation ? ' launch-panel--first-station' : changing ? ' launch-panel--changing' : ''}`}>
             <StationSelector
               activeStationPeerId={registry.activeStationPeerId}
               entries={registry.entries}
@@ -236,6 +253,7 @@ export function EntryScreen({
             error={gate.error}
             loading={gate.loading}
             rememberedAccounts={gate.rememberedAccounts}
+            onForgetAccount={gate.onForgetAccount}
             oauthOverride={gate.oauthOverride}
             forceSessionExpired={gate.forceSessionExpired}
             onBack={gate.onBack}
@@ -245,6 +263,7 @@ export function EntryScreen({
             onSchemaSubmit={gate.onSchemaSubmit}
           />
         ) : null}
+        </div>
       </section>
     </main>
   );

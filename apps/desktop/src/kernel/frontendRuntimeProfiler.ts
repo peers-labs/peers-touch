@@ -320,9 +320,7 @@ function isVisibleOverlayElement(element: Element): boolean {
 
 function hasVisibleOverlayMenu(): boolean {
   if (typeof document === 'undefined') return false;
-  const candidates = document.querySelectorAll(
-    '.ant-dropdown:not(.ant-dropdown-hidden), .ant-dropdown-menu, [role="menu"]',
-  );
+  const candidates = document.querySelectorAll('.pt-menu, [role="menu"]');
   return Array.from(candidates).some(isVisibleOverlayElement);
 }
 

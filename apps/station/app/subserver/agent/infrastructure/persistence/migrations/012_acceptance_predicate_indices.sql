@@ -1,4 +1,4 @@
--- Station-owned acceptance predicate registry/query index for Atelier projection.
+-- Station-owned acceptance predicate registry/query index for collaboration checkpoint projection.
 CREATE TABLE IF NOT EXISTS agent_acceptance_predicates (
     predicate_id VARCHAR(64) PRIMARY KEY,
     task_id VARCHAR(36) NOT NULL,

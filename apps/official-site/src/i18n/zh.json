@@ -731,7 +731,7 @@
               {
                 "heading": "你已经听过的插件类型",
                 "paragraphs": [
-                  "Applet：带类型化 Bridge 调用的沙箱 Lynx 界面，例如笔记或工坊类应用。",
+                  "Applet：带类型化 Bridge 调用的沙箱 Lynx 界面，例如笔记或画布类应用。",
                   "技能 / Agent 包：给 Agent 的说明、知识，以及可能捆绑的工具。",
                   "MCP 工具：通过标准 Model Context Protocol 暴露、并投影到 agent.tool 扩展点的工具。",
                   "渠道（Channel）：把 Peers 接到飞书等消息平台的进程适配器。",

@@ -1,0 +1,84 @@
+{
+  "checks": [
+    {
+      "name": "three choice rows",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "digit3 selects reject",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "reason expands",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "reject enter finishes",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "three tabs",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "remember covers 2 siblings",
+      "ok": true,
+      "detail": "“不再询问”已自动覆盖同批 2 个相似调用"
+    },
+    {
+      "name": "done after coverage",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "blacklist warning",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "no remember",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "hard reject",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "oor warning",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "oor no remember",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "no iv overflow @1440",
+      "ok": true,
+      "detail": "{\"doc\":0,\"bad\":[]}"
+    },
+    {
+      "name": "no iv overflow @520",
+      "ok": true,
+      "detail": "{\"doc\":0,\"bad\":[]}"
+    },
+    {
+      "name": "no pageerrors",
+      "ok": true,
+      "detail": ""
+    }
+  ],
+  "pageerrors": [],
+  "summary": {
+    "passed": 15,
+    "total": 15
+  }
+}

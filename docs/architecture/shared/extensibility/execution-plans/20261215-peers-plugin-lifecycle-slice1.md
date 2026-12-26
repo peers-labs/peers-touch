@@ -171,11 +171,11 @@ PR #53 为 docs-only、对最新 master `mergeable:true`；建议在本切片代
 
 ### 9.6 事件桥的正确接缝（下一切片，先固定结论）
 
-全链路核对后，Lynx 插件的真实事件通路是 **Rust 每会话订阅集合 + outbox + `events.poll/drain`/响应内 `__events`**（`application/applets/mod.rs` 的 `handle_events` / `enqueue_gateway_events` / `drain_gateway_events`，Lynx 侧 `lynx-host-element.ts` 消费）。渲染层 `kernel/events/bus.ts` 的域事件（moment/chat/auth/presence）目前**不进入**该 outbox；既有 `task.event`/`skill.stream`/`agent.stream`/`atelier.projection.event` 是请求相关的 RPC 派生流，已由各自能力授权。
+全链路核对后，Lynx 插件的真实事件通路是 **Rust 每会话订阅集合 + outbox + `events.poll/drain`/响应内 `__events`**（`application/applets/mod.rs` 的 `handle_events` / `enqueue_gateway_events` / `drain_gateway_events`，Lynx 侧 `lynx-host-element.ts` 消费）。渲染层 `kernel/events/bus.ts` 的域事件（moment/chat/auth/presence）目前**不进入**该 outbox；既有 `task.event`/`skill.stream`/`agent.stream` 是请求相关的 RPC 派生流，已由各自能力授权。
 
 因此事件桥不新增第二条通道，按两类处理：
 
-1. **RPC 派生流**：维持现有能力门与 outbox，不套用域事件目录，避免破坏 task/skill/agent/atelier。
+1. **RPC 派生流**：维持现有能力门与 outbox，不套用域事件目录，避免破坏 task/skill/agent 等既有派生流。
 2. **域事件总线（D22 目标）**：新增唯一入口——受信渲染层把 `kernel/events/bus.ts` 的目录事件经一个 Tauri ingress 命令送入 Rust；订阅时用 `event_policy::authorize`（manifest 的 `event.<resource>` 权限 + 内核 trust tier + grant/consent）裁决并记录每会话 `Projection`，入 outbox 前用 `event_policy::project_payload` 按该会话投影。授权/投影权威全部在 Rust，TS `PluginEventWrapper` 作为渲染层对等实现/校验参考，不另建投递通道。
 
 该切片需要一个精确源码 Journey（无头 Chromium 挂载测试插件订阅 `moment.commented`，验证授权→收帧→deny→无 grant 收不到）；在用户统一安排 runtime 前标 UNPROVEN。

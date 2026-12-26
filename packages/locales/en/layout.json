@@ -6,6 +6,7 @@
   "layout.nav.social": "Social",
   "layout.nav.contacts": "Contacts",
   "layout.nav.settings": "Settings",
+  "layout.nav.plugins": "Plugin store",
   "layout.nav.primary": "Primary navigation",
 
   "layout.online.tooltip": "{{count}} visitor(s) online in the last 5 minutes",

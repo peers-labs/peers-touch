@@ -1,5 +1,6 @@
 import { type CSSProperties, useMemo } from 'react';
-import { Button, IconButton, Menu, MessageActions } from '@peers-touch/ui';
+import { Button, IconButton, Menu } from '@peers-touch/ui';
+import { MessageActions } from '@peers-touch/ui-composite';
 import { useTranslation } from 'react-i18next';
 import { buildMessageActions, type MessageActionContext } from './actions';
 

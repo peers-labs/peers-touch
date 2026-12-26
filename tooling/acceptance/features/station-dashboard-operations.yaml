@@ -4,22 +4,22 @@
   "product_area": "station-dashboard",
   "owners": [
     "apps/station/app/subserver/dashboard/**",
-    "apps/station/app/subserver/dashboard/web/**"
+    "apps/station/app/subserver/extensibility/gateway/hertzadapter/dashboard_*.go"
   ],
   "truth_sources": [
     "station runtime repositories",
     "dashboard read-only service projections"
   ],
   "visible_surfaces": [
-    {"type": "dashboard", "route": "/dashboard/#/overview"},
-    {"type": "dashboard", "route": "/dashboard/#/system"},
-    {"type": "dashboard", "route": "/dashboard/#/nodes"},
-    {"type": "dashboard", "route": "/dashboard/#/storage"},
-    {"type": "dashboard", "route": "/dashboard/#/security"},
-    {"type": "dashboard", "route": "/dashboard/#/ai"},
-    {"type": "dashboard", "route": "/dashboard/#/federation"}
+    {"type": "dashboard", "route": "peers.dashboard#/overview"},
+    {"type": "dashboard", "route": "peers.dashboard#/system"},
+    {"type": "dashboard", "route": "peers.dashboard#/nodes"},
+    {"type": "dashboard", "route": "peers.dashboard#/storage"},
+    {"type": "dashboard", "route": "peers.dashboard#/security"},
+    {"type": "dashboard", "route": "peers.dashboard#/ai"},
+    {"type": "dashboard", "route": "peers.dashboard#/federation"}
   ],
-  "required_gates": ["station-dashboard-unit", "station-dashboard-web-check"],
+  "required_gates": ["station-dashboard-unit"],
   "acceptance": {
     "service": [
       "Dashboard handlers expose management-plane projections",
@@ -28,8 +28,8 @@
       "shared management delegates to Agent and Federation business ports"
     ],
     "visible": [
-      "Dashboard layout and core pages are included in the typed web bundle",
-      "Overview System Nodes Storage Security AI and Federation entries remain route-addressable"
+      "The peers.dashboard applet pages are verified by the applet repository's own check, test and parity verifier",
+      "Overview System Nodes Storage Security AI and Federation entries remain route-addressable in the applet"
     ]
   },
   "negative": [

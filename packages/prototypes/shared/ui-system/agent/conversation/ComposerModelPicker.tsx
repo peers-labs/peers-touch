@@ -1,4 +1,5 @@
-import { BrandMark, ComposerModelPicker, type BrandId, type ComposerModelChoice } from '@peers-touch/ui';
+import { BrandMark, type BrandId } from '@peers-touch/ui';
+import { ComposerModelPicker, ComposerModelChoice } from '@peers-touch/ui-composite';
 import { chatModels, resolveModel, type AiCatalog } from '../../ai-catalog';
 import enChat from '../../../../../locales/en/chat.json';
 import zhChat from '../../../../../locales/zh-CN/chat.json';

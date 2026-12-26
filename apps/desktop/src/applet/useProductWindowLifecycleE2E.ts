@@ -133,20 +133,10 @@ export function startProductWindowLifecycleE2E(
       const secondaryAppletId = context.secondaryAppletId;
       log.info('applets', 'product-window lifecycle smoothness started', { primaryAppletId, secondaryAppletId });
 
-      navigation.navigateTo('applets');
-      mark('launcher-requested');
-      const primaryTile = await waitFor(
-        `primary applet tile ${primaryAppletId}`,
-        () => document.querySelector(`[data-applet-open="${primaryAppletId}"]`),
-      );
-      await waitFor(
-        `secondary applet tile ${secondaryAppletId}`,
-        () => document.querySelector(`[data-applet-open="${secondaryAppletId}"]`),
-      );
-      if (cancelled) return;
-      mark('launcher-ready');
-
-      clickElement(primaryTile);
+      // The legacy applet grid launcher was removed; the lifecycle journey
+      // opens applet surfaces directly via their routes.
+      navigation.navigateTo(`applet:${primaryAppletId}`);
+      mark('primary-requested');
       await waitFor('primary applet route', () => window.location.hash.includes(`applet:${primaryAppletId}`));
       await waitFor('primary applet runtime shell', () => document.querySelector(`[data-applet-runtime="${primaryAppletId}"]`));
       const primaryOpened = await observeAppletLifecycle(primaryAppletId);
@@ -155,18 +145,10 @@ export function startProductWindowLifecycleE2E(
       }
       mark('primary-opened');
 
-      navigation.navigateTo('applets');
-      await waitFor('launcher after primary', () => window.location.hash.includes('applets'));
-      await waitFor('primary still marked active', () => (
-        document.querySelector(`[data-applet-open="${primaryAppletId}"][data-applet-status="active"]`)
-      ));
-      mark('launcher-after-primary');
-
-      // Launcher navigation remounts its tiles; never click a detached node.
-      const secondaryTile = await waitFor('current secondary tile', () => (
-        document.querySelector(`[data-applet-open="${secondaryAppletId}"]`)
-      ));
-      clickElement(secondaryTile);
+      if (cancelled) return;
+      // Switch directly to the secondary surface; the runtime keeps A warm.
+      navigation.navigateTo(`applet:${secondaryAppletId}`);
+      mark('secondary-requested');
       await waitFor('secondary applet route', () => window.location.hash.includes(`applet:${secondaryAppletId}`));
       await waitFor('secondary applet runtime shell', () => document.querySelector(`[data-applet-runtime="${secondaryAppletId}"]`));
       const primaryHidden = await observeAppletLifecycle(primaryAppletId);
@@ -185,7 +167,7 @@ export function startProductWindowLifecycleE2E(
         ))
       ));
       clickElement(closeButton);
-      await waitFor('launcher after close', () => window.location.hash.includes('applets'));
+      await waitFor('extensions owner after close', () => window.location.hash.includes('settings'));
       const deadline = performance.now() + 20000;
       let secondaryClosed = await observeAppletLifecycle(secondaryAppletId);
       while ((secondaryClosed.state || secondaryClosed.loaded || secondaryClosed.hostPresent) && performance.now() < deadline) {
@@ -204,8 +186,7 @@ export function startProductWindowLifecycleE2E(
       const primaryRetained = await observeAppletLifecycle(primaryAppletId);
       const retained = primaryRetained.loaded && primaryRetained.state === 'hidden-warm'
         && primaryRetained.sessionFingerprint === primaryOpened.sessionFingerprint;
-      const tilesPresent = [primaryAppletId, secondaryAppletId].every((id) => document.querySelector(`[data-applet-open="${id}"]`));
-      const fullscreenLoading = Boolean(document.querySelector('.ant-spin-spinning')) && !document.querySelector('[data-applet-open]');
+      const fullscreenLoading = Boolean(document.querySelector('.pt-spinner'));
       mark('wakeup-sampled');
 
       const evidence = {
@@ -216,7 +197,7 @@ export function startProductWindowLifecycleE2E(
         fullscreenLoading,
         longTasks,
         runtime: { primaryOpened, primaryHidden, secondaryOpened, secondaryClosed, primaryRetained },
-        ok: !fullscreenLoading && retained && tilesPresent,
+        ok: !fullscreenLoading && retained,
       };
       await api.appletsProductWindowReportLifecycle({ evidence });
       log.info('applets', 'product-window lifecycle smoothness reported', evidence);

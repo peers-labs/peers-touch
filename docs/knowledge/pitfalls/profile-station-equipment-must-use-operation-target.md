@@ -28,15 +28,19 @@ already owned exact-source readiness, but accepted only the active binding.
 The operation target now resolves through Machine Dev without changing the
 registration or slot. The command and its post-lock validation carry that same
 target. Workspace capabilities, reviewed topology, exact deployment identity,
-stable protection and current source remain mandatory.
+and current source remain mandatory; the Profile name is never an authority
+input.
 
 Parent-owned Station outage capabilities use the same read-only Machine Dev
 operation-target check with `station.deploy`, the exact reviewed deployment
-file and current source. They reject stable Profiles and missing capabilities
-before constructing the remote transport. A legacy environment boolean cannot
-grant or block this authority. The original Suite keeps its Profile and source
-leases; stop/start still verify the same container and source, and parent
-cleanup restores a fresh process in that container.
+file and current source. They reject missing capabilities before constructing
+the remote transport; a terminal `stable` name is not an authority condition.
+A legacy environment boolean cannot grant or block this authority. The separate
+Social notification equipment path still requires its reviewed non-stable
+disposable run, because it recreates and rebuilds the runtime. The original
+Suite keeps its Profile and source leases; stop/start still verify the same
+container and source, and parent cleanup restores a fresh process in that
+container.
 Profile-managed Compose targets reuse the original `_station_runtime_config`
 adapter and its tracked restart definition. Its resolved origin must equal
 Machine Dev's reviewed Station URL. Explicit POSIX-only fields cannot be
@@ -101,7 +105,7 @@ key. A distinct operation log is required even at the same source commit.
 
 - Run `node --test tooling/scripts/local-dev/machine-dev.test.mjs`; target
   deployment must preserve binding bytes, reject the wrong deployment, reject
-  dirty definitions after preparation, and forbid borrowed stable authority.
+  dirty definitions after preparation, and forbid borrowed target authority.
 - Run `python3 -m unittest tooling.acceptance.tests.test_station_equipment`;
   a runtime profile file must not replace the target and timeout must reap the
   actual process while retaining its diagnostic. Native and Mobile child

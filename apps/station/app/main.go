@@ -150,11 +150,6 @@ func stationApplicationSubservers() []option.Option {
 			"official_applet_note",
 			clusterreadiness.Stateless("official_applet_note"),
 		),
-		server.WithSubServer("official_applet_atelier", officialapplets.NewAtelierSubServer),
-		server.WithClusterReadinessProbe(
-			"official_applet_atelier",
-			clusterreadiness.Stateless("official_applet_atelier"),
-		),
 		server.WithSubServer("applet_store", appletstore.NewAppletStoreSubServer),
 		server.WithClusterReadinessProbe(
 			"applet_store",

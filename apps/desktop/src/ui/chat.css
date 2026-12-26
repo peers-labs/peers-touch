@@ -24,29 +24,11 @@
    The 消息/联系人 Segmented island, quiet search/new icon tiles and the
    inline search expansion live in one rail header (prototype sk-rail-header
    parity). The old 48px vertical sub-rail is gone. */
-/* Slim 40px band that shares the overlay traffic-light row: only a small top
-   clearance, so the segmented track / search rise to the top like WeChat
-   instead of leaving an empty strip (prototype sk-rail-header parity).
-   The height is FIXED, not a min-height: the idle segmented island is 36px
-   tall while the expanded search field is 34px, so a content-sized band would
-   change height by 2px when search opens and visibly lift the Recent list.
-   Locking one height keeps the header — and everything below it — stationary
-   across the idle/active swap (surface motion must not move geometry). */
-.sc-rail-header {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  height: 48px;
-  box-sizing: border-box;
-  padding: 6px 8px;
-  flex-shrink: 0;
-  overflow: hidden;
-}
-/* Spring wrapper (prototype .sk-rail-tabs parity): owns the flex budget and
-   keeps search/new right-anchored in every cramp state. The Segmented inside
-   stays a pure tile control — labelled it fills the wrapper, icon-only it
-   hugs its tiles while the wrapper's transparent remainder absorbs space. */
-.sc-rail-tabs { flex: 1 1 auto; min-width: 0; }
+/* `.sc-rail-header` is only a surface/e2e hook on the shared ModuleGantry
+   rail. Its box geometry (48px chrome density, fixed height, padding,
+   overflow) is owned by `.pt-module-gantry--rail.pt-module-gantry--chrome`
+   in @peers-touch/ui-composite so the chat rail cannot drift from the frame
+   contract. The tools-compact state below is the one chat-specific skin. */
 /* D20 pending incoming friend-request count on the Contacts segment
    (north-star .sk-subnav-label / .sk-tab-request-count parity). The pill is
    inline with the tab label and reuses the peers-ui Badge markup; only its
@@ -178,10 +160,11 @@
   height: 100%;
   display: flex;
   flex-direction: column;
-  /* Level-2 zone: a quiet subtle fill. It separates from the level-3 white
-     conversation purely by tonal step (north-star grammar #2 — material, not
-     a hairline), so no border-right is drawn between the two chrome zones. */
-  background: var(--pt-catalog);
+  /* Rail-adjacent column shares the continuous L1 frame base (2026-12-26
+     prototype-parity decision). Separation from the level-3 conversation is
+     carried by the reading surface's tonal step, not an opaque column fill
+     or a border-right hairline. */
+  background: transparent;
   position: relative;
 }
 /* Embedded contacts share the rail material — no second border. */
@@ -234,15 +217,15 @@
    an outline/inset shadow on it reads as two parallel full-height lines.
    The single separator line above is the only focus indicator. This beats
    the global .pt-ui [tabindex]:focus-visible outline (specificity 0,2,0). */
-.sc-chat-rail-resizer[data-chat-rail-resize]:focus,
-.sc-chat-rail-resizer[data-chat-rail-resize]:focus-visible {
+.sc-chat-rail-resizer:focus,
+.sc-chat-rail-resizer:focus-visible {
   outline: none;
   box-shadow: none;
 }
 .sc-chat-rail-resizer[data-available='false'] { visibility: hidden; pointer-events: none; }
 /* While dragging, the col-resize cursor and text-selection lock apply
    document-wide even when the pointer moves over other panes. */
-body:has([data-chat-rail-resize][data-dragging='true']) {
+body:has(.sc-chat-rail-resizer[data-dragging='true']) {
   cursor: col-resize;
   user-select: none;
 }
@@ -805,164 +788,12 @@ body:has([data-chat-rail-resize][data-dragging='true']) {
   color: var(--pt-secondary);
 }
 
-/* In-turn thinking indicator. */
-.sc-thinking-indicator {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 4px 0;
-  color: var(--pt-secondary);
-  font-size: 13px;
-}
-.sc-thinking-indicator__dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--pt-primary);
-  opacity: 0.6;
-  animation: sc-thinking-pulse 1.2s ease-in-out infinite;
-}
-.sc-thinking-indicator[data-reconnecting='true'] .sc-thinking-indicator__dot {
-  background: var(--pt-warning);
-}
-.sc-thinking-indicator__phrase { font-weight: 500; }
-.sc-thinking-indicator__elapsed {
+/* Host elapsed seam for the promoted shared ThinkingView live label. */
+.sc-turn-thinking__elapsed {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 12px;
   color: var(--pt-muted);
   margin-left: 2px;
-}
-@keyframes sc-thinking-pulse {
-  0%, 80%, 100% { opacity: 0.25; transform: scale(0.8); }
-  40% { opacity: 0.9; transform: scale(1); }
-}
-
-/* Turn attribution chips + detail. */
-.sc-attribution { margin-top: 10px; }
-.sc-attribution-unavailable {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  margin-top: 8px;
-  color: var(--pt-muted);
-  font-size: 11px;
-}
-.sc-attribution__chips {
-  display: inline-flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 5px;
-}
-.sc-attribution__chip,
-.sc-attribution__toggle {
-  min-height: 26px;
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  border-radius: var(--pt-radius-sm, 6px);
-  padding: 0 7px;
-  font-size: 11px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
-}
-.sc-attribution__chip {
-  max-width: 220px;
-  border: 1px solid var(--pt-border);
-  background: color-mix(in srgb, var(--pt-text) 4%, transparent);
-  color: var(--pt-secondary);
-}
-.sc-attribution__chip:hover {
-  background: color-mix(in srgb, var(--pt-text) 7%, transparent);
-}
-.sc-attribution__chip.is-warning {
-  border-color: color-mix(in srgb, var(--pt-warning) 45%, var(--pt-border));
-  background: color-mix(in srgb, var(--pt-warning) 12%, transparent);
-  color: var(--pt-warning);
-}
-.sc-attribution__chip-label {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.sc-attribution__toggle {
-  border: 0;
-  background: transparent;
-  color: var(--pt-muted);
-  padding: 0 6px;
-}
-.sc-attribution__toggle:hover { color: var(--pt-secondary); }
-.sc-attribution__chevron { transition: transform 120ms ease; }
-.sc-attribution__detail {
-  margin-top: 8px;
-  border: 1px solid var(--pt-border);
-  border-radius: var(--pt-radius-lg, 10px);
-  background: color-mix(in srgb, var(--pt-text) 3%, transparent);
-  padding: 10px;
-}
-.sc-attribution__detail-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-.sc-attribution__detail-head strong { color: var(--pt-text); font-size: 12.5px; }
-.sc-attribution__detail-head span {
-  color: var(--pt-muted);
-  font-size: 10.5px;
-  white-space: nowrap;
-}
-.sc-attribution__detail-list { display: flex; flex-direction: column; gap: 2px; margin-top: 8px; }
-.sc-attribution__row {
-  min-height: 46px;
-  display: grid;
-  grid-template-columns: 24px minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 8px;
-  padding: 5px 6px;
-  border-radius: var(--pt-radius-sm, 6px);
-  background: var(--pt-surface, transparent);
-}
-.sc-attribution__row-icon {
-  width: 24px;
-  height: 24px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: var(--pt-radius-sm, 6px);
-  background: color-mix(in srgb, var(--pt-text) 5%, transparent);
-  color: var(--pt-secondary);
-}
-.sc-attribution__row-body { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
-.sc-attribution__row-title { min-width: 0; display: flex; align-items: center; gap: 6px; }
-.sc-attribution__row-name {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--pt-text);
-  font-size: 11.5px;
-}
-.sc-attribution__row-version { flex-shrink: 0; color: var(--pt-muted); font-size: 10.5px; }
-.sc-attribution__row-reason { color: var(--pt-secondary); font-size: 10.5px; }
-.sc-attribution__outcome {
-  font-size: 10.5px;
-  font-weight: 600;
-  border-radius: 5px;
-  padding: 1px 7px;
-  line-height: 18px;
-}
-.sc-attribution__outcome.is-success {
-  color: var(--pt-success);
-  background: color-mix(in srgb, var(--pt-success) 12%, transparent);
-}
-.sc-attribution__outcome.is-warning {
-  color: var(--pt-warning);
-  background: color-mix(in srgb, var(--pt-warning) 12%, transparent);
-}
-.sc-attribution__outcome.is-neutral {
-  color: var(--pt-muted);
-  background: color-mix(in srgb, var(--pt-text) 6%, transparent);
 }
 
 /* Inline <think> collapsible reasoning block. */
@@ -1383,16 +1214,63 @@ body:has([data-chat-rail-resize][data-dragging='true']) {
   padding-block: 8px;
   padding-inline-start: 0;
   padding-inline-end: 0;
+  /* The outer app shell paints its own near-black text; keep message copy
+     on the north-star ink token instead of inheriting #080808. */
+  color: var(--pt-text);
 }
-.sc-assistant-message__head { display: flex; align-items: center; gap: 8px; }
+.sc-assistant-message__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  /* Align the standalone identity head with the reading axis used by the
+     indented content column, so it matches the merged disclosure line. */
+  padding-inline-start: calc(14px + var(--pt-space-xs));
+}
+/* The merged head already sits inside the padded content column. Keep the
+   whole metadata line on one row in the prototype's quiet metaHeader grammar:
+   wrapping the identity/error content pushes the shared chevron off axis. */
+.sc-turn-transcript--merged-meta .sc-assistant-message__head {
+  flex: 0 1 auto;
+  min-width: 0;
+  flex-wrap: nowrap;
+  gap: 6px;
+  padding-inline-start: 0;
+}
+.sc-turn-transcript--merged-meta .sc-assistant-message__name {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--pt-secondary);
+}
+.sc-turn-transcript--merged-meta .sc-assistant-message__time {
+  opacity: 1;
+  font-size: 12px;
+}
 .sc-assistant-message__name { font-size: 13px; color: var(--pt-text); font-weight: 600; }
-.sc-assistant-message__model {
+.sc-turn-record-error {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--pt-danger);
+}
+/* Provider/model summary pinned to the top of the expanded turn record. */
+.sc-turn-process-model {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
-  opacity: 0.85;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--pt-muted);
+  padding-bottom: 4px;
 }
-.sc-assistant-message__model-name { font-size: 11px; color: var(--pt-muted); }
+.sc-turn-process-model__name { color: var(--pt-secondary); }
 .sc-assistant-message__time {
   font-size: 12px;
   color: var(--pt-muted);
@@ -1520,42 +1398,33 @@ body:has([data-chat-rail-resize][data-dragging='true']) {
 .sc-diag__heading { display: flex; align-items: center; gap: var(--pt-space-xs); min-width: 0; }
 .sc-diag.is-error .sc-diag__title { color: var(--pt-danger); }
 .sc-diag__duration { margin-inline-start: auto; color: var(--pt-muted); font-size: 12px; font-variant-numeric: tabular-nums; }
-.sc-diag__thinking-state { color: var(--pt-muted); font-size: 12px; }
 .sc-diag__body {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding-block: var(--pt-space-xs);
+  gap: 4px;
+  padding-block: 4px 0;
 }
 .sc-diag__error { display: flex; flex-direction: column; gap: 3px; }
 .sc-diag__error-title { font-size: 12px; font-weight: 600; color: var(--pt-danger); }
 .sc-diag__error-text { font-size: 12px; color: var(--pt-danger); }
-.sc-diag__thinking { display: flex; flex-direction: column; gap: 3px; }
-.sc-diag__thinking-head { display: flex; align-items: center; gap: 6px; }
-.sc-diag__thinking-icon { color: var(--pt-secondary); }
-.sc-diag__thinking-title { font-size: 12px; font-weight: 600; color: var(--pt-secondary); }
-.sc-diag__thinking-pre {
-  margin: 0;
-  padding: 6px 8px;
-  border-radius: 6px;
-  background: var(--pt-surface, transparent);
-  color: var(--pt-secondary);
-  font-size: 11px;
-  white-space: pre-wrap;
-  max-height: 140px;
-  overflow: auto;
-}
 .sc-diag__provider { display: inline-flex; align-items: center; gap: 6px; }
 .sc-diag__delegation { display: flex; flex-direction: column; gap: 4px; }
 .sc-diag__delegation-item { font-size: 11px; color: var(--pt-secondary); }
 .sc-diag-row {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+  align-items: baseline;
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  gap: 2px 14px;
 }
-.sc-diag-row__label { font-size: 12px; color: var(--pt-secondary); }
-.sc-diag-row__value { font-size: 12px; color: var(--pt-text); text-align: right; min-width: 0; }
+.sc-diag-row__label { font-size: 11px; color: var(--pt-muted); }
+.sc-diag-row__value {
+  font-size: 11px;
+  color: var(--pt-secondary);
+  text-align: left;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 
 /* In-message artifacts */
 .sc-artifact-block { display: flex; flex-direction: column; gap: 8px; margin-bottom: 8px; }
@@ -4377,6 +4246,15 @@ body:has([data-chat-rail-resize][data-dragging='true']) {
   color: inherit;
   text-align: left;
   cursor: pointer;
+}
+
+/* Message bodies must stay selectable for double-click word selection and
+   copy even though the app shell defaults body to user-select:none. The rule
+   covers text, mentions, reply quotes and emoji inside the bubble; action
+   toolbars live outside .msg-bubble and keep their own non-selectable skin. */
+.msg-bubble {
+  -webkit-user-select: text;
+  user-select: text;
 }
 
 /* Voice notes share the same container-driven alignment as images. */

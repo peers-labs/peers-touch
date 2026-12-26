@@ -25,6 +25,12 @@ export interface ListSectionProps extends Omit<HTMLAttributes<HTMLElement>, 'tit
   title?: ReactNode;
   description?: ReactNode;
   icon?: ReactNode;
+  /**
+   * Control aligned to the title's right edge in the OUTER heading row
+   * (outside the inset well). Use for a section-scoped search/filter that must
+   * sit beside the title. In-body actions use `actions`.
+   */
+  headingAction?: ReactNode;
   /** Wrap the rows in one subtle well (grouped, macOS-style). Default flat. */
   inset?: boolean;
   /** Filters/search and related actions share one in-body toolbar. */
@@ -33,17 +39,18 @@ export interface ListSectionProps extends Omit<HTMLAttributes<HTMLElement>, 'tit
   /** Trailing actions stay inside the well with library-owned edge insets. */
   footer?: ReactNode;
 }
-export function ListSection({ title, description, icon, inset = false, toolbar, actions, footer, children, className = '', ...props }: ListSectionProps) {
-  const hasHeading = title != null || description != null || icon != null;
+export function ListSection({ title, description, icon, headingAction, inset = false, toolbar, actions, footer, children, className = '', ...props }: ListSectionProps) {
+  const hasHeading = title != null || description != null || icon != null || headingAction != null;
   return (
     <section {...props} className={`pt-list-section ${className}`} data-inset={inset || undefined} aria-label={props['aria-label'] ?? (typeof title === 'string' ? title : undefined)}>
       {hasHeading && (
-        <header className="pt-list-heading" data-icon={icon ? true : undefined}>
+        <header className="pt-list-heading" data-icon={icon ? true : undefined} data-has-action={headingAction != null || undefined}>
           {icon && <span className="pt-list-heading-icon" aria-hidden="true">{icon}</span>}
           <span className="pt-list-heading-text">
             {title != null && <h3>{title}</h3>}
             {description && <span className="pt-list-heading-desc">{description}</span>}
           </span>
+          {headingAction != null && <span className="pt-list-heading-action">{headingAction}</span>}
         </header>
       )}
       <div className="pt-list-body">

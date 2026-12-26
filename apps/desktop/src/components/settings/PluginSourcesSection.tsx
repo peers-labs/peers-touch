@@ -1,31 +1,38 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Store, Plus, RefreshCw, Download } from 'lucide-react';
+import { Store, Plus, RefreshCw } from 'lucide-react';
 
 import { Alert, Button, Field, IconButton, TextField } from '@peers-touch/ui';
 
 import { extensibilityApi, type SourceKind, type SourceRecord } from '../../extensibility/api';
-import { syncUeaApplets } from '../../extensibility/ueaAppletBridge';
 import { useScopedFeedback } from '../../hooks/useAppFeedback';
+import { requestMarketSource } from '../plugin-market/pluginMarketProjection';
 import { SettingsSection } from './SettingsLayout';
 
 /** Stable resource id of the built-in official tap; mirrors the Rust constant.
  *  Only the id is shared — the canonical URL/name are owned by the kernel. */
 export const OFFICIAL_SOURCE_ID = 'peers-plugins';
-const OFFICIAL_STOREFRONT_SUBDIR = 'storefront';
+/** Identity of the standalone storefront applet shipped by the official tap.
+ *  Shared by the rail entry and the intrinsic market projection; the applet is
+ *  installed from the market catalog, never from the source-management card. */
+export const OFFICIAL_STOREFRONT_PLUGIN_ID = 'peers.storefront';
 /** Canonical host/path identity of the pinned tap; mirrors
  *  OFFICIAL_SOURCE_LOCATOR + store_gateway::canonical_git_identity. */
 const OFFICIAL_LOCATOR_IDENTITY = 'github.com/peers-labs/peers-plugins';
 
 type Api = Pick<
   typeof extensibilityApi,
-  'listSources' | 'registerSource' | 'removeSource' | 'installFromSource' | 'restoreOfficialSource'
+  | 'listSources'
+  | 'registerSource'
+  | 'removeSource'
+  | 'listSourceEntries'
+  | 'installSourcePlugin'
+  | 'restoreOfficialSource'
 >;
 
 type BusyAction =
   | { kind: 'add' }
   | { kind: 'remove'; id: string }
-  | { kind: 'install-store' }
   | { kind: 'restore-official' }
   | null;
 
@@ -208,17 +215,61 @@ export function AddSourceForm({
 }
 
 /**
+ * Source-level entry into the built-in plugin market. Sources own their tap;
+ * the catalog is browsed and installed inside the market surface, never
+ * enumerated inline in Settings (a tap can carry hundreds of plugins).
+ */
+function OpenInMarketButton({
+  sourceId,
+  onOpenMarket,
+}: {
+  readonly sourceId: string;
+  readonly onOpenMarket?: (sourceId: string) => void;
+}) {
+  const { t } = useTranslation('settings');
+  const open = () => {
+    requestMarketSource(sourceId);
+    if (onOpenMarket) {
+      onOpenMarket(sourceId);
+      return;
+    }
+    // Fallback for standalone renders outside the page host: navigate by hash.
+    try {
+      window.location.hash = '#/plugins';
+    } catch {
+      // Non-browser/test environments have no hash router.
+    }
+  };
+  return (
+    <Button
+      actionId={`settings.extensions.open-market.${sourceId}`}
+      data-pt-source-open-market={sourceId}
+      emphasis="secondary"
+      density="compact"
+      leading={<Store size={14} />}
+      label={t('settings.extensions.sourcesOpenInMarket')}
+      onClick={open}
+    />
+  );
+}
+
+/**
  * Source registry management for the UEA kernel. This is a projection over the
  * same records.json-backed commands as the install kernel — it never owns a
  * second source store. The official tap is bootstrapped by the native kernel;
- * this surface lists, adds and removes taps and offers the one-click storefront.
+ * this surface lists, adds and removes taps. Plugin installation lives in the
+ * intrinsic market catalog (including the standalone storefront applet).
  */
 export function PluginSourcesSection({
   api = extensibilityApi,
-  onInstalled,
+  onOpenMarket,
+  refreshKey = 0,
 }: {
   readonly api?: Api;
-  readonly onInstalled?: () => void;
+  /** Opens the built-in market focused on the given source id. */
+  readonly onOpenMarket?: (sourceId: string) => void;
+  /** Bump to re-read install state after a mutation in the installed panel. */
+  readonly refreshKey?: number;
 }) {
   const { t } = useTranslation('settings');
   const [sources, setSources] = useState<SourceRecord[]>([]);
@@ -242,7 +293,7 @@ export function PluginSourcesSection({
 
   useEffect(() => {
     void refresh();
-  }, [refresh]);
+  }, [refresh, refreshKey]);
 
   const addSource = async (values: AddSourceValues) => {
     if (busy) return;
@@ -279,21 +330,6 @@ export function PluginSourcesSection({
     }
   };
 
-  const installStorefront = async () => {
-    if (busy) return;
-    setBusy({ kind: 'install-store' });
-    try {
-      await api.installFromSource(OFFICIAL_SOURCE_ID, OFFICIAL_STOREFRONT_SUBDIR);
-      feedback.success(t('settings.extensions.sourcesStoreInstalled'));
-      onInstalled?.();
-      void syncUeaApplets();
-    } catch {
-      feedback.error(t('settings.extensions.sourcesStoreInstallFailed'));
-    } finally {
-      setBusy(null);
-    }
-  };
-
   const restoreOfficial = async () => {
     if (busy) return;
     setBusy({ kind: 'restore-official' });
@@ -311,10 +347,9 @@ export function PluginSourcesSection({
   };
 
   const official = sources.find((source) => source.id === OFFICIAL_SOURCE_ID);
-  // The official tap owns its dedicated card (install + remove); the list below
-  // projects only operator-added sources to avoid showing it twice.
+  // The official tap owns its dedicated card (provenance + removal); the list
+  // below projects only operator-added sources to avoid showing it twice.
   const userSources = sources.filter((source) => source.id !== OFFICIAL_SOURCE_ID);
-  const storeBusy = busy?.kind === 'install-store';
   const restoreBusy = busy?.kind === 'restore-official';
   // A reserved id bound to a non-pinned locator is not official provenance.
   const officialTrusted = official ? isOfficialLocator(official.locator) : false;
@@ -329,7 +364,7 @@ export function PluginSourcesSection({
           actionId="settings.extensions.toggle-add-source"
           data-pt-source-add-toggle="true"
           iconId={formOpen ? 'close' : 'plus'}
-          label={t('settings.extensions.sourcesAdd')}
+          label={formOpen ? t('settings.extensions.lifecycleCancel') : t('settings.extensions.sourcesAdd')}
           emphasis="secondary"
           density="compact"
           aria-expanded={formOpen}
@@ -342,12 +377,12 @@ export function PluginSourcesSection({
           <div
             data-pt-official-source
             style={{
-              display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12,
+              display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12, rowGap: 10,
               padding: '10px 12px', borderRadius: 10, background: 'rgba(47,106,80,0.07)',
             }}
           >
-            <div style={{ minWidth: 0 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13.5, fontWeight: 600 }}>
+            <div style={{ flex: '1 1 220px', minWidth: 0 }}>
+              <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, fontSize: 13.5, fontWeight: 600 }}>
                 {t('settings.extensions.sourcesOfficialName')}
                 <span
                   data-pt-official-badge={officialTrusted ? 'trusted' : 'unverified'}
@@ -367,7 +402,7 @@ export function PluginSourcesSection({
                 {official.locator}
               </div>
             </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flex: '0 0 auto' }}>
+            <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 8, flex: '1 1 auto', minWidth: 0 }}>
               {!officialTrusted ? (
                 <Button
                   actionId="settings.extensions.restore-official-source"
@@ -380,20 +415,6 @@ export function PluginSourcesSection({
                   onClick={() => void restoreOfficial()}
                 />
               ) : null}
-              <Button
-                actionId="settings.extensions.install-official-store"
-                data-pt-install-store
-                emphasis="primary"
-                density="normal"
-                leading={storeBusy ? <RefreshCw size={15} className="spin" /> : <Download size={15} />}
-                label={storeBusy
-                  ? t('settings.extensions.sourcesStoreInstalling')
-                  : t('settings.extensions.sourcesStoreInstall')}
-                availability={storeBusy || !officialTrusted
-                  ? { kind: 'disabled', reason: !officialTrusted ? t('settings.extensions.sourcesOfficialUnverified') : t('settings.extensions.sourcesStoreInstalling') }
-                  : undefined}
-                onClick={installStorefront}
-              />
               <IconButton
                 actionId="settings.extensions.remove-official-source"
                 data-pt-source-remove={OFFICIAL_SOURCE_ID}
@@ -452,11 +473,11 @@ export function PluginSourcesSection({
                   key={source.id}
                   data-pt-source-row={source.id}
                   style={{
-                    display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10,
+                    display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 10, rowGap: 8,
                     padding: '8px 12px', borderRadius: 10, border: '1px solid #e4e9e6',
                   }}
                 >
-                  <div style={{ minWidth: 0 }}>
+                  <div style={{ flex: '1 1 200px', minWidth: 0 }}>
                     <div style={{ fontSize: 13, fontWeight: 600 }}>{source.name}</div>
                     <div style={{ fontSize: 11.5, opacity: 0.65, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                       {source.kind === 'git'
@@ -465,6 +486,7 @@ export function PluginSourcesSection({
                       {' · '}{source.locator}
                     </div>
                   </div>
+                  <OpenInMarketButton sourceId={source.id} onOpenMarket={onOpenMarket} />
                   <IconButton
                     actionId={`settings.extensions.remove-source.${source.id}`}
                     data-pt-source-remove={source.id}

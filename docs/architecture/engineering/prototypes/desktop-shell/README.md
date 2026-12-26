@@ -140,7 +140,7 @@ Portal `?site=frontend-eles&eles=desktop&drawer=assembly` 进入全集评审，
 它不是新增的 Desktop Portal 功能卡片，未进入高保真或生产准入；真实产品验证
 和独立 Experience admission 仍未证明。
 
-这个原型展示 **peers-touch desktop 容器外壳长什么样**。容器壳负责全局导航与页面切换；Agent 使用 Peers-owned Shell Agent Surface，Modern Chat 产品评审态来自 `modern-chat-agent`。Atelier 等待产品设计，暂时隐藏模块 Tab、启动器、命令面板和 Create Orchestrator；旧 Atelier 路由返回 Agent Chat，保留原型源码。
+这个原型展示 **peers-touch desktop 容器外壳长什么样**。容器壳负责全局导航与页面切换；Agent 使用 Peers-owned Shell Agent Surface，Modern Chat 产品评审态来自 `modern-chat-agent`。旧编排工作台已下线：模块 Tab、启动器、命令面板和 Create Orchestrator 不再暴露，旧编排路由返回 Agent Chat。
 
 ## 怎么跑
 
@@ -148,7 +148,7 @@ Portal `?site=frontend-eles&eles=desktop&drawer=assembly` 进入全集评审，
 make run-prototype
 ```
 
-技术栈：React + Vite + `lucide-react` + 内联样式 DOM，纯前端、mock 驱动，浏览器直接看，不需要任何运行时容器。原型通过 workspace 依赖 `@peers-touch/prototype-desktop-atelier`，把 atelier 原型整体作为一个 applet 嵌入内容区（基础件跨原型复用，不重复造）。
+技术栈：React + Vite + `lucide-react` + 内联样式 DOM，纯前端、mock 驱动，浏览器直接看，不需要任何运行时容器。
 
 ## 形态：容器壳 + applet 内容区（参照真实 apps/desktop）
 
@@ -158,7 +158,7 @@ make run-prototype
   - `avatar`：用户头像（顶部方形头像）。
   - `topActions`：固定为 Search / Chat / Agent / Moments；模块、置顶 Agent 与 applet 都不能动态注入。
   - `bottomActions`：通知 / 设置。
-- **内容区（页面路由）**：按 `page` 切换。Agent Chat/Profile、Atelier 和 Settings 使用已细化原型；编排是 Atelier 内部工作模式，不占用独立导航。
+- **内容区（页面路由）**：按 `page` 切换。Agent Chat/Profile 和 Settings 使用已细化原型；旧编排模式不占用独立导航。
 - **命令面板**（`⌘K`）：mock 命令列表；Evaluation 不提供用户入口，Discover 与 Memory 由 Settings > AI 承载。
 
 ## Agent 模块集成
@@ -207,7 +207,7 @@ make run-prototype
   立即写名册（自动唯一名 `New Agent` / `New Agent N`）、激活该 Agent 并打开其 **Profile Builder 工作区**；
   名称/描述/SOUL/AGENTS/头像/Extensions 自动保存，成功或失败使用 Shell 通用 Toast 通知，
   不在 Profile 几何中常驻保存说明。Back、pagehide 与组件卸载会同步落盘最后一次编辑，立即返回也不丢稿。
-  Back 即直达新 Agent 的聊天空态。Create Orchestrator 进入 Atelier 编排模式。
+  Back 即直达新 Agent 的聊天空态。Create Orchestrator 进入编排工作模式。
   Agent 身份存 localStorage，刷新后列表保留（会话历史是 Station 真源，原型刷新不保留，见 A10）。
 - 删除 Agent（非内置）：行 `⋯` → Delete → alertdialog 二步确认 → 名册/order/profile 草稿/extensions 键与该 Agent
   的内存线程/草稿/定时器全部清除，活动面回落内置 Agent；内置 Agent 不可删。置顶/排序/Hub/Import/Duplicate
@@ -312,15 +312,13 @@ Topic 新建/切换/Pin/同栏标题搜索/Edit/单删/批量删除、Direct/CLI
 本轮证据在 `/tmp/pt-current-audit/`。Desktop Shell 与 Portal 的全量 TypeScript 检查通过：
 `pnpm --filter @peers-touch/prototype-desktop-shell exec tsc --noEmit`、
 `pnpm --filter @peers-touch/prototype-portal exec tsc --noEmit`。
-Shell 的类型解析与运行时保持同一个 React 主版本，Atelier 入口与 Vite 使用同一源文件。
+Shell 的类型解析与运行时保持同一个 React 主版本，模块入口与 Vite 使用同一源文件。
 真实 Station 业务闭环仍需落地验收。
 
 样式收敛：时间/用量/快捷键等辅助文本使用 `text.secondary` 和 12px 字号；
 聊天控件圆角复用现有 6/8/12 token。Profile 编辑器仅保留一层边框，
 聚焦归属整个编辑区域；初始正文高度 200px，可纵向调整，窄容器上下堆叠。
 宽窄屏渲染、无横向溢出、焦点边界与保存回读已复核，截图在 `/tmp/pt-style-review/`。
-
-- Atelier 编排模式小于 1000px 时改为 `56px Agent rail + Canvas`，Engine / Progress / Detail 下移到下一行，由页面纵向滚动承载。
 
 ## Notifications 查看流程
 
@@ -336,14 +334,12 @@ Shell 的类型解析与运行时保持同一个 React 主版本，Atelier 入�
 ## Applet runtime
 
 - Applet launcher 与 `applet:<id>` 路由继续作为容器内部能力存在，但不占用全局一级 Rail，也不提供 Pin 到 Rail。
-- Atelier 的用户入口归入 Agent 模块二级工作面；其 applet runtime 仍可在内容区渲染 `@peers-touch/prototype-desktop-atelier` 的 `AtelierPage`。
 - Search 是按需唤起的覆盖层（默认落点是 Chat）：rail 搜索按钮与 ⌘K 打开 `src/search/SearchOverlay.tsx`，只覆盖 Peers 封闭域（端 + Station、当前 actor 授权），不含公网/OS 文件。见 [Search 原型 README](../../../domains/search/prototype/README.md)。
 
 ## 对应设计
 
 - 容器外壳形态参照真实工程 `apps/desktop`：`src/views/ReadyView.tsx`、`src/components/GlobalLayout.tsx`、`src/components/AppSideNav.tsx`、`src/components/PageRouter.tsx`。
 - 设计真源：[runtime/desktop-runtime-architecture.md](../../../platform/client/desktop/runtime.md)、[applet-runtime](../../../platform/applet-runtime/README.md)。
-- Atelier applet 设计：[atelier 原型](../../../domains/applets/atelier/prototype/README.md)。
 
 ## 总账状态
 

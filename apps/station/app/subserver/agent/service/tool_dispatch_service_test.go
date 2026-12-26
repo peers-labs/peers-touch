@@ -69,6 +69,7 @@ func newToolDispatchFixtureWithDB(t *testing.T, db *gorm.DB) toolDispatchFixture
 		&persistence.CapabilityBindingCommand{},
 		&persistence.CapabilityReadinessSnapshot{},
 		&persistence.BrowserSession{},
+		&persistence.AgentToolGrant{},
 	); err != nil {
 		t.Fatalf("migrate tool dispatch models: %v", err)
 	}

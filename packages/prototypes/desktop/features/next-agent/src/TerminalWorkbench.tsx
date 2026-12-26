@@ -1,4 +1,5 @@
-import { Button, DownloadButton, Field, Select, TerminalSurface, TextField } from '@peers-touch/ui';
+import { Button, DownloadButton, Field, Select, TextField } from '@peers-touch/ui';
+import { TerminalSurface } from '@peers-touch/ui-composite';
 import { locationLabels } from './authority';
 import { PermissionCard } from './PermissionCard';
 import { terminalSession, terminalSignal } from './runtimeObjects';

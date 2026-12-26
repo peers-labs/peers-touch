@@ -169,10 +169,6 @@ export default defineConfig(({ command, mode }) => ({
             return 'markdown-core'
           }
 
-          if (id.includes('/antd/') || id.includes('/@ant-design/')) {
-            return 'antd'
-          }
-
           return undefined
         },
       },
@@ -180,17 +176,6 @@ export default defineConfig(({ command, mode }) => ({
   },
   worker: {
     format: 'es',
-  },
-  test: {
-    // @lobehub/fluent-emoji ships a directory ESM import in its entry that
-    // Node native ESM rejects (ERR_UNSUPPORTED_DIR_IMPORT). LobeUI Empty
-    // (and Avatar) pull it in, so inline-transform the package under vitest.
-    server: {
-      deps: {
-        // Matches both specifier `@lobehub/...` and pnpm path `@lobehub+...`.
-        inline: [/@lobehub[+/\\]/],
-      },
-    },
   },
   optimizeDeps: {
     // These workspace libraries otherwise expand into hundreds of individual

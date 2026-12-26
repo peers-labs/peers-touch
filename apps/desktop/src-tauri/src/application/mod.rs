@@ -55,6 +55,7 @@ pub mod agent_terminal_session;
 pub mod browser;
 pub mod embedded_browser;
 pub mod terminal;
+pub mod tool_grant;
 pub mod tools;
 pub mod traffic_lights;
 pub mod tray;

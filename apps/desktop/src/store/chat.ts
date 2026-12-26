@@ -1215,8 +1215,12 @@ interface ChatState {
     options?: {
       /** Complete pending order for REORDER, in desired sequence. */
       orderedQueueEntryIds?: string[];
-      /** Observed active Turn for STOP_ALL barriers. */
+      /** Observed active Turn for STOP_ALL/STOP_CURRENT barriers. */
       currentTurnId?: string;
+      /** Pending queue entry pinned for RUN_NOW. */
+      queueEntryId?: string;
+      /** Observed revision of the pinned entry for RUN_NOW. */
+      expectedEntryRevision?: number;
     },
   ) => Promise<void>;
   setWideScreen: (wide: boolean) => void;
@@ -1518,10 +1522,14 @@ function buildAgentTurnInput(
     agentState.defaultProviderId,
     topic?.execution_selection,
     agentState.defaultExecutionSelection,
+    true,
   );
   if (selection.unavailableReason) {
     throw new Error(`chat.model.unavailable.${selection.unavailableReason}`);
   }
+  // The catalog fallback is not an account default, so Station needs the
+  // explicit provider/model instead of its unset default slot.
+  const inheritsAccountDefault = selection.inherited && !selection.fallback;
   // Pin the live Station session even when the readiness snapshot was computed
   // against a session that has since been orphaned by a renderer reload; the
   // station authority independently rejects pins whose parent auth session
@@ -1538,9 +1546,9 @@ function buildAgentTurnInput(
     conversation_id: conversationId,
     agent_id: agentId,
     user_input: userInput,
-    provider: selection.inherited || selection.executionSelection ? undefined : selection.providerId,
-    model: selection.inherited || selection.executionSelection ? undefined : selection.modelId,
-    execution_selection: selection.inherited ? undefined : selection.executionSelection,
+    provider: inheritsAccountDefault || selection.executionSelection ? undefined : selection.providerId,
+    model: inheritsAccountDefault || selection.executionSelection ? undefined : selection.modelId,
+    execution_selection: inheritsAccountDefault ? undefined : selection.executionSelection,
     requested_budget: requestedBudget,
     client_capability_session_id: clientCapabilitySessionId,
     attachments: attachments
@@ -3030,7 +3038,15 @@ export const useChatStore = createDesktopStore<ChatState>('chat', (set, get) => 
         idempotency_key: tempId(),
         expected_conversation_version: version,
         ordered_queue_entry_ids: options?.orderedQueueEntryIds,
-        current_turn_id: currentTurnId ?? options?.currentTurnId ?? '',
+        queue_entry_id: options?.queueEntryId,
+        expected_entry_revision: options?.expectedEntryRevision,
+        // RUN_NOW pins a pending entry and the Station explicitly permits an
+        // empty observed Turn for it. Local operations can linger in
+        // "reconciling" after SSE reconnects; attaching that stale id makes
+        // the server reject the pin with a source-state conflict.
+        current_turn_id: resolvedAction === 'run_now'
+          ? ''
+          : currentTurnId ?? options?.currentTurnId ?? '',
       });
 
     const freshQueue = await api.listAgentTurnQueue(conversationId);

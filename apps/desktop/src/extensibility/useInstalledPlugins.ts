@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { extensibilityApi, type InstalledRecord } from './api';
 
@@ -15,12 +15,16 @@ export function useInstalledPlugins(): InstalledPluginsState {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [nonce, setNonce] = useState(0);
+  // Only the very first load should swap the whole surface to skeletons.
+  // Background refreshes after install/uninstall must keep the current list
+  // mounted so the grid does not flash or jump ("安装完界面晃动").
+  const hasLoadedRef = useRef(false);
 
   const refresh = useCallback(() => setNonce((value) => value + 1), []);
 
   useEffect(() => {
     let cancelled = false;
-    setLoading(true);
+    if (!hasLoadedRef.current) setLoading(true);
     extensibilityApi
       .listInstalled()
       .then((next) => {
@@ -33,7 +37,9 @@ export function useInstalledPlugins(): InstalledPluginsState {
         if (!cancelled) setError(cause instanceof Error ? cause.message : String(cause));
       })
       .finally(() => {
-        if (!cancelled) setLoading(false);
+        if (cancelled) return;
+        hasLoadedRef.current = true;
+        setLoading(false);
       });
     return () => {
       cancelled = true;

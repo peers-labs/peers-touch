@@ -1,5 +1,6 @@
 import { useId, type ReactNode } from 'react';
-import { ActionGroup, Avatar, BottomSheet, Button, CopyButton, DownloadButton, Field, FieldFrame, geometry, Icon, IconButton, Markdown, ScrollArea, Segmented, TerminalSurface, TextArea, TextField } from '@peers-touch/ui';
+import { ActionGroup, Avatar, BottomSheet, Button, CopyButton, DownloadButton, Field, FieldFrame, geometry, Icon, IconButton, Markdown, ScrollArea, Segmented, TextArea, TextField } from '@peers-touch/ui';
+import { TerminalSurface } from '../transcript/terminal';
 import { ConversationList } from '../conversation-list/ConversationList';
 import type { CompositeTranslate } from '../i18n';
 import type { MobileAgentAction, MobileAgentModel } from './mobile-agent.types';

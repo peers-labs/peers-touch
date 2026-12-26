@@ -5,7 +5,9 @@
   flex: 1;
   display: flex;
   min-height: 0;
-  background: var(--pt-canvas);
+  /* Shares the shell's continuous L1 frame base; MomentCards supply the
+     white content material (2026-12-26 prototype-parity decision). */
+  background: transparent;
 }
 
 .pt-social__scroll {

@@ -32,7 +32,7 @@ Station Applet Store 不废弃，降级为统一"分发源"端口下的一个 ad
 | Agent 技能侧已有可复用的源注册与 ed25519 签名 catalog | verified_fact | `apps/desktop/src-tauri/src/application/skills_market/mod.rs` 的 `MarketSource`/源注册与 GitHub raw transport；`trusted_catalog.rs` 的 `CatalogSourceRegistration` 与 `verify_catalog`（ed25519 + sha256，当前为 crate 内 `pub(crate)`） |
 | Station 侧已有逐资产下载与 sha256 物化逻辑可复用 | verified_fact | `apps/desktop/src-tauri/src/application/applet_store.rs` 的 `download_asset`/`sha256_digest`/asset 存储路径 |
 | Desktop Rust 当前没有任何 Git 库依赖，系统 `git` 仅在 agent 工具白名单中 | verified_fact | `apps/desktop/src-tauri/Cargo.toml` 无 `git2/gix`；`application/tools/shell_command.rs` 白名单含 `git` |
-| Applet integrity 当前是构建期自报哈希，官方源清单存在 `sha256:pending-*` 占位 | verified_fact | `apps/applets/atelier/applet.manifest.json` 的 `integrity.files` |
+| Applet integrity 当前是构建期自报哈希 | verified_fact | 官方 applet 清单的 `integrity.files` 字段 |
 | SDK/contract 入口为构建产物 `dist/`，`dist/` 不入库，SDK 对 contract 使用 `workspace:*` | verified_fact | `packages/applet-sdk/package.json`、`packages/applet-contract/package.json`、`.gitignore` 的 `dist/` 规则 |
 | 现有官方 applet 构建已能产出 Lynx bundle 并计算完整性 | verified_fact | `packages/applets/build.js` 的 `buildLynxWebApplet` 与官方 applet 发现/同步逻辑 |
 | 分支名是移动指针，不能作为不可变安装锚点 | accepted_decision（Git 通用语义 + 发布追溯经验） | 本文 D-12/D-13；安装必须解析为完整 commit SHA |
@@ -271,7 +271,7 @@ Git 解决传输与历史，不自动解决信任。模型分两层，与 Homebr
 
 | runtime | 含义 | 真实状态 / 一期 |
 |---------|------|----------|
-| `station` | 服务挂载在用户自己的 Station（Note/Atelier 现状，`station-resolved`） | 已实现，一期可用 |
+| `station` | 服务挂载在用户自己的 Station（Note 现状，`station-resolved`） | 已实现，一期可用 |
 | `remote` | 服务在 manifest 声明的远端 origin，Gateway 按 origin allowlist/path policy 代理 | **尚未实现**：现契约无 remote URL 字段，Rust Gateway 拒绝非 station 绑定，仅有 localhost 开发覆盖。需新增 origin 声明、allowlist 与 SSRF 防护，列为契约预留 |
 | `local` | 商店仓携带服务源码或产物，Host 构建/拉取后作为受管子进程拉起，分配端口、健康检查、随会话启停 | 仅定契约，实现另立 |
 
@@ -279,10 +279,9 @@ Git 解决传输与历史，不自动解决信任。模型分两层，与 Homebr
 
 ---
 
-## 9. 与 Atelier/Note 现状的衔接
+## 9. 与 Note 现状的衔接
 
-- Note 是当前唯一端到端健康的官方 applet，应作为第一个走通"发布到 Git 商店 `frontend-release` → 另一台 Desktop 添加源安装运行"的样板，用来验证发布器、SHA 钉版与安装投影。
-- Atelier 的真实数据层（controller/projection/Station 后端/100 个单测）已存在，但当前渲染入口被静态 MOCK 页面顶替且 `tsc` 有 4 个错误；Git 源架构不解决该视图断链，二者是独立工作项。Git 发布只打包当前真实可构建的入口，因此在视图重新接线前，不应把 Atelier 作为商店可安装成品发布。
+- Note 是当前端到端健康的官方 applet，应作为第一个走通"发布到 Git 商店 `frontend-release` → 另一台 Desktop 添加源安装运行"的样板，用来验证发布器、SHA 钉版与安装投影。
 - Station `applet_store` 与 Desktop Store API 保留；统一源端口落地后，`station-store` adapter 复用现有 catalog/install/materialize 命令，UI 投影不变。
 
 ---
@@ -364,7 +363,7 @@ peers-plugins/
 
 `id` 全局点分唯一（`peers.<name>`），`category` 决定商店 Tab 与包级安装编排；包内每个组件的执行类型决定其解析器、校验器与物化器（D-18 分治）。`peers.storefront` 是保留 id，且必须声明 `store.*` 能力。
 
-> Note/Atelier 的源码当前在 `peers-touch` monorepo，不在本仓。一期不复制源码造成双真源：`peers.hello` 作为自包含管线样板；Note 作为第一个真实产品插件，由发布器从 `peers-touch` 构建并发布进 `peers-plugins` 的 `frontend-release`，后续再评估把源码迁入本仓。
+> Note 的源码当前在 `peers-touch` monorepo，不在本仓。一期不复制源码造成双真源：`peers.hello` 作为自包含管线样板；Note 作为第一个真实产品插件，由发布器从 `peers-touch` 构建并发布进 `peers-plugins` 的 `frontend-release`，后续再评估把源码迁入本仓。
 
 ### 13.2 商店自带渲染（storefront）
 

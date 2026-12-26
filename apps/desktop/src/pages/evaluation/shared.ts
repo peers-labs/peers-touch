@@ -1,3 +1,4 @@
+import { FormValidationError, type Tone } from '@peers-touch/ui';
 import {
   EvaluationAttemptStatus,
   EvaluationRunStatus,
@@ -11,21 +12,21 @@ export function mutationPending(
   return Object.keys(pendingMutations).some((key) => key.startsWith(prefix));
 }
 
-export function statusColor(status: EvaluationRunStatus): string {
+export function statusTone(status: EvaluationRunStatus): Tone {
   switch (status) {
     case EvaluationRunStatus.COMPLETED:
       return 'success';
     case EvaluationRunStatus.RUNNING:
-      return 'processing';
+      return 'info';
     case EvaluationRunStatus.CANCEL_INTENT_COMMITTED:
     case EvaluationRunStatus.CANCELLING:
     case EvaluationRunStatus.PARTIAL:
     case EvaluationRunStatus.CANCELLED:
       return 'warning';
     case EvaluationRunStatus.FAILED:
-      return 'error';
+      return 'danger';
     default:
-      return 'default';
+      return 'neutral';
   }
 }
 
@@ -60,9 +61,5 @@ export function retryableCaseIds(
 }
 
 export function isFormValidationFailure(error: unknown): boolean {
-  return (
-    typeof error === 'object'
-    && error !== null
-    && 'errorFields' in error
-  );
+  return error instanceof FormValidationError;
 }

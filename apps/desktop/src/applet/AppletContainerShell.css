@@ -1,0 +1,172 @@
+/* Runtime SubBar aligned 1:1 with the confirmed plugin-market AppRunView
+   prototype: 54px bar, 28px side inset (18px narrow), 36px bordered icon
+   tiles, 32px brand mark, 15/700 name + 12px meta. Colors resolve from
+   pt theme tokens resolved by AppletContainerShell with the light
+   prototype palette as fallback. */
+
+.pt-applet-shell {
+  height: 100%;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+
+.pt-applet-subbar {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  padding: 8px 28px 10px;
+  background: transparent;
+}
+
+@media (max-width: 720px) {
+  .pt-applet-subbar {
+    padding-inline: 18px;
+  }
+}
+
+.pt-applet-subbar-leading {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.pt-applet-subbar-trailing {
+  flex: 0 0 auto;
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.pt-applet-trailing-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.pt-applet-tile {
+  width: 36px;
+  height: 36px;
+  min-height: 36px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  border: 1px solid var(--applet-border, rgba(20, 28, 24, 0.12));
+  background: var(--applet-surface, #ffffff);
+  color: var(--applet-ink, #1c211f);
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease,
+    transform 0.1s ease, box-shadow 0.15s ease;
+}
+
+.pt-applet-tile:hover {
+  background: var(--applet-surface-hover, #f1f4f1);
+  border-color: var(--applet-border-strong, rgba(20, 28, 24, 0.22));
+}
+
+.pt-applet-tile:active {
+  transform: scale(0.96);
+}
+
+.pt-applet-tile:focus-visible {
+  outline: 2px solid var(--applet-primary, #2b7a57);
+  outline-offset: 2px;
+}
+
+.pt-applet-tile[aria-pressed='true'] {
+  background: var(--applet-primary, #2b7a57);
+  border-color: transparent;
+  color: #ffffff;
+}
+
+.pt-applet-mark {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #ffffff;
+  background: linear-gradient(
+    135deg,
+    var(--applet-mark-from, #4a9a72),
+    var(--applet-mark-to, #22604a)
+  );
+  box-shadow: 0 2px 6px rgba(20, 60, 44, 0.22);
+}
+
+.pt-applet-id {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.25;
+}
+
+.pt-applet-name {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--applet-ink, #171a1c);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pt-applet-meta {
+  font-size: 12px;
+  color: var(--applet-text-secondary, #5d6368);
+  margin-top: 1px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pt-applet-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  padding: 0;
+}
+
+.pt-applet-body > * {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* Outer immersion collapses the outer 60px rail (see appletImmersive store).
+   Before native fullscreen engages the macOS traffic lights still float over
+   the stage, so reserve their 40px band. In real native fullscreen the title
+   bar is hidden and lights only appear as a transient hover overlay, so no
+   permanent reserve is wanted (it read as a white header). Inner fullscreen
+   keeps the rail, and the lights stay over that rail, so it never reserves.
+   The native child webview follows the content box via its ResizeObserver. */
+.pt-applet-shell[data-applet-rail-collapsed='true'][data-applet-system-fs='false'] .pt-applet-body {
+  padding-top: var(--pt-rail-top, 0px);
+}
+
+.pt-applet-fs-menu-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Immersive/fullscreen controls live at the top-right: exit-fullscreen +
+   close. No centered pill. */
+.pt-applet-fs-cluster {
+  position: absolute;
+  top: 14px;
+  right: 16px;
+  z-index: 31;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}

@@ -1,0 +1,57 @@
+syntax = "proto3";
+
+package domain.agent;
+
+option go_package = "github.com/peers-labs/peers-touch/station/app/subserver/agent/model";
+
+// Unified work rail feed (D2-B): one homogeneous row per todo task or active
+// conversation across ALL of the owner's agents. The server enforces the
+// owner actor from context; callers never supply an owner.
+
+message UnifiedWorkItem {
+  // Stable cross-source identity: `task:<id>` or `topic:<id>`.
+  string key = 1;
+  // "task" | "topic".
+  string kind = 2;
+  string id = 3;
+  string agent_id = 4;
+  string title = 5;
+  // Raw task status or conversation status.
+  string status = 6;
+  // Presentation tone hint: blocked | waiting | active | done.
+  string tone = 7;
+  // Canonical status rank (lower sorts first).
+  int32 rank = 8;
+  // Last-activity epoch milliseconds.
+  int64 updated_at = 9;
+  // Task progress 0-100 (tasks only).
+  int32 progress = 10;
+  // Message count (conversations only when available).
+  int64 message_count = 11;
+  // Soft-archive marker.
+  bool archived = 12;
+  string workspace_id = 13;
+  // Conversation optimistic-lock version (topics only); 0 for tasks.
+  uint64 version = 14;
+  // Parent conversation id for a delegated sub-session topic.
+  string parent_id = 15;
+  // Direct delegated child conversation count.
+  int32 child_count = 16;
+  // Durable ExecutionStep totals for the topic's Chat TaskRun.
+  int32 step_count = 17;
+  int32 completed_steps = 18;
+  int32 running_steps = 19;
+  // Derived live execution state: idle | running | completed | failed.
+  string execution_state = 20;
+}
+
+message ListUnifiedWorkItemsRequest {
+  // Include archived tasks/conversations. Default false (active rail only).
+  bool include_archived = 1;
+  // Per-agent active-conversation cap. Defaults server-side when <= 0.
+  int32 conversation_limit_per_agent = 2;
+}
+
+message ListUnifiedWorkItemsResponse {
+  repeated UnifiedWorkItem items = 1;
+}

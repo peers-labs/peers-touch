@@ -106,7 +106,7 @@ CSV 公式只作为内容读取。账号切换期间的读取和决定回调有 
 | G09 差异反馈 | 原文件/差异 source → 行/side/reference → 原 steer/queue/direction | File Dock 使用真实 hunk 坐标，原工具快照保存完整前/后原文并核对私有 OSS 精确选区，进入原 composer；原生提交待证明 |
 | G10 工具展示 | 原 ToolCall typed result/progress/resource → ToolCallCard/authorized reader | 已消费原失败、进度、MCP 内容及读取/目录回执；原 shell 搜索保留原命令与输出，位置由当前设备/Topic/授权根校验；原生证明待完成 |
 | G11 未回答问题草稿 | toolRuntime → 原 client draft storage domain → ClarificationQuestion → 原 submitDecision | 已隔离 Task/ToolCall/Revision/Payload 与账号代次；已保留原 ask_user；原生恢复待验证 |
-| G12 子执行查看 | 原 parent tool → 原 child task/execution owner → inspect → return parent | 原委派回执保留实际子 Conversation/Turn，Portal 校验原父子关系后分页只读原输入/输出/工具/诊断；保留父草稿与选择，不开放 Atelier；原生证明待完成 |
+| G12 子执行查看 | 原 parent tool → 原 child task/execution owner → inspect → return parent | 原委派回执保留实际子 Conversation/Turn，Portal 校验原父子关系后分页只读原输入/输出/工具/诊断；保留父草稿与选择，不开放旧编排工作台；原生证明待完成 |
 | G13 通用工具资源 | proto-first typed content/resource → 执行/回执 → 授权字节读取 → display/model | 原内容归一、界面及模型读取已接，PNG/JPEG/WebP 和 PCM WAV 使用原来源与真实格式检查；产品证明仍待完成，browser PNG 不作通用资源证明 |
 
 ## 后续依赖和证明

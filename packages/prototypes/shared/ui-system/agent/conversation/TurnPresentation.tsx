@@ -1,4 +1,5 @@
-import { TurnTranscript, type TurnTranscriptProps } from '@peers-touch/ui';
+
+import { TurnTranscript, TurnTranscriptProps } from '@peers-touch/ui-composite';
 
 export function TurnPresentation(props: TurnTranscriptProps) {
   return <TurnTranscript recordLabel={props.recordLabel} duration={props.duration}

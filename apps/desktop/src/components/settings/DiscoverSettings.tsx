@@ -8,7 +8,7 @@ import {
   Empty,
   Icon,
   Segmented,
-  Spin,
+  LoadingLine,
   Tag,
   Text,
   TextField,
@@ -367,9 +367,7 @@ export const DiscoverSettings = memo(() => {
   const renderContent = () => {
     if (loading) {
       return (
-        <div className="sc-discover-loading">
-          <Spin />
-        </div>
+        <LoadingLine />
       );
     }
 
@@ -683,9 +681,7 @@ export const DiscoverSettings = memo(() => {
           )}
         >
           {detailLoading ? (
-            <div className="sc-discover-loading">
-              <Spin />
-            </div>
+            <LoadingLine />
           ) : detail ? (
             <div
               className="sc-discover-detail"

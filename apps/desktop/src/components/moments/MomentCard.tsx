@@ -2,7 +2,8 @@ import { memo, useState } from 'react';
 import { create } from '@bufbuild/protobuf';
 import { useTranslation } from 'react-i18next';
 import { useScopedFeedback } from '../../hooks/useAppFeedback';
-import { Button, Dialog, MomentAuthor, MomentCard as PeerMomentCard, MomentOriginalLink, MomentShareDialog } from '@peers-touch/ui';
+import { Button, Dialog } from '@peers-touch/ui';
+import { MomentAuthor, MomentCard as PeerMomentCard, MomentOriginalLink, MomentShareDialog } from '@peers-touch/ui-composite';
 import { ExternalLink, MapPin, Pencil, Share2, Trash2 } from 'lucide-react';
 import {
   Audience_Kind, AudienceSchema, RelationshipReason_Kind, ReactionKind,

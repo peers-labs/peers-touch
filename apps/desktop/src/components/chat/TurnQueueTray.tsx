@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp, Ban, Clock3, Pause, Pencil, Play, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, Ban, Clock3, Pause, Pencil, Play, X, Zap } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button as PtButton, Tag as PtTag, TextArea as PtTextArea, Tooltip as PtTooltip } from '@peers-touch/ui';
@@ -182,6 +182,25 @@ export function TurnQueueTray() {
           )}
           {isPending && (
             <span className="sc-queue__order">
+              <PtTooltip label={t('chat.queue.runNowHint')}>
+                <PtButton
+                  actionId={`queue-run-now-${entry.queue_entry_id}`}
+                  className="sc-queue__icon"
+                  data-pt-agent-queue-run-now={entry.queue_entry_id}
+                  emphasis="quiet"
+                  density="compact"
+                  leading={<Zap size={13} />}
+                  aria-label={t('chat.queue.runNow')}
+                  availability={busyAction?.startsWith('run-now-')
+                    ? { kind: 'disabled', reason: t('chat.queue.busy') } : undefined}
+                  onActivate={() =>
+                    void runControl(`run-now-${entry.queue_entry_id}`, () =>
+                      controlTurnQueue(currentSessionKey, 'run_now', {
+                        queueEntryId: entry.queue_entry_id,
+                        expectedEntryRevision: entry.revision,
+                      }))}
+                />
+              </PtTooltip>
               <PtTooltip label={t('chat.queue.moveUp')}>
                 <PtButton
                   actionId={`queue-move-up-${entry.queue_entry_id}`}

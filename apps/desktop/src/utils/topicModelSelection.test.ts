@@ -37,6 +37,25 @@ describe('exact Topic model selection', () => {
       .toEqual({ modelId: 'removed', providerId: 'b', inherited: true, unavailableReason: 'missing' });
   });
 
+  it('falls back to the first enabled model only when no identity was configured', () => {
+    expect(resolveTopicModelSelection(models, '', '', '', '', undefined, undefined, true))
+      .toEqual({
+        modelId: 'shared', providerId: 'a', inherited: true, fallback: true,
+      });
+    // Disabled catalog entries are skipped, but an explicit broken identity
+    // still keeps its error instead of being silently replaced.
+    expect(resolveTopicModelSelection(
+      [{ ...models[0], enabled: false }, models[1]],
+      '', '', '', '', undefined, undefined, true,
+    )).toMatchObject({ modelId: 'shared', providerId: 'b', fallback: true });
+    expect(resolveTopicModelSelection(models, 'missing', 'b', '', '', undefined, undefined, true)
+      .unavailableReason).toBe('missing');
+    expect(resolveTopicModelSelection(
+      [{ ...models[0], enabled: false }],
+      '', '', '', '', undefined, undefined, true,
+    ).unavailableReason).toBe('unset');
+  });
+
   it('retains original record identity across rename and refuses a same-named replacement', () => {
     const execution: ExecutionSelection = { kind: 1, record_id: 'original', model_id: 'shared', target_id: '' };
     const catalog = [{ ...models[0], provider_id: 'renamed', execution_selection: execution }];

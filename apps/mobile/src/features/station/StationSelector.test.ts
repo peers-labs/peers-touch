@@ -170,8 +170,11 @@ describe('StationSelector layout contract', () => {
     expect(styles).toMatch(
       /\.launch-content\s*\{[^}]*flex:\s*1;[^}]*justify-content:\s*flex-start;/s,
     );
+    // The bottom safe-area inset lives on the dedicated form scroll host; the
+    // keyboard overlap shrinks the root .launch-screen (Search-style).
+    expect(styles).toMatch(/\.launch-content\s*\{[^}]*padding:\s*24px 22px 0;/s);
     expect(styles).toMatch(
-      /\.launch-content\s*\{[^}]*padding:\s*24px 22px calc\(var\(--safe-area-bottom\) \+ 12px\);/s,
+      /\.launch-form-scroll\s*\{[^}]*padding-bottom:\s*calc\(var\(--safe-area-bottom\) \+ 12px\);/s,
     );
     expect(styles).toMatch(/\.launch-panel\s*\{[^}]*flex:\s*0 0 auto;/s);
     expect(styles).toMatch(/\.launch-panel\s*\{[^}]*margin-top:\s*auto;/s);

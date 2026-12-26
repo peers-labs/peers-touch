@@ -34,10 +34,11 @@
 ```tsx
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { ThemeProvider, ToastHost } from '@lobehub/ui';
-import { ErrorBoundary } from './components/ErrorBoundary';
+import { UIProvider } from '@peers-touch/ui';
+import { ErrorBoundary } from './kernel/ErrorBoundary';
 import App from './App';
 import SharePage from './pages/SharePage';
+import { feedbackChannel } from './ui/feedback';
 import './kernel/events/global-error';
 import './modules';
 import './index.css';
@@ -54,10 +55,9 @@ function Root() {
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <ErrorBoundary>
-      <ThemeProvider>
+      <UIProvider theme="system" feedback={feedbackChannel}>
         <Root />
-        <ToastHost />
-      </ThemeProvider>
+      </UIProvider>
     </ErrorBoundary>
   </StrictMode>,
 );
@@ -69,9 +69,8 @@ createRoot(document.getElementById('root')!).render(
 |------|------|
 | `StrictMode` | React 开发模式严格检查 |
 | `ErrorBoundary` | 全局错误边界，捕获渲染异常 |
-| `ThemeProvider` | LobeUI 主题 Provider，提供暗色/亮色主题 |
+| `UIProvider` | peers-ui 主题/token、overlay host 与 FeedbackHost（toast/确认框） |
 | `Root` | 路由分流：分享页 vs 主应用 |
-| `ToastHost` | LobeUI 全局 Toast 容器 |
 
 副作用导入:
 - `import './kernel/events/global-error'` — 注册全局 `error` 和 `unhandledrejection` 监听
@@ -606,65 +605,37 @@ export function MemorySettingsTab() {
 
 ## 组件库选择规范
 
-Desktop 前端的组件库选择遵循明确的优先级:
+Desktop 前端只使用 `@peers-touch/ui` 与 `@peers-touch/ui-composite` 组件，
+不允许引入 antd、`@ant-design/*`、`@lobehub/ui`、`antd-style` 或
+`react-layout-kit`（2026-12-26 已完成全局清除，守卫见
+`tooling/scripts/review/antd-residue-guard.mjs`）。
 
-### 优先级 1: LobeUI (@lobehub/ui)
+选择顺序：
 
-LobeUI 是 Desktop 的首选组件库，已在 `main.tsx` 中全局配置:
+1. 先查 `@peers-touch/ui`（Button/TextField/Select/Dialog/DataTable/Form/
+   FeedbackHost 等）与 `@peers-touch/ui-composite`（领域复合表面）。
+2. 能力缺失时，在 `packages/ui` 增加 canonical primitive（含类型、测试与
+   token），业务页只组合，不私写同名控件。
+3. 命令式反馈使用 `./ui/feedback` 的 `notify*` / `confirmRequest`，由
+   `UIProvider` 的 FeedbackHost 渲染，不引入静态 message/toast。
 
-```tsx
-import { ThemeProvider, ToastHost } from '@lobehub/ui';
+### 布局工具: Flex
 
-<ThemeProvider>
-  <App />
-  <ToastHost />
-</ThemeProvider>
-```
-
-新组件应优先使用 LobeUI 提供的组件和样式工具。
-
-### 优先级 2: Ant Design (antd)
-
-仅在 LobeUI 没有对应组件时，才考虑使用 antd。使用前需确认。
-
-项目中已有的 antd 使用场景（参考 `modules/tts/index.tsx`）:
+布局使用 peers-ui 的 `Flex` / `Grid`（`direction="row"` 对应横向）:
 
 ```tsx
-import { Form, Select, Slider, Switch, Typography, theme } from 'antd';
+import { Flex } from '@peers-touch/ui';
 
-function TTSSettings() {
-  const { token } = theme.useToken();
-  const [form] = Form.useForm();
-
-  return (
-    <Form form={form} layout="vertical" onValuesChange={handleValuesChange}>
-      <Form.Item name="tts_provider" label="Provider">
-        <Select options={TTS_PROVIDER_OPTIONS} />
-      </Form.Item>
-      <Form.Item name="tts_speed" label="Speed">
-        <Slider min={0.5} max={2} step={0.1} />
-      </Form.Item>
-    </Form>
-  );
-}
-```
-
-### 布局工具: react-layout-kit
-
-项目使用 `react-layout-kit` 的 `Flexbox` 组件进行布局:
-
-```tsx
-import { Flexbox } from 'react-layout-kit';
-
-<Flexbox style={{ height: '100%' }} gap={16}>
+<Flex direction="column" gap={16} style={{ height: '100%' }}>
   <Header />
   <Content />
-</Flexbox>
+</Flex>
 ```
 
-### 图标: lucide-react
+### 图标: peers Icon / lucide-react
 
-所有图标统一使用 `lucide-react`:
+优先使用 `Icon iconId`（字形注册于 `packages/ui/assets`）；需要未注册的
+复杂业务图标时可使用已声明的 `lucide-react`，但不得猜测不存在的图标导出。
 
 ```tsx
 import { Brain, Send, User, KeyRound, Volume2 } from 'lucide-react';

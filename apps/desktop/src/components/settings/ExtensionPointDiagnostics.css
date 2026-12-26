@@ -1,0 +1,39 @@
+/* Developer-only extension-point registry disclosure under Advanced. */
+.ep-diagnostics-details {
+  margin-top: 4px;
+}
+
+.ep-diagnostics-summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  user-select: none;
+  list-style: none;
+}
+
+.ep-diagnostics-summary::-webkit-details-marker {
+  display: none;
+}
+
+.ep-diagnostics-summary:hover {
+  background: rgba(127, 127, 127, 0.12);
+}
+
+.ep-diagnostics-chevron {
+  opacity: 0.7;
+  transition: transform 160ms ease;
+}
+
+.ep-diagnostics-details[open] .ep-diagnostics-chevron {
+  transform: rotate(90deg);
+}
+
+.ep-diagnostics-total {
+  font-weight: 400;
+  opacity: 0.6;
+}

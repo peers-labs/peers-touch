@@ -1,10 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Select, Tag, theme } from 'antd';
-import { Button as PtButton, TextArea } from '@peers-touch/ui';
-import { Flexbox } from 'react-layout-kit';
+import { Button as PtButton, LoadingLine, Select, Tag, TextArea, Flex} from '@peers-touch/ui';
 import { useTranslation } from 'react-i18next';
 import { ArtifactDocumentReader } from '../ArtifactDocumentReader';
-import { Spin } from '@peers-touch/ui';
 import { exportOriginalArtifact } from '@peers-touch/client-chat-core/original-artifact';
 import { useChatStore } from '../../../store/chat';
 import { useTaskArtifactStore, ArtifactStaleBaseError } from '../../../store/taskArtifacts';
@@ -64,7 +61,6 @@ function parseToolEnvelope(raw: string | undefined): { command?: string; exitCod
  * acceptance. Every action binds a concrete artifact/version id.
  */
 export function DocumentArtifactPanel() {
-  const { token } = theme.useToken();
   const { t } = useTranslation('chat');
   const currentConversation = useChatStore((s) => s.currentSessionKey);
   const setComposerDraft = useChatStore((s) => s.setComposerDraft);
@@ -378,7 +374,7 @@ export function DocumentArtifactPanel() {
   if (!openArtifactId || !artifact) return null;
 
   return (
-    <Flexbox
+    <Flex
       data-pt-artifact-panel
       data-pt-artifact-id={artifact.artifactId}
       data-pt-artifact-version={selectedVersionId ?? undefined}
@@ -388,9 +384,9 @@ export function DocumentArtifactPanel() {
         right: 0,
         bottom: 0,
         zIndex: 1200,
-        boxShadow: '-8px 0 24px rgba(0,0,0,0.12)',
-        borderLeft: `1px solid ${token.colorBorderSecondary}`,
-        background: token.colorBgContainer,
+        boxShadow: 'var(--pt-shadow-float)',
+        borderLeft: '1px solid var(--pt-border)',
+        background: 'var(--pt-surface)',
         width: 460,
         minWidth: 360,
         maxWidth: '60vw',
@@ -399,67 +395,87 @@ export function DocumentArtifactPanel() {
         gap: 12,
       }}
     >
-      <Flexbox horizontal align="center" gap={8}>
+      <Flex direction="row" align="center" gap={8}>
         <strong data-pt-artifact-name style={{ flex: 1, fontSize: 14 }}>
           {artifact.name}
         </strong>
         <Select
           data-pt-artifact-version-select
-          size="small"
+          density="compact"
           style={{ width: 120 }}
           value={selectedVersionId ?? undefined}
-          onChange={(value) => void selectVersion(value).catch(() => undefined)}
+          onValueChange={(value) => {
+            if (typeof value === 'string') void selectVersion(value).catch(() => undefined);
+          }}
           options={versions.map((version) => ({
             value: version.versionId,
             label: <span data-pt-artifact-version-option={version.versionId}>v{version.seq}</span>,
           }))}
         />
-        <Button size="small" disabled={busy || !selectedBodyLoaded || !selectedVersion}
-          onClick={() => void handleExport()} data-pt-artifact-export>
+        <PtButton
+          actionId="artifact.export"
+          density="compact"
+          execution={busy ? 'pending' : 'idle'}
+          availability={!selectedBodyLoaded || !selectedVersion
+            ? { kind: 'disabled', reason: t('chat.notebook.loading') }
+            : undefined}
+          data-pt-artifact-export
+          onActivate={() => void handleExport()}
+        >
           {t('chat.artifact.export')}
-        </Button>
-        <Button size="small" onClick={closePanel} data-pt-artifact-close>
+        </PtButton>
+        <PtButton
+          actionId="artifact.close"
+          density="compact"
+          data-pt-artifact-close
+          onActivate={closePanel}
+        >
           {t('chat.artifact.close')}
-        </Button>
-      </Flexbox>
+        </PtButton>
+      </Flex>
 
       {selectedVersion && !isCurrent && (
-        <Tag color="default" data-pt-artifact-historical>
+        <Tag tone="neutral" data-pt-artifact-historical>
           {t('chat.artifact.historicalVersion')}
         </Tag>
       )}
       {currentAcceptance && (
-        <Tag color="green" data-pt-artifact-accepted>
+        <Tag tone="success" data-pt-artifact-accepted>
           {t('chat.artifact.acceptedVersion')}
         </Tag>
       )}
       {pendingFeedback && (
-        <Tag color="gold" data-pt-artifact-feedback-pending>
+        <Tag tone="warning" data-pt-artifact-feedback-pending>
           {t('chat.artifact.feedbackPending')}
         </Tag>
       )}
 
       {editing ? (
-        <Flexbox gap={8}>
+        <Flex gap={8}>
           {staleCurrentVersionId ? (
-            <Flexbox
-              horizontal
+            <Flex
+              direction="row"
               gap={8}
               align="center"
               justify="space-between"
               data-pt-artifact-stale-banner
               style={{
-                border: `1px solid ${token.colorWarningBorder}`,
-                background: token.colorWarningBg,
-                borderRadius: token.borderRadius,
+                border: '1px solid var(--pt-warning)',
+                background: 'var(--pt-warningSubtle)',
+                borderRadius: 'var(--pt-radius-sm)',
                 padding: 8,
               }}
             >
               <span style={{ fontSize: 12 }}>{error}</span>
-              <Button size="small" onClick={handleViewLatest} data-pt-artifact-view-latest>
+              <PtButton
+                actionId="artifact.view-latest"
+                density="compact"
+                data-pt-artifact-view-latest
+                onActivate={handleViewLatest}
+              >
                 {t('chat.artifact.edit.viewLatest')}
-              </Button>
-            </Flexbox>
+              </PtButton>
+            </Flex>
           ) : null}
           <TextArea
             data-pt-artifact-editor
@@ -468,7 +484,7 @@ export function DocumentArtifactPanel() {
             onChange={(event) => setDraft(event.target.value)}
             rows={12}
           />
-          <Flexbox horizontal gap={8} justify="flex-end">
+          <Flex direction="row" gap={8} justify="flex-end">
             <PtButton actionId="artifact.edit.cancel" density="compact" emphasis="secondary"
               onActivate={() => setEditing(false)}>
               {t('chat.artifact.edit.cancel')}
@@ -480,16 +496,16 @@ export function DocumentArtifactPanel() {
             >
               {t('chat.artifact.edit.save')}
             </PtButton>
-          </Flexbox>
-        </Flexbox>
+          </Flex>
+        </Flex>
       ) : (
         <div
           ref={previewRef}
           data-pt-artifact-body
           onMouseUp={captureSelection}
           style={{
-            border: `1px solid ${token.colorBorderSecondary}`,
-            borderRadius: token.borderRadius,
+            border: '1px solid var(--pt-border)',
+            borderRadius: 'var(--pt-radius-sm)',
             padding: 12,
             minHeight: 160,
             fontSize: 14,
@@ -498,120 +514,157 @@ export function DocumentArtifactPanel() {
           {selectedBodyLoaded && selectedVersion ? <ArtifactDocumentReader
             key={viewKey} body={body} name={artifact.name} contentType={selectedVersion?.contentType}
             bundle={selectedVersion?.resourceBundle} resources={resources}
-          /> : error && selectedVersionId ? <Button size="small" disabled={busy}
-            onClick={() => void runAction(async () => { await selectVersion(selectedVersionId); })}>
-            {t('chat.message.action.retry')}</Button> : <Spin label={t('chat.notebook.loading')} />}
+          /> : error && selectedVersionId ? <PtButton
+            actionId="artifact.retry"
+            density="compact"
+            execution={busy ? 'pending' : 'idle'}
+            onActivate={() => void runAction(async () => { await selectVersion(selectedVersionId); })}
+          >
+            {t('chat.message.action.retry')}</PtButton> : <LoadingLine label={t('chat.notebook.loading')} />}
         </div>
       )}
 
-      <Flexbox horizontal gap={8} wrap="wrap">
+      <Flex direction="row" gap={8} wrap="wrap">
         {!editing && (
           <>
-            <Button
-              size="small"
-              disabled={busy}
-              onClick={() => void handleQuoteSelection()}
+            <PtButton
+              actionId="artifact.quote-selection"
+              density="compact"
+              execution={busy ? 'pending' : 'idle'}
               data-pt-artifact-quote-selection
+              onActivate={() => void handleQuoteSelection()}
             >
               {t('chat.artifact.quoteSelection')}
-            </Button>
-            <Button
-              size="small"
-              disabled={busy || !isCurrent}
-              onClick={() => {
+            </PtButton>
+            <PtButton
+              actionId="artifact.edit-start"
+              density="compact"
+              execution={busy ? 'pending' : 'idle'}
+              availability={!isCurrent
+                ? { kind: 'disabled', reason: t('chat.artifact.historicalVersion') }
+                : undefined}
+              data-pt-artifact-edit-start
+              onActivate={() => {
                 setDraft(body);
                 setEditing(true);
               }}
-              data-pt-artifact-edit-start
             >
               {t('chat.artifact.edit')}
-            </Button>
+            </PtButton>
           </>
         )}
-      </Flexbox>
+      </Flex>
 
       {error && (
-        <div data-pt-artifact-error style={{ color: token.colorError, fontSize: 12 }}>
+        <div data-pt-artifact-error style={{ color: 'var(--pt-danger)', fontSize: 12 }}>
           {error}
         </div>
       )}
 
-      <Flexbox gap={8}>
+      <Flex gap={8}>
         <Select
           aria-label={t('chat.artifact.attachTopic')}
           data-pt-artifact-target-topic
           placeholder={t('chat.artifact.attachTopic')}
+          density="compact"
           value={targetTopic}
-          onChange={(value) => { setTargetTopic(value); setAttachedTopic(null); }}
+          onValueChange={(value) => {
+            if (typeof value === 'string' || value === undefined) {
+              setTargetTopic(value);
+              setAttachedTopic(null);
+            }
+          }}
           options={sessions.filter((session) => session.key !== conversationKey && !session.key.startsWith('draft:')).map((session) => ({
             value: session.key, label: <span data-pt-artifact-topic-option={session.key}>{session.title}</span>,
           }))}
         />
-        <Button
-          disabled={busy || !targetTopic || !selectedBodyLoaded}
-          onClick={() => void handleAttachVersion()}
+        <PtButton
+          actionId="artifact.attach-version"
+          density="compact"
+          execution={busy ? 'pending' : 'idle'}
+          availability={!targetTopic || !selectedBodyLoaded
+            ? {
+                kind: 'disabled',
+                reason: !targetTopic
+                  ? t('chat.artifact.attachTopic')
+                  : t('chat.notebook.loading'),
+              }
+            : undefined}
           data-pt-artifact-attach-version
+          onActivate={() => void handleAttachVersion()}
         >
           {t('chat.artifact.attachVersion')}
-        </Button>
+        </PtButton>
         {attachedTopic && <span data-pt-artifact-attached-topic>{t('chat.artifact.attachedTopic', { topic: attachedTopic })}</span>}
-      </Flexbox>
+      </Flex>
 
       {/* Review area: checks are distinct facts; acceptance binds a version. */}
-      <Flexbox
+      <Flex
         gap={8}
         style={{
-          borderTop: `1px solid ${token.colorBorderSecondary}`,
+          borderTop: '1px solid var(--pt-border)',
           paddingTop: 12,
         }}
         data-pt-artifact-review
       >
         <strong style={{ fontSize: 13 }}>{t('chat.artifact.review')}</strong>
-        <Flexbox horizontal gap={8} wrap="wrap">
-          <Button
-            size="small"
-            disabled={busy}
-            onClick={() => void handleStructuralCheck()}
+        <Flex direction="row" gap={8} wrap="wrap">
+          <PtButton
+            actionId="artifact.check.structural"
+            density="compact"
+            execution={busy ? 'pending' : 'idle'}
             data-pt-artifact-check-structural
+            onActivate={() => void handleStructuralCheck()}
           >
             {t('chat.artifact.check.structural')}
-          </Button>
-          <Button
-            size="small"
-            disabled={busy}
-            onClick={() => void handleHumanReview(true)}
+          </PtButton>
+          <PtButton
+            actionId="artifact.check.human-pass"
+            density="compact"
+            execution={busy ? 'pending' : 'idle'}
             data-pt-artifact-check-human-pass
+            onActivate={() => void handleHumanReview(true)}
           >
             {t('chat.artifact.check.humanPass')}
-          </Button>
-          <Button
-            size="small"
-            danger
-            disabled={busy}
-            onClick={() => void handleHumanReview(false)}
+          </PtButton>
+          <PtButton
+            actionId="artifact.check.human-fail"
+            density="compact"
+            tone="danger"
+            execution={busy ? 'pending' : 'idle'}
             data-pt-artifact-check-human-fail
+            onActivate={() => void handleHumanReview(false)}
           >
             {t('chat.artifact.check.humanFail')}
-          </Button>
-          <Button
-            size="small"
-            type="primary"
-            disabled={busy || !isCurrent || Boolean(currentAcceptance)}
-            onClick={() => void handleAccept()}
+          </PtButton>
+          <PtButton
+            actionId="artifact.accept"
+            density="compact"
+            emphasis="primary"
+            execution={busy ? 'pending' : 'idle'}
+            availability={!isCurrent || Boolean(currentAcceptance)
+              ? {
+                  kind: 'disabled',
+                  reason: currentAcceptance
+                    ? t('chat.artifact.acceptedVersion')
+                    : t('chat.artifact.historicalVersion'),
+                }
+              : undefined}
             data-pt-artifact-accept
+            onActivate={() => void handleAccept()}
           >
             {t('chat.artifact.accept')}
-          </Button>
-        </Flexbox>
+          </PtButton>
+        </Flex>
         {commandEvidence.length > 0 && (
-          <Flexbox gap={4} data-pt-command-check-candidates>
-            <span style={{ fontSize: 12, color: token.colorTextSecondary }}>
+          <Flex gap={4} data-pt-command-check-candidates>
+            <span style={{ fontSize: 12, color: 'var(--pt-secondary)' }}>
               {t('chat.artifact.check.commandEvidence')}
             </span>
             {commandEvidence.map((evidence) => (
-              <Flexbox
+              <Flex
                 key={evidence.toolCallId}
-                horizontal
+                direction="row"
                 align="center"
                 gap={8}
                 wrap="wrap"
@@ -619,35 +672,42 @@ export function DocumentArtifactPanel() {
               >
                 <code style={{ fontSize: 11 }}>{evidence.command}</code>
                 <Tag
-                  bordered={false}
-                  color={evidence.exitCode === 0 ? 'success' : 'error'}
+                  tone={evidence.exitCode === 0 ? 'success' : 'danger'}
                   style={{ margin: 0, fontSize: 11 }}
                   data-pt-command-exit={evidence.exitCode}
                 >
                   {t('chat.message.toolCall.workspace.exit', { code: evidence.exitCode })}
                 </Tag>
-                <Button
-                  size="small"
-                  disabled={busy || evidence.exitCode !== 0}
-                  onClick={() => void handleCommandCheck(evidence, true)}
+                <PtButton
+                  actionId={`artifact.command.pass.${evidence.toolCallId}`}
+                  density="compact"
+                  execution={busy ? 'pending' : 'idle'}
+                  availability={evidence.exitCode !== 0
+                    ? { kind: 'disabled', reason: t('chat.message.toolCall.workspace.exit', { code: evidence.exitCode }) }
+                    : undefined}
                   data-pt-command-check-pass={evidence.toolCallId}
+                  onActivate={() => void handleCommandCheck(evidence, true)}
                 >
                   {t('chat.artifact.check.commandPass')}
-                </Button>
-                <Button
-                  size="small"
-                  danger
-                  disabled={busy || evidence.exitCode === 0}
-                  onClick={() => void handleCommandCheck(evidence, false)}
+                </PtButton>
+                <PtButton
+                  actionId={`artifact.command.fail.${evidence.toolCallId}`}
+                  density="compact"
+                  tone="danger"
+                  execution={busy ? 'pending' : 'idle'}
+                  availability={evidence.exitCode === 0
+                    ? { kind: 'disabled', reason: t('chat.message.toolCall.workspace.exit', { code: evidence.exitCode }) }
+                    : undefined}
                   data-pt-command-check-fail={evidence.toolCallId}
+                  onActivate={() => void handleCommandCheck(evidence, false)}
                 >
                   {t('chat.artifact.check.commandFail')}
-                </Button>
-              </Flexbox>
+                </PtButton>
+              </Flex>
             ))}
-          </Flexbox>
+          </Flex>
         )}
-        <Flexbox gap={4} data-pt-artifact-check-list>
+        <Flex gap={4} data-pt-artifact-check-list>
           {versionChecks.map((check) => {
             const typeLabel = check.checkType === 1
               ? t('chat.artifact.check.structural')
@@ -662,7 +722,7 @@ export function DocumentArtifactPanel() {
                 data-pt-artifact-check-result={
                   check.result === 1 ? 'passed' : check.result === 2 ? 'failed' : 'unknown'
                 }
-                color={check.result === 1 ? 'green' : 'red'}
+                tone={check.result === 1 ? 'success' : 'danger'}
                 style={{ margin: 0 }}
               >
                 {typeLabel}
@@ -671,8 +731,8 @@ export function DocumentArtifactPanel() {
               </Tag>
             );
           })}
-        </Flexbox>
-      </Flexbox>
-    </Flexbox>
+        </Flex>
+      </Flex>
+    </Flex>
   );
 }

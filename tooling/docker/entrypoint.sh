@@ -153,12 +153,31 @@ chmod 0700 \
   /app/data/channel/lark-requesters \
   /app/data/agent-workspaces
 
-# ── Node label pattern injection ──────────────────────────────────────────────
+# ── Node label + data-mode seed injection ────────────────────────────────────
 # Expand ${PEERS_NODE_LABEL} in actor.yml using envsubst.
 # Only PEERS_NODE_LABEL is expanded; other $-references in the file stay intact.
+#
+# The test-environment data mode (PT_ENV_DATA_MODE=clean|seeded) maps to
+# PEERS_ACTOR_DEV_SEED_ENABLED. Defaults to true for dev images; production
+# overlays must set it false. Rewrite the literal flag after substitution so
+# the committed actor.yml stays a valid local-dev default (dev_seed_enabled: true)
+# while a deployed mode can force it off (clean mode).
+export PEERS_ACTOR_DEV_SEED_ENABLED="${PEERS_ACTOR_DEV_SEED_ENABLED:-true}"
 if command -v envsubst >/dev/null 2>&1; then
   envsubst '${PEERS_NODE_LABEL}' < /app/conf/actor.yml > /app/conf/actor.yml.tmp
   mv /app/conf/actor.yml.tmp /app/conf/actor.yml
+fi
+if [ -n "${PEERS_ACTOR_DEV_SEED_ENABLED}" ]; then
+  case "${PEERS_ACTOR_DEV_SEED_ENABLED}" in
+    true|false)
+      sed -i -E "s/^[[:space:]]*dev_seed_enabled:[[:space:]]*.*$/    dev_seed_enabled: ${PEERS_ACTOR_DEV_SEED_ENABLED}/" \
+        /app/conf/actor.yml
+      ;;
+    *)
+      echo "[entrypoint] invalid PEERS_ACTOR_DEV_SEED_ENABLED='${PEERS_ACTOR_DEV_SEED_ENABLED}' (want true|false)" >&2
+      exit 1
+      ;;
+  esac
 fi
 
 OVERLAYS=""
@@ -377,11 +396,26 @@ EOF
   OVERLAYS="${OVERLAYS}, server_host.docker.yml"
 fi
 
+# ── actor_seed.docker.yml (dev preset-actor seed gate) ─────────────────────
+# The baked actor.yml defaults dev_seed_enabled to true for local/acceptance
+# images. Reviewed remote Profiles must be able to turn it off (or explicitly
+# on) without editing baked YAML. Empty leaves the baked value untouched.
+case "${PEERS_ACTOR_DEV_SEED_ENABLED:-}" in
+  true|false)
+    cat > /app/conf/actor_seed.docker.yml <<EOF
+peers:
+  actor:
+    dev_seed_enabled: ${PEERS_ACTOR_DEV_SEED_ENABLED}
+EOF
+    OVERLAYS="${OVERLAYS}, actor_seed.docker.yml"
+    ;;
+esac
+
 # ── Patch peers.yml `includes:` once, idempotently ───────────────────────────
 # We only append entries the file does not yet mention. Newly emitted overlays
 # are added to the end so hierarchy-merge applies them last.
 if [ -n "$OVERLAYS" ]; then
-  for overlay in store.docker.yml oss_backend.docker.yml paths.docker.yml federation.docker.yml relay.docker.yml relay_pool.docker.yml server_host.docker.yml; do
+  for overlay in store.docker.yml oss_backend.docker.yml paths.docker.yml federation.docker.yml relay.docker.yml relay_pool.docker.yml server_host.docker.yml actor_seed.docker.yml; do
     case ",$OVERLAYS," in
       *",$overlay,"*|*", $overlay,"*)
         if ! grep -q "$overlay" /app/conf/peers.yml; then
@@ -412,6 +446,66 @@ if [ -d "$HOST_CLI_HOME" ] && [ -n "$(ls -A "$HOST_CLI_HOME" 2>/dev/null)" ]; th
   rm -rf /root/.trae
   ln -sf "$HOST_CLI_HOME" /root/.trae
   echo "[entrypoint] host CLI home wired: /root/.trae -> $HOST_CLI_HOME"
+fi
+
+# ── Generic host-reuse projection for Node-distributed CLIs ──────────────────
+# The compose file bind-mounts the host Node runtime at /opt/host-cli/node and
+# the host npm global tree at /opt/host-cli/node_modules when the deploy
+# discovery finds them. We expose `node` on PATH and the package `.bin` shims
+# (codex, claude, ...) without installing anything into the image. Host glibc
+# is older than the container's, so the projected binaries stay compatible.
+HOST_NODE=/opt/host-cli/node
+HOST_NODE_MODULES=/opt/host-cli/node_modules
+if [ -x "$HOST_NODE" ]; then
+  ln -sf "$HOST_NODE" /usr/local/bin/node
+  echo "[entrypoint] host Node projected: node -> $HOST_NODE ($(node --version 2>/dev/null || echo unknown))"
+fi
+# Emit explicit shims for the catalog adapters from their known package entry
+# points. Do not gate on node_modules/.bin: a global npm tree may omit .bin
+# when installed by a different package manager/layout.
+if [ -f "$HOST_NODE_MODULES/@openai/codex/bin/codex.js" ] && [ ! -e /usr/local/bin/codex ]; then
+  cat > /usr/local/bin/codex <<'SH'
+#!/bin/sh
+exec node /opt/host-cli/node_modules/@openai/codex/bin/codex.js "$@"
+SH
+  chmod +x /usr/local/bin/codex
+  echo "[entrypoint] host CLI shim: codex"
+fi
+if [ -f "$HOST_NODE_MODULES/@anthropic-ai/claude-code/bin/claude.exe" ] && [ ! -e /usr/local/bin/claude ]; then
+  ln -sf "$HOST_NODE_MODULES/@anthropic-ai/claude-code/bin/claude.exe" /usr/local/bin/claude
+  echo "[entrypoint] host CLI shim: claude"
+fi
+if [ -d "$HOST_NODE_MODULES/.bin" ]; then
+  export PATH="$HOST_NODE_MODULES/.bin:/usr/local/bin:$PATH"
+fi
+
+# ── Restore host ownership of projected CLI config homes ─────────────────────
+# The station process runs as root and its CLI children may write cache/state
+# into these bind-mounted host directories, leaving root-owned files that deny
+# the host user access (e.g. `traecli login` fails on cli/log). Reset ownership
+# to the discovered host uid/gid at every start. Only real directories are
+# touched: absent adapters are bind-mounted from /dev/null (not a directory).
+HOST_CLI_UID="${PEERS_HOST_CLI_UID:-0}"
+HOST_CLI_GID="${PEERS_HOST_CLI_GID:-0}"
+host_cli_owner_valid=1
+case "$HOST_CLI_UID" in ''|*[!0-9]*) host_cli_owner_valid=0 ;; esac
+case "$HOST_CLI_GID" in ''|*[!0-9]*) host_cli_owner_valid=0 ;; esac
+if [ "$HOST_CLI_UID" = "0" ] && [ "$HOST_CLI_GID" = "0" ]; then
+  host_cli_owner_valid=0
+fi
+if [ "$host_cli_owner_valid" = "1" ]; then
+  for host_cli_dir in \
+    /root/.host-cli-home \
+    /root/.claude \
+    /root/.codex \
+    /root/.cursor \
+    /root/.config/opencode; do
+    if [ -d "$host_cli_dir" ]; then
+      chown -R "$HOST_CLI_UID:$HOST_CLI_GID" "$host_cli_dir" 2>/dev/null \
+        && echo "[entrypoint] restored ownership $HOST_CLI_UID:$HOST_CLI_GID for $host_cli_dir" \
+        || echo "[entrypoint] WARN: could not reset ownership for $host_cli_dir" >&2
+    fi
+  done
 fi
 
 exec "$@"

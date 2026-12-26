@@ -12,6 +12,7 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[3]
 SCRIPT_ROOT = REPO_ROOT / "tooling" / "scripts" / "local-dev"
 SECRET_CANARY = "provider-secret-must-not-leak"
+PHRASE_CANARY = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon art"
 WINDOWS_GIT_BASH = Path("C:/Program Files/Git/bin/bash.exe")
 BASH = shutil.which("bash") or (
     str(WINDOWS_GIT_BASH) if WINDOWS_GIT_BASH.is_file() else "/bin/bash"
@@ -35,6 +36,11 @@ class LocalDevProfileRedactionTests(unittest.TestCase):
             "env.sh",
             "machine-dev.mjs",
             "machine-dev-registry.mjs",
+            "machine-dev-primitives.mjs",
+            "machine-dev-resource-contract.mjs",
+            "machine-dev-resource-store.mjs",
+            "machine-dev-ios-provider.mjs",
+            "git-workspace.mjs",
             "machine-dev-lease.py",
             "profile.sh",
             "redact-env.sh",
@@ -63,6 +69,7 @@ class LocalDevProfileRedactionTests(unittest.TestCase):
                     "PT_NPM_BIN=/synthetic/npm/bin",
                     "PT_PROTOC_BIN=/synthetic/protoc/bin",
                     f"PT_AGENT_PROVIDER_API_KEY={SECRET_CANARY}",
+                    f'PT_TEST_RECOVERY_PHRASE_ALICE="{PHRASE_CANARY}"',
                     "PT_AGENT_DEFAULT_MODEL_ID=model-1",
                 )
             )
@@ -185,8 +192,11 @@ class LocalDevProfileRedactionTests(unittest.TestCase):
         self.assertEqual(completed.returncode, 0, completed.stderr)
         self.assertIn("PT_STATION_URL=http://station.example:18080", completed.stdout)
         self.assertIn("PT_AGENT_PROVIDER_API_KEY=[REDACTED]", completed.stdout)
+        self.assertIn("PT_TEST_RECOVERY_PHRASE_ALICE=[REDACTED]", completed.stdout)
         self.assertNotIn(SECRET_CANARY, completed.stdout)
         self.assertNotIn(SECRET_CANARY, completed.stderr)
+        self.assertNotIn(PHRASE_CANARY, completed.stdout)
+        self.assertNotIn(PHRASE_CANARY, completed.stderr)
 
     def test_profile_values_are_exported_to_child_processes(self) -> None:
         environment = os.environ.copy()

@@ -87171,24 +87171,10 @@
       "interaction": "resource/scope/duration/decision identity 明确；过期/竞争处理；不得默认批准",
       "peersLocalAlternativeCandidates": [
         {
-          "name": "DecisionBlock",
-          "path": "apps/applets/atelier/frontend/src/presentation/pages/AtelierAppletPage.tsx",
-          "line": 217,
-          "area": "applet",
-          "form": "function"
-        },
-        {
           "name": "PermissionsSection",
           "path": "apps/mobile/src/pages/settings/SettingsSections.tsx",
           "line": 1160,
           "area": "mobile",
-          "form": "function"
-        },
-        {
-          "name": "DecisionCard",
-          "path": "packages/prototypes/desktop/applets/atelier/src/blocks.tsx",
-          "line": 333,
-          "area": "prototype",
           "form": "function"
         },
         {
@@ -87341,13 +87327,6 @@
           "path": "apps/mobile/src/components/recovery/RecoveryOverlayHost.tsx",
           "line": 101,
           "area": "mobile",
-          "form": "function"
-        },
-        {
-          "name": "RecoveryPanel",
-          "path": "packages/prototypes/desktop/applets/atelier/src/Page.tsx",
-          "line": 492,
-          "area": "prototype",
           "form": "function"
         }
       ],
@@ -87620,13 +87599,6 @@
           "path": "apps/desktop/src/components/moments/surfaces/SocialActionBar.tsx",
           "line": 54,
           "area": "desktop",
-          "form": "function"
-        },
-        {
-          "name": "RuntimeToolbar",
-          "path": "packages/prototypes/desktop/features/applet-workspace/src/AppletWorkspacePrototype.tsx",
-          "line": 531,
-          "area": "prototype",
           "form": "function"
         },
         {

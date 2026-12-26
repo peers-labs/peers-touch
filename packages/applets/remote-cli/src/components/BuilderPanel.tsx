@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Button, Empty, Input, theme } from 'antd';
+import { Button, Empty, TextField, Flex, Paragraph } from '@peers-touch/ui';
 import { ChevronLeft, SendHorizontal } from 'lucide-react';
 
 interface BuilderPanelProps {
@@ -32,37 +32,86 @@ export function BuilderPanel({
   disabled = false,
   disabledMessage,
 }: BuilderPanelProps) {
-  const { token } = theme.useToken();
   const [input, setInput] = useState('');
   const width = Math.min(Math.max(defaultWidth, minWidth), maxWidth);
 
   if (!expand) return null;
 
   return (
-    <div style={{ width, flexShrink: 0, borderLeft: `1px solid ${token.colorBorderSecondary}`, background: token.colorBgContainer, display: 'flex', flexDirection: 'column' }}>
-      <div style={{ padding: '10px 12px', borderBottom: `1px solid ${token.colorBorderSecondary}`, display: 'flex', alignItems: 'center', gap: 8 }}>
+    <div
+      style={{
+        width,
+        flexShrink: 0,
+        borderLeft: '1px solid var(--pt-border)',
+        background: 'var(--pt-surface)',
+        display: 'flex',
+        flexDirection: 'column',
+      }}
+    >
+      <Flex
+        direction="row"
+        align="center"
+        gap={8}
+        style={{ padding: '10px 12px', borderBottom: '1px solid var(--pt-border)' }}
+      >
         <span style={{ fontWeight: 600, fontSize: 13 }}>{welcomeTitle}</span>
-        <span style={{ fontSize: 11, color: token.colorTextTertiary }}>{agentName}</span>
-        <Button type="text" size="small" icon={<ChevronLeft size={14} />} onClick={() => onExpandChange?.(false)} style={{ marginLeft: 'auto' }} />
-      </div>
+        <span style={{ fontSize: 11, color: 'var(--pt-muted)' }}>{agentName}</span>
+        <Button
+          actionId="builder-panel.collapse"
+          emphasis="quiet"
+          density="compact"
+          leading={<ChevronLeft size={14} />}
+          aria-label="Collapse panel"
+          style={{ marginLeft: 'auto' }}
+          onActivate={() => onExpandChange?.(false)}
+        />
+      </Flex>
       <div style={{ flex: 1, overflow: 'auto', padding: 14 }}>
         {disabled ? (
           <Empty description={disabledMessage || 'Unavailable'} />
         ) : (
           <>
-            <p style={{ marginTop: 0, color: token.colorTextSecondary, fontSize: 12 }}>{welcomeDescription}</p>
+            <Paragraph tone="secondary" style={{ marginTop: 0, fontSize: 12 }}>
+              {welcomeDescription}
+            </Paragraph>
             {suggestQuestions.map((q) => (
-              <Button key={q} size="small" style={{ marginRight: 8, marginBottom: 8 }} onClick={() => setInput(q)}>
+              <Button
+                key={q}
+                actionId={`builder-panel.suggest-${q}`}
+                density="compact"
+                emphasis="secondary"
+                style={{ marginRight: 8, marginBottom: 8 }}
+                onActivate={() => setInput(q)}
+              >
                 {q}
               </Button>
             ))}
           </>
         )}
       </div>
-      <div style={{ borderTop: `1px solid ${token.colorBorderSecondary}`, padding: 10, display: 'flex', gap: 8 }}>
-        <Input value={input} onChange={(e) => setInput(e.target.value)} placeholder={disabled ? disabledMessage : 'Ask agent...'} disabled={disabled} onPressEnter={() => setInput('')} />
-        <Button icon={<SendHorizontal size={14} />} disabled={disabled || !input.trim()} onClick={() => setInput('')} />
-      </div>
+      <Flex
+        direction="row"
+        gap={8}
+        align="flex-end"
+        style={{ borderTop: '1px solid var(--pt-border)', padding: 10 }}
+      >
+        <TextField
+          value={input}
+          onValueChange={setInput}
+          placeholder={disabled ? disabledMessage : 'Ask agent...'}
+          disabled={disabled}
+          style={{ flex: 1 }}
+          onEnter={() => setInput('')}
+        />
+        <Button
+          actionId="builder-panel.send"
+          emphasis="primary"
+          leading={<SendHorizontal size={14} />}
+          aria-label="Send"
+          availability={disabled || !input.trim() ? { kind: 'disabled', reason: disabled ? disabledMessage ?? 'Unavailable' : 'Type a message' } : undefined}
+          onActivate={() => setInput('')}
+        />
+      </Flex>
     </div>
   );
 }

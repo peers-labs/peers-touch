@@ -6,7 +6,7 @@ import { geometry } from '@peers-touch/ui-tokens';
  *
  * `ScrollArea` owns `data-scrollbar-active` through its viewport ref and
  * timer so React commits cannot delay idle paint. Every other scroll host
- * (antd panels, settings surfaces, the dashboard, document root) gets the same
+ * (legacy panels, settings surfaces, the dashboard, document root) gets the same
  * scroll-driven reveal contract from this single delegated controller:
  *
  * - a real scroll event marks the scrolling element active and arms an idle

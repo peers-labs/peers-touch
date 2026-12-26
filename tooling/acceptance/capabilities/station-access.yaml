@@ -295,7 +295,7 @@
         "apps/station/frame/core/plugin/native/relay/station_control.go",
         "apps/station/frame/core/plugin/native/subserver/relay/handler_admin.go",
         "apps/station/app/subserver/dashboard/handler.go",
-        "apps/station/app/subserver/dashboard/web/src/pages/RelayAttachmentsPage.tsx"
+        "apps/station/app/subserver/extensibility/gateway/hertzadapter/dashboard_relay.go"
       ],
       "evidence": {
         "truth_sources": [

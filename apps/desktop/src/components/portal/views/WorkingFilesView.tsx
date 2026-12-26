@@ -1,7 +1,5 @@
 import { useMemo } from 'react';
-import { Flexbox } from 'react-layout-kit';
-import { Empty } from '@lobehub/ui';
-import { Tag, Typography, theme } from 'antd';
+import { Empty, Tag, Text, Flex} from '@peers-touch/ui';
 import { FileText, FolderOpen, Image, Code, File, Download } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
@@ -32,7 +30,6 @@ interface WorkingFilesViewProps {
 
 export function WorkingFilesView({ sessionKey: _sessionKey }: WorkingFilesViewProps) {
   const { t } = useTranslation('agent');
-  const { token } = theme.useToken();
   const messages = useChatStore((s) => s.messages);
 
   const files = useMemo<FileEntry[]>(() => {
@@ -52,26 +49,26 @@ export function WorkingFilesView({ sessionKey: _sessionKey }: WorkingFilesViewPr
 
   if (files.length === 0) {
     return (
-      <Flexbox align="center" justify="center" style={{ height: '100%', padding: 32 }}>
-        <Empty icon={FolderOpen} title={t('agent.working.noFiles')} />
-      </Flexbox>
+      <Flex align="center" justify="center" style={{ height: '100%', padding: 32 }}>
+        <Empty icon={<FolderOpen size={24} />} description={t('agent.working.noFiles')} />
+      </Flex>
     );
   }
 
   return (
-    <Flexbox gap={8}>
+    <Flex gap={8}>
       {files.map((entry) => {
         const IconComponent = fileTypeIcon(entry.attachment.mime_type);
         return (
-          <Flexbox
+          <Flex
             key={`${entry.messageId}-${entry.attachment.cid}`}
-            horizontal
+            direction="row"
             align="center"
             gap={12}
             style={{
               padding: '10px 12px',
-              borderRadius: token.borderRadius,
-              background: token.colorBgElevated,
+              borderRadius: 'var(--pt-radius-sm)',
+              background: 'var(--pt-raised)',
               cursor: entry.attachment.url ? 'pointer' : 'default',
             }}
             onClick={() => {
@@ -80,26 +77,26 @@ export function WorkingFilesView({ sessionKey: _sessionKey }: WorkingFilesViewPr
               }
             }}
           >
-            <IconComponent size={20} color={token.colorTextSecondary} />
-            <Flexbox style={{ flex: 1, minWidth: 0 }}>
-              <Typography.Text ellipsis style={{ fontSize: 13, fontWeight: 500 }}>
+            <IconComponent size={20} color="var(--pt-secondary)" />
+            <Flex style={{ flex: 1, minWidth: 0 }}>
+              <Text truncate style={{ fontSize: 13, fontWeight: 500 }}>
                 {entry.attachment.filename}
-              </Typography.Text>
-              <Flexbox horizontal gap={8} align="center">
-                <Typography.Text type="secondary" style={{ fontSize: 11 }}>
+              </Text>
+              <Flex direction="row" gap={8} align="center">
+                <Text tone="secondary" style={{ fontSize: 11 }}>
                   {formatFileSize(entry.attachment.size)}
-                </Typography.Text>
+                </Text>
                 <Tag style={{ fontSize: 10, lineHeight: '16px', padding: '0 4px' }}>
                   {entry.attachment.mime_type.split('/').pop()}
                 </Tag>
-              </Flexbox>
-            </Flexbox>
+              </Flex>
+            </Flex>
             {entry.attachment.url && (
-              <Download size={14} color={token.colorTextTertiary} />
+              <Download size={14} color="var(--pt-muted)" />
             )}
-          </Flexbox>
+          </Flex>
         );
       })}
-    </Flexbox>
+    </Flex>
   );
 }

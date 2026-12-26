@@ -10,6 +10,7 @@ import chatZh from '../../../../../packages/locales/zh-CN/chat.json';
 import {
   AgentCommandCapabilityKind,
   AgentCommandCapabilitySnapshotSchema,
+  CapabilityReadinessSnapshotSchema,
   CapabilityReadinessState,
 } from '../../gen/proto/domain/agent/capability_pb';
 import { ChatInput } from '../ChatInput';
@@ -20,6 +21,11 @@ import { localAgentCommand } from './agentCommandInspection';
 const fixture = vi.hoisted(() => ({
   send: vi.fn(), clear: vi.fn(), load: vi.fn(),
   projection: 'ready' as 'ready' | 'stale' | 'empty' | 'unavailable',
+  readiness: { canSend: true, state: 'ready' as 'ready' | 'unknown' | 'blocked' | 'unavailable' | 'stale' },
+  topicModel: {
+    selectedModel: 'model', selectedProviderId: 'provider', inherited: false,
+    modelsPending: false, unavailableReason: undefined as string | undefined,
+  },
 }));
 vi.mock('../../store/chat', async () => {
   const { create } = await import('zustand');
@@ -42,6 +48,7 @@ vi.mock('../../store/agent', async () => {
   return { useAgentStore: create(() => ({
     selectedAgent: 'assistant', agents: [{ id: 'agent', name: 'assistant', version: 7 }],
     availableModels: [], saveStateByAgentId: {},
+    modelsLoaded: true, modelsLoading: false,
   })) };
 });
 vi.mock('../../store/agentCapabilities', async () => {
@@ -49,20 +56,21 @@ vi.mock('../../store/agentCapabilities', async () => {
   return {
     useAgentCapabilityStore: create(() => ({
       bindingsByAgentId: {}, readinessByAgentId: {}, loadingAgentIds: {},
+      loadedAgentIds: { agent: true },
       commandSnapshotsByAgentId: {}, loadAgent: fixture.load,
     })),
     selectAgentCommandCapabilityProjectionState: () => fixture.projection,
   };
 });
 vi.mock('../../store/agentCapabilityReadiness', () => ({
-  projectAgentComposerReadiness: () => ({ canSend: true, state: 'ready' }),
+  projectAgentComposerReadiness: () => fixture.readiness,
 }));
 vi.mock('../../store/session', () => ({ useSessionStore: { getState: () => ({ sessionEpoch: 1 }) } }));
 vi.mock('../../store/mentions', () => ({
   useMentionStore: (select: (state: object) => unknown) => select({ clearMentions: vi.fn(), showMentionPopup: false }),
 }));
 vi.mock('../../hooks/useTopicModel', () => ({
-  useTopicModel: () => ({ selectedModel: 'model', selectedProviderId: 'provider', inherited: false }),
+  useTopicModel: () => fixture.topicModel,
 }));
 vi.mock('../chat/composer/useMentionTrigger', () => ({
   useMentionTrigger: () => ({ handleInputChange: vi.fn(), handleKeyDown: () => false }),
@@ -96,8 +104,14 @@ beforeEach(async () => {
   vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => { callback(0); return 1; });
   fixture.send.mockReset();
   fixture.projection = 'ready';
+  fixture.readiness = { canSend: true, state: 'ready' };
+  fixture.topicModel = {
+    selectedModel: 'model', selectedProviderId: 'provider', inherited: false,
+    modelsPending: false, unavailableReason: undefined,
+  };
   useChatStore.setState({ currentSessionKey: 'topic', composerDrafts: { topic: '' }, composerFill: null });
   useAgentCapabilityStore.setState({
+    loadedAgentIds: { agent: true },
     commandSnapshotsByAgentId: { agent: create(AgentCommandCapabilitySnapshotSchema, {
       agentId: 'agent', agentVersion: 7n, snapshotId: 'original-snapshot',
       items: [
@@ -230,6 +244,52 @@ it('shows empty and unavailable category states without starting a Turn', async 
     expect(fixture.send).not.toHaveBeenCalled();
     await key('Escape');
   }
+});
+
+it('stays quiet while model catalog and readiness loads are still pending', async () => {
+  fixture.topicModel.modelsPending = true;
+  fixture.readiness = { canSend: false, state: 'unknown' };
+  await act(async () => useAgentCapabilityStore.setState({ loadedAgentIds: {} }));
+
+  expect(host.querySelector('[data-pt-agent-model-unavailable]')).toBeNull();
+  expect(host.querySelector('[data-pt-agent-readiness-blocking]')).toBeNull();
+  expect(
+    host.querySelector('[data-pt-agent-readiness-state]')?.getAttribute('data-pt-agent-readiness-state'),
+  ).toBe('checking');
+  expect(host.textContent).toContain('正在加载模型');
+});
+
+it('shows only the model error strip when both model and readiness block', async () => {
+  fixture.topicModel.unavailableReason = 'unset';
+  fixture.readiness = { canSend: false, state: 'unknown' };
+  await act(async () => useAgentCapabilityStore.setState({
+    loadedAgentIds: { agent: true },
+    readinessByAgentId: {
+      agent: create(CapabilityReadinessSnapshotSchema, {
+        snapshotId: 'snapshot-1', agentId: 'agent',
+      }),
+    },
+  }));
+
+  expect(host.querySelector('[data-pt-agent-model-unavailable]')).not.toBeNull();
+  expect(host.querySelector('[data-pt-agent-readiness-blocking]')).toBeNull();
+});
+
+it('shows the readiness block on its own when the model selection is healthy', async () => {
+  fixture.readiness = { canSend: false, state: 'blocked' };
+  await act(async () => useAgentCapabilityStore.setState({
+    loadedAgentIds: { agent: true },
+    readinessByAgentId: {
+      agent: create(CapabilityReadinessSnapshotSchema, {
+        snapshotId: 'snapshot-1', agentId: 'agent',
+      }),
+    },
+  }));
+
+  expect(host.querySelector('[data-pt-agent-model-unavailable]')).toBeNull();
+  const block = host.querySelector('[data-pt-agent-readiness-blocking]');
+  expect(block).not.toBeNull();
+  expect(block?.getAttribute('data-pt-agent-readiness-blocking')).toBe('blocked');
 });
 
 it.each(['composing', 'legacy-ime', 'ctrl', 'meta'] as const)(

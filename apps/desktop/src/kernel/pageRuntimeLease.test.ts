@@ -87,7 +87,7 @@ describe('page runtime lease dispatch', () => {
       runtimes: ['late-runtime'],
     });
 
-    acquirePageRuntimeLease('applet:peers.atelier', 'activate');
+    acquirePageRuntimeLease('applet:peers.collaboration', 'activate');
 
     registerRuntime({
       id: 'late-runtime',
@@ -104,6 +104,6 @@ describe('page runtime lease dispatch', () => {
     await Promise.resolve();
 
     expect(acquirePage).toHaveBeenCalledTimes(1);
-    expect(acquirePage).toHaveBeenCalledWith('applet:peers.atelier', 'activate');
+    expect(acquirePage).toHaveBeenCalledWith('applet:peers.collaboration', 'activate');
   });
 });

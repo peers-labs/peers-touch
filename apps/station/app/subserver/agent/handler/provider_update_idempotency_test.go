@@ -60,6 +60,7 @@ func TestProviderUpdateKeepsVersionForIdenticalConfig(t *testing.T) {
 		service.NewRuntimeModelCatalog(),
 		service.NewProviderModelDiscoveryService(service.NewRuntimeModelCatalog()),
 		service.NewRuntimeDefaultService(),
+		service.NewRailOrderService(),
 		managed.NewManager(t.TempDir()),
 	)
 	ctx := coreauth.WithSubject(context.Background(), &coreauth.Subject{ID: actorPTID})

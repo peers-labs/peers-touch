@@ -54,6 +54,7 @@ func (s homeTaskListerStub) ListTasks(
 	context.Context,
 	string,
 	string,
+	bool,
 ) ([]*persistence.AgentTask, error) {
 	return s.tasks, s.err
 }

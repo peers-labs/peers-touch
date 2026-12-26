@@ -318,6 +318,7 @@ async function runFullCapabilityLoad(
     agentState.defaultProviderId,
     selectedTopic?.execution_selection,
     agentState.defaultExecutionSelection,
+    true,
   );
   const runtimeSelection = selectedAgent
     ? {

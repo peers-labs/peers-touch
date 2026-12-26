@@ -3,8 +3,8 @@ kind: pitfall
 title: Social UI surfaces must not fragment identity
 status: active
 owns:
-  - packages/ui/web/src/moment-card.tsx
-  - packages/ui/web/src/moments.css
+  - packages/ui/composite/src/moments/moment-card.tsx
+  - packages/ui/composite/src/moments/moments.css
   - apps/desktop/src/pages/moments/
   - apps/desktop/src/components/moments/
   - apps/desktop/src/components/profile/
@@ -80,7 +80,7 @@ values even after UIProvider switched to dark. Task preview text painted
 ### What guards against regression
 
 卡片、作者、信任行、反应条和个人头部的当前唯一展示 Owner 是
-`packages/ui/web/src/moment-card.tsx` / `moments.css`。原型与生产均消费同源组件；
+`packages/ui/composite/src/moments/moment-card.tsx` / `moments.css`。原型与生产均消费同源组件；
 app 的 MomentCard、SocialActionBar、SocialTrustMeta、UserProfileHeader 只适配原数据和命令。
 circle/composer/thread 同样消费共享组件，不能重新在 app 内复制上述展示。
 原 `north-star.suite.json` 与 `boards.suite.json` 绑定共享源码及焦点/长文案/禁用场景。

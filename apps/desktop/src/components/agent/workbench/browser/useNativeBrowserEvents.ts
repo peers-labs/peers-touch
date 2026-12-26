@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { listen } from '@tauri-apps/api/event';
-import type { BrowserSurfaceShortcut } from '@peers-touch/ui';
+
+import type { BrowserSurfaceShortcut } from '@peers-touch/ui-composite';
 
 interface NativeEvent {
   sessionId: string;

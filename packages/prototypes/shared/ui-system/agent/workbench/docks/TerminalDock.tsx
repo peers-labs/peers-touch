@@ -9,9 +9,8 @@
  * the deterministic line stream only demonstrates in-shell typing.
  */
 import { useEffect, useRef } from 'react';
-import {
-  Button, Flex, Icon, IconButton, ScrollArea, TerminalSurface, TextArea, type TerminalLine,
-} from '@peers-touch/ui';
+import { Button, Flex, Icon, IconButton, ScrollArea, TextArea } from '@peers-touch/ui';
+import { TerminalSurface, TerminalLine } from '@peers-touch/ui-composite';
 import { makeTranslate, usePrefs } from '../../../prefs';
 import type { WorkspaceChoice } from '../../conversation/composer-data';
 import { SEED_FILE_TREE } from '../workbench-data';

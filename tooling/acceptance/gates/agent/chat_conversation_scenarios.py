@@ -417,7 +417,7 @@ def clarification(
     # The Harness can precede the ready shell, and cold restart may open Chat
     # rather than Agent. Qualify the shell before deciding whether to navigate.
     runner.wait_visible_element(
-        '[data-pt-primary-nav="agent"] button', "restored application navigation",
+        '[data-pt-primary-nav="peer"] button', "restored application navigation",
     )
     restored = runner.runtime_snapshot()
     lineage["runtimeRestored"] = restored

@@ -2,13 +2,15 @@ import { startTransition, useCallback, useEffect, useState } from 'react';
 import { onWindowLocationChange } from '../kernel/events';
 import { persistLastActivePage } from './useAppLifecycle';
 import type { HashRouter, Page } from '../types/navigation';
-import { DEFAULT_READY_PAGE, isCorePageOrKnown, resolveAvailablePage } from '../types/navigation';
+import { DEFAULT_READY_PAGE, isCorePageOrKnown, resolveAvailablePage, resolveLegacySegment } from '../types/navigation';
 
 function parsePageFromHash(): Page {
   const hash = window.location.hash.slice(1) || `/${DEFAULT_READY_PAGE}`;
   const path = hash.startsWith('/') ? hash.slice(1) : hash;
   const segment = path.split('/')[0] || DEFAULT_READY_PAGE;
   if (segment === 'agent-profile') return 'agent-profile';
+  const legacy = resolveLegacySegment(segment);
+  if (legacy) return legacy;
   if (isCorePageOrKnown(segment)) return resolveAvailablePage(segment);
   return DEFAULT_READY_PAGE;
 }

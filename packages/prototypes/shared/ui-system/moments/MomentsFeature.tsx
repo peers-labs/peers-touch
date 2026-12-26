@@ -9,12 +9,9 @@ import { useEffect, useRef, useState } from 'react';
 import {
   Check, ChevronLeft, UserPlus,
 } from 'lucide-react';
-import {
-  Avatar, Button, Dialog, Empty, FeedSortFloat, FilePicker, MomentAudiencePicker,
-  MomentCircleCard, MomentCircleEditor, MomentComposerSurface, MomentScopeBar, StatGrid,
-  ReadingAnchor, TextArea, Toggle, UserProfileHeader, type FeedSort, type MomentCircleDraft,
-  type MomentCircleEditorCopy, type MomentCirclePerson,
-} from '@peers-touch/ui';
+import { Avatar, Button, Dialog, Empty, FilePicker, IconButton, ReadingAnchor, TextArea, Toggle } from '@peers-touch/ui';
+import { FeedSortFloat, MomentAudiencePicker, MomentCircleCard, MomentCircleEditor, MomentComposerSurface, StatGrid, UserProfileHeader, FeedSort, MomentCircleDraft, MomentCircleEditorCopy, MomentCirclePerson } from '@peers-touch/ui-composite';
+import { ModuleGantry } from '@peers-touch/ui-composite';
 import { MomentCard } from './MomentCard';
 import { useMomentsReplay } from './useMomentsReplay';
 import type { SocialNavigationRequest, SocialProjectionInput } from '../search/search-replay-social.types';
@@ -662,12 +659,27 @@ export function MomentsFeature({ navigation, projection, active = true, cancelle
     <div className="sk-moments">
       {nav.kind === 'tab' ? (
         <>
-          <MomentScopeBar value={tab} options={TAB_OPTIONS} onChange={switchTab}
-            query={query} onQueryChange={setQuery}
-            copy={{ scope: '动态范围', search: TAB_SEARCH_PLACEHOLDER, action: tab === 'feed' ? '发动态' : '新建圈子' }}
-            actionId={tab === 'feed' ? 'moments.compose' : 'circle.open-create'}
-            actionClassName={tab === 'feed' ? 'sk-compose-open' : 'sk-circle-open'}
-            onAction={() => tab === 'feed' ? setComposerOpen(true) : setCircleComposerOpen(true)} />
+          <ModuleGantry
+            className="sk-moments-subbar"
+            scopeIsland
+            value={tab}
+            tabs={TAB_OPTIONS}
+            onChange={switchTab}
+            tabsAriaLabel="动态范围"
+            search={{ query, onQueryChange: setQuery, placeholder: TAB_SEARCH_PLACEHOLDER, label: TAB_SEARCH_PLACEHOLDER }}
+            actions={(
+              <IconButton
+                actionId={tab === 'feed' ? 'moments.compose' : 'circle.open-create'}
+                iconId="plus"
+                iconSize={18}
+                emphasis="secondary"
+                density="normal"
+                className={tab === 'feed' ? 'sk-compose-open' : 'sk-circle-open'}
+                label={tab === 'feed' ? '发动态' : '新建圈子'}
+                onActivate={() => tab === 'feed' ? setComposerOpen(true) : setCircleComposerOpen(true)}
+              />
+            )}
+          />
 
           {tab === 'feed' && (
             <div className="sk-moments-scroll" ref={feedScrollRef}>

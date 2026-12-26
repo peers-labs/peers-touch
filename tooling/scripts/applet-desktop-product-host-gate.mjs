@@ -578,7 +578,6 @@ async function mountProductShellRoute() {
     { useAppletsStore },
     { initI18n },
     { I18nextProvider },
-    { ThemeProvider },
     React,
     ReactDomClient,
   ] = await Promise.all([
@@ -588,7 +587,6 @@ async function mountProductShellRoute() {
     import('/src/store/applets.ts'),
     import('/src/i18n/index.ts'),
     import('react-i18next'),
-    import('@lobehub/ui'),
     import('react'),
     import('react-dom/client'),
   ]);
@@ -620,17 +618,15 @@ async function mountProductShellRoute() {
   const root = ReactDomClient.createRoot(mount);
   root.render(
     React.createElement(I18nextProvider, { i18n },
-      React.createElement(ThemeProvider, null,
-        React.createElement(ReadyView, {
-          lifecycle: {
-            state: 'ready',
-            restoredUser: null,
-            knownAccounts: [],
-            dataReady: true,
-            completeLogin: () => undefined,
-          },
-        }),
-      ),
+      React.createElement(ReadyView, {
+        lifecycle: {
+          state: 'ready',
+          restoredUser: null,
+          knownAccounts: [],
+          dataReady: true,
+          completeLogin: () => undefined,
+        },
+      }),
     ),
   );
 
@@ -848,15 +844,6 @@ function isKnownNonFatalWorkerConsole(entry) {
   ].includes(message);
 }
 
-function isKnownNonFatalPageConsole(entry) {
-  if (entry.type !== 'error') return false;
-  const message = entry.args.join(' ');
-  return [
-    'Warning: [antd: Alert] `message` is deprecated. Please use `title` instead.',
-    'Warning: [antd: Spin] `tip` is deprecated. Please use `description` instead.',
-  ].includes(message);
-}
-
 function toKnownDiagnostic(entry) {
   return {
     level: 'known-nonfatal',
@@ -867,7 +854,7 @@ function toKnownDiagnostic(entry) {
 
 function browserDiagnosticFailures(diagnostics) {
   const failures = [];
-  const pageErrors = diagnostics.console.filter((entry) => entry.type === 'error' && !isKnownNonFatalPageConsole(entry));
+  const pageErrors = diagnostics.console.filter((entry) => entry.type === 'error');
   const workerErrors = diagnostics.workerConsole.filter((entry) => entry.type === 'error');
   const httpErrors = diagnostics.responses.filter((entry) => Number(entry.status) >= 400);
 

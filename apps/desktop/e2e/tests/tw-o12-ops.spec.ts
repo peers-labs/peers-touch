@@ -123,7 +123,7 @@ async function bindAndLogin(page: TauriPage): Promise<void> {
 }
 
 async function gotoAgent(page: TauriPage): Promise<void> {
-  await page.click('[data-pt-primary-nav="agent"] [role="button"]');
+  await page.evaluate(() => { window.location.hash = '#/agent'; });
   await poll(page,
     "document.querySelector('[data-pt-agent-composer-input]') instanceof HTMLTextAreaElement ? 1 : null",
     60_000);
@@ -276,7 +276,7 @@ tauriTest('TW-O12 ops: file write, failing check, feedback edit/diff, retest pas
 
   // 6. Structural check, then bind the passing command run as a COMMAND check,
   // then accept. Re-issue native clicks until the panel reflects each result
-  // (antd controls occasionally swallow a single dispatched click).
+  // (composite controls occasionally swallow a single dispatched click).
   await poll(page,
     `(() => {
       const hits = Array.from(document.querySelectorAll('[data-pt-artifact-check-result]'))

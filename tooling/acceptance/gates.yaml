@@ -1359,13 +1359,6 @@
       "tier": "ci-cheap",
       "description": "Run Station Dashboard package tests."
     },
-    "station-dashboard-web-check": {
-      "command": "pnpm --dir apps/station/app/subserver/dashboard/web run check",
-      "timeout_seconds": 600,
-      "environment": "local",
-      "tier": "ci-cheap",
-      "description": "Run Station Dashboard web TypeScript checks."
-    },
     "station-api-ownership": {
       "executionInputs": {"environmentKeys": ["GOPATH", "GOMODCACHE"], "identityProbe": {"ownerId": "go-source-toolchain", "argv": ["python3", "-B", "-m", "tooling.acceptance.input_owners.go_source_toolchain", "--gate", "station-api-ownership"], "timeoutSeconds": 10}},
       "command": "env GOENV=off GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off CGO_ENABLED=0 GOFLAGS=-mod=readonly GODEBUG=gocacheverify=1 go run ./apps/station/app/cmd/station_api_ownership --root . --registry docs/architecture/engineering/api-governance/station-api-capabilities.yaml",
@@ -1660,7 +1653,6 @@
       "dependsOn": [
         "station-access-relay-security-e2e",
         "station-dashboard-unit",
-        "station-dashboard-web-check",
         "station-access-desktop-relay-native-e2e",
         "station-access-desktop-relay-windows-e2e",
         "station-access-mobile-relay-native-e2e",
@@ -1948,13 +1940,15 @@
       "environment": "desktop-primary-navigation-native",
       "provisioner": "desktop-primary-navigation-native",
       "requiredRuntimeCells": [
-        "desktop-macos-native"
+        "desktop-macos-native",
+        "desktop-linux-native"
       ],
       "tier": "env-evidence",
       "e2e": {
         "journeys": [
           {"id": "desktop-primary-navigation", "uses": ["tooling/acceptance/gates/desktop/primary_navigation_e2e.py#DesktopPrimaryNavigationGate.run"]},
           {"id": "desktop-settings-surface", "uses": ["tooling/acceptance/gates/desktop/settings_surface.py#observe_settings"]},
+          {"id": "desktop-extensions-taxonomy", "uses": ["tooling/acceptance/gates/desktop/extensions_taxonomy.py#verify_extensions_taxonomy"]},
           {"id": "desktop-account-settings-effects", "uses": ["tooling/acceptance/gates/desktop/settings_effects.py#verify_account_settings"]},
           {"id": "desktop-local-settings-effects", "uses": ["tooling/acceptance/gates/desktop/settings_preferences.py#verify_local_preferences"]},
           {"id": "desktop-log-controls", "uses": ["tooling/acceptance/gates/desktop/settings_preferences.py#verify_logs_page"]}
@@ -1962,6 +1956,7 @@
         "implementations": [
           {"ref": "tooling/acceptance/gates/desktop/primary_navigation_e2e.py#DesktopPrimaryNavigationGate.run", "purpose": "Own one source-bound Native Desktop session, login, evidence registration and cleanup for the existing navigation Journey", "lifetime": "suite", "dependsOn": [], "invalidatedBy": ["source", "toolchain", "environment", "fixture", "client", "session"]},
           {"ref": "tooling/acceptance/gates/desktop/settings_surface.py#observe_settings", "purpose": "Attach to the caller-owned session and observe 21 Settings sections, ten non-submitting dialogs, width tiers, boundaries and renderer snapshots; leave visual judgment separate", "lifetime": "scenario", "dependsOn": ["tooling/acceptance/gates/desktop/primary_navigation_e2e.py#DesktopPrimaryNavigationGate.run"], "invalidatedBy": ["source", "oracle", "client", "session", "action-plan"]},
+          {"ref": "tooling/acceptance/gates/desktop/extensions_taxonomy.py#verify_extensions_taxonomy", "purpose": "Verify rev50 Extensions taxonomy in the real WebView: storefront and Dashboard are ordinary App-group rows, no separate Storefront group or legacy Applets card block, market badge present", "lifetime": "scenario", "dependsOn": ["tooling/acceptance/gates/desktop/primary_navigation_e2e.py#DesktopPrimaryNavigationGate.run"], "invalidatedBy": ["source", "oracle", "client", "session"]},
           {"ref": "tooling/acceptance/gates/desktop/settings_effects.py#verify_account_settings", "purpose": "Operate display name and Bio controls, verify Station revision readback, remount, caller-owned full process replacement, retained values and original-value restoration", "lifetime": "scenario", "dependsOn": ["tooling/acceptance/gates/desktop/primary_navigation_e2e.py#DesktopPrimaryNavigationGate.run"], "invalidatedBy": ["source", "oracle", "client", "session", "fixture"]},
           {"ref": "tooling/acceptance/gates/desktop/settings_preferences.py#verify_local_preferences", "purpose": "Operate language and shortcut controls, observe native registration and exact global combinations, retain preferences across caller-owned process replacement and verify logout defaults for the declared actor", "lifetime": "scenario", "dependsOn": ["tooling/acceptance/gates/desktop/primary_navigation_e2e.py#DesktopPrimaryNavigationGate.run"], "invalidatedBy": ["source", "oracle", "client", "session", "fixture"]},
           {"ref": "tooling/acceptance/gates/desktop/settings_preferences.py#verify_logs_page", "purpose": "Filter real native records through the existing log page and verify pause, manual refresh, resume and downloaded record boundaries", "lifetime": "scenario", "dependsOn": ["tooling/acceptance/gates/desktop/primary_navigation_e2e.py#DesktopPrimaryNavigationGate.run"], "invalidatedBy": ["source", "oracle", "client", "session"]}
@@ -2966,8 +2961,7 @@
         "acceptance-infra-validation",
         "acceptance-workflow-contract",
         "acceptance-runtime-provisioning-self",
-        "station-dashboard-unit",
-        "station-dashboard-web-check"
+        "station-dashboard-unit"
       ],
       "command": "python3 tooling/scripts/acceptance-validate.py --domain station-dashboard --require-proven",
       "timeout_seconds": 600,
@@ -3393,14 +3387,6 @@
       "provisioner": "home-station",
       "tier": "env-evidence",
       "description": "Event stream: connect, subscribe, consume, reconnect, backpressure."
-    },
-    "agent-atelier-e2e": {
-      "command": "python3 tooling/acceptance/gates/agent/native_agent_runner.py --journey atelier",
-      "timeout_seconds": 300,
-      "environment": "home-station",
-      "provisioner": "home-station",
-      "tier": "env-evidence",
-      "description": "Atelier workspace: create, artifact management, collaboration."
     },
     "agent-offline-queue-e2e": {
       "command": "python3 tooling/acceptance/gates/agent/native_agent_runner.py --journey offline-queue",
@@ -4500,7 +4486,7 @@
       "environment": "mobile-ios-layout-simulator",
       "provisioner": "mobile-ios-layout-simulator",
       "tier": "env-evidence",
-      "description": "Prove the current iPhone 17 Simulator launch-surface layout, keyboard avoidance, localization, accessible naming, orientation, and cleanup."
+      "description": "Prove launch-surface layout, keyboard avoidance, localization, accessible naming, orientation, and cleanup on the selected iOS Simulator."
     },
     "mobile-simulator-whole-product-usability-e2e": {
       "e2e": {

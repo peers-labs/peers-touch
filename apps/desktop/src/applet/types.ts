@@ -5,7 +5,7 @@ export const APPLET_BRIDGE_PROTOCOL = 'peers-touch.applet.bridge' as const
 
 // ── Load types per platform ──
 
-export type DesktopLoadType = 'lynx-web'
+export type DesktopLoadType = 'lynx-web' | 'web-spa'
 export type MobileLoadType = 'lynx-native'
 export type StandaloneLoadType = 'web-spa'
 
@@ -19,7 +19,7 @@ export interface AppletLoadMap {
   android?: { type: MobileLoadType; entry: string }
   ios?: { type: MobileLoadType; entry: string }
   harmony?: { type: MobileLoadType; entry: string }
-  web?: { type: DesktopLoadType; entry: string }
+  web?: { type: 'lynx-web'; entry: string }
   standalone?: { type: StandaloneLoadType; entry: string }
 }
 

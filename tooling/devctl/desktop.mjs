@@ -13,7 +13,7 @@ import {
   spawnManaged,
   stopManagedProcess,
 } from './process-adapter.mjs';
-import { resolveProfile, runtimeEnvironment } from './profile.mjs';
+import { resolveEnvRepo, resolveProfile, runtimeEnvironment } from './profile.mjs';
 import { startStation, stationStatus } from './station.mjs';
 import { prepareNativeRuntime } from '../distribution/native-runtime.mjs';
 import {
@@ -727,6 +727,95 @@ export async function ensureDesktopStation(
   return status;
 }
 
+const ACCOUNT_PROVISION_SCRIPT = path.join(
+  'tooling',
+  'scripts',
+  'local-dev',
+  'provision-desktop-account.mjs',
+);
+
+export function accountProvisionMarkerPath(resolved, actor) {
+  return path.join(resolved.paths.profileState, `account-provision-${actor}.json`);
+}
+
+// Profile-driven dev/test account injection over the loopback gateway.
+// Runs only when the profile selects PT_TEST_ACTOR and no successful
+// provisioning marker exists; the marker prevents a second password login
+// (which would rotate the webview session) on later starts.
+export function runAccountProvisioning(
+  root,
+  resolved,
+  environment,
+  { force = false } = {},
+) {
+  const actor = environment.PT_TEST_ACTOR;
+  if (!actor) {
+    return { action: 'skipped', reason: 'no PT_TEST_ACTOR', exitCode: 0 };
+  }
+  const marker = accountProvisionMarkerPath(resolved, actor);
+  if (!force && fs.existsSync(marker)) {
+    return { action: 'skipped', reason: 'marker', marker, exitCode: 0 };
+  }
+  const scriptPath = path.join(root, ACCOUNT_PROVISION_SCRIPT);
+  const provisionEnv = {
+    ...environment,
+    // Auto-create the first backup (and recreate after a Station reset) when
+    // the window-backed Secure Content runtime is ready.
+    PT_TEST_RECOVERY_ENSURE: '1',
+    PT_TEST_PROFILE: resolved.reference.profileName,
+    PT_ENV_REPO: resolveEnvRepo(root, environment) ?? environment.PT_ENV_REPO,
+    PT_TEST_RECOVERY_CACHE_FILE: path.join(
+      resolved.paths.profileState,
+      `recovery-phrase-${actor}.secret`,
+    ),
+  };
+  const result = spawnSync(process.execPath, [scriptPath, '--json', '--ensure'], {
+    cwd: root,
+    env: provisionEnv,
+    encoding: 'utf8',
+    windowsHide: true,
+  });
+  let parsed = null;
+  try {
+    parsed = JSON.parse(result.stdout || '{}');
+  } catch {
+    parsed = null;
+  }
+  process.stdout.write(result.stdout || '');
+  if (result.stderr) process.stderr.write(result.stderr);
+  const ok = result.status === 0 && parsed?.ok === true;
+  if (ok) {
+    fs.mkdirSync(path.dirname(marker), { recursive: true });
+    fs.writeFileSync(
+      marker,
+      JSON.stringify(
+        {
+          actor,
+          action: parsed.action,
+          actorPtid: parsed.actorPtid ?? null,
+          at: new Date().toISOString(),
+        },
+        null,
+        2,
+      ),
+      { mode: 0o600 },
+    );
+  }
+  return {
+    exitCode: result.status ?? 1,
+    action: parsed?.action ?? 'failed',
+    message: parsed?.message ?? null,
+    marker,
+  };
+}
+
+// Manual `desktop account-provision` entry; forces a fresh injection.
+export function provisionDesktopAccount(root, environment = process.env) {
+  const resolved = resolveProfile(root, environment);
+  const childEnvironment = runtimeEnvironment(resolved, environment);
+  return runAccountProvisioning(root, resolved, childEnvironment, { force: true });
+}
+
 export async function startDesktop(
   root,
   environment = process.env,
@@ -775,10 +864,16 @@ export async function startDesktop(
   );
   await ensureDesktopStation(root, resolved, environment);
   if (reconciliation.reused) {
+    const accountProvisioning = runAccountProvisioning(
+      root,
+      resolved,
+      runtimeEnv,
+    );
     return {
       ...existing,
       dependenciesInstalled: dependencyState.installed,
       generatedSourcesPrepared: generatedSourceState.generated,
+      accountProvisioning,
       reused: true,
     };
   }
@@ -889,6 +984,26 @@ export async function startDesktop(
       processAlive: () => Boolean(inspectProcess(tauri.pid)),
       timeoutMs: 1_800_000,
     });
+    let accountProvisioning;
+    try {
+      accountProvisioning = runAccountProvisioning(
+        root,
+        resolved,
+        childEnvironment,
+      );
+      if (accountProvisioning.exitCode === 4) {
+        process.stdout.write(
+          '[account-provision] restart Desktop once to finish identity recovery.\n',
+        );
+      } else if (accountProvisioning.exitCode !== 0) {
+        process.stdout.write(
+          `[account-provision] injection skipped/failed (exit ${accountProvisioning.exitCode}): ${accountProvisioning.message ?? ''}\n`,
+        );
+      }
+    } catch (error) {
+      accountProvisioning = { action: 'error', message: error.message };
+      process.stdout.write(`[account-provision] ${error.message}\n`);
+    }
     await waitForDesktopFrontend(values.tauriLog, {
       fromOffset: tauriLogOffset,
       processAlive: () => Boolean(inspectProcess(tauri.pid)),

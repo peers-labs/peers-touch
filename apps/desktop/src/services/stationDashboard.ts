@@ -1,24 +1,20 @@
 import type { StationListResponse } from './desktop_api';
 
-/** A browser cannot use a relay route to reach the Station's admin surface. */
-export function resolveStationDashboardUrl(registry: StationListResponse): string | null {
-  const binding = registry.binding;
-  if (binding.phase !== 'bound' || !binding.station_peer_id
-      || binding.station_peer_id !== registry.active_station_peer_id) return null;
-  const station = registry.entries.find(
-    (entry) => entry.station_peer_id === binding.station_peer_id,
-  );
-  const route = station?.routes.find(
-    (candidate) => candidate.route_id === binding.active_route_id,
-  );
-  if (!route || route.route_type !== 'direct'
-      || (route.health !== 'available' && route.health !== 'degraded')) return null;
-  try {
-    const endpoint = new URL(route.endpoint_origin);
-    if (!['https:', 'http:'].includes(endpoint.protocol)
-        || endpoint.username || endpoint.password) return null;
-    return new URL('/dashboard/#ai', endpoint.origin).href;
-  } catch {
-    return null;
-  }
+/**
+ * Legacy sentinel id for the retired Station-hosted dashboard web card.
+ * The dashboard is now delivered as the `peers.dashboard` Lynx applet (PR
+ * #103/#104) and projected as a normal installed record. This constant remains
+ * only so restored `applet:station.dashboard` hashes and the intrinsic market's
+ * legacy alias set keep type-safe references; nothing launches a URL surface.
+ */
+export const STATION_DASHBOARD_APPLET_ID = 'station.dashboard';
+
+/**
+ * The Station `/dashboard` web SPA was retired with the applet-only dashboard
+ * migration, so there is no resolvable embedded URL. Always return null: the
+ * intrinsic market therefore hides the synthetic URL tile and the real
+ * `peers.dashboard` Lynx card is projected from installed records.
+ */
+export function resolveStationDashboardUrl(_registry: StationListResponse): string | null {
+  return null;
 }

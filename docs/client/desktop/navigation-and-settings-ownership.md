@@ -27,7 +27,7 @@ Agents, installed applets, and user preferences cannot inject entries.
 |---|---|---|
 | Search | Primary rail, position 1 | `search` |
 | Chat | Primary rail, position 2 | `chat` |
-| Agent | Primary rail, position 3 | `agent`; Atelier is the Agent-owned secondary work surface and absorbs orchestration |
+| Agent | Primary rail, position 3 | `agent`; Chat is the Agent-owned work surface and absorbs orchestration |
 | Moments / Social | Primary rail, position 4 | `moments` |
 | Notifications | Bottom rail overlay | No standalone page |
 | Settings | Bottom rail | `settings` |
@@ -141,7 +141,6 @@ surface, but never global information architecture.
 | User task | Context | Expected result | Evidence |
 |---|---|---|---|
 | Scan primary rail | Authenticated Desktop | Search, Chat, Agent, Moments appear in exact order; all dynamic and excluded entries are absent | Exact-source native DOM journey |
-| Switch Agent work surface | Agent | Secondary selector contains exactly Chat and Atelier; orchestration is Atelier-owned | Exact-source native DOM journey |
 | Discover packages | Settings > AI > Discover | Trusted package catalog controls render without a standalone Marketplace page | Exact-source native journey |
 | Manage Memory | Settings > AI > Memory | Browse, search, persona, events, and configuration remain available in one Settings owner | Exact-source native journey |
 | Manage files | Settings > Advanced > My Files | Existing list, filters, upload, edit, delete, and restore controls render | Exact-source interactive journey |

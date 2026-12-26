@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"strconv"
 	"testing"
 	"time"
 
@@ -55,29 +54,36 @@ func (p *aiPortTest) List(_ context.Context, owner agentservice.ProviderOwner) (
 }
 
 func TestAIControlPlaneRequiresLiveAdministratorJWT(t *testing.T) {
-	t.Setenv("PEERS_AUTH_SECRET", "ai-auth-test-process-secret")
+	secret := "ai-auth-test-process-secret"
+	ownerPTID := "ptid:v1:actor:peers:p:ai-admin"
+	t.Setenv("PEERS_AUTH_SECRET", secret)
+	coreauth.Init(coreauth.Config{Secret: secret, AccessTTL: time.Hour})
 	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{Logger: logger.Default.LogMode(logger.Silent)})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := db.AutoMigrate(&domain.DashboardAdmin{}, &domain.DashboardSession{}, &domain.DashboardAuditLog{}); err != nil {
+	if err := db.AutoMigrate(&domain.DashboardAuditLog{}); err != nil {
 		t.Fatal(err)
 	}
-	admins := infrastructure.NewAdminRepository(db)
-	sessions := infrastructure.NewSessionRepository(db)
-	provider := coreauth.NewJWTProvider("ai-dashboard-jwt-test-secret", time.Hour)
-	auth := application.NewAuthService(admins, sessions, infrastructure.NewAuditRepository(db), provider, time.Hour)
-	if err := auth.EnsureSuperUser(context.Background(), "test-admin", "test-password"); err != nil {
-		t.Fatal(err)
-	}
-	login, err := auth.Login(context.Background(), "test-admin", "test-password", "127.0.0.1", "focused-test")
+	audit := infrastructure.NewAuditRepository(db)
+	platformProvider := coreauth.NewJWTProvider(secret, time.Hour)
+	_, ownerToken, err := platformProvider.Authenticate(context.Background(), coreauth.Credentials{
+		SubjectID: ownerPTID, SessionID: "owner-session",
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	port := &aiPortTest{}
 	hookPort := &stationHookPortTest{}
 	federationPort := &federationPortTest{}
-	h := &dashboardHandler{sub: &subServer{authSvc: auth, aiSvc: port, agentHooks: hookPort, federationSvc: federationPort}}
+	h := &dashboardHandler{sub: &subServer{
+		auditSvc:      application.NewAuditService(audit),
+		ownerChecker:  fakeOwnerChecker{owners: map[string]bool{ownerPTID: true}},
+		aiSvc:         port,
+		agentHooks:    hookPort,
+		federationSvc: federationPort,
+	}}
+	loginToken := ownerToken.Value
 	invoke := func(route server.Handler, token string) int {
 		t.Helper()
 		headers := map[string]string{"Content-Type": "application/json"}
@@ -134,7 +140,7 @@ func TestAIControlPlaneRequiresLiveAdministratorJWT(t *testing.T) {
 		}
 	}
 	hookList := findDashboardHandler(t, hookRoutes, "dashboard-agent-hooks-list")
-	if got := invoke(hookList, login.Token); got != 200 || hookPort.calls != 1 {
+	if got := invoke(hookList, loginToken); got != 200 || hookPort.calls != 1 {
 		t.Fatalf("administrator cannot reach original Hook owner: %d", got)
 	}
 	federationRoutes := h.federationHandlers()
@@ -147,33 +153,34 @@ func TestAIControlPlaneRequiresLiveAdministratorJWT(t *testing.T) {
 		}
 	}
 	federationList := findDashboardHandler(t, federationRoutes, "dashboard-federation-list")
-	if got := invoke(federationList, login.Token); got != 200 || federationPort.calls != 1 {
+	if got := invoke(federationList, loginToken); got != 200 || federationPort.calls != 1 {
 		t.Fatalf("administrator cannot consume Federation management port: %d", got)
 	}
 	list := findDashboardHandler(t, routes, "dashboard-ai-provider-list")
-	if got := invoke(list, login.Token); got != 200 || port.calls != 1 ||
+	if got := invoke(list, loginToken); got != 200 || port.calls != 1 ||
 		port.owner != agentservice.StationProviderOwner() {
 		t.Fatalf("administrator did not delegate Station ownership: %d %+v", got, port.owner)
 	}
-	_, actorToken, err := provider.Authenticate(context.Background(), coreauth.Credentials{
+	consumerProvider := coreauth.NewJWTProvider(secret, time.Hour)
+	_, actorToken, err := consumerProvider.Authenticate(context.Background(), coreauth.Credentials{
 		SubjectID: "ptid:person:consumer", SessionID: "actor-session",
 		Attributes: map[string]string{"role": "super"},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := invoke(list, actorToken.Value); got != 401 || port.calls != 1 {
-		t.Fatalf("actor JWT gained management authority: %d", got)
+	if got := invoke(list, actorToken.Value); got != 403 || port.calls != 1 {
+		t.Fatalf("non-owner actor gained management authority: %d", got)
 	}
-	if got := invoke(hookList, actorToken.Value); got != 401 || hookPort.calls != 1 {
-		t.Fatalf("Actor JWT gained Station Hook authority: %d", got)
+	if got := invoke(hookList, actorToken.Value); got != 403 || hookPort.calls != 1 {
+		t.Fatalf("non-owner actor gained Station Hook authority: %d", got)
 	}
-	if got := invoke(federationList, actorToken.Value); got != 401 || federationPort.calls != 1 {
-		t.Fatalf("actor JWT gained Federation governance authority: %d", got)
+	if got := invoke(federationList, actorToken.Value); got != 403 || federationPort.calls != 1 {
+		t.Fatalf("non-owner actor gained Federation governance authority: %d", got)
 	}
 	other := coreauth.NewJWTProvider("different-jwt-test-secret", time.Hour)
 	_, forged, err := other.Authenticate(context.Background(), coreauth.Credentials{
-		SubjectID: strconv.FormatUint(login.Admin.ID, 10), SessionID: login.SessionID,
+		SubjectID: ownerPTID, SessionID: "owner-session",
 		Attributes: map[string]string{"role": "super"},
 	})
 	if err != nil {
@@ -185,31 +192,18 @@ func TestAIControlPlaneRequiresLiveAdministratorJWT(t *testing.T) {
 	if got := invoke(hookList, forged.Value); got != 401 {
 		t.Fatalf("forged JWT gained Station Hook authority: %d", got)
 	}
-	if err := db.Model(&domain.DashboardAdmin{}).Where("id = ?", login.Admin.ID).Update("role", "viewer").Error; err != nil {
-		t.Fatal(err)
+	// Removing the PTID from the authoritative owner roster takes effect on the
+	// next request (no cached elevated role).
+	checker := h.sub.ownerChecker.(fakeOwnerChecker)
+	delete(checker.owners, ownerPTID)
+	h.sub.ownerChecker = checker
+	if got := invoke(list, loginToken); got != 403 || port.calls != 1 {
+		t.Fatalf("removed owner retained management authority: %d", got)
 	}
-	if got := invoke(list, login.Token); got != 403 || port.calls != 1 {
-		t.Fatalf("stale elevated role survived a role change: %d", got)
+	if got := invoke(hookList, loginToken); got != 403 || hookPort.calls != 1 {
+		t.Fatalf("removed owner retained Station Hook authority: %d", got)
 	}
-	if got := invoke(hookList, login.Token); got != 403 || hookPort.calls != 1 {
-		t.Fatalf("stale elevated role survived Station Hook management: %d", got)
-	}
-	if got := invoke(federationList, login.Token); got != 403 {
-		t.Fatalf("stale elevated role survived Federation governance: %d", got)
-	}
-	if err := db.Model(&domain.DashboardAdmin{}).Where("id = ?", login.Admin.ID).Update("role", "super").Error; err != nil {
-		t.Fatal(err)
-	}
-	if err := sessions.RevokeBySessionID(context.Background(), login.SessionID, login.Admin.ID); err != nil {
-		t.Fatal(err)
-	}
-	if got := invoke(list, login.Token); got != 401 || port.calls != 1 {
-		t.Fatalf("revoked administrator session retained management authority: %d", got)
-	}
-	if got := invoke(hookList, login.Token); got != 401 || hookPort.calls != 1 {
-		t.Fatalf("revoked session retained Station Hook authority: %d", got)
-	}
-	if got := invoke(federationList, login.Token); got != 401 {
-		t.Fatalf("revoked session retained Federation governance authority: %d", got)
+	if got := invoke(federationList, loginToken); got != 403 {
+		t.Fatalf("removed owner retained Federation governance authority: %d", got)
 	}
 }

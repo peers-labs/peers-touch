@@ -1013,7 +1013,8 @@ stdout/stderr and other original resources remain readable with the FAILED
 receipt. The original durable
 ToolResult supplies those same bytes to model continuation, replay and UI.
 Child execution inspection reads the original task owner and returns to the
-parent; it does not create another task execution or expose Atelier.
+parent; it does not create another task execution or expose the legacy
+orchestration surface.
 
 Logical file versions use the existing Task Workbench
 [original-source contract](../task-workbench/data-model.md#成果). A supported

@@ -495,3 +495,118 @@
   margin: 8px 2px 0;
   font-size: 11px; line-height: 1.5; color: var(--sk-text-3);
 }
+
+/* ── Extensions / plugin governance ──────────────────────── */
+.sk-extensions { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.sk-extensions-gated {
+  display: flex; flex-direction: column; gap: 12px;
+  min-width: 0; margin: 0; padding: 0; border: 0;
+}
+.sk-extensions-gated[disabled] { opacity: .52; }
+.sk-extensions-gated[disabled] .pt-button,
+.sk-extensions-gated[disabled] .pt-select,
+.sk-extensions-gated[disabled] .pt-switch { pointer-events: none; }
+.sk-ext-group { min-width: 0; padding: 4px 0 8px; }
+.sk-ext-group + .sk-ext-group { border-top: 1px solid var(--sk-row-hairline); }
+.sk-ext-empty {
+  padding: 18px 8px 20px; text-align: center;
+  font-size: 12.5px; color: var(--sk-text-3);
+  border-top: 1px solid var(--sk-row-hairline);
+}
+/* Section search lives in the shared ListSection heading action (outside the
+   inset well), so it aligns with the sibling section titles. */
+.sk-ext-search { flex: 0 0 auto; width: 196px; }
+.sk-ext-search--collapsed { width: auto; }
+.sk-ext-search[data-compact='true'] { width: 184px; }
+.sk-ext-search-field { width: 100%; }
+.sk-ext-search-icon { width: 30px; min-width: 30px; height: 30px; min-height: 30px; padding: 0; }
+@media (max-width: 640px) {
+  .pt-list-heading[data-has-action='true'] { flex-direction: column; align-items: stretch; }
+  .pt-list-heading-action { width: 100%; }
+  .sk-ext-search,
+  .sk-ext-search[data-compact='true'] { width: 100%; }
+}
+.sk-ext-group-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 8px 0 6px;
+}
+.sk-ext-group-title {
+  display: inline-flex; align-items: center; gap: 8px;
+  font-size: 13px; font-weight: 600; color: var(--sk-text);
+}
+.sk-ext-group-summary { display: inline-flex; align-items: center; gap: 6px; }
+.sk-ext-group-head-actions {
+  display: inline-flex; align-items: center; gap: 10px; flex-shrink: 0;
+}
+.sk-ext-group-pager {
+  display: inline-flex; align-items: center; gap: 1px;
+  padding-left: 10px; border-left: 1px solid var(--sk-row-hairline);
+}
+.sk-ext-group-pager .pt-button.sk-ext-pager-btn {
+  width: 24px; min-width: 24px; height: 24px; min-height: 24px;
+  padding: 0; border-radius: 7px;
+}
+.sk-ext-group-page {
+  min-width: 26px; text-align: center;
+  font-size: 11px; line-height: 1; color: var(--sk-text-3);
+  font-variant-numeric: tabular-nums;
+}
+.sk-ext-source-form {
+  display: flex; flex-direction: column; gap: 12px;
+  margin-top: 12px; padding: 12px 0 12px;
+  border-top: 1px solid var(--sk-row-hairline);
+}
+.sk-ext-source-form-actions { display: flex; justify-content: flex-end; }
+@media (max-width: 640px) {
+  .sk-ext-group-head { align-items: flex-start; flex-direction: column; gap: 8px; }
+  .sk-ext-group-head-actions { width: 100%; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+}
+
+/* Agent usage on state tags: the tag itself is the hover/focus trigger. */
+button.pt-tag.sk-usage-tag {
+  font: inherit; cursor: pointer; gap: 5px;
+  transition: background-color .14s ease, border-color .14s ease;
+}
+button.pt-tag.sk-usage-tag:hover,
+button.pt-tag.sk-usage-tag[aria-expanded="true"] {
+  border-color: color-mix(in srgb, var(--sk-text) 26%, transparent);
+  background: color-mix(in srgb, var(--sk-text) 6%, var(--sk-card-bg, #fff));
+}
+.sk-usage-tag-count {
+  display: inline-flex; align-items: center; gap: 3px;
+  padding-left: 5px; margin-left: 1px;
+  border-left: 1px solid currentColor;
+  font-size: 11px; line-height: 1; opacity: .78;
+}
+.sk-usage-card { width: 248px; padding: 10px; display: flex; flex-direction: column; gap: 6px; }
+.sk-usage-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.sk-usage-card-title { font-size: 12.5px; font-weight: 600; color: var(--sk-text); }
+.sk-usage-card-count {
+  font-size: 11px; color: var(--sk-text-3);
+  font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.sk-usage-card-hint { margin: 0 0 2px; font-size: 11.5px; line-height: 1.5; color: var(--sk-text-3); }
+.sk-usage-agent {
+  display: flex; align-items: center; gap: 9px; width: 100%;
+  padding: 7px 8px; border: 0; border-radius: 9px;
+  background: transparent; text-align: left; cursor: pointer;
+  color: var(--sk-text); font: inherit;
+  transition: background-color .14s ease;
+}
+.sk-usage-agent:hover, .sk-usage-agent:focus-visible {
+  background: color-mix(in srgb, var(--sk-text) 6%, transparent);
+  outline: none;
+}
+.sk-usage-agent-avatar {
+  flex: 0 0 auto; width: 26px; height: 26px; border-radius: 8px;
+  display: inline-flex; align-items: center; justify-content: center;
+  font-size: 12px; font-weight: 600; color: #fff;
+  background: linear-gradient(135deg, hsl(158 32% 42%), hsl(158 38% 30%));
+}
+.sk-usage-agent-meta { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 1px; }
+.sk-usage-agent-name {
+  font-size: 12.5px; font-weight: 600; color: var(--sk-text);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.sk-usage-agent-binding { font-size: 11px; color: var(--sk-text-3); }
+.sk-usage-agent-chevron { flex: 0 0 auto; color: var(--sk-text-3); }

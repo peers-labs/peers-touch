@@ -57,3 +57,19 @@
 [data-platform='mobile'] .pt-toast-host[data-category='function'] {
   top: calc(var(--safe-area-top, env(safe-area-inset-top, 0px)) + 8px);
 }
+
+/* Compact in-flow local progress: left aligned, no block height, no card. */
+.pt-loading-line {
+  display: flex;
+  align-items: center;
+  gap: var(--pt-space-xs, 6px);
+  min-height: 0;
+  padding: 0;
+  margin: 0;
+  color: var(--pt-muted, var(--pt-text-muted));
+  font-size: 12px;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+.pt-loading-line__spinner { width: 14px; height: 14px; border-width: 1.5px; flex-shrink: 0; }
+.pt-loading-line__label { overflow: hidden; text-overflow: ellipsis; }

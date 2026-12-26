@@ -9,6 +9,14 @@ const DEFAULT_SITE: PrototypeSite = normalizeSite(
   new URLSearchParams(window.location.search).get('site') ?? import.meta.env.VITE_PROTOTYPE_SITE,
 );
 
+// Hidden applet injection surfaces (kind: 'applet', hidden: true) stay out of
+// the gallery cards but remain reachable through `?prototype=<id>` deep links,
+// e.g. ?prototype=peers-dashboard-applet-injection.
+const DEEP_LINK_MANIFEST = (() => {
+  const id = new URLSearchParams(window.location.search).get('prototype');
+  return id ? LOCAL_PROTOTYPES.find((prototype) => prototype.id === id) ?? null : null;
+})();
+
 const SITE_META: Record<PrototypeSite, { title: string; subtitle: string; icon: ReactElement }> = {
   desktop: {
     title: 'Desktop Prototypes',
@@ -50,10 +58,12 @@ function normalizeSite(value: unknown): PrototypeSite {
 }
 
 export function PrototypePortal() {
-  const [site, setSite] = useState<PrototypeSite>(DEFAULT_SITE);
+  const [site, setSite] = useState<PrototypeSite>(DEEP_LINK_MANIFEST?.site ?? DEFAULT_SITE);
   const [archiveOpen, setArchiveOpen] = useState(false);
   const [targetId, setTargetId] = useState(WORKTREE_TARGETS[0]?.id ?? 'current');
-  const [selectedPrototypeId, setSelectedPrototypeId] = useState<string | null>(null);
+  const [selectedPrototypeId, setSelectedPrototypeId] = useState<string | null>(
+    DEEP_LINK_MANIFEST?.id ?? null,
+  );
   const [fullscreen, setFullscreen] = useState(() =>
     new URLSearchParams(location.search).get('preview') === 'fullscreen');
   const fullscreenTarget = useRef({ site, targetId });
@@ -64,12 +74,20 @@ export function PrototypePortal() {
   const servingTarget = WORKTREE_TARGETS[0];
   const localTarget = target.id === 'current';
   const selectedPrototype =
+    visible.find((prototype) => prototype.id === selectedPrototypeId) ??
     entryPrototypes.find((prototype) => prototype.id === selectedPrototypeId) ??
     entryPrototypes.find((prototype) => prototype.status === 'pending-review' && prototype.kind !== 'shell') ??
     entryPrototypes[0] ??
     null;
 
+  // A deep-linked hidden surface (e.g. the applet injection route) stays
+  // selected until the user switches site or picks a visible entry.
+  const hiddenSelection = visible.some(
+    (prototype) => prototype.hidden && prototype.id === selectedPrototypeId,
+  );
+
   useEffect(() => {
+    if (hiddenSelection) return;
     if (entryPrototypes.length === 0) {
       setSelectedPrototypeId(null);
       return;
@@ -78,7 +96,7 @@ export function PrototypePortal() {
     if (!selectedPrototypeId || !entryPrototypes.some((prototype) => prototype.id === selectedPrototypeId)) {
       setSelectedPrototypeId(entryPrototypes[0].id);
     }
-  }, [entryPrototypes, selectedPrototypeId]);
+  }, [entryPrototypes, selectedPrototypeId, hiddenSelection]);
 
   useEffect(() => {
     if (!fullscreen) return;

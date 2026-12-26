@@ -3,10 +3,11 @@ import { makeTranslate, usePrefs } from '../../prefs';
 import { resolveModel, type AiCatalog } from '../../ai-catalog';
 import { carryDraftResources, draftId, emptyDraft, returnDirectionToDraft, submitResourceDirection, type ComposerDraft, type ConversationSession } from './composer-state';
 import { activeDraft, admitQueued, beginQueueEdit, changeActiveDraft, finishQueueEdit, reorderQueue } from './queue-state';
+import { buildTurnStream, codePointChunks } from './turn-stream';
 import { extensionsForAgent } from '../profile/profile-data';
 import { resultAnswerText, resultRetry } from './result-state';
 import { OUTPUT_EXAMPLES, OUTPUT_EXAMPLE_TITLE } from './output-examples';
-import type { AttachmentView, ConversationMessage } from './types';
+import type { AttachmentView, ConversationMessage, ToolCallView } from './types';
 import { WORKSPACE_CHOICES } from './composer-data';
 import {
   CONVERSATION_STORAGE_KEY, createTopic, discardTopics, forkTopic, relatedTopics,
@@ -30,7 +31,7 @@ export function useConversations(agentId: string, extensionIds: string[], catalo
   const [storageUnavailable, setStorageUnavailable] = useState(false);
   const composerRef = useRef<HTMLTextAreaElement>(null);
   const sessions = workspace.sessions;
-  const timers = useRef(new Map<string, { id: string; timer: number }>());
+  const streamers = useRef(new Map<string, { runId: string; handles: number[]; dead: boolean }>());
   const topicId = workspace.selectedByAgent[agentId] ?? null;
   const key = sessionKey(agentId, topicId ?? '');
   const session = sessions[key];
@@ -77,42 +78,148 @@ export function useConversations(agentId: string, extensionIds: string[], catalo
     });
   }, [sessions, prefs.locale, catalog.providers, catalog.defaultModel]);
 
-  // Simulation only: each admitted request gets its own completion, never a bulk queue receipt.
+  // Prototype turn director: reveal reasoning lines, then stream the answer
+  // chunk by chunk so a freshly sent turn progresses like seeded turns. Each
+  // running turn owns a cancellable controller keyed by its assistant id.
   useEffect(() => {
-    for (const [sessionKey, handle] of timers.current) {
-      if (sessions[sessionKey]?.running?.id !== handle.id) {
-        window.clearTimeout(handle.timer);
-        timers.current.delete(sessionKey);
+    // Reconcile: cancel directors whose run is no longer the live running turn
+    // (Stop, supersede by run-now, or completion).
+    for (const [streamId, controller] of streamers.current) {
+      const stillRunning = Object.values(sessions).some(session => session.running?.id === streamId);
+      if (!stillRunning) {
+        controller.dead = true;
+        controller.handles.forEach(handle => window.clearTimeout(handle));
+        streamers.current.delete(streamId);
       }
     }
-    for (const [sessionKey, item] of Object.entries(sessions)) {
-      if (!item.running || timers.current.has(sessionKey)) continue;
-      const running = item.running;
-      const timer = window.setTimeout(() => {
-        timers.current.delete(sessionKey);
+
+    for (const [streamSessionKey, session] of Object.entries(sessions)) {
+      const run = session.running;
+      if (!run || streamers.current.has(run.id)) continue;
+
+      const script = buildTurnStream({
+        locale: prefs.locale,
+        prompt: run.draft.text,
+        workspaceLabel: WORKSPACE_CHOICES.find(choice => choice.id === session.executionSpaceId)?.label,
+      });
+      const controller: { runId: string; handles: number[]; dead: boolean } = {
+        runId: run.id, handles: [], dead: false,
+      };
+      streamers.current.set(run.id, controller);
+
+      const schedule = (fn: () => void, ms: number) => {
+        const handle = window.setTimeout(() => {
+          if (!controller.dead) fn();
+        }, ms);
+        controller.handles.push(handle);
+      };
+      const patchRun = (patch: Partial<ConversationMessage>) => {
         setSessions(previous => {
-          const current = previous[sessionKey];
-          if (current?.running?.id !== running.id) return previous;
-          return { ...previous, [sessionKey]: {
-            ...current, running: null,
-            directions: current.directions?.map(direction => direction.status === 'pending'
-              && direction.turnId === running.id ? { ...direction, status: 'unapplied' } : direction),
-            messages: current.messages.map(message => message.id === running.id
-              ? { ...message, status: 'completed', thinkingDone: true,
-                content: t('agent.reply.prototypeAck', {
-                  workspace: WORKSPACE_CHOICES.find(choice => choice.id === current.executionSpaceId)?.label ?? '',
-                  model: running.draft.modelId,
-                }) }
-              : message),
-          } };
+          const current = previous[streamSessionKey];
+          if (current?.running?.id !== run.id) return previous;
+          return {
+            ...previous,
+            [streamSessionKey]: {
+              ...current,
+              messages: current.messages.map(message =>
+                message.id === run.id ? { ...message, ...patch } : message),
+            },
+          };
         });
-      }, 20000);
-      timers.current.set(sessionKey, { id: running.id, timer });
+      };
+
+      const startedAt = Date.now();
+      let thoughtIndex = 0;
+      let stepIndex = 0;
+      const toolList: ToolCallView[] = [];
+      const runStep = (index: number, done: () => void) => {
+        const spec = script.steps[index];
+        if (!spec) { done(); return; }
+        const id = `proto-tool-${run.id}-${index}`;
+        toolList.push({
+          id, kind: spec.kind, title: spec.title, status: 'running', durationMs: spec.durationMs,
+          resultText: spec.body,
+        });
+        patchRun({ tools: [...toolList] });
+        schedule(() => {
+          const at = toolList.findIndex(tool => tool.id === id);
+          if (at >= 0) {
+            toolList[at] = {
+              ...toolList[at], status: 'completed', resultText: spec.body,
+              lines: spec.detail ? [{ id: `${id}-out`, stream: 'stdout' as const, text: spec.detail }] : undefined,
+            };
+          }
+          patchRun({ tools: [...toolList] });
+          done();
+        }, spec.durationMs);
+      };
+      const beforeNextThought = () => {
+        if (stepIndex < script.steps.length) {
+          runStep(stepIndex, () => { stepIndex += 1; revealThought(); });
+        } else {
+          revealThought();
+        }
+      };
+      const revealThought = () => {
+        thoughtIndex += 1;
+        patchRun({ thinking: script.thoughtLines.slice(0, thoughtIndex).join('\n'), thinkingDone: false });
+        if (thoughtIndex < script.thoughtLines.length) {
+          schedule(beforeNextThought, script.thinkStepMs);
+        } else {
+          schedule(startAnswer, script.answerLeadMs);
+        }
+      };
+
+      const chunks = codePointChunks(script.answer, script.answerChunkCodePoints);
+      let chunkIndex = 0;
+      const streamAnswer = () => {
+        chunkIndex = Math.min(chunks.length, chunkIndex + 1);
+        patchRun({ content: chunks.slice(0, chunkIndex).join(''), status: 'streaming' });
+        if (chunkIndex < chunks.length) {
+          schedule(streamAnswer, script.answerTickMs);
+        } else {
+          schedule(finish, 160);
+        }
+      };
+      const startAnswer = () => {
+        // Collapse the live reasoning into the disclosure as the answer starts.
+        patchRun({ thinkingDone: true });
+        schedule(streamAnswer, script.answerTickMs);
+      };
+      const finish = () => {
+        if (controller.dead) return;
+        controller.dead = true;
+        streamers.current.delete(run.id);
+        setSessions(previous => {
+          const current = previous[streamSessionKey];
+          if (current?.running?.id !== run.id) return previous;
+          return {
+            ...previous,
+            [streamSessionKey]: {
+              ...current,
+              running: null,
+              directions: current.directions?.map(direction => direction.status === 'pending'
+                && direction.turnId === run.id ? { ...direction, status: 'unapplied' as const } : direction),
+              messages: current.messages.map(message => message.id === run.id
+                ? { ...message, status: 'completed' as const, thinkingDone: true,
+                  content: script.answer, followUps: script.followUps,
+                  turnDurationMs: Date.now() - startedAt }
+                : message),
+            },
+          };
+        });
+      };
+
+      schedule(revealThought, script.thinkLeadMs);
     }
   }, [sessions, prefs.locale]);
 
   useEffect(() => () => {
-    for (const handle of timers.current.values()) window.clearTimeout(handle.timer);
+    for (const controller of streamers.current.values()) {
+      controller.dead = true;
+      controller.handles.forEach(handle => window.clearTimeout(handle));
+    }
+    streamers.current.clear();
   }, []);
 
   // Prototype-only continuation: show accepted-pending before the usable boundary applies it.
@@ -183,6 +290,7 @@ export function useConversations(agentId: string, extensionIds: string[], catalo
     session, draft: session ? activeDraft(session) : undefined,
     topicId, storageUnavailable, composerRef, changeDraft, send, stop, answerClarification,
     topics: workspace.topics,
+    sessions,
     bindSpace: (id: string) => update(current => bindExecutionSpace(current, id)),
     resourceTargets: [
       { id: 'draft', label: prefs.locale === 'zh-CN' ? '下一轮' : 'Next turn' },
@@ -255,6 +363,12 @@ export function useConversations(agentId: string, extensionIds: string[], catalo
     select: (id: string, ownerId = agentId) => setWorkspace(previous => selectTopic(previous, ownerId, id)),
     create: () => setWorkspace(previous =>
       createTopic(previous, agentId, t('agent.topic.untitled'), emptyDraft(extensionIds))),
+    // The Agents tree shows several agents at once, so a root-row "new
+    // conversation" must target that row's agent rather than the hook's
+    // currently selected agent. createTopic also selects the new topic.
+    createForAgent: (ownerId: string) => setWorkspace(previous =>
+      createTopic(previous, ownerId, t('agent.topic.untitled'),
+        emptyDraft(extensionsForAgent(ownerId).filter(item => item.enabled).map(item => item.capabilityId)))),
     fork: (beforeMessageId?: string) => {
       if (topicId) setWorkspace(previous => forkTopic(previous, agentId, topicId, beforeMessageId));
     },

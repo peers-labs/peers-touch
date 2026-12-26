@@ -59,7 +59,7 @@ RUNTIME_REUSE = {
 
 
 class MixedClientSameStationGate(AcceptanceGate):
-    """Desktop Alice <-> Mobile Charlie on Station primary."""
+    """Desktop Alice <-> iOS Bob on Station primary."""
 
     gate_id = GATE_ID
     phase = "CCU-W06"

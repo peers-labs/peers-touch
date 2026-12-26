@@ -710,7 +710,7 @@
         "packages/ui/composite/src/index.ts",
         "packages/ui/web/src/mobile.tsx",
         "packages/ui/web/src/styles.css",
-        "packages/ui/web/src/turn-transcript.tsx",
+        "packages/ui/composite/src/transcript/turn-transcript.tsx",
         "packages/ui/web/test/turn-transcript.test.tsx",
         "packages/prototypes/mobile/chat/src/MobileApp.tsx",
         "packages/prototypes/mobile/chat/src/MobilePrototype.tsx",
@@ -1050,19 +1050,12 @@
       "id": "agent-station-management-dependency",
       "patterns": [
         "apps/station/app/subserver/dashboard/handler_agent_hooks.go",
+        "apps/station/app/subserver/dashboard/handler_ai.go",
         "apps/station/app/subserver/dashboard/handler_ai_test.go",
+        "apps/station/app/subserver/dashboard/handler_ai_plugin.go",
+        "apps/station/app/subserver/dashboard/handler_ai_plugin_enrollment.go",
         "apps/station/app/subserver/dashboard/subserver.go",
-        "apps/station/app/subserver/dashboard/web/dist/assets/index-BXWYxpdf.js",
-        "apps/station/app/subserver/dashboard/web/dist/assets/index-Wxd_IF-N.css",
-        "apps/station/app/subserver/dashboard/web/dist/assets/index-XYSNVYtn.css",
-        "apps/station/app/subserver/dashboard/web/dist/assets/index-ypQUM-Az.js",
-        "apps/station/app/subserver/dashboard/web/dist/index.html",
-        "apps/station/app/subserver/dashboard/web/package.json",
-        "apps/station/app/subserver/dashboard/web/src/api/ai.ts",
-        "apps/station/app/subserver/dashboard/web/src/api/native-account-input.test.ts",
-        "apps/station/app/subserver/dashboard/web/src/components/AIModelEditor.tsx",
-        "apps/station/app/subserver/dashboard/web/src/components/AIProviderSettings.tsx",
-        "apps/station/app/subserver/dashboard/web/src/components/AIProviderSettingsAdapter.tsx"
+        "apps/station/app/subserver/extensibility/gateway/hertzadapter/dashboard_ai.go"
       ],
       "impactClass": "STATION_RUNTIME"
     },

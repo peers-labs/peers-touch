@@ -93,10 +93,6 @@ packages/prototypes/
 │   ├── shell/
 │   │   ├── prototype.manifest.ts
 │   │   └── src/
-│   ├── applets/
-│   │   └── atelier/
-│   │       ├── prototype.manifest.ts
-│   │       └── src/
 │   └── features/
 │       ├── call/
 │       │   ├── prototype.manifest.ts
@@ -124,14 +120,14 @@ packages/prototypes/
 
 ```ts
 export default {
-  id: 'atelier',
-  title: 'Atelier',
+  id: 'example-applet',
+  title: 'Example Applet',
   site: 'desktop',
   status: 'drafting',
   host: 'desktop',
   kind: 'applet',
-  module: 'atelier',
-  docs: 'docs/architecture/domains/applets/atelier/prototype/README.md',
+  module: 'example-applet',
+  docs: 'docs/architecture/domains/applets/example-applet/prototype/README.md',
   entry: () => import('./src/Page'),
 };
 ```
@@ -150,14 +146,13 @@ type PrototypeSite = 'desktop' | 'mobile' | 'dashboard';
 
 | Site | 说明 | 示例 |
 |------|------|------|
-| `desktop` | Desktop App / desktop-web / applet 容器内体验 | atelier、desktop shell、social-chat |
+| `desktop` | Desktop App / desktop-web / applet 容器内体验 | desktop shell、social-chat |
 | `mobile` | Mobile 端交互、页面、组件、跨端移动体验 | mobile chat、mobile form |
 | `dashboard` | Station Dashboard / 管理台 / 运维台 / 控制台体验 | station admin dashboard |
 
 登记表与 manifest 必须区分 **站点/宿主** 和 **原型 ID**：
 
 - `desktop` 是一级站点。
-- `atelier` 是运行在 desktop 站点内的 applet 原型，不是一级站点。
 - `call` / `social-chat` 是 desktop 站点内的能力原型，不是和 `desktop` 并级的一级模块。
 
 ### 5.3 当前 worktree 预览
@@ -317,7 +312,6 @@ make prototypes-worktree
 目标：
 
 - 为现有原型补 `prototype.manifest.ts`：
-  - `atelier`
   - `desktop`
   - `call`
   - `social-chat`
@@ -397,7 +391,7 @@ make prototypes-worktree
 |-------|------|------|
 | Phase 1 | done | 执行计划、总账入口、工作区 README 已补齐 |
 | Phase 2 | done | 最小 Portal 已可通过 `make run-prototype` 运行，并在 Portal 内切换站点 |
-| Phase 3 | done | `desktop`、`atelier`、`call`、`social-chat` 已接入 manifest，Portal 已自动发现 |
+| Phase 3 | done | `desktop`、`call`、`social-chat` 已接入 manifest，Portal 已自动发现 |
 | Phase 4 | done | `mobile-chat` 与 `station-dashboard` 已补齐，Portal Live Preview 已基于 manifest 渲染当前站点默认原型 |
 | Phase 5 | done | 已支持 worktree registry、Worktree/Branch selector、远端 iframe preview；外部 target 通过 `VITE_PROTOTYPE_WORKTREES` 注入 |
 | Phase 6 | done | pt-prototype-design skill 已同步 worktree registry 规则，各入口文档已更新 |

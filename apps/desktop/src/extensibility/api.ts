@@ -68,6 +68,48 @@ export interface ResolvedInstalledApplet {
   manifest: Record<string, unknown> | null;
 }
 
+/**
+ * One entry from `extensibility_list_store_entries`: the kernel read model
+ * over every registered tap's manifests. `subdir` is the tap-relative
+ * directory passed back to `installFromSource`; it is present for entries
+ * discovered from a materialised tap.
+ */
+export interface StoreCatalogEntry {
+  id: string;
+  type: PluginType | string;
+  name: string;
+  description: string;
+  version: string;
+  sourceId: string;
+  revision: string;
+  installed: boolean;
+  updateAvailable: boolean;
+  permissions: string[];
+  subdir?: string;
+}
+
+/** One discovered plugin/manifest projected from a registered tap. Mirrors the
+ *  Rust `store_catalog::entry_to_store_json` camelCase shape. */
+export interface SourcePluginEntry {
+  id: string;
+  type: PluginType | string;
+  name: string;
+  description?: string;
+  version?: string;
+  sourceId: string;
+  revision?: string;
+  installed?: boolean;
+  updateAvailable?: boolean;
+  permissions?: string[];
+}
+
+export interface InstallSourcePluginInput {
+  sourceId: string;
+  pluginId: string;
+  /** Pin the catalog revision; omitted falls back to the source reference. */
+  revision?: string;
+}
+
 export interface RegisterSourceInput {
   /** Omit to let the kernel mint a short opaque id from the locator. */
   id?: string;
@@ -109,6 +151,9 @@ export const extensibilityApi = {
 
   listSources: () => invoke<SourceRecord[]>('extensibility_list_sources'),
 
+  listStoreEntries: () =>
+    invoke<StoreCatalogEntry[]>('extensibility_list_store_entries'),
+
   registerSource: (input: RegisterSourceInput) =>
     invoke<SourceRecord>('extensibility_register_source', { input }),
 
@@ -133,6 +178,16 @@ export const extensibilityApi = {
     invoke<InstalledRecord>('extensibility_install_from_source', {
       input: { sourceId, pluginSubdir },
     }),
+
+  /** Discover every installable plugin manifest in one registered source. */
+  listSourceEntries: (sourceId: string) =>
+    invoke<SourcePluginEntry[]>('extensibility_list_source_entries', {
+      input: { sourceId },
+    }),
+
+  /** Install a discovered plugin by id; the host resolves its tap subdir. */
+  installSourcePlugin: (input: InstallSourcePluginInput) =>
+    invoke<InstalledRecord>('extensibility_install_source_plugin', { input }),
 
   uninstall: (id: string) => invoke<boolean>('extensibility_uninstall', { id }),
 

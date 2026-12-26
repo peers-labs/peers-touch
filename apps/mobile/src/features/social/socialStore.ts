@@ -691,8 +691,10 @@ export const useSocialStore = create<SocialState>((set, get) => ({
 
   loadFriendshipStatus: async (targetPtid) => {
     const ptid = targetPtid.trim();
-    if (!ptid) return;
-    const gw = requireSocialGateway(get());
+    const state = get();
+    // Self-direct conversations do not have a relationship edge to read.
+    if (!ptid || ptid === state.currentUserPtid) return;
+    const gw = requireSocialGateway(state);
     try {
       const status = unwrapOutcome(await gw.getFriendshipStatus(ptid));
       set((state) => ({

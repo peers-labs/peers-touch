@@ -1,10 +1,10 @@
 import { useState, type ReactNode } from 'react';
-import { MomentOriginalLink, MomentReactionBar, MomentShareDialog } from '@peers-touch/ui';
+import { Button, Dialog, IconButton, Menu } from '@peers-touch/ui';
+import { MomentOriginalLink, MomentReactionBar, MomentShareDialog } from '@peers-touch/ui-composite';
 import { publicPostReferenceParts } from '@peers-touch/client-social-feed';
 import { REACTION_PRESENTATIONS } from '@peers-touch/client-social-feed/reactions';
 import {
   Globe2,
-  MoreHorizontal,
   Share2,
   ShieldAlert,
   ShieldCheck,
@@ -26,7 +26,6 @@ import {
   type FeedObjectExplanation,
   type Post,
 } from '../../gen/proto/domain/social/post_pb';
-import { MomentActionsSheet } from './MomentActionsSheet';
 import { MomentContent, type OpenMomentMedia } from './MomentContent';
 import { MomentTextEditor } from './MomentTextEditor';
 
@@ -148,7 +147,7 @@ export function MomentFeedItem({
   onReactionPickerOpenChange,
 }: MomentFeedItemProps) {
   const { t } = useMobileI18n();
-  const [actions, setActions] = useState<'menu' | 'edit' | null>(null);
+  const [action, setAction] = useState<'delete' | 'edit' | null>(null);
   const [shareOpen, setShareOpen] = useState(false);
   const createdAtMs = post.createdAt
     ? Number(post.createdAt.seconds) * 1000
@@ -264,18 +263,31 @@ export function MomentFeedItem({
           </span>
         </button>
         {onDelete || canEdit ? (
-          <button
-            type="button"
-            className="moments-more"
-            data-acceptance-id="social-moment-actions"
-            aria-label={t('mobile.moments.actions')}
-            onClick={() => {
-              onReactionPickerOpenChange(false);
-              setActions('menu');
-            }}
+          <Menu
+            placement="bottom"
+            label={t('mobile.moments.actions')}
+            onOpenChange={open => { if (open) onReactionPickerOpenChange(false); }}
+            actions={[
+              ...(canEdit ? [{
+                id: 'moment.edit',
+                label: t('moments.edit.action'),
+                iconId: 'edit',
+                data: { 'acceptance-id': 'social-moment-edit' },
+                onActivate: () => setAction('edit'),
+              }] : []),
+              ...(onDelete ? [{
+                id: 'moment.delete',
+                label: t('mobile.moments.delete.action'),
+                iconId: 'delete',
+                tone: 'danger' as const,
+                onActivate: () => setAction('delete'),
+              }] : []),
+            ]}
           >
-            <MoreHorizontal size={18} />
-          </button>
+            <IconButton actionId="moment.menu" data-acceptance-id="social-moment-actions"
+              iconId="more-horizontal" iconSize={16} label={t('mobile.moments.actions')}
+              emphasis="quiet" density="compact" />
+          </Menu>
         ) : null}
       </div>
 
@@ -352,17 +364,27 @@ export function MomentFeedItem({
 
       {children}
 
-      {actions === 'menu' && (onDelete || canEdit) ? (
-        <MomentActionsSheet
-          busy={deleteBusy}
-          onClose={() => setActions(null)}
-          onDelete={onDelete && (() => onDelete(post.id))}
-          onEdit={canEdit ? () => setActions('edit') : undefined}
+      {action === 'delete' && onDelete ? (
+        <Dialog
+          open
+          title={t('mobile.moments.delete.confirmTitle')}
+          description={t('mobile.moments.delete.confirmDescription')}
+          closeLabel={t('common.action.cancel')}
+          dismissOutside={!deleteBusy}
+          onDismiss={reason => { if (!deleteBusy || reason === 'outside') setAction(null); }}
+          footer={<>
+            <Button actionId="moment.delete-cancel" label={t('common.action.cancel')} emphasis="quiet"
+              availability={deleteBusy ? { kind: 'disabled', reason: t('mobile.moments.delete.pending') } : undefined}
+              onActivate={() => setAction(null)} />
+            <Button actionId="moment.delete-ok" label={t('mobile.moments.delete.action')}
+              emphasis="primary" tone="danger" execution={deleteBusy ? 'pending' : 'idle'}
+              executionLabel={t('mobile.moments.delete.pending')} onActivate={() => onDelete(post.id)} />
+          </>}
         />
       ) : null}
-      {actions === 'edit' && canEdit && onEdit ? (
+      {action === 'edit' && canEdit && onEdit ? (
         <MomentTextEditor postId={post.id} text={editText}
-          onSave={onEdit} onClose={() => setActions(null)} />
+          onSave={onEdit} onClose={() => setAction(null)} />
       ) : null}
     </article>
   );

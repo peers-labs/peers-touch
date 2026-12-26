@@ -1,22 +1,24 @@
 import { memo, useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Flexbox } from 'react-layout-kit';
-import { Empty } from '@lobehub/ui';
 import {
-  App,
   Button,
+  DataTable,
+  Dialog,
+  Empty,
+  Flex,
   Form,
-  Input,
-  Modal,
+  FormField,
+  Paragraph,
   Popconfirm,
   Select,
-  Space,
-  Table,
   Tag,
-  Typography,
-} from 'antd';
+  Text,
+  TextArea,
+  TextField,
+  createFormController,
+  type TableColumn,
+} from '@peers-touch/ui';
 import { Database, Library, ListChecks, Pencil, Plus, Trash2 } from 'lucide-react';
-import type { ColumnsType } from 'antd/es/table';
 
 import type {
   EvaluationBenchmark,
@@ -24,6 +26,7 @@ import type {
   EvaluationTestCase,
 } from '../../gen/proto/domain/agent/evaluation_pb';
 import { useEvaluationStore } from '../../store/evaluation';
+import { notifyError, notifySuccess } from '../../ui/feedback';
 import { isFormValidationFailure, mutationPending } from './shared';
 
 type DefinitionEditor =
@@ -59,9 +62,18 @@ function editorMutationPrefix(editor: DefinitionEditor): string {
     : `evaluation:create:case:${editor.dataset.datasetId}:`;
 }
 
+const EMPTY_FORM_VALUES: DefinitionFormValues = {
+  name: '',
+  description: '',
+  rubric: 'exact_match',
+  input: '',
+  expected: '',
+  rubricOverride: '',
+  tags: '',
+};
+
 export const EvaluationDefinitionsPanel = memo(() => {
   const { t } = useTranslation('agent');
-  const { message } = App.useApp();
   const benchmarks = useEvaluationStore((state) => state.benchmarks);
   const datasets = useEvaluationStore((state) => state.datasets);
   const testCasesByDatasetId = useEvaluationStore(
@@ -81,14 +93,14 @@ export const EvaluationDefinitionsPanel = memo(() => {
   const [selectedBenchmarkId, setSelectedBenchmarkId] = useState('');
   const [selectedDatasetId, setSelectedDatasetId] = useState('');
   const [editor, setEditor] = useState<DefinitionEditor>(null);
-  const [form] = Form.useForm<DefinitionFormValues>();
+  const [form] = useState(() => createFormController<DefinitionFormValues>(EMPTY_FORM_VALUES));
   const performAction = useCallback(async (action: () => Promise<unknown>) => {
     try {
       await action();
     } catch {
-      message.error(t('agent.eval.actionFailed'));
+      notifyError(t('agent.eval.actionFailed'));
     }
-  }, [message, t]);
+  }, [t]);
 
   const selectedBenchmark = (
     benchmarks.find((item) => item.benchmarkId === selectedBenchmarkId)
@@ -108,17 +120,20 @@ export const EvaluationDefinitionsPanel = memo(() => {
   const openEditor = useCallback((next: Exclude<DefinitionEditor, null>) => {
     setEditor(next);
     if (next.kind === 'benchmark') {
-      form.setFieldsValue({
+      form.setValues({
+        ...EMPTY_FORM_VALUES,
         name: next.value?.name ?? '',
         rubric: next.value?.rubric ?? 'exact_match',
       });
     } else if (next.kind === 'dataset') {
-      form.setFieldsValue({
+      form.setValues({
+        ...EMPTY_FORM_VALUES,
         name: next.value?.name ?? '',
         description: next.value?.description ?? '',
       });
     } else {
-      form.setFieldsValue({
+      form.setValues({
+        ...EMPTY_FORM_VALUES,
         input: next.value?.input ?? '',
         expected: next.value?.expected ?? '',
         rubricOverride: next.value?.rubricOverride ?? '',
@@ -127,10 +142,23 @@ export const EvaluationDefinitionsPanel = memo(() => {
     }
   }, [form]);
 
+  const closeEditor = useCallback(() => {
+    setEditor(null);
+    form.reset(EMPTY_FORM_VALUES);
+  }, [form]);
+
   const submitEditor = async () => {
     if (!editor) return;
+    let values: DefinitionFormValues;
     try {
-      const values = await form.validateFields();
+      values = await form.validate();
+    } catch (error) {
+      if (!isFormValidationFailure(error)) {
+        notifyError(t('agent.eval.actionFailed'));
+      }
+      return;
+    }
+    try {
       if (editor.kind === 'benchmark') {
         if (editor.value) {
           await updateBenchmark(editor.value, {
@@ -170,81 +198,87 @@ export const EvaluationDefinitionsPanel = memo(() => {
         }
       }
       setEditor(null);
-      form.resetFields();
-      message.success(t('agent.eval.saved'));
-    } catch (error) {
-      if (!isFormValidationFailure(error)) {
-        message.error(t('agent.eval.actionFailed'));
-      }
+      form.reset(EMPTY_FORM_VALUES);
+      notifySuccess(t('agent.eval.saved'));
+    } catch {
+      notifyError(t('agent.eval.actionFailed'));
     }
   };
 
-  const caseColumns = useMemo<ColumnsType<EvaluationTestCase>>(
+  const caseColumns = useMemo<TableColumn<EvaluationTestCase>[]>(
     () => [
       {
-        title: t('agent.eval.input'),
-        dataIndex: 'input',
-        key: 'input',
-        ellipsis: true,
+        id: 'input',
+        label: t('agent.eval.input'),
+        value: 'input',
       },
       {
-        title: t('agent.eval.expected'),
-        dataIndex: 'expected',
-        key: 'expected',
-        ellipsis: true,
+        id: 'expected',
+        label: t('agent.eval.expected'),
+        value: 'expected',
       },
       {
-        title: t('agent.eval.tags'),
-        key: 'tags',
-        render: (_, record) => (
-          <Space size={[4, 4]} wrap>
+        id: 'tags',
+        label: t('agent.eval.tags'),
+        renderCell: (record) => (
+          <Flex direction="row" wrap="wrap" gap={4}>
             {record.tags.map((tag) => <Tag key={tag}>{tag}</Tag>)}
-          </Space>
+          </Flex>
         ),
       },
       {
-        title: t('agent.eval.actions'),
-        key: 'actions',
+        id: 'actions',
+        label: t('agent.eval.actions'),
         width: 110,
-        render: (_, record) => (
-          <Space>
+        renderCell: (record) => (
+          <Flex direction="row" gap={4}>
             <Button
+              actionId="evaluation.edit-case"
               aria-label={t('agent.eval.editCase')}
               data-pt-evaluation-edit-case={record.caseId}
-              icon={<Pencil size={13} />}
-              size="small"
-              onClick={() => openEditor({
+              leading={<Pencil size={13} />}
+              density="compact"
+              onActivate={() => openEditor({
                 kind: 'case',
                 dataset: selectedDataset!,
                 value: record,
               })}
             />
             <Popconfirm
+              actionId={`evaluation.delete-case.${record.caseId}`}
               title={t('agent.eval.deleteConfirm')}
+              confirmLabel={t('agent.eval.delete')}
+              cancelLabel={t('agent.eval.cancel')}
               onConfirm={() => performAction(() => deleteTestCase(record))}
             >
               <Button
+                actionId={`evaluation.delete-case-trigger.${record.caseId}`}
                 aria-label={t('agent.eval.deleteCase')}
                 data-pt-evaluation-delete-case={record.caseId}
-                danger
-                icon={<Trash2 size={13} />}
-                size="small"
+                tone="danger"
+                leading={<Trash2 size={13} />}
+                density="compact"
               />
             </Popconfirm>
-          </Space>
+          </Flex>
         ),
       },
     ],
     [deleteTestCase, openEditor, performAction, selectedDataset, t],
   );
 
+  const editorPending = mutationPending(
+    pendingMutations,
+    editorMutationPrefix(editor),
+  );
+
   return (
-    <Flexbox data-pt-evaluation-definitions gap={16}>
-      <Flexbox horizontal align="end" gap={12} wrap="wrap">
-        <Flexbox gap={4} style={{ minWidth: 240 }}>
-          <Typography.Text type="secondary">
+    <Flex data-pt-evaluation-definitions gap={16}>
+      <Flex direction="row" align="flex-end" gap={12} wrap="wrap">
+        <Flex gap={4} style={{ minWidth: 240 }}>
+          <Text tone="secondary">
             {t('agent.eval.benchmark')}
-          </Typography.Text>
+          </Text>
           <Select
             data-pt-evaluation-benchmark-select
             value={selectedBenchmark?.benchmarkId}
@@ -253,25 +287,28 @@ export const EvaluationDefinitionsPanel = memo(() => {
               value: benchmark.benchmarkId,
             }))}
             placeholder={t('agent.eval.selectBenchmark')}
-            onChange={(value) => {
+            onValueChange={(value) => {
+              if (typeof value !== 'string') return;
               setSelectedBenchmarkId(value);
               setSelectedDatasetId('');
             }}
           />
-        </Flexbox>
+        </Flex>
         <Button
+          actionId="evaluation.create-benchmark"
           data-pt-evaluation-create-benchmark
-          icon={<Plus size={14} />}
-          onClick={() => openEditor({ kind: 'benchmark' })}
+          leading={<Plus size={14} />}
+          onActivate={() => openEditor({ kind: 'benchmark' })}
         >
           {t('agent.eval.createBenchmark')}
         </Button>
         {selectedBenchmark && (
           <>
             <Button
+              actionId="evaluation.edit-benchmark"
               data-pt-evaluation-edit-benchmark={selectedBenchmark.benchmarkId}
-              icon={<Pencil size={14} />}
-              onClick={() => openEditor({
+              leading={<Pencil size={14} />}
+              onActivate={() => openEditor({
                 kind: 'benchmark',
                 value: selectedBenchmark,
               })}
@@ -279,40 +316,44 @@ export const EvaluationDefinitionsPanel = memo(() => {
               {t('agent.eval.edit')}
             </Button>
             <Popconfirm
+              actionId={`evaluation.delete-benchmark.${selectedBenchmark.benchmarkId}`}
               title={t('agent.eval.deleteConfirm')}
+              confirmLabel={t('agent.eval.delete')}
+              cancelLabel={t('agent.eval.cancel')}
               onConfirm={() => performAction(
                 () => deleteBenchmark(selectedBenchmark),
               )}
             >
               <Button
+                actionId={`evaluation.delete-benchmark-trigger.${selectedBenchmark.benchmarkId}`}
                 data-pt-evaluation-delete-benchmark={selectedBenchmark.benchmarkId}
-                danger
-                icon={<Trash2 size={14} />}
+                tone="danger"
+                leading={<Trash2 size={14} />}
               >
                 {t('agent.eval.delete')}
               </Button>
             </Popconfirm>
           </>
         )}
-      </Flexbox>
+      </Flex>
 
       {!selectedBenchmark ? (
         <Empty
-          icon={Library}
-          title={t('agent.eval.noBenchmarks')}
+          icon={<Library size={24} />}
+          description={t('agent.eval.noBenchmarks')}
           data-pt-evaluation-empty="benchmarks"
-          padding="48px 16px"
+          style={{ padding: '48px 16px' }}
         />
       ) : (
         <>
-          <Typography.Paragraph type="secondary" style={{ margin: 0 }}>
+          <Paragraph tone="secondary" style={{ margin: 0 }}>
             {selectedBenchmark.rubric || t('agent.eval.noRubric')}
-          </Typography.Paragraph>
-          <Flexbox horizontal align="end" gap={12} wrap="wrap">
-            <Flexbox gap={4} style={{ minWidth: 240 }}>
-              <Typography.Text type="secondary">
+          </Paragraph>
+          <Flex direction="row" align="flex-end" gap={12} wrap="wrap">
+            <Flex gap={4} style={{ minWidth: 240 }}>
+              <Text tone="secondary">
                 {t('agent.eval.dataset')}
-              </Typography.Text>
+              </Text>
               <Select
                 data-pt-evaluation-dataset-select
                 value={selectedDataset?.datasetId}
@@ -321,13 +362,16 @@ export const EvaluationDefinitionsPanel = memo(() => {
                   value: dataset.datasetId,
                 }))}
                 placeholder={t('agent.eval.selectDataset')}
-                onChange={setSelectedDatasetId}
+                onValueChange={(value) => {
+                  if (typeof value === 'string') setSelectedDatasetId(value);
+                }}
               />
-            </Flexbox>
+            </Flex>
             <Button
+              actionId="evaluation.create-dataset"
               data-pt-evaluation-create-dataset
-              icon={<Plus size={14} />}
-              onClick={() => openEditor({
+              leading={<Plus size={14} />}
+              onActivate={() => openEditor({
                 kind: 'dataset',
                 benchmark: selectedBenchmark,
               })}
@@ -337,9 +381,10 @@ export const EvaluationDefinitionsPanel = memo(() => {
             {selectedDataset && (
               <>
                 <Button
+                  actionId="evaluation.edit-dataset"
                   data-pt-evaluation-edit-dataset={selectedDataset.datasetId}
-                  icon={<Pencil size={14} />}
-                  onClick={() => openEditor({
+                  leading={<Pencil size={14} />}
+                  onActivate={() => openEditor({
                     kind: 'dataset',
                     benchmark: selectedBenchmark,
                     value: selectedDataset,
@@ -348,139 +393,116 @@ export const EvaluationDefinitionsPanel = memo(() => {
                   {t('agent.eval.edit')}
                 </Button>
                 <Popconfirm
+                  actionId={`evaluation.delete-dataset.${selectedDataset.datasetId}`}
                   title={t('agent.eval.deleteConfirm')}
+                  confirmLabel={t('agent.eval.delete')}
+                  cancelLabel={t('agent.eval.cancel')}
                   onConfirm={() => performAction(
                     () => deleteDataset(selectedDataset),
                   )}
                 >
                   <Button
+                    actionId={`evaluation.delete-dataset-trigger.${selectedDataset.datasetId}`}
                     data-pt-evaluation-delete-dataset={selectedDataset.datasetId}
-                    danger
-                    icon={<Trash2 size={14} />}
+                    tone="danger"
+                    leading={<Trash2 size={14} />}
                   >
                     {t('agent.eval.delete')}
                   </Button>
                 </Popconfirm>
               </>
             )}
-          </Flexbox>
+          </Flex>
           {!selectedDataset ? (
             <Empty
-              icon={Database}
-              title={t('agent.eval.noDatasets')}
+              icon={<Database size={24} />}
+              description={t('agent.eval.noDatasets')}
               data-pt-evaluation-empty="datasets"
-              padding="32px 16px"
+              style={{ padding: '32px 16px' }}
             />
           ) : (
-            <Flexbox gap={12}>
-              <Flexbox horizontal align="center" justify="space-between">
-                <Typography.Text type="secondary">
+            <Flex gap={12}>
+              <Flex direction="row" align="center" justify="space-between">
+                <Text tone="secondary">
                   {t('agent.eval.caseCount', { count: testCases.length })}
-                </Typography.Text>
+                </Text>
                 <Button
+                  actionId="evaluation.create-case"
                   data-pt-evaluation-create-case
-                  icon={<Plus size={14} />}
-                  onClick={() => openEditor({
+                  leading={<Plus size={14} />}
+                  onActivate={() => openEditor({
                     kind: 'case',
                     dataset: selectedDataset,
                   })}
                 >
                   {t('agent.eval.addItem')}
                 </Button>
-              </Flexbox>
+              </Flex>
               {testCases.length === 0 ? (
                 <Empty
-                  icon={ListChecks}
-                  title={t('agent.eval.noCases')}
+                  icon={<ListChecks size={24} />}
+                  description={t('agent.eval.noCases')}
                   data-pt-evaluation-empty="cases"
-                  padding="32px 16px"
+                  style={{ padding: '32px 16px' }}
                 />
               ) : (
-                <Table
+                <DataTable
                   data-pt-evaluation-cases
                   columns={caseColumns}
-                  dataSource={testCases}
-                  pagination={false}
+                  rows={testCases}
                   rowKey="caseId"
-                  size="small"
+                  emptyLabel={t('agent.eval.noCases')}
                 />
               )}
-            </Flexbox>
+            </Flex>
           )}
         </>
       )}
 
-      <Modal
+      <Dialog
         open={editor !== null}
-        confirmLoading={mutationPending(
-          pendingMutations,
-          editorMutationPrefix(editor),
-        )}
         title={editor ? t(`agent.eval.editor.${editor.kind}`) : ''}
-        onCancel={() => {
-          setEditor(null);
-          form.resetFields();
-        }}
-        onOk={() => void submitEditor()}
+        onDismiss={closeEditor}
+        footer={(
+          <>
+            <Button
+              actionId="evaluation.editor.cancel"
+              emphasis="secondary"
+              onActivate={closeEditor}
+            >
+              {t('agent.eval.cancel')}
+            </Button>
+            <Button
+              actionId="evaluation.editor.save"
+              emphasis="primary"
+              execution={editorPending ? 'pending' : 'idle'}
+              onActivate={() => void submitEditor()}
+            >
+              {t('agent.settings.save')}
+            </Button>
+          </>
+        )}
       >
-        <Form form={form} layout="vertical">
-          {(editor?.kind === 'benchmark' || editor?.kind === 'dataset') && (
-            <Form.Item
-              name="name"
-              label={t('agent.eval.datasetName')}
-              rules={[{ required: true }]}
-            >
-              <Input />
-            </Form.Item>
-          )}
-          {editor?.kind === 'benchmark' && (
-            <Form.Item
-              name="rubric"
-              label={t('agent.eval.rubric')}
-              rules={[{ required: true }]}
-            >
-              <Select
-                options={[
-                  {
-                    label: t('agent.eval.rubric.exactMatch'),
-                    value: 'exact_match',
-                  },
-                  {
-                    label: t('agent.eval.rubric.caseInsensitiveContains'),
-                    value: 'case_insensitive_contains',
-                  },
-                ]}
-              />
-            </Form.Item>
-          )}
-          {editor?.kind === 'dataset' && (
-            <Form.Item name="description" label={t('agent.eval.description')}>
-              <Input.TextArea rows={3} />
-            </Form.Item>
-          )}
-          {editor?.kind === 'case' && (
-            <>
-              <Form.Item
-                name="input"
-                label={t('agent.eval.input')}
-                rules={[{ required: true }]}
+        <Form controller={form}>
+          <Flex gap={12}>
+            {(editor?.kind === 'benchmark' || editor?.kind === 'dataset') && (
+              <FormField
+                name="name"
+                label={t('agent.eval.datasetName')}
+                rules={[{ required: true, message: t('agent.eval.datasetName') }]}
+                required
               >
-                <Input.TextArea rows={3} />
-              </Form.Item>
-              <Form.Item
-                name="expected"
-                label={t('agent.eval.expected')}
-                rules={[{ required: true }]}
-              >
-                <Input.TextArea rows={3} />
-              </Form.Item>
-              <Form.Item
-                name="rubricOverride"
-                label={t('agent.eval.rubricOverride')}
+                <TextField />
+              </FormField>
+            )}
+            {editor?.kind === 'benchmark' && (
+              <FormField
+                name="rubric"
+                label={t('agent.eval.rubric')}
+                rules={[{ required: true, message: t('agent.eval.rubric') }]}
+                required
               >
                 <Select
-                  allowClear
-                  placeholder={t('agent.eval.rubric.inherit')}
                   options={[
                     {
                       label: t('agent.eval.rubric.exactMatch'),
@@ -492,15 +514,59 @@ export const EvaluationDefinitionsPanel = memo(() => {
                     },
                   ]}
                 />
-              </Form.Item>
-              <Form.Item name="tags" label={t('agent.eval.tags')}>
-                <Input placeholder={t('agent.eval.tagsPlaceholder')} />
-              </Form.Item>
-            </>
-          )}
+              </FormField>
+            )}
+            {editor?.kind === 'dataset' && (
+              <FormField name="description" label={t('agent.eval.description')}>
+                <TextArea minimumRows={3} />
+              </FormField>
+            )}
+            {editor?.kind === 'case' && (
+              <>
+                <FormField
+                  name="input"
+                  label={t('agent.eval.input')}
+                  rules={[{ required: true, message: t('agent.eval.input') }]}
+                  required
+                >
+                  <TextArea minimumRows={3} />
+                </FormField>
+                <FormField
+                  name="expected"
+                  label={t('agent.eval.expected')}
+                  rules={[{ required: true, message: t('agent.eval.expected') }]}
+                  required
+                >
+                  <TextArea minimumRows={3} />
+                </FormField>
+                <FormField
+                  name="rubricOverride"
+                  label={t('agent.eval.rubricOverride')}
+                >
+                  <Select
+                    clearable
+                    placeholder={t('agent.eval.rubric.inherit')}
+                    options={[
+                      {
+                        label: t('agent.eval.rubric.exactMatch'),
+                        value: 'exact_match',
+                      },
+                      {
+                        label: t('agent.eval.rubric.caseInsensitiveContains'),
+                        value: 'case_insensitive_contains',
+                      },
+                    ]}
+                  />
+                </FormField>
+                <FormField name="tags" label={t('agent.eval.tags')}>
+                  <TextField placeholder={t('agent.eval.tagsPlaceholder')} />
+                </FormField>
+              </>
+            )}
+          </Flex>
         </Form>
-      </Modal>
-    </Flexbox>
+      </Dialog>
+    </Flex>
   );
 });
 

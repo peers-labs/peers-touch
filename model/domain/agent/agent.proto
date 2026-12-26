@@ -914,6 +914,13 @@ message ExecuteTurnRequest {
   TurnAdmissionIntent admission_intent = 25;
   TerminalProcessSource process_source = 26;
   ExecutionSelection execution_selection = 27;
+  // User-selected local tool permission posture for this turn:
+  // "ASK" | "ACCEPT_EDITS" | "TRUSTED_WORKSPACE" | "PLAN". Additive field
+  // consumed only over the authenticated desktop channel; Station never
+  // trusts model-supplied values. Empty/omitted keeps the legacy behavior
+  // (Station-internal ASK posture, existing AUTO/MANUAL branches unchanged).
+  // A non-empty unknown value fails closed to ASK.
+  string permission_mode = 28;
 }
 
 message ExecuteTurnResponse {

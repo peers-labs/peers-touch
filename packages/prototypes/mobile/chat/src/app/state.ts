@@ -56,7 +56,7 @@ export type Action =
   | { type: 'circle/create'; name: string }
   | { type: 'circle/save'; id: string; draft: CircleDraft }
   | { type: 'circle/delete'; id: string }
-  | { type: 'setting/set'; key: keyof AppState['settings']; value: string | boolean }
+  | { type: 'setting/commit'; values: Partial<AppState['settings']> }
   | { type: 'station/select'; id: string }
   | { type: 'station/add'; url: string }
   | { type: 'auth/signOut' }
@@ -213,18 +213,30 @@ export function reducer(state: AppState, action: Action): AppState {
       };
     }
 
-    case 'composer/open':
-      return { ...state, composerOpen: true };
-    case 'composer/close':
+    case 'composer/open': {
+      if (state.composerOpen) return state;
+      const { visibility } = state.settings;
+      const defaultAudience = visibility === 'private'
+        ? 'self'
+        : visibility === 'public' || visibility === 'followers'
+          ? visibility
+          : null;
+      const hasDraft = Boolean(state.composerDraft.trim()) || state.composerImages.length > 0;
+      if (hasDraft) return { ...state, composerOpen: true };
       return {
         ...state,
-        composerOpen: false,
+        composerOpen: true,
         composerDraft: '',
-        composerAudience: 'public',
+        composerAudience: defaultAudience,
+        composerCircleId: '',
+        composerGroupId: '',
         composerActorIds: [],
-        composerImages: [],
       };
+    }
+    case 'composer/close':
+      return { ...state, composerOpen: false };
     case 'composer/draft':
+      if (!state.composerOpen || !state.composerAudience) return state;
       return { ...state, composerDraft: action.value };
     case 'composer/audience':
       return { ...state, composerAudience: action.audience };
@@ -241,6 +253,7 @@ export function reducer(state: AppState, action: Action): AppState {
       };
 
     case 'composer/addImages': {
+      if (!state.composerOpen || !state.composerAudience) return state;
       // Hard cap 9 (desktop MAX_IMAGES): ignore picks beyond remaining room.
       const room = 9 - state.composerImages.length;
       if (room <= 0) return state;
@@ -257,8 +270,8 @@ export function reducer(state: AppState, action: Action): AppState {
 
     case 'moment/publish': {
       const text = state.composerDraft.trim();
-      if (!text) return state;
       const audience = state.composerAudience;
+      if (!state.composerOpen || !audience || (!text && state.composerImages.length === 0)) return state;
       const reason: TrustReason = audience === 'self'
         ? 'self'
         : audience === 'circle'
@@ -289,7 +302,9 @@ export function reducer(state: AppState, action: Action): AppState {
         moments: [post, ...state.moments],
         composerOpen: false,
         composerDraft: '',
-        composerAudience: 'public',
+        composerAudience: null,
+        composerCircleId: '',
+        composerGroupId: '',
         composerActorIds: [],
         composerImages: [],
       };
@@ -397,8 +412,8 @@ export function reducer(state: AppState, action: Action): AppState {
     case 'circle/delete':
       return { ...state, circles: state.circles.filter(c => c.id !== action.id) };
 
-    case 'setting/set':
-      return { ...state, settings: { ...state.settings, [action.key]: action.value } };
+    case 'setting/commit':
+      return { ...state, settings: { ...state.settings, ...action.values } };
 
     case 'station/select':
       return { ...state, currentStationId: action.id };

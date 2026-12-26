@@ -1,7 +1,5 @@
-import { Flexbox } from 'react-layout-kit';
-import { ActionIcon } from '@lobehub/ui';
-import { FileText, Image, Video, Music, X, RotateCcw, Loader2, AlertCircle } from 'lucide-react';
-import { Progress, theme, Tooltip } from 'antd';
+import { AlertCircle, FileText, Image, Loader2, Music, Video } from 'lucide-react';
+import { Flex, IconButton, Progress, Tooltip } from '@peers-touch/ui';
 import { useTranslation } from 'react-i18next';
 
 import type { AgentAttachmentDraft } from './useAgentAttachmentDrafts';
@@ -40,13 +38,12 @@ function formatSize(size: number): string {
  * status indicator, and a remove button.
  */
 export function AttachmentStage({ drafts, onRemove, onRetry }: AttachmentStageProps) {
-  const { token } = theme.useToken();
   const { t } = useTranslation(['chat', 'agent']);
 
   if (drafts.length === 0) return null;
 
   return (
-    <Flexbox horizontal gap={8} style={{ flexWrap: 'wrap' }}>
+    <Flex direction="row" gap={8} wrap="wrap">
       {drafts.map((draft) => {
         const Icon = iconForMime(draft.mimeType);
         const isUploadFailed = draft.status === 'failed';
@@ -56,20 +53,20 @@ export function AttachmentStage({ drafts, onRemove, onRetry }: AttachmentStagePr
         const attachmentId = draft.attachment?.attachment_id ?? draft.id;
 
         return (
-          <Flexbox
+          <Flex
             key={draft.id}
+            direction="row"
+            align="center"
+            gap={6}
             data-pt-agent-composer-attachment={attachmentId}
             data-pt-agent-composer-attachment-object-ref={draft.attachment?.object_ref}
             data-pt-agent-composer-attachment-status={draft.status}
-            horizontal
-            align="center"
-            gap={6}
             style={{
               maxWidth: 260,
               padding: '5px 8px 5px 10px',
               borderRadius: 8,
-              background: isFailed ? token.colorErrorBg : token.colorFillQuaternary,
-              border: isFailed ? `1px solid ${token.colorErrorBorder}` : '1px solid transparent',
+              background: isFailed ? 'var(--pt-dangerSubtle)' : 'var(--pt-subtle)',
+              border: isFailed ? '1px solid var(--pt-danger)' : '1px solid transparent',
               opacity: isUploading ? 0.85 : 1,
               position: 'relative',
               overflow: 'hidden',
@@ -83,18 +80,18 @@ export function AttachmentStage({ drafts, onRemove, onRetry }: AttachmentStagePr
                 style={{ width: 24, height: 24, borderRadius: 6, objectFit: 'cover', flexShrink: 0 }}
               />
             ) : (
-              <span style={{ color: isFailed ? token.colorError : token.colorTextSecondary, flexShrink: 0 }}>
+              <span style={{ color: isFailed ? 'var(--pt-danger)' : 'var(--pt-secondary)', flexShrink: 0 }}>
                 {isFailed ? <AlertCircle size={16} /> : isUploading ? <Loader2 size={16} className="agent-upload-spin" /> : <Icon size={16} />}
               </span>
             )}
 
             {/* Name + size */}
-            <Flexbox style={{ minWidth: 0, flex: 1 }}>
+            <Flex direction="column" style={{ minWidth: 0, flex: 1 }}>
               <span
                 title={draft.source?.workspace_relative_path || draft.name}
                 style={{
                   fontSize: 12,
-                  color: isFailed ? token.colorError : token.colorText,
+                  color: isFailed ? 'var(--pt-danger)' : 'var(--pt-text)',
                   overflow: 'hidden',
                   textOverflow: 'ellipsis',
                   whiteSpace: 'nowrap',
@@ -109,7 +106,7 @@ export function AttachmentStage({ drafts, onRemove, onRetry }: AttachmentStagePr
                   {t(SOURCE_LABELS[draft.source.side])}
                 </span>
               )}
-              <span style={{ fontSize: 10, color: token.colorTextTertiary }}>
+              <span style={{ fontSize: 10, color: 'var(--pt-muted)' }}>
                 {isUploading
                   ? t('chat.input.attachmentUploading')
                   : isRejected
@@ -121,53 +118,52 @@ export function AttachmentStage({ drafts, onRemove, onRetry }: AttachmentStagePr
                     ? t('chat.input.attachmentUploadFailed')
                     : formatSize(draft.size)}
               </span>
-            </Flexbox>
+            </Flex>
 
             {/* Retry button for failed uploads */}
             {isUploadFailed && onRetry && (
-              <Tooltip title={t('chat.input.attachmentRetry')}>
-                <ActionIcon
-                  icon={RotateCcw}
-                  size="small"
-                  onClick={() => onRetry(draft.id)}
+              <Tooltip label={t('chat.input.attachmentRetry')}>
+                <IconButton
+                  actionId="attachment.retry"
+                  iconId="rotate-ccw"
+                  label={t('chat.input.attachmentRetry')}
+                  density="compact"
+                  onActivate={() => onRetry(draft.id)}
                 />
               </Tooltip>
             )}
 
             {/* Remove button */}
-            <ActionIcon
-              data-pt-agent-composer-attachment-remove={attachmentId}
-              icon={X}
-              size="small"
-              aria-label={t('chat.input.attachmentRemove')}
+            <IconButton
+              actionId={`attachment.remove.${attachmentId}`}
+              iconId="close"
+              density="compact"
+              label={t('chat.input.attachmentRemove')}
               title={t('chat.input.attachmentRemove')}
-              onClick={() => onRemove(draft.id)}
+              data-pt-agent-composer-attachment-remove={attachmentId}
+              onActivate={() => onRemove(draft.id)}
             />
 
             {/* Upload progress bar */}
             {isUploading && (
               <Progress
-                percent={draft.progress}
-                showInfo={false}
-                size="small"
-                status="active"
+                value={draft.progress}
+                showValue={false}
                 style={{
                   position: 'absolute',
                   bottom: 0,
                   left: 0,
                   right: 0,
                   margin: 0,
-                  lineHeight: 0,
                 }}
-                strokeColor={token.colorPrimary}
               />
             )}
-          </Flexbox>
+          </Flex>
         );
       })}
       <style>
         {'.agent-upload-spin{animation:agent-upload-spin 1s linear infinite}@keyframes agent-upload-spin{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}'}
       </style>
-    </Flexbox>
+    </Flex>
   );
 }

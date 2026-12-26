@@ -9,11 +9,8 @@ import {
   type KeyboardEvent,
   type SetStateAction,
 } from 'react';
-import { Flexbox } from 'react-layout-kit';
-import { ActionIcon, Tag, toast } from '@lobehub/ui';
-import { theme } from 'antd';
-import { AlertTriangle, RefreshCw, ServerCog } from 'lucide-react';
-import { Alert as PtAlert, TextArea, useCommandSuggestions, type CommandSuggestion } from '@peers-touch/ui';
+import { Alert as PtAlert, Flex, IconButton, Tag, TextArea, useCommandSuggestions, type CommandSuggestion } from '@peers-touch/ui';
+import { AlertTriangle, ServerCog } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useChatStore, type ChatComposerAttachment } from '../store/chat';
 import { useAgentStore } from '../store/agent';
@@ -46,6 +43,7 @@ import {
 import { selectAgentCapabilityWarning } from './composer/agentCapabilityWarning';
 import { removeRejectedInlineReferences } from './composer/invalidReferenceRecovery';
 import { SendControl } from './composer/SendControl';
+import { SendModeToggle, type ComposerSendMode } from './composer/SendModeToggle';
 import { WorkspaceSelector } from './composer/WorkspaceSelector';
 import { log } from '../utils/logger';
 import { CapabilityReadinessState, type AgentCapabilityBinding } from '../gen/proto/domain/agent/capability_pb';
@@ -53,16 +51,16 @@ import { AgentCommandPalette } from './agent/AgentCommandPalette';
 import { localAgentCommand, projectCommandInspection, type LocalAgentCommand } from './agent/agentCommandInspection';
 import { createStationAgentTopic } from '../services/openAgentChatSession';
 import { CurrentTurnDirectionControl, TurnDirectionTray } from './chat/TurnDirectionControls';
+import {
+  getTurnDirectionAvailability,
+  isTurnDirectionControlVisible,
+} from './chat/turnDirectionAvailability';
+import { useChatTurnDirectionsStore } from '../store/chatTurnDirections';
+import { submitCurrentTurnDirection } from '../runtimes/chatRuntime';
 import { readWorkspaceAttachment } from '../services/agentAttachments';
 import { useSessionStore } from '../store/session';
 import { useAgentRequestHistory } from './composer/useAgentRequestHistory';
-
-const COMPOSER_COLORS = {
-  border: '#d1d1d1',
-  borderSoft: '#ececec',
-  textTertiary: '#9b9b9b',
-  toolButtonShadow: '0 1px 4px rgba(15,23,42,0.04)',
-} as const;
+import { notifyError } from '../ui/feedback';
 
 const EMPTY_CAPABILITY_BINDINGS: AgentCapabilityBinding[] = [];
 const EMPTY_ATTACHMENTS: import('../services/desktop_api').AgentAttachmentRefInput[] = [];
@@ -71,9 +69,9 @@ type ComposerReadinessDisplayState =
   | AgentComposerReadinessState
   | 'checking';
 
-function readinessTagColor(
+function readinessTagTone(
   state: ComposerReadinessDisplayState,
-): 'success' | 'warning' | 'error' | undefined {
+): 'success' | 'warning' | 'danger' | undefined {
   if (state === 'ready') return 'success';
   if (state === 'degraded' || state === 'checking') return 'warning';
   if (
@@ -81,7 +79,7 @@ function readinessTagColor(
     || state === 'blocked'
     || state === 'stale'
   ) {
-    return 'error';
+    return 'danger';
   }
   return undefined;
 }
@@ -120,7 +118,6 @@ export function ChatInput({ placeholder: customPlaceholder, minHeight = 96 }: Ch
   const fileInputRef = useRef<HTMLInputElement>(null);
   const dropTargetRef = useRef<HTMLDivElement>(null);
   const isComposingRef = useRef(false);
-  const { token } = theme.useToken();
   const { t } = useTranslation('chat');
 
   const sendMessage = useChatStore(s => s.sendMessage);
@@ -152,7 +149,14 @@ export function ChatInput({ placeholder: customPlaceholder, minHeight = 96 }: Ch
       typeof next === 'function' ? next(current) : next,
     );
   }, []);
-  const { selectedModel, selectedProviderId, setSelectedModel, inherited, unavailableReason } = useTopicModel();
+  const {
+    selectedModel,
+    selectedProviderId,
+    setSelectedModel,
+    inherited,
+    modelsPending,
+    unavailableReason,
+  } = useTopicModel();
   const selectedAgentName = useAgentStore(s => s.selectedAgent);
   const agents = useAgentStore(s => s.agents);
   const availableModels = useAgentStore(s => s.availableModels);
@@ -178,6 +182,11 @@ export function ChatInput({ placeholder: customPlaceholder, minHeight = 96 }: Ch
   const capabilityReadinessLoading = useAgentCapabilityStore((state) => (
     selectedAgentData
       ? Boolean(state.loadingAgentIds[selectedAgentData.id])
+      : false
+  ));
+  const capabilityLoadSettled = useAgentCapabilityStore((state) => (
+    selectedAgentData
+      ? Boolean(state.loadedAgentIds[selectedAgentData.id])
       : false
   ));
   const refreshCapabilityReadiness = useAgentCapabilityStore(
@@ -226,7 +235,7 @@ export function ChatInput({ placeholder: customPlaceholder, minHeight = 96 }: Ch
     stagedAttachments,
     disabled: false,
     fallbackName: t('chat.input.attachmentFallbackName'),
-    onPasteError: (key) => toast.error(t(key)),
+    onPasteError: (key) => notifyError(t(key)),
     // TW-D2: rehydrate Station-owned staged attachments from the durable
     // task draft and mirror ready refs back whenever staging changes.
     hydrateReadyAttachments: () => (
@@ -236,11 +245,60 @@ export function ChatInput({ placeholder: customPlaceholder, minHeight = 96 }: Ch
       useChatStore.getState().setComposerAttachments(currentSessionKey, refs);
     },
   });
+  const [sendMode, setSendMode] = useState<ComposerSendMode>('queue');
+  // Reset the running-turn delivery mode when switching conversations using
+  // the render-phase adjustment pattern (no cascading effect setState).
+  const [sendModeSessionKey, setSendModeSessionKey] = useState(currentSessionKey);
+  if (sendModeSessionKey !== currentSessionKey) {
+    setSendModeSessionKey(currentSessionKey);
+    setSendMode('queue');
+  }
+  const directionRecord = useChatTurnDirectionsStore((state) =>
+    state.targetKey ? state.records[state.targetKey] : undefined,
+  );
+  const directionHydrated = useChatTurnDirectionsStore((state) => state.hydrated);
+  const directionVisible = isTurnDirectionControlVisible(directionRecord);
+  const directionReasonKey = getTurnDirectionAvailability({
+    record: directionRecord,
+    hydrated: directionHydrated,
+    hasLocalAttachments: drafts.length > 0,
+    hasReferences: stagedAttachments.length > 0,
+    text: input,
+  });
+  const steerBlocked = !directionVisible || Boolean(directionReasonKey);
+  const steerReason = directionReasonKey
+    ? t(directionReasonKey)
+    : directionVisible ? undefined : t('chat.direction.boundaryClosed');
+
+  // Shared submit path for the Adjust button, Alt+Enter, and steer-mode Enter.
+  // It re-reads the live store so keyboard and pointer activation cannot
+  // diverge from the Station-owned boundary eligibility rules.
+  const submitDirection = useCallback(() => {
+    const directionState = useChatTurnDirectionsStore.getState();
+    const record = directionState.targetKey
+      ? directionState.records[directionState.targetKey]
+      : undefined;
+    if (!isTurnDirectionControlVisible(record)) return;
+    const chatState = useChatStore.getState();
+    const text = chatState.composerDrafts[chatState.currentSessionKey] ?? '';
+    const hasReferences = Boolean(
+      chatState.composerAttachments[chatState.currentSessionKey]?.length,
+    );
+    const reason = getTurnDirectionAvailability({
+      record,
+      hydrated: directionState.hydrated,
+      hasLocalAttachments: drafts.length > 0,
+      hasReferences,
+      text,
+    });
+    if (!reason) void submitCurrentTurnDirection();
+  }, [drafts.length]);
+
   const nativeDropReading = useNativeFileDrop({
     targetRef: dropTargetRef,
     getInputScope,
     onFiles: addFiles,
-    onError: () => toast.error(t('chat.input.fileDropReadFailed')),
+    onError: () => notifyError(t('chat.input.fileDropReadFailed')),
   });
   const uploading = attachmentUploading || nativeDropReading;
   const requestHistory = useAgentRequestHistory(uploading || failed);
@@ -265,8 +323,14 @@ export function ChatInput({ placeholder: customPlaceholder, minHeight = 96 }: Ch
       selectedAgentData?.version,
     ],
   );
+  // Before the first capability load settles the absence of a snapshot is a
+  // cold-start gap, not a Station verdict: show "checking" and never flash the
+  // red unknown block.
+  const readinessPending = Boolean(selectedAgentData) && !capabilityLoadSettled;
+  const composerPending = modelsPending || readinessPending;
   const readinessDisplayState: ComposerReadinessDisplayState =
     selectedAgentSaveState === 'saving'
+    || composerPending
     || (
       !composerReadiness.canSend
       && !capabilityReadinessSnapshot
@@ -275,7 +339,9 @@ export function ChatInput({ placeholder: customPlaceholder, minHeight = 96 }: Ch
       ? 'checking'
       : composerReadiness.state;
   const readinessCanSend =
-    selectedAgentSaveState !== 'saving' && composerReadiness.canSend;
+    selectedAgentSaveState !== 'saving'
+    && !readinessPending
+    && composerReadiness.canSend;
   const capabilityWarning = selectAgentCapabilityWarning(
     capabilityReadinessSnapshot,
     readyAttachments,
@@ -420,6 +486,9 @@ export function ChatInput({ placeholder: customPlaceholder, minHeight = 96 }: Ch
     );
     if (!latestAgent) return;
     const latestCapabilityState = useAgentCapabilityStore.getState();
+    const latestCapabilityLoadSettled = Boolean(
+      latestCapabilityState.loadedAgentIds[latestAgent.id],
+    );
     const latestReadiness = projectAgentComposerReadiness(
       latestAgent.id,
       latestAgent.version,
@@ -435,7 +504,9 @@ export function ChatInput({ placeholder: customPlaceholder, minHeight = 96 }: Ch
       (!text && readyAttachments.length === 0)
       || uploading
       || failed
+      || !latestAgentState.modelsLoaded
       || latestAgentState.saveStateByAgentId[latestAgent.id] === 'saving'
+      || !latestCapabilityLoadSettled
       || !latestReadiness.canSend
       || latestCapabilityWarning?.blocking
     ) return;
@@ -553,11 +624,25 @@ export function ChatInput({ placeholder: customPlaceholder, minHeight = 96 }: Ch
       });
       return;
     }
+    // Alt+Enter is the keyboard equivalent of "Adjust current task": submit a
+    // turn direction at the Station-owned tool boundary. It never bypasses the
+    // same eligibility rules as the visible button.
+    if (event.key === 'Enter' && event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
+      event.preventDefault();
+      submitDirection();
+      return;
+    }
     event.preventDefault();
+    // In steer mode while a turn is running, Enter joins the current task at
+    // the next boundary; otherwise Enter keeps the Station-owned FIFO path.
+    if (isStreaming && sendMode === 'steer') {
+      submitDirection();
+      return;
+    }
     // While a turn is running, Enter admits the draft behind the active turn
     // (FIFO) instead of trying to start a concurrent request.
     handleSend(isStreaming ? 'TURN_ADMISSION_INTENT_QUEUE_ONLY' : undefined);
-  }, [localView, dismissCommandInspection, commandSuggestions.onKeyDown, handleSend, isStreaming, mentionKeyDown, requestHistory.handleKeyDown]);
+  }, [localView, dismissCommandInspection, commandSuggestions.onKeyDown, handleSend, isStreaming, sendMode, submitDirection, mentionKeyDown, requestHistory.handleKeyDown]);
 
   const clearToStationTopic = useCallback(async () => {
     if (!selectedAgentData || creatingTopic) return;
@@ -575,7 +660,7 @@ export function ChatInput({ placeholder: customPlaceholder, minHeight = 96 }: Ch
       log.error('chat', 'Failed to create Station topic from /clear', {
         error: error instanceof Error ? error.message : String(error),
       });
-      toast.error(t('chat.input.commands.clearFailed'));
+      notifyError(t('chat.input.commands.clearFailed'));
       requestAnimationFrame(() => textareaRef.current?.focus());
     } finally {
       setCreatingTopic(false);
@@ -626,6 +711,7 @@ export function ChatInput({ placeholder: customPlaceholder, minHeight = 96 }: Ch
     (!input.trim() && readyAttachments.length === 0)
     || uploading
     || failed
+    || modelsPending
     || Boolean(unavailableReason)
     || !readinessCanSend
     || Boolean(capabilityWarning?.blocking);
@@ -642,6 +728,12 @@ export function ChatInput({ placeholder: customPlaceholder, minHeight = 96 }: Ch
   const readinessReasonKey = selectedAgentSaveState === 'saving'
     ? 'checking'
     : composerReadiness.state;
+  const snapshotSelectionLabel = modelsPending
+    ? t('chat.input.runtimeSnapshot.loadingModels')
+    : t('chat.input.runtimeSnapshot.selection', {
+      model: modelLabel,
+      provider: providerLabel,
+    });
 
   return (
     <section
@@ -649,11 +741,11 @@ export function ChatInput({ placeholder: customPlaceholder, minHeight = 96 }: Ch
       style={{
         width: '100%',
         minHeight,
-        border: `1px solid ${COMPOSER_COLORS.border}`,
+        border: '1px solid var(--pt-border)',
         // Grounded dock inside the composer bar: a surface tile, not a floating
         // card. Geometry owner is pages/conversationLayout.ts.
         borderRadius: 12,
-        background: token.colorFillQuaternary,
+        background: 'var(--pt-subtle)',
         boxSizing: 'border-box',
         padding: '8px 12px',
         display: 'flex',
@@ -670,7 +762,10 @@ export function ChatInput({ placeholder: customPlaceholder, minHeight = 96 }: Ch
           exists for checking/degraded/unavailable states; hard blockers have
           their own error strip below. */
           readinessDisplayState !== 'ready' && (
-      <Flexbox
+      <Flex
+        direction="row"
+        align="center"
+        gap={7}
         data-pt-agent-runtime-snapshot={
           composerReadiness.runtimeSnapshotId || 'unknown'
         }
@@ -683,16 +778,13 @@ export function ChatInput({ placeholder: customPlaceholder, minHeight = 96 }: Ch
         data-pt-agent-selected-model={currentModelId || 'unknown'}
         data-pt-agent-readiness-authority={composerReadiness.authority}
         data-pt-agent-readiness-reason={composerReadiness.reasonCode}
-        horizontal
-        align="center"
-        gap={7}
         aria-live="polite"
         style={{
           width: '100%',
           minWidth: 0,
-          borderRadius: token.borderRadiusSM,
-          background: token.colorFillQuaternary,
-          color: token.colorTextSecondary,
+          borderRadius: 'var(--pt-radius-sm)',
+          background: 'var(--pt-subtle)',
+          color: 'var(--pt-secondary)',
           fontSize: 11,
           padding: '5px 8px',
         }}
@@ -704,9 +796,11 @@ export function ChatInput({ placeholder: customPlaceholder, minHeight = 96 }: Ch
           // decision value for the user) but preserve it in the tooltip for
           // support/diagnostics.
           title={
-            composerReadiness.runtimeSnapshotId
-              ? `${providerLabel} / ${modelLabel} · ${composerReadiness.runtimeSnapshotId}`
-              : `${providerLabel} / ${modelLabel}`
+            modelsPending
+              ? snapshotSelectionLabel
+              : composerReadiness.runtimeSnapshotId
+                ? `${providerLabel} / ${modelLabel} · ${composerReadiness.runtimeSnapshotId}`
+                : `${providerLabel} / ${modelLabel}`
           }
           style={{
             minWidth: 0,
@@ -715,19 +809,16 @@ export function ChatInput({ placeholder: customPlaceholder, minHeight = 96 }: Ch
             whiteSpace: 'nowrap',
           }}
         >
-          {t('chat.input.runtimeSnapshot.selection', {
-            model: modelLabel,
-            provider: providerLabel,
-          })}
+          {snapshotSelectionLabel}
         </span>
         <Tag
-          color={readinessTagColor(readinessDisplayState)}
+          tone={readinessTagTone(readinessDisplayState)}
           style={{ margin: 0 }}
           data-runtime-snapshot-id={composerReadiness.runtimeSnapshotId || undefined}
         >
           {t(`chat.input.runtimeSnapshot.state.${readinessDisplayState}`)}
         </Tag>
-      </Flexbox>
+      </Flex>
       )}
 
       {unavailableReason && (
@@ -744,17 +835,21 @@ export function ChatInput({ placeholder: customPlaceholder, minHeight = 96 }: Ch
         />
       )}
 
-      {!readinessCanSend && (
-        <Flexbox
-          data-pt-agent-readiness-blocking={readinessDisplayState}
-          horizontal
+      {/* One blocking strip at a time: a model-unavailable problem already
+          owns the recovery guidance, so the readiness strip stays silent.
+          During cold-start loading the state is "checking" and only the quiet
+          row above is shown. */}
+      {!readinessCanSend && !readinessPending && !unavailableReason && (
+        <Flex
+          direction="row"
           align="center"
           gap={6}
+          data-pt-agent-readiness-blocking={readinessDisplayState}
           style={{
-            color: token.colorErrorText,
-            background: token.colorErrorBg,
-            border: `1px solid ${token.colorErrorBorder}`,
-            borderRadius: token.borderRadiusSM,
+            color: 'var(--pt-danger)',
+            background: 'var(--pt-dangerSubtle)',
+            border: '1px solid var(--pt-danger)',
+            borderRadius: 'var(--pt-radius-sm)',
             fontSize: 12,
             padding: '6px 8px',
           }}
@@ -764,20 +859,21 @@ export function ChatInput({ placeholder: customPlaceholder, minHeight = 96 }: Ch
             {t(`chat.input.runtimeSnapshot.blocked.${readinessReasonKey}`)}
           </span>
           {selectedAgentData ? (
-            <ActionIcon
+            <IconButton
+              actionId="readiness.refresh"
               data-pt-agent-readiness-refresh
-              icon={RefreshCw}
-              aria-label={t('chat.input.runtimeSnapshot.refresh')}
+              iconId="rotate-cw"
+              label={t('chat.input.runtimeSnapshot.refresh')}
               title={t('chat.input.runtimeSnapshot.refresh')}
-              loading={capabilityReadinessLoading}
-              onClick={() => {
+              execution={capabilityReadinessLoading ? 'pending' : 'idle'}
+              density="compact"
+              onActivate={() => {
                 void refreshCapabilityReadiness(selectedAgentData.id)
                   .catch(() => undefined);
               }}
-              size={{ blockSize: 26, size: 13 }}
             />
           ) : null}
-        </Flexbox>
+        </Flex>
       )}
 
       {/* The live model-resolution alert above already owns the
@@ -785,29 +881,29 @@ export function ChatInput({ placeholder: customPlaceholder, minHeight = 96 }: Ch
           the same message a second time after a rejected send. */}
       {readinessErrorKey
         && !(unavailableReason && readinessErrorKey.startsWith('chat.model.unavailable.')) && (
-        <div style={{ color: token.colorError, fontSize: 12 }}>
+        <div style={{ color: 'var(--pt-danger)', fontSize: 12 }}>
           {t(readinessErrorKey)}
         </div>
       )}
 
       {capabilityWarning && (
-        <Flexbox
-          data-agent-capability-warning={capabilityWarning.kind}
-          horizontal
+        <Flex
+          direction="row"
           align="center"
           gap={6}
+          data-agent-capability-warning={capabilityWarning.kind}
           style={{
-            color: token.colorWarningText,
-            background: token.colorWarningBg,
-            border: `1px solid ${token.colorWarningBorder}`,
-            borderRadius: token.borderRadiusSM,
+            color: 'var(--pt-warning)',
+            background: 'var(--pt-warningSubtle)',
+            border: '1px solid var(--pt-warning)',
+            borderRadius: 'var(--pt-radius-sm)',
             fontSize: 12,
             padding: '6px 8px',
           }}
         >
           <AlertTriangle size={14} style={{ flexShrink: 0 }} />
           <span>{t(capabilityWarning.messageKey)}</span>
-        </Flexbox>
+        </Flex>
       )}
 
       <MentionTagBar />
@@ -856,12 +952,19 @@ export function ChatInput({ placeholder: customPlaceholder, minHeight = 96 }: Ch
 
         <div className="sc-agent-composer__footer-actions">
           <CurrentTurnDirectionControl hasLocalAttachments={drafts.length > 0} />
+          {isStreaming && (Boolean(input.trim()) || readyAttachments.length > 0) && (
+            <SendModeToggle mode={sendMode} onModeChange={setSendMode} />
+          )}
           <SendControl
             isStreaming={isStreaming}
             disabled={sendDisabled}
             hasDraft={Boolean(input.trim() || readyAttachments.length > 0)}
+            mode={sendMode}
             onSend={() => handleSend()}
             onQueue={() => handleSend('TURN_ADMISSION_INTENT_QUEUE_ONLY')}
+            onSteer={submitDirection}
+            steerDisabled={steerBlocked}
+            steerReason={steerReason}
             onStop={stopStreaming}
           />
         </div>

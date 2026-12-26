@@ -49,6 +49,18 @@ it('interleaves public narrative and operation entrances without mounting inline
   expect(container.textContent).toContain('mobile.agent.ui.process.exitCode 1');
   expect(container.textContent).toContain('0 ms');
 });
+it('keeps settled records in plain flow and only wraps live turns in the follow reel', () => {
+  mount();
+  expect(container.querySelector('[data-pt-reel-viewport]')).toBeNull();
+  act(() => root.render(<UIProvider><MobileAgentProcess records={records} live t={t} onSelect={select} /></UIProvider>));
+  const reel = container.querySelector('[data-pt-reel-viewport]');
+  expect(reel).toBeTruthy();
+  expect(reel?.classList.contains('ptc-mobile-agent-process-reel')).toBe(true);
+  // The reel is only a scroll shell: ordered rows and operation triggers survive.
+  expect([...container.querySelectorAll('[data-process-id]')].map(node => node.getAttribute('data-process-id'))).toEqual(['failed', 'retry', 'file']);
+  expect(container.querySelector('[data-process-id="failed"] button')).toBeTruthy();
+});
+
 it('does not infer an exit code or duration from missing output and distinguishes pending execution', () => {
   detail(records[1]);
   const body = container.querySelector('[data-process-detail-id="retry"]')!;

@@ -610,17 +610,16 @@ Deliverables:
   that requires an explicit disposition for every legacy-symbol match.
 - `tooling/scripts/review/agent-d11-entrypoints.py` compares all Canvas/
   collaboration start,
-  recovery, resume, continuation, claim, and Atelier entrypoints against
+  recovery, resume, continuation, and claim entrypoints against
   `agent_d11_entrypoints.yaml`. W0 runs `--inventory-only`, which validates the
   complete source-backed inventory, routing, dispositions, and current guard
   state without requiring F1-owned guards to exist. Default enforcement, used
-  by F1 and W9, proves the guard precedes first mutation or provider call. The
-  fixture includes every action alias in Desktop Rust
-  `application/applets/mod.rs#handle_atelier`, its exact Station/local target,
-  and its guarded/read/non-execution-mutation/cleanup disposition.
-- The fixture classifies `official_applets/atelier_gate_server/main.go` as
-  tooling/test-only, not production ingress, and fails if it becomes reachable
-  from the production subserver.
+  by F1 and W9, proves the guard precedes first mutation or provider call.
+  The fixture includes every collaboration action alias in Desktop Rust
+  `application/applets/mod.rs`, its exact Station/local target, and its
+  guarded/read/non-execution-mutation/cleanup disposition.
+- The fixture classifies tooling/test-only gate servers as non-production
+  ingress and fails if one becomes reachable from the production subserver.
 
 Failure behavior:
 
@@ -707,13 +706,12 @@ and the downstream orchestration guard.
 **Target roots**: Station Agent config/conversation/message/turn
 domain-service-persistence-handlers; Desktop Agent/topic/chat runtimes; Desktop
 Rust chat application; `apps/desktop/src/pages/AgentCanvasPage.tsx`; Station
-collaboration task create/run admission, `orchestration_service.go`,
-`atelier_projection.go`, `scheduler_service.go`,
-`official_applets/atelier.go`, and Desktop Rust
-`desktop_executor_worker/mod.rs`, Agent `atelier_projection_handler.go`, and
-Desktop Rust `main.rs`, `interface/tauri_commands/agent_orchestration.rs`, and
+collaboration task create/run admission, `orchestration_service.go`, and
+`scheduler_service.go`; Desktop Rust
+`desktop_executor_worker/mod.rs`, and Desktop Rust `main.rs`,
+`interface/tauri_commands/agent_orchestration.rs`, and
 `interface/http_gateway/mod.rs` collaboration dispatch, plus
-`application/applets/mod.rs#handle_atelier` applet action aliases.
+`application/applets/mod.rs` collaboration action aliases.
 
 Deliverables:
 
@@ -736,14 +734,11 @@ Deliverables:
   context, budget, trace, and capability integration.
 - Guard placement is exhaustive and occurs before task/provider mutation:
   `AgentCanvasPage.runCanvas` and desktop-executor claim loop; Station generic
-  `AtelierProjectionHandlers.HandleCreateProjectFromGoal`,
-  `HandleResolveDecision`, and `HandleConfirmRerun`;
+  project-projection create/decision/rerun handlers;
   `OrchestrationService.CreateCollaborationTask` before task-record/transaction
   mutation (there is no separate generic start handler);
-  official `AtelierSubServer.handleCreateProject`,
-  `handleResolveDecision`, and `handleConfirmRerun`; generic
-  `AtelierProjectionService.CreateProjectFromGoal`, `ResolveDecision`, and
-  `ConfirmRerun`; Atelier project creation before task creation;
+  generic project projection `CreateProjectFromGoal`, `ResolveDecision`, and
+  `ConfirmRerun`; project creation before task creation;
   `ResolveCollaborationInterrupt` before
   transaction/resume mutation; boot `StartTaskRecovery/recoverRunningTasks`;
   `ResumeCollaborationTask`; desktop-node-result submission before node/lease/
@@ -754,7 +749,7 @@ Deliverables:
   `RunCollaborationSupervisorTick`, `RunCollaborationSupervisorSweep`, and
   `runCollaborationSupervisorTickTx` before scan/update/event mutation;
   interrupt-resolution continuation;
-  Atelier feedback rerun before clone/publish/start; and shared
+  feedback rerun before clone/publish/start; and shared
   `startTaskExecution`, `startDirectRunExecution`, and
   `executePendingDirectRun` as defense in depth.
 - Browser/Tauri forwarding is part of the guard inventory:
@@ -766,8 +761,8 @@ Deliverables:
   Cancellation, lease release, and cleanup remain reachable so pre-existing
   work can terminate safely; tests prove they are not misrouted or blocked.
 - W0 adds a source-backed D11 entrypoint fixture/checker that enumerates every
-  Web/API/service/recovery/resume/continuation/claim/Atelier start path and
-  fails when a path lacks the guard before its first mutation/provider call.
+  Web/API/service/recovery/resume/continuation/claim start path and fails when
+  a path lacks the guard before its first mutation/provider call.
 
 D11 route/disposition contract:
 
@@ -781,43 +776,12 @@ D11 route/disposition contract:
 | `/agent/collaboration/get`, `/list`, `/events/list` | read handlers | allowed-read |
 | Tauri `agent_collaboration_subscribe` | `tauri_commands::agent_orchestration::agent_collaboration_subscribe` | allowed-read stream; no task mutation |
 | Tauri `agent_collaboration_cancel_stream` | `tauri_commands::agent_orchestration::agent_collaboration_cancel_stream` | allowed-cleanup; stops subscription only |
-| `/agent/atelier/project/create-from-goal`, `/applets/atelier/v1/projects` | generic/official create handlers -> `CreateProjectFromGoal` | guarded before task creation |
-| `/agent/atelier/message/send`, `/applets/atelier/v1/messages` | `HandleSendMessage`/`handleSendMessage` -> `SendMessage` | allowed-nonexecution-mutation; checker proves event append has no task/provider start edge |
-| `/agent/atelier/escalation/resolve`, `/applets/atelier/v1/escalations:resolve` | generic/official resolve handlers -> `ResolveDecision`/interrupt resume | guarded before decision/resume mutation |
-| `/agent/atelier/feedback/confirm-rerun`, `/applets/atelier/v1/feedback/confirm-rerun` | generic/official confirm handlers -> `ConfirmRerun` | guarded before clone/publish/start |
-| `/agent/atelier/task/set-status`, `/applets/atelier/v1/tasks/:taskID/status` | `HandleSetTaskStatus`/`handleSetTaskStatus` -> `SetTaskStatus` | allowed-nonexecution-mutation; checker proves status/meta update has no start edge |
-| `/agent/atelier/task/purge`, `/applets/atelier/v1/tasks/:taskID` | `HandlePurgeTask`/`handlePurgeTask` -> `PurgeTask` | allowed-cleanup |
-| `/agent/atelier/workspace/load`, `/applets/atelier/v1/workspace` | workspace handlers | allowed-read |
-| `/agent/atelier/artifact/body/fetch`, `/applets/atelier/v1/artifact/body/fetch` | artifact handlers | allowed-read |
-| `/agent/atelier/provider/capabilities`, `/applets/atelier/v1/provider/capabilities` | provider-capability handlers | allowed-nonexecution-mutation; may emit bounded evidence but has no task/provider execution edge |
-| `/agent/atelier/feedback/submit`, `/applets/atelier/v1/feedback/submit` | feedback handlers | allowed-nonexecution-mutation; no start edge |
-| `/agent/atelier/memory/confirm-candidate`, `/applets/atelier/v1/memory/confirm-candidate` | memory-confirm handlers | allowed-nonexecution-mutation; no start edge |
 | scheduler Tick/Sweep and boot recovery | exact scheduler/orchestration symbols listed above | guarded before scan transaction/update/event/start |
-
-Desktop applet capability gateway aliases are a separate live ingress surface,
-not implicit coverage from the Station routes:
-
-| `handle_atelier` action aliases | Exact downstream target | D11 disposition and assertion |
-|---|---|---|
-| `workspace.load`, `workspaceLoad`, `loadWorkspace` | `/sub-agent/agent/atelier/workspace/load` | allowed-read; target must remain the workspace read handler |
-| `project.createFromGoal`, `project.create_from_goal`, `createProjectFromGoal` | `/sub-agent/agent/atelier/project/create-from-goal` | guarded-forwarder; checker follows the target to the pre-mutation Station guard |
-| `message.send`, `messageSend` | `/sub-agent/agent/atelier/message/send` | allowed-nonexecution-mutation; checker proves no task/provider start edge |
-| `escalation.resolve`, `escalationResolve` | `/sub-agent/agent/atelier/escalation/resolve` | guarded-forwarder; checker follows the target to the pre-resume Station guard |
-| `task.setStatus`, `task.set_status`, `setTaskStatus` | `/sub-agent/agent/atelier/task/set-status` | allowed-nonexecution-mutation; checker proves no start edge |
-| `task.purge`, `purgeTask` | `/sub-agent/agent/atelier/task/purge` | allowed-cleanup |
-| `provider.capabilities`, `providerCapabilities` | `/sub-agent/agent/atelier/provider/capabilities` | allowed-nonexecution-mutation; may emit bounded evidence but has no task/provider execution edge |
-| `feedback.submit`, `feedbackSubmit` | `/sub-agent/agent/atelier/feedback/submit` | allowed-nonexecution-mutation; checker proves no start edge |
-| `memory.confirmCandidate`, `memoryConfirmCandidate` | `/sub-agent/agent/atelier/memory/confirm-candidate` | allowed-nonexecution-mutation; checker proves no start edge |
-| `feedback.confirmRerun`, `feedbackConfirmRerun` | `/sub-agent/agent/atelier/feedback/confirm-rerun` | guarded-forwarder; checker follows the target to the pre-clone/start guard |
-| `workspace.open`, `workspaceOpen` | local `handle_atelier_workspace_open` | allowed-nonexecution-mutation; URI validation and controlled E2E launcher process are permitted, but no orchestration task/provider start |
-| `artifact.body.fetch`, `artifactBodyFetch` | `/sub-agent/agent/atelier/artifact/body/fetch` | allowed-read |
-| `artifact.preview.open`, `artifactPreviewOpen` | local `handle_atelier_artifact_preview_open` | allowed-read/host intent; no task/provider start |
-| `events.subscribe`, `eventsSubscribe` | local `start_atelier_projection_event_stream` | allowed-read stream; no task mutation |
 
 The fixture stores every route/command, input type, handler, service target,
 first mutation/provider symbol, disposition, and guard symbol. Unknown routes
-or action aliases, changed targets, changed call edges, or a new
-`handle_atelier` match arm fail W0/F1/W9 checks.
+or action aliases, changed targets, changed call edges, or a new collaboration
+match arm fail W0/F1/W9 checks.
 
 Atomic cutover/deletion:
 
@@ -838,7 +802,7 @@ tooling/scripts/review/agent-v2-old-paths.sh --closure C01,C02
 
 Evidence before product Gate: Station API/row fixtures, migration report,
 restart readback, Web blocked DOM, direct create/start/recovery/resume/
-Atelier-project/decision/interrupt/node-result/executor-claim/Atelier-rerun
+project/decision/interrupt/node-result/executor-claim/rerun
 bypass rejections, official-Applet/background-worker/scheduler/supervisor
 Tick/Sweep/transaction-helper rejections, zero task/node/lease/event/meta/
 provider mutations, and zero
@@ -9063,7 +9027,7 @@ Consequence:
 
 ### AS-D11 Canvas Downstream Guard
 - **Precondition**: Current Canvas route exists while orchestration still bypasses canonical TurnService.
-- **Action**: Open Canvas and attempt Run/desktop claim; call Browser gateway resume and verify typed forwarding; bypass Web and exercise exact generic/official Atelier create/resolve/rerun, collaboration interrupt resolve, boot recovery, resume, node-result submission, desktop-executor claim/report, scheduler supervisor dispatch, Tick, Sweep, transaction helper, and shared execution starters; separately exercise message/status nonexecution mutations, Tauri subscribe/cancel-stream, cancel, release, and purge.
+- **Action**: Open Canvas and attempt Run/desktop claim; call Browser gateway resume and verify typed forwarding; bypass Web and exercise exact generic project create/resolve/rerun, collaboration interrupt resolve, boot recovery, resume, node-result submission, desktop-executor claim/report, scheduler supervisor dispatch, Tick, Sweep, transaction helper, and shared execution starters; separately exercise message/status nonexecution mutations, Tauri subscribe/cancel-stream, cancel, release, and purge.
 - **Expected**: Browser resume routes to resume, never cancel; Web shows typed single-Agent-readiness blocker; every execution-producing path rejects before scan/claim/transaction/first mutation with the same stable code; provider/CLI/task/node/lease/rerun creation counts remain zero; message/status mutate only their declared event/meta rows with no start edge; subscribe/cancel-stream and cleanup paths succeed.
 - **Failure variant**: Any Canvas task/provider execution before a future accepted canonical-kernel migration fails the Gate.
 - **Evidence**: Canvas blocked DOM, gateway command/input/target trace, Station rejection/audit, zero task/provider calls.

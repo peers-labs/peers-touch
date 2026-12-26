@@ -14,7 +14,9 @@ test.describe('Agent Native Tauri: login bootstrap', () => {
     );
     expect(navCount).toBeGreaterThan(0);
 
-    await authenticatedPage.click('[data-pt-primary-nav="agent"]');
+    // The standalone agent anchor was removed; the agent route stays reachable
+    // via its deep link while Peer hosts the unified rail entry.
+    await authenticatedPage.evaluate(() => { window.location.hash = '#/agent'; });
     await authenticatedPage.waitForTimeout(1000);
 
     const url = await authenticatedPage.url();
@@ -23,7 +25,7 @@ test.describe('Agent Native Tauri: login bootstrap', () => {
     fs.mkdirSync(REPORT_DIR, { recursive: true });
     fs.writeFileSync(path.join(REPORT_DIR, 'login-smoke.png'), screenshot);
 
-    const hasAgentNav = await authenticatedPage.isVisible('[data-pt-primary-nav="agent"]');
+    const hasAgentNav = await authenticatedPage.isVisible('[data-pt-agent-workbench]');
 
     const report = {
       schemaVersion: 1,

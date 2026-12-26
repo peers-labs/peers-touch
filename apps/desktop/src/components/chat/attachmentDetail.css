@@ -125,7 +125,7 @@
   .chat-file-subtitle { display: none; }
 }
 
-/* North-star token bridge (peers Dialog replaces antd Modal). */
+/* North-star token bridge (peers Dialog owns the modal). */
 .chat-file-modal {
   --chat-preview-text: var(--pt-text);
   --chat-preview-secondary: var(--pt-secondary);

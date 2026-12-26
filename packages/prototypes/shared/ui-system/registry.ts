@@ -185,7 +185,7 @@ const IMPLEMENTED: Array<[CategoryId, string, string]> = [
   ['identity', 'MomentCard', '动态卡片'],
   ['identity', 'MomentCommentRow', '动态评论行'],
   ['identity', 'MomentCommentComposer', '动态评论输入'],
-  ['identity', 'MomentScopeBar', '动态范围与搜索'],
+  ['identity', 'ModuleGantry', '动态范围与搜索'],
   ['identity', 'MomentComposerSurface', '动态发布器'],
   ['identity', 'MomentAudiencePicker', '动态受众选择'],
   ['identity', 'MomentCircleCard', '圈友分组卡'],

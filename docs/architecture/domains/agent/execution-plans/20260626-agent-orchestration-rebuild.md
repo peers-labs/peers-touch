@@ -34,7 +34,7 @@
 
 当前 Agent 能力已完成 P0-P2 阶段（streaming、MCP 执行、tool approval、skill persistence、agent persistence），但存在以下问题：
 
-1. **编排能力缺失**：Atelier 设计文档已完成，但未落地——多 Agent 协作引擎、任务分解、共识机制、验收判定等核心能力仍为设计状态
+1. **编排能力缺失**：编排设计文档已完成，但未落地——多 Agent 协作引擎、任务分解、共识机制、验收判定等核心能力仍为设计状态
 2. **Memory 系统未实现**：Station Memory 子服务架构已设计，但代码未落地，端侧仍为 stub
 3. **P3-P5 能力缺口**：Agent Profile 完善、Knowledge、Artifacts、Voice、Connectors 等尚未实现
 4. **历史包袱**：部分代码仍使用 `ai_chat` 遗留路径，存在冗余和不一致
@@ -358,4 +358,3 @@ Phase 2: Turn 闭环 + Memory 注入/提取 + Skill 路由
 - [Agent LobeHub Blueprint](../agent-lobehub-blueprint.md)
 - [Agent Self-Growth Architecture](../agent-self-growth-architecture.md)
 - [Agent Memory Architecture](../agent-memory-architecture.md)
-- [Atelier Design](../../applets/atelier/design.md)

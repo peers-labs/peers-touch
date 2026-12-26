@@ -9,33 +9,39 @@ import {
   useRef,
   useState,
 } from 'react';
-import { Button, Empty as LobeEmpty, SearchBar, toast } from '@lobehub/ui';
+import {
+  Button,
+  Dialog,
+  Empty,
+  Flex,
+  Switch,
+  TextArea,
+  TextField,
+} from '@peers-touch/ui';
 import {
   CapabilityAvailability,
   CapabilitySourceKind,
   type AgentCapabilityBinding,
   type CapabilityManifest,
 } from '../gen/proto/domain/agent/capability_pb';
-import { Empty, Modal, Switch, theme } from 'antd';
+import { notifyError, notifySuccess } from '../ui/feedback';
 import {
   ArrowLeft,
   BookOpen,
   BotOff,
-  ChevronRight,
   Image as ImageIcon,
   Plug,
   Plus,
   Trash2,
   Upload,
-  Zap,
   type LucideIcon,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { WindowDragRegion } from '../components/shell/WindowDragRegion';
-import { Flexbox } from 'react-layout-kit';
-import { TextArea, TextField } from '@peers-touch/ui';
+import type { AgentProfileSection } from '@peers-touch/ui-composite/agent';
 
 import { AgentIconTile } from '../components/agent/AgentIconTile';
+import { AgentProfileSections } from '../components/agent/AgentProfileSections';
 import { AgentRail } from '../components/agent/workbench/AgentRail';
 import type { Agent, AgentCreate } from '../services/desktop_api';
 import { useAgentStore } from '../store/agent';
@@ -52,7 +58,6 @@ interface AgentProfilePageProps {
   embedded?: boolean;
 }
 
-type ProfileSection = 'identity' | 'extensions';
 type ExtensionKind = 'skill' | 'mcp';
 
 interface BoundExtension {
@@ -245,7 +250,6 @@ export function AgentProfilePage({
   embedded = false,
 }: AgentProfilePageProps) {
   const { t } = useTranslation('agent');
-  const { token } = theme.useToken();
   const agents = useAgentStore((state) => state.agents);
   const setSelectedAgent = useAgentStore((state) => state.setSelectedAgent);
   const agentRosterOpen = useAgentStore((state) => state.agentRosterOpen);
@@ -273,33 +277,33 @@ export function AgentProfilePage({
 
   if (!agent) {
     return (
-      <Flexbox align="center" justify="center" style={{ height: '100%' }}>
-        <LobeEmpty
-          icon={BotOff}
-          title={t('agent.profile.notFound')}
+      <Flex align="center" justify="center" style={{ height: '100%' }}>
+        <Empty
+          icon={<BotOff size={24} />}
+          description={t('agent.profile.notFound')}
           action={
             onBack ? (
-              <Button type="text" onClick={onBack}>
+              <Button actionId="agent-profile.not-found-back" emphasis="quiet" onActivate={onBack}>
                 {t('agent.profile.goBack')}
               </Button>
             ) : undefined
           }
         />
-      </Flexbox>
+      </Flex>
     );
   }
 
   return (
-    <Flexbox
+    <Flex
       data-pt-agent-profile={agent.id}
-      horizontal
+      direction="row"
       style={{
         width: '100%',
         height: '100%',
         minWidth: 0,
         minHeight: 0,
         overflow: 'hidden',
-        background: token.colorBgContainer,
+        background: 'var(--pt-surface)',
       }}
     >
       {!embedded ? (
@@ -311,19 +315,18 @@ export function AgentProfilePage({
         />
       ) : null}
       <ProfileEditor key={agent.id} agent={agent} onBack={onBack} />
-    </Flexbox>
+    </Flex>
   );
 }
 
 function ProfileEditor({ agent, onBack }: { agent: Agent; onBack?: () => void }) {
   const { t } = useTranslation('agent');
-  const { token } = theme.useToken();
   const updateAgentProfile = useAgentStore((state) => state.updateAgentProfile);
   const loadAgents = useAgentStore((state) => state.loadAgents);
   const saveState = useAgentStore((state) => state.saveStateByAgentId[agent.id] || 'idle');
   const setProfileDraft = useAgentStore((state) => state.setProfileDraft);
   const restoredDraft = useAgentStore.getState().profileDraftsByAgentId[agent.id];
-  const [section, setSection] = useState<ProfileSection>('identity');
+  const [section, setSection] = useState<AgentProfileSection>('identity');
   const capabilityFocus = useAgentStore((state) => state.capabilityFocusByAgent[agent.name]);
   const [handledFocusRequestId, setHandledFocusRequestId] = useState<string>();
   const recoveryOpen = Boolean(
@@ -401,10 +404,10 @@ function ProfileEditor({ agent, onBack }: { agent: Agent; onBack?: () => void })
       .catch(() => undefined)
       .then(async () => {
         await updateAgentProfile(agent.id, updates);
-        if (successMessage) toast.success(t('agent.profile.changesSaved'));
+        if (successMessage) notifySuccess(t('agent.profile.changesSaved'));
       })
       .catch((error: unknown) => {
-        toast.error(
+        notifyError(
           error instanceof Error ? error.message : t('agent.profile.failedToSave'),
         );
         throw error;
@@ -445,7 +448,7 @@ function ProfileEditor({ agent, onBack }: { agent: Agent; onBack?: () => void })
         log.error('agent', 'Failed to save Profile before leaving', {
           agentId: agent.id, error: String(error),
         });
-        toast.error(error instanceof Error ? error.message : String(error));
+        notifyError(error instanceof Error ? error.message : String(error));
       });
   }, [agent.id]);
 
@@ -493,9 +496,9 @@ function ProfileEditor({ agent, onBack }: { agent: Agent; onBack?: () => void })
         idempotencyKey: crypto.randomUUID(),
       });
       await loadAgents();
-      toast.success(t('agent.profile.changesSaved'));
+      notifySuccess(t('agent.profile.changesSaved'));
     } catch (error) {
-      toast.error(
+      notifyError(
         error instanceof Error ? error.message : t('agent.profile.failedToSave'),
       );
     }
@@ -511,9 +514,9 @@ function ProfileEditor({ agent, onBack }: { agent: Agent; onBack?: () => void })
         reason: 'agent_profile_extension_removed',
       });
       await loadAgents();
-      toast.success(t('agent.profile.extensionRemoved'));
+      notifySuccess(t('agent.profile.extensionRemoved'));
     } catch (error) {
-      toast.error(
+      notifyError(
         error instanceof Error ? error.message : t('agent.profile.failedToSave'),
       );
     }
@@ -535,9 +538,9 @@ function ProfileEditor({ agent, onBack }: { agent: Agent; onBack?: () => void })
         idempotencyKey: crypto.randomUUID(),
       });
       await loadAgents();
-      toast.success(t('agent.profile.extensionAdded'));
+      notifySuccess(t('agent.profile.extensionAdded'));
     } catch (error) {
-      toast.error(
+      notifyError(
         error instanceof Error ? error.message : t('agent.profile.failedToSave'),
       );
       throw error;
@@ -592,7 +595,7 @@ function ProfileEditor({ agent, onBack }: { agent: Agent; onBack?: () => void })
               onClick={onBack}
             />
           </div>
-          <div style={{ minWidth: 0, height: 38, color: token.colorText, fontSize: 23, fontWeight: 750 }}>
+          <div style={{ minWidth: 0, height: 38, color: 'var(--pt-text)', fontSize: 23, fontWeight: 750 }}>
             <TextField
               data-pt-agent-profile-title={agent.id}
               value={title}
@@ -627,7 +630,7 @@ function ProfileEditor({ agent, onBack }: { agent: Agent; onBack?: () => void })
           >
             <AgentIconTile agent={agent} size={64} />
           </button>
-          <div style={{ minWidth: 0, height: 64, color: token.colorTextSecondary, fontSize: 13, lineHeight: 1.45 }}>
+          <div style={{ minWidth: 0, height: 64, color: 'var(--pt-secondary)', fontSize: 13, lineHeight: 1.45 }}>
             <TextArea
               data-pt-agent-profile-description={agent.id}
               value={description}
@@ -645,114 +648,76 @@ function ProfileEditor({ agent, onBack }: { agent: Agent; onBack?: () => void })
           </div>
         </div>
 
-        <div
-          role="tablist"
-          aria-label={t('agent.profile.sections')}
-          style={{
-            marginTop: 18,
-            display: 'flex',
-            gap: 4,
-            borderBottom: `1px solid ${token.colorBorderSecondary}`,
-          }}
-        >
-          {([
-            ['identity', t('agent.profile.section.identity')],
-            ['extensions', t('agent.profile.tab.extensions')],
-          ] as const).map(([key, label]) => (
-            <button
-              key={key}
-              type="button"
-              role="tab"
-              data-pt-agent-profile-section={key}
-              aria-selected={activeSection === key}
-              tabIndex={activeSection === key ? 0 : -1}
-              onClick={() => setSection(key)}
-              style={{
-                height: 38,
-                padding: '0 12px',
-                marginBottom: -1,
-                border: 0,
-                borderBottom: `2px solid ${
-                  activeSection === key ? token.colorPrimary : 'transparent'
-                }`,
-                background: 'transparent',
-                color: activeSection === key ? token.colorText : token.colorTextSecondary,
-                cursor: 'pointer',
-                fontSize: 13,
-                fontWeight: 600,
-              }}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-
-        {activeSection === 'identity' ? (
-          <div
-            data-pt-agent-profile-documents
-            style={{
-              flex: 1,
-              minHeight: 0,
-              marginTop: 12,
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 320px), 1fr))',
-              gap: 12,
-            }}
-          >
-            <DocumentEditor
-              label="SOUL.md"
-              value={soulMd}
-              onChange={(value) => {
-                setProfileDraft(agent.id, { soulMd: value });
-                soulRef.current = value;
-                soulDirtyRef.current = true;
-                setSoulDirty(true);
-                setSoulMd(value);
-                if (soulTimerRef.current) clearTimeout(soulTimerRef.current);
-                soulTimerRef.current = setTimeout(
-                  () => saveDocument('soulMd', soulRef.current),
-                  600,
-                );
-              }}
-              onBlur={() => {
-                if (soulTimerRef.current) clearTimeout(soulTimerRef.current);
-                saveDocument('soulMd', soulRef.current);
-              }}
-            />
-            <DocumentEditor
-              label="AGENTS.md"
-              value={agentsMd}
-              onChange={(value) => {
-                setProfileDraft(agent.id, { agentsMd: value });
-                agentsRef.current = value;
-                agentsDirtyRef.current = true;
-                setAgentsDirty(true);
-                setAgentsMd(value);
-                if (agentsTimerRef.current) clearTimeout(agentsTimerRef.current);
-                agentsTimerRef.current = setTimeout(
-                  () => saveDocument('agentsMd', agentsRef.current),
-                  600,
-                );
-              }}
-              onBlur={() => {
-                if (agentsTimerRef.current) clearTimeout(agentsTimerRef.current);
-                saveDocument('agentsMd', agentsRef.current);
-              }}
-            />
-          </div>
-        ) : (
-          <ExtensionsPanel
-            agentId={agent.id}
-            bindings={bindings}
-            manifests={manifests}
-            pendingMutations={pendingMutations}
-            onBind={bindExtension}
-            onRemove={removeExtension}
-            onToggle={mutateExtension}
-            onUpgrade={(extension, version) => mutateExtension(extension, extension.binding.enabled, version)}
-            onOpenAtelier={() => useAgentStore.getState().setAgentSurface(agent.name, 'atelier')}
+        <div style={{ marginTop: 18 }}>
+          <AgentProfileSections
+            value={activeSection}
+            onValueChange={setSection}
+            identity={(
+              <div
+                data-pt-agent-profile-documents
+                style={{
+                  minHeight: 0,
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 320px), 1fr))',
+                  gap: 12,
+                }}
+              >
+                <DocumentEditor
+                  label="SOUL.md"
+                  value={soulMd}
+                  onChange={(value) => {
+                    setProfileDraft(agent.id, { soulMd: value });
+                    soulRef.current = value;
+                    soulDirtyRef.current = true;
+                    setSoulDirty(true);
+                    setSoulMd(value);
+                    if (soulTimerRef.current) clearTimeout(soulTimerRef.current);
+                    soulTimerRef.current = setTimeout(
+                      () => saveDocument('soulMd', soulRef.current),
+                      600,
+                    );
+                  }}
+                  onBlur={() => {
+                    if (soulTimerRef.current) clearTimeout(soulTimerRef.current);
+                    saveDocument('soulMd', soulRef.current);
+                  }}
+                />
+                <DocumentEditor
+                  label="AGENTS.md"
+                  value={agentsMd}
+                  onChange={(value) => {
+                    setProfileDraft(agent.id, { agentsMd: value });
+                    agentsRef.current = value;
+                    agentsDirtyRef.current = true;
+                    setAgentsDirty(true);
+                    setAgentsMd(value);
+                    if (agentsTimerRef.current) clearTimeout(agentsTimerRef.current);
+                    agentsTimerRef.current = setTimeout(
+                      () => saveDocument('agentsMd', agentsRef.current),
+                      600,
+                    );
+                  }}
+                  onBlur={() => {
+                    if (agentsTimerRef.current) clearTimeout(agentsTimerRef.current);
+                    saveDocument('agentsMd', agentsRef.current);
+                  }}
+                />
+              </div>
+            )}
+            extensions={(
+              <ExtensionsPanel
+                agentId={agent.id}
+                bindings={bindings}
+                manifests={manifests}
+                pendingMutations={pendingMutations}
+                onBind={bindExtension}
+                onRemove={removeExtension}
+                onToggle={mutateExtension}
+                onUpgrade={(extension, version) => mutateExtension(extension, extension.binding.enabled, version)}
+              />
+            )}
           />
-        )}
+        </div>
       </div></WindowDragRegion>
       {avatarPickerOpen ? (
         <AvatarPicker
@@ -789,14 +754,13 @@ function DocumentEditor({
   onChange: (value: string) => void;
   onBlur: () => void;
 }) {
-  const { token } = theme.useToken();
   return (
     <section
       style={{
         minHeight: 320,
         display: 'flex',
         flexDirection: 'column',
-        border: `1px solid ${token.colorBorderSecondary}`,
+        border: '1px solid var(--pt-border)',
         borderRadius: 8,
         overflow: 'hidden',
       }}
@@ -807,8 +771,8 @@ function DocumentEditor({
           padding: '0 12px',
           display: 'flex',
           alignItems: 'center',
-          borderBottom: `1px solid ${token.colorBorderSecondary}`,
-          color: token.colorText,
+          borderBottom: '1px solid var(--pt-border)',
+          color: 'var(--pt-text)',
           fontSize: 13,
           fontWeight: 600,
         }}
@@ -825,7 +789,7 @@ function DocumentEditor({
         style={{
           flex: 1,
           minHeight: 280,
-          background: token.colorBgContainer,
+          background: 'var(--pt-surface)',
           fontFamily: "'JetBrains Mono', 'Fira Code', monospace",
           '--pt-textarea-min-height': '280px',
         } as CSSProperties}
@@ -843,7 +807,6 @@ function ExtensionsPanel({
   onRemove,
   onToggle,
   onUpgrade,
-  onOpenAtelier,
 }: {
   agentId: string;
   bindings: AgentCapabilityBinding[];
@@ -853,10 +816,8 @@ function ExtensionsPanel({
   onRemove: (extension: BoundExtension) => Promise<void>;
   onToggle: (extension: BoundExtension, enabled: boolean) => Promise<void>;
   onUpgrade: (extension: BoundExtension, version: string) => Promise<void>;
-  onOpenAtelier: () => void;
 }) {
   const { t } = useTranslation('agent');
-  const { token } = theme.useToken();
   const [pickerKind, setPickerKind] = useState<ExtensionKind | null>(null);
   const groups: Array<{
     kind: ExtensionKind;
@@ -883,75 +844,6 @@ function ExtensionsPanel({
 
   return (
     <div style={{ marginTop: 12 }}>
-      <section
-        aria-label={t('agent.atelier.title')}
-        style={{
-          padding: '12px 0 16px',
-          borderBottom: `1px solid ${token.colorBorderSecondary}`,
-        }}
-      >
-        <button
-          type="button"
-          data-pt-agent-atelier-entry
-          onClick={onOpenAtelier}
-          style={{
-            width: '100%',
-            display: 'flex',
-            alignItems: 'center',
-            gap: 10,
-            minHeight: 52,
-            padding: '8px 10px',
-            border: 0,
-            borderRadius: 7,
-            background: token.colorFillQuaternary,
-            color: token.colorText,
-            cursor: 'pointer',
-            textAlign: 'left',
-          }}
-        >
-          <span
-            style={{
-              width: 30,
-              height: 30,
-              flexShrink: 0,
-              borderRadius: 8,
-              display: 'inline-flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              background: token.colorPrimaryBg,
-              color: token.colorPrimary,
-            }}
-          >
-            <Zap size={15} />
-          </span>
-          <span style={{ flex: 1, minWidth: 0 }}>
-            <span
-              style={{
-                display: 'block',
-                fontSize: 13,
-                fontWeight: 600,
-                color: token.colorText,
-              }}
-            >
-              {t('agent.atelier.title')}
-            </span>
-            <span
-              style={{
-                display: 'block',
-                marginTop: 2,
-                fontSize: 11,
-                color: token.colorTextTertiary,
-                overflow: 'hidden',
-                textOverflow: 'ellipsis',
-                whiteSpace: 'nowrap',
-              }}
-            >
-              {t('agent.atelier.entryHint')}
-            </span>
-          </span>
-          <ChevronRight size={15} color={token.colorTextTertiary} />
-        </button>
-      </section>
       {groups.map((group) => {
         const extensions = boundExtensions(manifests, bindings, group.kind);
         const Icon = group.icon;
@@ -961,15 +853,15 @@ function ExtensionsPanel({
             aria-label={group.label}
             style={{
               padding: '12px 0 16px',
-              borderBottom: `1px solid ${token.colorBorderSecondary}`,
+              borderBottom: '1px solid var(--pt-border)',
             }}
           >
-            <Flexbox horizontal align="center" gap={8} style={{ minHeight: 34 }}>
-              <Icon size={15} color={token.colorTextSecondary} />
-              <strong style={{ color: token.colorText, fontSize: 13 }}>
+            <Flex direction="row" align="center" gap={8} style={{ minHeight: 34 }}>
+              <Icon size={15} color="var(--pt-secondary)" />
+              <strong style={{ color: 'var(--pt-text)', fontSize: 13 }}>
                 {group.label}
               </strong>
-              <span style={{ color: token.colorTextTertiary, fontSize: 12 }}>
+              <span style={{ color: 'var(--pt-muted)', fontSize: 12 }}>
                 {extensions.length}
               </span>
               <ProfileIconButton
@@ -980,19 +872,19 @@ function ExtensionsPanel({
                 onClick={() => setPickerKind(group.kind)}
                 style={{ marginLeft: 'auto' }}
               />
-            </Flexbox>
+            </Flex>
             {extensions.length === 0 ? (
               <div
                 style={{
                   padding: '8px 0 2px 23px',
-                  color: token.colorTextTertiary,
+                  color: 'var(--pt-muted)',
                   fontSize: 12,
                 }}
               >
                 {group.emptyLabel}
               </div>
             ) : (
-              <Flexbox gap={4} style={{ marginTop: 6 }}>
+              <Flex gap={4} style={{ marginTop: 6 }}>
                 {extensions.map((extension) => {
                   const upgrade = group.kind === 'skill'
                     ? latestSkillVersion(manifests, extension)
@@ -1006,27 +898,27 @@ function ExtensionsPanel({
                     ],
                   );
                   return (
-                    <Flexbox
+                    <Flex
                       data-pt-agent-extension={extension.manifest.capabilityId}
                       data-pt-agent-extension-version={extension.binding.capabilityVersion}
                       key={extension.binding.bindingId}
-                      horizontal
+                      direction="row"
                       align="center"
                       gap={10}
                       style={{
                         minHeight: 52,
                         padding: '6px 8px',
                         borderRadius: 7,
-                        background: token.colorFillQuaternary,
+                        background: 'var(--pt-subtle)',
                       }}
                     >
-                      <Flexbox flex={1} gap={2} style={{ minWidth: 0 }}>
+                      <Flex flex={1} gap={2} style={{ minWidth: 0 }}>
                         <span
                           style={{
                             overflow: 'hidden',
                             textOverflow: 'ellipsis',
                             whiteSpace: 'nowrap',
-                            color: token.colorText,
+                            color: 'var(--pt-text)',
                             fontSize: 13,
                             fontWeight: 600,
                           }}
@@ -1038,43 +930,44 @@ function ExtensionsPanel({
                             overflow: 'hidden',
                             textOverflow: 'ellipsis',
                             whiteSpace: 'nowrap',
-                            color: token.colorTextTertiary,
+                            color: 'var(--pt-muted)',
                             fontSize: 11,
                           }}
                         >
                           {extension.manifest.displayMetadata?.description}
                         </span>
-                      </Flexbox>
+                      </Flex>
                       {group.kind === 'skill' ? (
-                        <span style={{ color: token.colorTextTertiary, fontSize: 11 }}>
+                        <span style={{ color: 'var(--pt-muted)', fontSize: 11 }}>
                           {t('agent.profile.extensions.version', { version: extension.binding.capabilityVersion })}
                         </span>
                       ) : null}
                       {upgrade ? (
                         <Button
-                          size="small"
-                          variant="text"
+                          actionId={`agent-profile.upgrade.${extension.manifest.capabilityId}`}
+                          density="compact"
+                          emphasis="quiet"
                           data-pt-agent-extension-upgrade={extension.manifest.capabilityId}
                           data-pt-agent-extension-target-version={upgrade.version}
-                          disabled={mutationPending}
+                          availability={mutationPending
+                            ? { kind: 'disabled', reason: t('agent.profile.changesSaved') }
+                            : undefined}
                           title={t('agent.profile.extensions.upgradeHint', {
                             current: extension.binding.capabilityVersion,
                             target: upgrade.version,
                           })}
-                          onClick={() => void onUpgrade(extension, upgrade.version)}
+                          onActivate={() => void onUpgrade(extension, upgrade.version)}
                         >
                           {t('agent.profile.extensions.upgrade', { version: upgrade.version })}
                         </Button>
                       ) : null}
                       <Switch
-                        size="small"
                         checked={extension.binding.enabled}
-                        loading={mutationPending}
                         disabled={mutationPending}
                         aria-label={t('agent.profile.extensions.toggle', {
                           name: capabilityLabel(extension.manifest),
                         })}
-                        onChange={(enabled) => void onToggle(extension, enabled)}
+                        onCheckedChange={(enabled) => void onToggle(extension, enabled)}
                       />
                       <ProfileIconButton
                         data-pt-agent-extension-remove={extension.manifest.capabilityId}
@@ -1089,10 +982,10 @@ function ExtensionsPanel({
                         })}
                         onClick={() => void onRemove(extension)}
                       />
-                    </Flexbox>
+                    </Flex>
                   );
                 })}
-              </Flexbox>
+              </Flex>
             )}
           </section>
         );
@@ -1122,7 +1015,6 @@ function ExtensionPicker({
   onClose: () => void;
 }) {
   const { t } = useTranslation('agent');
-  const { token } = theme.useToken();
   const [query, setQuery] = useState('');
   const [limit, setLimit] = useState(12);
   const [bindingId, setBindingId] = useState('');
@@ -1137,29 +1029,28 @@ function ExtensionPicker({
   }, [manifests, query]);
 
   return (
-    <Modal
-      centered
-      destroyOnHidden
-      footer={null}
+    <Dialog
       open
       title={kind === 'skill'
         ? t('agent.profile.extensions.addSkill')
         : t('agent.profile.extensions.addMcp')}
       width={520}
-      onCancel={bindingId ? undefined : onClose}
+      onDismiss={() => {
+        if (!bindingId) onClose();
+      }}
     >
-      <Flexbox gap={12}>
-        <SearchBar
-          autoFocus
-          allowClear
+      <Flex gap={12}>
+        <TextField
+          appearance="search"
+          clearable
           value={query}
           placeholder={t('agent.profile.extensions.search')}
-          onChange={(event) => {
-            setQuery(event.target.value);
+          onValueChange={(next) => {
+            setQuery(next);
             setLimit(12);
           }}
         />
-        <Flexbox gap={4} style={{ maxHeight: 420, overflowY: 'auto' }}>
+        <Flex gap={4} style={{ maxHeight: 420, overflowY: 'auto' }}>
           {filtered.slice(0, limit).map((manifest) => (
             <button
               key={`${manifest.capabilityId}:${manifest.version}`}
@@ -1181,9 +1072,9 @@ function ExtensionPicker({
                 border: 0,
                 borderRadius: 7,
                 background: bindingId === manifest.capabilityId
-                  ? token.colorPrimaryBg
+                  ? 'var(--pt-primary-subtle)'
                   : 'transparent',
-                color: token.colorText,
+                color: 'var(--pt-text)',
                 cursor: bindingId ? 'wait' : 'pointer',
                 textAlign: 'left',
               }}
@@ -1207,33 +1098,31 @@ function ExtensionPicker({
                     overflow: 'hidden',
                     textOverflow: 'ellipsis',
                     whiteSpace: 'nowrap',
-                    color: token.colorTextTertiary,
+                    color: 'var(--pt-muted)',
                     fontSize: 11,
                   }}
                 >
                   {manifest.displayMetadata?.description}
                 </span>
               </span>
-              <Plus size={14} color={token.colorPrimary} />
+              <Plus size={14} color="var(--pt-primary)" />
             </button>
           ))}
           {filtered.length === 0 ? (
-            <Empty
-              description={t('agent.profile.extensions.noMatches')}
-              image={Empty.PRESENTED_IMAGE_SIMPLE}
-            />
+            <Empty description={t('agent.profile.extensions.noMatches')} />
           ) : null}
-        </Flexbox>
+        </Flex>
         {limit < filtered.length ? (
           <Button
-            type="text"
-            onClick={() => setLimit((current) => current + 12)}
+            actionId="agent-profile.extensions.show-more"
+            emphasis="quiet"
+            onActivate={() => setLimit((current) => current + 12)}
           >
             {t('agent.profile.extensions.showMore')}
           </Button>
         ) : null}
-      </Flexbox>
-    </Modal>
+      </Flex>
+    </Dialog>
   );
 }
 
@@ -1249,7 +1138,6 @@ function AvatarPicker({
   onChange: (avatar: string) => void;
 }) {
   const { t } = useTranslation('agent');
-  const { token } = theme.useToken();
   const [tab, setTab] = useState<'emoji' | 'upload'>('emoji');
   const [query, setQuery] = useState('');
   const [preview, setPreview] = useState('');
@@ -1280,23 +1168,20 @@ function AvatarPicker({
   };
 
   return (
-    <Modal
-      centered
-      destroyOnHidden
-      footer={null}
+    <Dialog
       open
       title={t('agent.profile.changeAvatar')}
       width={420}
-      onCancel={onClose}
+      onDismiss={onClose}
     >
-      <Flexbox gap={12}>
+      <Flex gap={12}>
         <div
           role="tablist"
           aria-label={t('agent.profile.avatar.source')}
           style={{
             display: 'flex',
             gap: 4,
-            borderBottom: `1px solid ${token.colorBorderSecondary}`,
+            borderBottom: '1px solid var(--pt-border)',
           }}
         >
           {([
@@ -1314,11 +1199,11 @@ function AvatarPicker({
                 padding: '0 10px',
                 marginBottom: -1,
                 border: 0,
-                borderBottom: `2px solid ${
-                  tab === key ? token.colorPrimary : 'transparent'
-                }`,
+                borderBottom: tab === key
+                  ? '2px solid var(--pt-primary)'
+                  : '2px solid transparent',
                 background: 'transparent',
-                color: tab === key ? token.colorText : token.colorTextSecondary,
+                color: tab === key ? 'var(--pt-text)' : 'var(--pt-secondary)',
                 cursor: 'pointer',
               }}
             >
@@ -1328,12 +1213,13 @@ function AvatarPicker({
         </div>
         {tab === 'emoji' ? (
           <>
-            <SearchBar
+            <TextField
+              appearance="search"
+              clearable
               autoFocus
-              allowClear
               value={query}
               placeholder={t('agent.profile.avatar.search')}
-              onChange={(event) => setQuery(event.target.value)}
+              onValueChange={setQuery}
             />
             <div
               style={{
@@ -1354,8 +1240,8 @@ function AvatarPicker({
                     border: 0,
                     borderRadius: 7,
                     background: avatar === emoji
-                      ? token.colorPrimaryBg
-                      : token.colorFillQuaternary,
+                      ? 'var(--pt-primary-subtle)'
+                      : 'var(--pt-subtle)',
                     cursor: 'pointer',
                     fontSize: 20,
                   }}
@@ -1366,7 +1252,7 @@ function AvatarPicker({
             </div>
           </>
         ) : (
-          <Flexbox align="center" gap={10}>
+          <Flex align="center" gap={10}>
             <input
               ref={fileRef}
               hidden
@@ -1381,10 +1267,10 @@ function AvatarPicker({
                 width: 112,
                 height: 112,
                 padding: 0,
-                border: `1px solid ${token.colorBorderSecondary}`,
+                border: '1px solid var(--pt-border)',
                 borderRadius: 8,
-                background: token.colorFillQuaternary,
-                color: token.colorTextSecondary,
+                background: 'var(--pt-subtle)',
+                color: 'var(--pt-secondary)',
                 cursor: 'pointer',
                 overflow: 'hidden',
               }}
@@ -1396,43 +1282,47 @@ function AvatarPicker({
                   style={{ width: '100%', height: '100%', objectFit: 'cover' }}
                 />
               ) : (
-                <Flexbox align="center" gap={6}>
+                <Flex align="center" gap={6}>
                   <ImageIcon size={26} />
                   <span style={{ fontSize: 12 }}>
                     {t('agent.profile.avatar.choose')}
                   </span>
-                </Flexbox>
+                </Flex>
               )}
             </button>
             <Button
-              icon={<Upload size={14} />}
-              onClick={() => fileRef.current?.click()}
+              actionId="agent-profile.avatar.choose"
+              leading={<Upload size={14} />}
+              onActivate={() => fileRef.current?.click()}
             >
               {t('agent.profile.avatar.choose')}
             </Button>
-            <span style={{ color: token.colorTextTertiary, fontSize: 11 }}>
+            <span style={{ color: 'var(--pt-muted)', fontSize: 11 }}>
               {t('agent.profile.avatar.requirements')}
             </span>
             {error ? (
-              <span role="alert" style={{ color: token.colorError, fontSize: 12 }}>
+              <span role="alert" style={{ color: 'var(--pt-danger)', fontSize: 12 }}>
                 {error}
               </span>
             ) : null}
-            <Flexbox horizontal gap={8}>
-              <Button type="text" onClick={onClose}>
+            <Flex direction="row" gap={8}>
+              <Button actionId="agent-profile.avatar.cancel" emphasis="quiet" onActivate={onClose}>
                 {t('agent.profile.avatar.cancel')}
               </Button>
               <Button
-                type="primary"
-                disabled={!preview}
-                onClick={() => preview && onChange(preview)}
+                actionId="agent-profile.avatar.save"
+                emphasis="primary"
+                availability={!preview
+                  ? { kind: 'disabled', reason: t('agent.profile.avatar.choose') }
+                  : undefined}
+                onActivate={() => preview && onChange(preview)}
               >
                 {t('agent.profile.avatar.save')}
               </Button>
-            </Flexbox>
-          </Flexbox>
+            </Flex>
+          </Flex>
         )}
-      </Flexbox>
-    </Modal>
+      </Flex>
+    </Dialog>
   );
 }

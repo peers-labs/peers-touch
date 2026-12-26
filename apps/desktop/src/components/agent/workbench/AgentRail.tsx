@@ -1,15 +1,6 @@
 import { useCallback, useMemo, useState } from 'react';
-import { ActionIcon, Dropdown, toast } from '@lobehub/ui';
-import { TextField } from '@peers-touch/ui';
-import type { MenuProps } from '@lobehub/ui';
-import { Skeleton, theme } from 'antd';
-import {
-  MoreHorizontal,
-  Pencil,
-  Plus,
-  Search,
-  Trash2,
-} from 'lucide-react';
+import { IconButton, Skeleton, TextField } from '@peers-touch/ui';
+import { Search } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { Agent } from '../../../services/desktop_api';
 import { useActiveAgentSlice } from '../useActiveAgentStores';
@@ -19,6 +10,8 @@ import { openAgentCreateFlow } from '../create';
 import { openAgentChatSession } from '../../../services/openAgentChatSession';
 import { WindowDragRegion } from '../../shell/WindowDragRegion';
 import { AgentDeletionDialog } from './AgentDeletionDialog';
+import { AgentRailItem } from './AgentRailItem';
+import { notifyError } from '../../../ui/feedback';
 
 interface AgentRailProps {
   collapsed: boolean;
@@ -34,7 +27,6 @@ export function AgentRail({
   onSelectAgent,
 }: AgentRailProps) {
   const { t } = useTranslation(['agent', 'common']);
-  const { token } = theme.useToken();
   const [search, setSearch] = useState('');
   const [deleteTarget, setDeleteTarget] = useState<Agent>();
   const {
@@ -77,7 +69,7 @@ export function AgentRail({
         reason: 'agent-roster-selection',
         draftTitle: t('agent.sidebar.newTopic'),
       }).catch((error) => {
-        toast.error(error instanceof Error ? error.message : String(error));
+        notifyError(error instanceof Error ? error.message : String(error));
       });
       onSelectAgent?.(agent);
     },
@@ -108,24 +100,30 @@ export function AgentRail({
           flexDirection: 'column',
           alignItems: 'center',
           padding: '12px 0 52px',
-          borderRight: `1px solid ${token.colorBorderSecondary}`,
-          background: token.colorBgLayout,
+          borderRight: '1px solid var(--pt-border)',
+          background: 'var(--pt-canvas)',
           boxSizing: 'border-box',
           overflow: 'hidden',
         }}
       >
-        <ActionIcon
+        <IconButton
+          actionId="agent.rail.create-collapsed"
+          iconId="plus"
+          iconSize={16}
+          label={t('agent.chat.newAgent')}
+          emphasis="quiet"
           data-pt-agent-create
-          icon={Plus}
-          title={t('agent.chat.newAgent')}
-          onClick={() => void createLocalAgent()}
-          size={{ blockSize: 36, size: 16 }}
+          onActivate={() => void createLocalAgent()}
+          style={{ width: 36, height: 36 }}
         />
-        <ActionIcon
-          icon={Search}
-          title={t('common.action.search', { ns: 'common' })}
-          onClick={onToggle}
-          size={{ blockSize: 36, size: 16 }}
+        <IconButton
+          actionId="agent.rail.search-toggle"
+          iconId="search"
+          iconSize={16}
+          label={t('common.action.search', { ns: 'common' })}
+          emphasis="quiet"
+          onActivate={onToggle}
+          style={{ width: 36, height: 36 }}
         />
         <div
           style={{
@@ -153,7 +151,7 @@ export function AgentRail({
                 border: 0,
                 borderRadius: 7,
                 background:
-                  selectedAgent === agent.name ? token.colorPrimaryBg : 'transparent',
+                  selectedAgent === agent.name ? 'var(--pt-primarySubtle)' : 'transparent',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
@@ -190,8 +188,8 @@ export function AgentRail({
         display: 'flex',
         flexDirection: 'column',
         padding: '12px 10px 52px',
-        borderRight: `1px solid ${token.colorBorderSecondary}`,
-        background: token.colorBgLayout,
+        borderRight: '1px solid var(--pt-border)',
+        background: 'var(--pt-canvas)',
         boxSizing: 'border-box',
         overflow: 'hidden',
       }}
@@ -210,17 +208,20 @@ export function AgentRail({
             flex: 1,
             fontSize: 13,
             fontWeight: 700,
-            color: token.colorText,
+            color: 'var(--pt-text)',
           }}
         >
           {t('agent.chat.myAgents')}
         </span>
-        <ActionIcon
+        <IconButton
+          actionId="agent.rail.create"
+          iconId="plus"
+          iconSize={15}
+          label={t('agent.chat.newAgent')}
+          emphasis="quiet"
           data-pt-agent-create
-          icon={Plus}
-          title={t('agent.chat.newAgent')}
-          onClick={() => void createLocalAgent()}
-          size={{ blockSize: 30, size: 15 }}
+          onActivate={() => void createLocalAgent()}
+          style={{ width: 30, height: 30 }}
         />
       </div></WindowDragRegion>
       <TextField
@@ -239,7 +240,7 @@ export function AgentRail({
           data-pt-agent-lifecycle-error
           role="alert"
           style={{
-            color: token.colorError,
+            color: 'var(--pt-danger)',
             fontSize: 12,
             padding: '8px 4px 0',
           }}
@@ -249,7 +250,7 @@ export function AgentRail({
       ) : null}
       <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', paddingTop: 8 }}>
         {loading && agents.length === 0 ? (
-          <Skeleton active paragraph={{ rows: 4 }} title={false} />
+          <Skeleton lines={4} />
         ) : error && agents.length === 0 ? (
           <button
             type="button"
@@ -258,7 +259,7 @@ export function AgentRail({
               width: '100%',
               border: 0,
               background: 'transparent',
-              color: token.colorError,
+              color: 'var(--pt-danger)',
               cursor: 'pointer',
               padding: 12,
               textAlign: 'left',
@@ -269,7 +270,7 @@ export function AgentRail({
         ) : (
           <>
             {pinnedAgents.length > 0 && (
-              <div style={{ padding: '8px 8px 4px', color: token.colorTextTertiary, fontSize: 11, fontWeight: 700 }}>
+              <div style={{ padding: '8px 8px 4px', color: 'var(--pt-muted)', fontSize: 11, fontWeight: 700 }}>
                 {t('agent.chat.pinned')}
               </div>
             )}
@@ -283,7 +284,7 @@ export function AgentRail({
                 onDelete={agent.name === 'assistant' ? undefined : () => confirmAgentDelete(agent)}
               />
             ))}
-            <div style={{ padding: '8px 8px 4px', color: token.colorTextTertiary, fontSize: 11, fontWeight: 700 }}>
+            <div style={{ padding: '8px 8px 4px', color: 'var(--pt-muted)', fontSize: 11, fontWeight: 700 }}>
               {t('agent.chat.allAgents')}
             </div>
             {otherAgents.map((agent) => (
@@ -305,135 +306,5 @@ export function AgentRail({
         onClick={onToggle}
       />
     </aside></WindowDragRegion></>
-  );
-}
-
-interface AgentRailItemProps {
-  agent: Agent;
-  selected: boolean;
-  onSelect: () => void;
-  onEdit: () => void;
-  onDelete?: () => void;
-}
-
-function AgentRailItem({
-  agent,
-  selected,
-  onSelect,
-  onEdit,
-  onDelete,
-}: AgentRailItemProps) {
-  const { t } = useTranslation('agent');
-  const { token } = theme.useToken();
-  const menuItems: MenuProps['items'] = [
-    {
-      key: 'edit',
-      icon: <Pencil size={14} />,
-      label: (
-        <span data-pt-agent-id={agent.id} data-pt-agent-menu-action="edit">
-          {t('agent.profile.title')}
-        </span>
-      ),
-      onClick: onEdit,
-    },
-    ...(onDelete ? [{
-      key: 'delete',
-      icon: <Trash2 size={14} />,
-      label: (
-        <span data-pt-agent-id={agent.id} data-pt-agent-menu-action="delete">
-          {t('agent.chat.menu.delete')}
-        </span>
-      ),
-      danger: true,
-      onClick: onDelete,
-    }] : []),
-  ];
-
-  return (
-    <div
-      data-pt-agent-default={agent.isDefault ? 'true' : 'false'}
-      data-pt-agent-id={agent.id}
-      data-pt-agent-name={agent.name}
-      data-pt-agent-row
-      role="button"
-      tabIndex={0}
-      onClick={onSelect}
-      onKeyDown={(event) => {
-        if (event.key === 'Enter' || event.key === ' ') {
-          event.preventDefault();
-          onSelect();
-        }
-      }}
-      style={{
-        height: 46,
-        display: 'flex',
-        alignItems: 'center',
-        gap: 8,
-        padding: '0 8px',
-        borderRadius: 7,
-        background: selected ? token.colorPrimaryBg : 'transparent',
-        cursor: 'pointer',
-      }}
-    >
-      <AgentIconTile agent={agent} size={28} selected={selected} />
-      <span style={{ flex: 1, minWidth: 0 }}>
-        <span
-          style={{
-            display: 'block',
-            overflow: 'hidden',
-            textOverflow: 'ellipsis',
-            whiteSpace: 'nowrap',
-            fontSize: 12,
-            fontWeight: 650,
-            color: token.colorText,
-          }}
-        >
-          {agent.title || agent.name}
-        </span>
-        <span
-          style={{
-            display: 'block',
-            overflow: 'hidden',
-            textOverflow: 'ellipsis',
-            whiteSpace: 'nowrap',
-            fontSize: 11,
-            color: token.colorTextTertiary,
-          }}
-        >
-          {agent.description}
-        </span>
-      </span>
-      <Dropdown
-        menu={{
-          items: menuItems,
-          onClick: ({ domEvent }) => domEvent.stopPropagation(),
-        }}
-        trigger={['click']}
-        placement="bottomRight"
-      >
-        <button
-          data-pt-agent-id={agent.id}
-          data-pt-agent-menu
-          type="button"
-          aria-label={t('agent.chat.menu.edit')}
-          onClick={(event) => event.stopPropagation()}
-          style={{
-            width: 24,
-            height: 24,
-            border: 0,
-            borderRadius: 6,
-            background: 'transparent',
-            color: token.colorTextTertiary,
-            display: 'inline-flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            cursor: 'pointer',
-            padding: 0,
-          }}
-        >
-          <MoreHorizontal size={14} />
-        </button>
-      </Dropdown>
-    </div>
   );
 }

@@ -5,7 +5,7 @@
   "owners": [
     "apps/station/app/subserver/federation/**",
     "apps/station/app/subserver/dashboard/handler_federation.go",
-    "apps/station/app/subserver/dashboard/web/src/pages/FederationPage.tsx"
+    "apps/station/app/subserver/extensibility/gateway/hertzadapter/dashboard_federation.go"
   ],
   "truth_sources": ["federation_ledger_proposals", "federation_ledger_events"],
   "required_gates": ["station-federation-unit"],

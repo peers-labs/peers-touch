@@ -10,7 +10,7 @@
  */
 import { useEffect, useState } from 'react';
 import {
-  Alert, BrandMark, Button, Checkbox, Field, Icon, NumberField, PasswordField,
+  Alert, BrandMark, Button, Checkbox, Field, Icon, IconButton, NumberField, PasswordField,
   Segmented, Select, TextField,
 } from '@peers-touch/ui';
 import { useT, type StringKey } from '../../../../shared/ui-system/prefs';
@@ -18,6 +18,7 @@ import {
   accessDecisionMessage,
   advertisedCredentialChoices,
   currentAccessGate,
+  forgetEmail,
   hasSchemaValue,
   isAccessBlocked,
   isAccessFailed,
@@ -71,7 +72,8 @@ export function AccessGateView({
   dispatch,
 }: AccessGateViewProps) {
   const { t } = useT();
-  const [email, setEmail] = useState('');
+  const [emailDraft, setEmail] = useState<string | null>(null);
+  const email = emailDraft ?? rememberedEmails[0] ?? '';
   const [password, setPassword] = useState('');
   const [inviteCode, setInviteCode] = useState('');
   const [schemaValues, setSchemaValues] = useState<SchemaValues>({});
@@ -102,11 +104,10 @@ export function AccessGateView({
   const canSubmitSchema = showSchemaGate && gateFields.length > 0
     && gateFields.every(field => !field.required || hasSchemaValue(field, schemaValues[field.name]));
 
-  // Remembered emails seed the draft exactly once per gate mount.
-  useEffect(() => {
-    if (email.trim() || rememberedEmails.length === 0) return;
-    setEmail(rememberedEmails[0]);
-  }, [email, rememberedEmails]);
+  const recentEmails = [...new Map(
+    rememberedEmails.map(address => [address.trim().toLowerCase(), address]),
+  ).values()];
+  const selectedEmail = recentEmails.find(address => address.trim().toLowerCase() === email.trim().toLowerCase());
 
   // Station-owned schema revisions replace the form; stale drafts must never
   // cross gate boundaries.
@@ -322,19 +323,27 @@ export function AccessGateView({
           {showEmailLogin && (
             <div className={`ma-gate-tab-panel ma-gate-email-panel${activeLoginTab === 'email' ? ' is-active' : ''}`}
               data-email-panel data-login-tab={activeLoginTab}>
-                {rememberedEmails.length > 0 && (
-                  <div className="ma-gate-accounts" aria-label={t('mobile.auth.recentAccounts')}>
-                    <span className="ma-gate-accounts-label">{t('mobile.auth.recentAccounts')}</span>
-                    <div className="ma-gate-account-list">
-                      {rememberedEmails.map(remembered => (
-                        <button key={remembered} type="button"
-                          className={`ma-gate-account-chip${remembered === email ? ' is-active' : ''}`}
-                          data-account-email
-                          onClick={() => setEmail(remembered)}>
-                          {remembered}
-                        </button>
-                      ))}
-                    </div>
+                {!sessionExpired && recentEmails.length > 0 && (
+                  <div className="ma-gate-accounts">
+                    <Select label={t('mobile.auth.recentAccounts')}
+                      placeholder={t('mobile.auth.recentAccounts')} density="comfortable"
+                      disabled={loading} value={selectedEmail}
+                      options={recentEmails.map(address => ({ value: address, label: address }))}
+                      onValueChange={(address) => {
+                        if (typeof address !== 'string') return;
+                        if (address.toLowerCase() !== email.trim().toLowerCase()) setPassword('');
+                        setEmail(address);
+                      }} />
+                    <IconButton actionId="auth.account.forget" iconId="delete"
+                      label={t('mobile.auth.forgetAccount')} density="comfortable" emphasis="quiet"
+                      availability={!selectedEmail || loading
+                        ? { kind: 'disabled', reason: t('mobile.auth.recentAccounts') } : undefined}
+                      onActivate={() => {
+                        if (!selectedEmail) return;
+                        dispatch({ type: 'access/remembered', emails: forgetEmail(stationId, selectedEmail) });
+                        setEmail('');
+                        setPassword('');
+                      }} />
                   </div>
                 )}
                 <Field label={t('mobile.auth.emailAddress')}>

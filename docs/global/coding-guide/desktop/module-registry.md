@@ -149,7 +149,6 @@ const pageModules = getModulesWithPages();
 | `skills` | skills.ts | Skills | BookMarked | - | order: 30 | - |
 | `tts` | tts/index.tsx | Voice | Volume2 | - | order: 35 | - |
 | `mcp` | mcp.ts | MCP | Cable | - | order: 35 | - |
-| `applets` | applets.ts | Applets | Blocks | AppletsPage | - | top, order: 30 |
 | `channels` | channels.ts | Channels | Send | - | order: 40, selected-only | - |
 | `cron` | cron.ts | Cron Jobs | Clock | - | order: 45, selected-only | - |
 | `command-menu` | command-menu.ts | Command Palette | Command | - | order: 46, selected-only | - |

@@ -7,7 +7,7 @@ import {
   Empty,
   IconButton,
   Segmented,
-  Spin,
+  LoadingLine,
 } from '@peers-touch/ui';
 import {
   Bell,
@@ -388,9 +388,7 @@ export function NotificationsSettings() {
         subtitle={t('settings.notifications.subtitle')}
       >
         {loading && notifications.length === 0 ? (
-          <div data-pt-notification-loading style={{ display: 'flex', justifyContent: 'center', padding: '48px 0' }}>
-            <Spin active />
-          </div>
+<LoadingLine data-pt-notification-loading />
         ) : loadError && notifications.length === 0 ? (
           <div
             data-pt-notification-error

@@ -5,6 +5,16 @@
 }
 .ptc-mobile-agent-process-summary > small { margin-left: auto; font-size: inherit; }
 .ptc-mobile-agent-process-list { list-style: none; margin: 0; padding: 0; min-width: 0; }
+/* Live reel: a bounded, touch-friendly tail window. At the boundary let the
+   gesture chain to the conversation ScrollArea instead of trapping it. */
+.ptc-mobile-agent-process-reel {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: auto;
+}
+.ptc-mobile-agent-process-reel .ptc-mobile-agent-process-list { padding-right: 2px; }
 .ptc-mobile-agent-process-entry { min-width: 0; margin-bottom: var(--pt-space-xs); }
 .ptc-mobile-agent-process-narrative { padding-block: var(--pt-space-sm); }
 .ptc-mobile-agent-process-narrative p { margin: 0; line-height: var(--pt-type-line-height); overflow-wrap: anywhere; }

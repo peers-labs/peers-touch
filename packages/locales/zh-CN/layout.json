@@ -6,6 +6,7 @@
   "layout.nav.social": "社交",
   "layout.nav.contacts": "通讯录",
   "layout.nav.settings": "设置",
+  "layout.nav.plugins": "插件商店",
   "layout.nav.primary": "主导航",
 
   "layout.online.tooltip": "过去 5 分钟内有 {{count}} 位访客在线",

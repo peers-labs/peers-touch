@@ -735,7 +735,7 @@
               {
                 "heading": "The plugin kinds you already hear about",
                 "paragraphs": [
-                  "Applet: a sandboxed Lynx UI surface with typed bridge calls, for example a notes or atelier app.",
+                  "Applet: a sandboxed Lynx UI surface with typed bridge calls, for example a notes or canvas app.",
                   "Skill or Agent package: instructions, knowledge, and possibly bundled tools for an Agent.",
                   "MCP tool: a tool exposed over the standard Model Context Protocol and projected into the agent-tool extension point.",
                   "Channel: a process adapter that connects Peers to a messaging platform such as Lark.",

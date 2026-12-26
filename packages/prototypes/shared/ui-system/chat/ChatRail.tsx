@@ -13,8 +13,9 @@ import {
   Trash2, UserPlus, Users,
 } from 'lucide-react';
 import {
-  Alert, Avatar, Button, Dialog, Empty, IconButton, Menu, Segmented, Tag, TextField, geometry,
+  Alert, Avatar, Button, Dialog, Empty, IconButton, Menu, Tag, geometry,
 } from '@peers-touch/ui';
+import { ModuleGantry } from '@peers-touch/ui-composite';
 import type { Conversation, Person } from './chat-data';
 import { SELF_DIRECT_ID, VIEWER_NAME, VIEWER_TONE } from './chat-data';
 import { useT, type Translate } from '../prefs';
@@ -508,9 +509,9 @@ export function ChatRail({ tab, onTabChange, sessions, selectedId, people, onSel
 }) {
   const { t } = useT();
   const [searchOpen, setSearchOpen] = useState(false);
-  const visibleSearch = searchOpen && !compact;
   const [query, setQuery] = useState('');
   const closeSearch = () => { setSearchOpen(false); setQuery(''); };
+  // Compact (row-dense) rail expands before the inline field takes over.
   const openSearch = () => { if (compact) onExpandRail(); setSearchOpen(true); };
 
   // The rail is always pinned-first, latest-first. Search is a local filter;
@@ -542,22 +543,46 @@ export function ChatRail({ tab, onTabChange, sessions, selectedId, people, onSel
   return (
     <aside className="sk-conv-rail" aria-label={t('rail.aria')}
       data-rail-compact={compact ? 'true' : 'false'}>
-      <header className="sk-rail-header" data-rail-search={visibleSearch ? 'active' : 'idle'}>
-        {visibleSearch ? (
-          <>
-            <span className="sk-rail-search">
-              <TextField appearance="search" reveal density="compact"
-                frameClassName="sk-rail-search-field" leading={<Search size={14} />} clearable
-                onClear={() => setQuery('')} autoFocus
-                aria-label={t('rail.search')} placeholder={t('rail.searchPlaceholder')}
-                value={query} onValueChange={setQuery} data-rail-search-value={query}
-                onKeyDown={event => { if (event.key === 'Escape') { event.preventDefault(); closeSearch(); } }} />
-            </span>
-            <IconButton actionId="sk.rail-search-close" iconId="close" iconSize={15} density="compact"
-              className="sk-rail-new" label={t('rail.cancelSearch')} emphasis="quiet"
-              onActivate={closeSearch} />
-          </>
-        ) : toolsCompact ? (
+      <ModuleGantry<'chats' | 'contacts'>
+        preset="rail"
+        className="sk-rail-header"
+        tabsClassName="sk-chat-subnav"
+        ariaLabel="chat-subnav"
+        tabs={[
+          { value: 'chats', label: t('tab.chats'), leading: <MessageCircle size={13} /> },
+          {
+            value: 'contacts',
+            leading: <Users size={13} />,
+            label: (
+              <span className="sk-subnav-label">
+                {t('tab.contacts')}
+                {pendingRequests > 0 && (
+                  <span className="sk-tab-request-count" data-pending-requests={pendingRequests}>
+                    {pendingRequests > 99 ? '99+' : pendingRequests}
+                  </span>
+                )}
+              </span>
+            ),
+          },
+        ]}
+        tabValue={tab}
+        onTabChange={onTabChange}
+        searchOpen={searchOpen}
+        onSearchOpenChange={open => { if (open) openSearch(); else setSearchOpen(false); }}
+        query={query}
+        onQueryChange={setQuery}
+        searchLabel={t('rail.search')}
+        searchPlaceholder={t('rail.searchPlaceholder')}
+        closeLabel={t('rail.cancelSearch')}
+        searchActionId="sk.rail-search"
+        closeActionId="sk.rail-search-close"
+        searchReveal
+        searchFieldClassName="sk-rail-search-field"
+        onCloseSearch={closeSearch}
+        searchButtonClassName="sk-rail-new"
+        closeClassName="sk-rail-new"
+        compact={toolsCompact}
+        compactNode={(
           <Menu placement="bottom" label={t('rail.new')} actions={[
             { id: 'sk.rail-tab.chats', label: t('tab.chats'), leading: <MessageCircle size={14} />,
               onActivate: () => onTabChange('chats') },
@@ -572,44 +597,17 @@ export function ChatRail({ tab, onTabChange, sessions, selectedId, people, onSel
               iconId={tab === 'chats' ? 'message-circle' : 'users'} iconSize={16} density="compact"
               label={t(tab === 'chats' ? 'tab.chats' : 'tab.contacts')} emphasis="quiet" />
           </Menu>
-        ) : (
-          <>
-            <div className="sk-rail-tabs">
-              <Segmented<'chats' | 'contacts'> className="sk-chat-subnav" aria-label="chat-subnav"
-                density="compact" fullWidth
-                options={[
-                  { value: 'chats', label: t('tab.chats'), leading: <MessageCircle size={13} /> },
-                  {
-                    value: 'contacts',
-                    leading: <Users size={13} />,
-                    label: (
-                      <span className="sk-subnav-label">
-                        {t('tab.contacts')}
-                        {pendingRequests > 0 && (
-                          <span className="sk-tab-request-count" data-pending-requests={pendingRequests}>
-                            {pendingRequests > 99 ? '99+' : pendingRequests}
-                          </span>
-                        )}
-                      </span>
-                    ),
-                  },
-                ]}
-                value={tab} onValueChange={value => onTabChange(value ?? 'chats')} />
-            </div>
-
-            <IconButton actionId="sk.rail-search" iconId="search" iconSize={15} density="compact"
-              className="sk-rail-new" label={t('rail.search')} emphasis="quiet"
-              onActivate={openSearch} />
-            <Menu placement="bottom" actions={[
-              { id: 'sk.new-person', label: t('rail.new.person'), leading: <UserPlus size={14} />, onActivate: onFindPeople },
-              { id: 'sk.new-group', label: t('rail.new.group'), leading: <Users size={14} />, onActivate: onCreateGroup },
-            ]}>
-              <IconButton actionId="sk.new-menu" iconId="plus" iconSize={16} density="compact"
-                className="sk-rail-new" label={t('rail.new')} emphasis="quiet" />
-            </Menu>
-          </>
         )}
-      </header>
+        actions={(
+          <Menu placement="bottom" actions={[
+            { id: 'sk.new-person', label: t('rail.new.person'), leading: <UserPlus size={14} />, onActivate: onFindPeople },
+            { id: 'sk.new-group', label: t('rail.new.group'), leading: <Users size={14} />, onActivate: onCreateGroup },
+          ]}>
+            <IconButton actionId="sk.new-menu" iconId="plus" iconSize={16} density="compact"
+              className="sk-rail-new" label={t('rail.new')} emphasis="quiet" />
+          </Menu>
+        )}
+      />
 
       {tab === 'chats' ? (
         <>

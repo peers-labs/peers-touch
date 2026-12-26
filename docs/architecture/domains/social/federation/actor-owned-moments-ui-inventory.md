@@ -7,11 +7,11 @@
 原型示例数据只留在 `packages/prototypes`。
 `MomentsFeature.tsx` 只持有示例投影、草稿、导航和本地命令，排序滚动宿主显式传给
 共享控件。其 `moments.css` 仅保留页面区域布局；控件的材质、几何、测量和动效统一由
-`packages/ui/web/src/moments.css` 及上述共享组件持有，不保留第二套原型实现。
+`packages/ui/composite/src/moments/moments.css` 及上述共享组件持有，不保留第二套原型实现。
 
 每项按展示、数据、命令、生命周期分别定主。入库表示源码归属，不能代替生产验收。
 
-- **IdentityCard / IdentityTrigger**：入 `packages/ui/web/src/identity-card.tsx`。
+- **IdentityCard / IdentityTrigger**：入 `packages/ui/composite/src/identity/identity-card.tsx`。
   身份、关系、最近动态、文案由消费者提供；库管 popover、关闭和焦点。原型旧展示文件删除。
 - **AuthorCard**：现成 IdentityCard 的领域数据组合；`AuthorCard.tsx` 只适配原型数据。
   生产消费 canonical actor profile，不复制名片 UI。
@@ -20,7 +20,7 @@
   生产 `MomentAttachments` 只适配资源与本地化；旧 ImageGrid/ImageLightbox/ImageThumbnail 删除。
 - **FollowButton**：入 `identity-card.tsx`，受控关注状态及 execution。关系真值/命令留原 Store；
   `MomentRelationshipAction` 只绑定关系动作，旧 app FollowButton 删除。
-- **UserProfileHeader**：入 `packages/ui/web/src/moment-card.tsx`；
+- **UserProfileHeader**：入 `packages/ui/composite/src/moments/moment-card.tsx`；
   生产 canonical profile/计数及原型 ProfileView 共用展示，app 头部仅适配数据与命令。
 - **MomentCard / MomentAuthor / MomentTrustMeta / MomentReactionBar**：入 `moment-card.tsx`；
   原型与生产共用正文、信任行、动作和评论槽，旧 card/动作条/信任行的展示删除。
@@ -29,7 +29,7 @@
   拉黑与取消拉黑已接原签名关系命令；仅接受匹配的 COMMITTED/DUPLICATE 结果，
   原 Social Runtime 负责启动/周期拉黑名单和关系状态。Feed 消费该名单，
   已打开个人页保留公共内容浏览。
-- **FeedSortFloat**：入 `packages/ui/web/src/feed-sort-float.tsx`；
+- **FeedSortFloat**：入 `packages/ui/composite/src/moments/feed-sort-float.tsx`；
   原型和生产合并流共用。库管滚动/测量/变形，Store 管用户选择；`momentsTimeline.ts`
   合并原 HOME/Public 窗口、对象去重及确定性时间排序，两路游标不变。
 - **MomentCommentRow / MomentCommentComposer**：入 `moment-comments.tsx`；

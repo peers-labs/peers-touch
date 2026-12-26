@@ -18,7 +18,8 @@ import {
   useState,
   type CSSProperties,
 } from 'react';
-import { Button, Icon, TextArea, type IconId } from '@peers-touch/ui';
+import { Button, Icon, IconButton, TextArea, type IconId } from '@peers-touch/ui';
+import type { MomentComposerImage } from '@peers-touch/ui-composite';
 
 import {
   notifyError,
@@ -30,6 +31,7 @@ import { useVisualKeyboardOverlap } from '../../app/layout/useVisualKeyboardOver
 import { useMobileI18n } from '../../app/mobileI18n';
 import { useMobilePageDisposal } from '../../components/mobilePageLifetime';
 import type { MobileAuthSession } from '../../features/auth/authSession';
+import { mobileAuthScopeKey } from '../../features/auth/mobileAuthIdentity';
 import type { SocialIntentPort } from '../../features/social/socialIntents';
 import {
   createNativeMediaRequestId,
@@ -59,18 +61,14 @@ import {
   MomentAudienceTargetPicker,
   type MomentAudienceTargetChoice,
 } from './MomentAudienceTargetPicker';
+import { MomentDraftImages } from './MomentDraftImages';
+import { useMomentDraftPreviews } from './useMomentDraftPreviews';
 import './MomentComposer.css';
 
 const MAX_IMAGES_PER_POST = 9;
 const VISIBLE_SOCIAL_AUDIENCE_CHOICES = SOCIAL_AUDIENCE_CHOICES.filter(
   (choice) => choice.id !== 'DIRECT',
 );
-const MOMENT_MEDIA_PREVIEW_GRADIENTS = [
-  'linear-gradient(135deg, #fccb90 0%, #d57eeb 100%)',
-  'linear-gradient(135deg, #a18cd1 0%, #fbc2eb 100%)',
-  'linear-gradient(135deg, #e0c3fc 0%, #8ec5fc 100%)',
-] as const;
-
 function isMomentAudienceTargetChoice(
   choice: SocialAudienceChoice,
 ): choice is MomentAudienceTargetChoice {
@@ -122,6 +120,19 @@ const SOCIAL_AUDIENCE_PRESENTATION: Record<
   },
 };
 
+function readDefaultAudience(session: MobileAuthSession): SocialAudienceChoice | null {
+  const { sessionKey, authSession, currentUserProfile } = useSocialStore.getState();
+  if (sessionKey !== mobileAuthScopeKey(session) || authSession?.sessionId !== session.sessionId) {
+    return null;
+  }
+  switch (currentUserProfile?.defaultVisibility) {
+    case 'public': return 'PUBLIC';
+    case 'followers': return 'FOLLOWERS';
+    case 'private': return 'SELF';
+    default: return null;
+  }
+}
+
 export interface MomentComposerStyle extends CSSProperties {
   '--moment-composer-keyboard-overlap': string;
 }
@@ -134,31 +145,15 @@ export function createMomentComposerStyle(
   };
 }
 
-export interface MomentMediaPreviewStyle extends CSSProperties {
-  '--moment-media-preview-bg': string;
-}
-
-export function createMomentMediaPreviewStyle(
-  index: number,
-): MomentMediaPreviewStyle {
-  return {
-    '--moment-media-preview-bg':
-      MOMENT_MEDIA_PREVIEW_GRADIENTS[
-        index % MOMENT_MEDIA_PREVIEW_GRADIENTS.length
-      ],
-  };
-}
-
 // ---------------------------------------------------------------------------
 // Pending image type (local state only)
 // ---------------------------------------------------------------------------
 
 export interface PendingMomentImage {
   localId: string;
-  previewUrl: string;
   status: 'uploading' | 'done' | 'error';
   source: 'local-upload' | 'restored-reference';
-  stagedHandle?: NativeStagedMediaHandle;
+  stagedHandle?: Pick<NativeStagedMediaHandle, 'handle' | 'mimeType'>;
   persistedRef?: string;
   image?: ImageAttachment;
   error?: string;
@@ -171,12 +166,6 @@ function nextPendingImageId(): string {
   return `mobile-moment-image-${Date.now()}-${pendingImageSeq}`;
 }
 
-function revokePreviewUrl(previewUrl: string): void {
-  if (previewUrl.startsWith('blob:')) {
-    URL.revokeObjectURL(previewUrl);
-  }
-}
-
 export function createRestoredMomentImages(
   mediaRefs: readonly string[],
 ): PendingMomentImage[] {
@@ -184,18 +173,13 @@ export function createRestoredMomentImages(
     const staged = decodeStagedMediaRef(persistedRef);
     return {
       localId: nextPendingImageId(),
-      previewUrl: persistedRef,
       status: 'done',
       source: 'restored-reference',
       persistedRef,
       ...(staged ? {
         stagedHandle: {
           handle: staged.handle,
-          filename: 'Restored image',
-          mediaKind: 'image' as const,
           mimeType: staged.mimeType,
-          byteLength: 0,
-          sha256Base64: '',
         },
       } : {}),
     };
@@ -228,7 +212,7 @@ export function hasAuthoritativeImageReadback(
     post.content.value.images.map((image) => [image.id || image.url, image]),
   );
   return submitted.every((item) => {
-    const submittedId = item.persistedRef ?? item.image?.id ?? item.image?.url;
+    const submittedId = item.image?.id || item.image?.url || item.persistedRef;
     if (!submittedId) return false;
     const returned = returnedById.get(submittedId);
     if (!returned) return false;
@@ -249,7 +233,7 @@ interface StagedMediaReference {
 const STAGED_MEDIA_PREFIX = 'native-moment-v1:';
 
 function encodeStagedMediaRef(
-  stagedHandle: NativeStagedMediaHandle,
+  stagedHandle: Pick<NativeStagedMediaHandle, 'handle' | 'mimeType'>,
   attachmentId: string,
 ): string {
   return `${STAGED_MEDIA_PREFIX}${encodeURIComponent(stagedHandle.handle)}:${encodeURIComponent(
@@ -300,8 +284,10 @@ export function MomentComposer({
   );
 
   const [text, setText] = useState('');
+  // Capture the saved choice on open; an in-flight profile refresh cannot change a draft.
+  const [defaultAudience] = useState(() => readDefaultAudience(session));
   const [audienceChoice, setAudienceChoice] =
-    useState<SocialAudienceChoice>('PUBLIC');
+    useState<SocialAudienceChoice | null>(defaultAudience);
   const [circleId, setCircleId] = useState('');
   const [groupConversationId, setGroupConversationId] = useState('');
   const [actorPtidsInput, setActorPtidsInput] = useState('');
@@ -309,15 +295,21 @@ export function MomentComposer({
     Record<string, string>
   >({});
   const [pendingImages, setPendingImages] = useState<PendingMomentImage[]>([]);
+  const previewHandles = useMemo(() => pendingImages.flatMap(item =>
+    item.stagedHandle ? [item.stagedHandle.handle] : [],
+  ), [pendingImages]);
+  const imagePreview = useMomentDraftPreviews(session, previewHandles);
   const [audienceOpen, setAudienceOpen] = useState(false);
   const [targetAudienceChoice, setTargetAudienceChoice] =
     useState<MomentAudienceTargetChoice | null>(null);
   const [publishing, setPublishing] = useState(false);
   const [closing, setClosing] = useState(false);
+  const [picking, setPicking] = useState(false);
   const [pendingDraftRemoval, setPendingDraftRemoval] =
     useState<PendingDraftRemoval | null>(null);
   const pendingImagesRef = useRef<PendingMomentImage[]>([]);
-  const retainStagedMediaOnUnmountRef = useRef(false);
+  const removedHandlesRef = useRef(new Set<string>());
+  const pickerRequestRef = useRef<object | null>(null);
   const draftRestoreRequestedRef = useRef(false);
   const draftIdRef = useRef(globalThis.crypto.randomUUID());
   const circles = useSocialCirclesStore((state) => state.circles);
@@ -335,6 +327,7 @@ export function MomentComposer({
     [actorPtidsInput],
   );
   const audience = useMemo<Audience | null>(() => {
+    if (!audienceChoice) return null;
     try {
       return buildSocialAudience(audienceChoice, {
         circleId,
@@ -376,12 +369,9 @@ export function MomentComposer({
       setAudienceActorLabels(Object.fromEntries(
         restoredActorPtids.map((actorPtid) => [actorPtid, actorPtid]),
       ));
-      setPendingImages((current) => {
-        current.forEach((item) => revokePreviewUrl(item.previewUrl));
-        const restoredImages = createRestoredMomentImages(payload.mediaRefs);
-        pendingImagesRef.current = restoredImages;
-        return restoredImages;
-      });
+      const restoredImages = createRestoredMomentImages(payload.mediaRefs);
+      pendingImagesRef.current = restoredImages;
+      setPendingImages(restoredImages);
     }, []),
   );
 
@@ -401,21 +391,28 @@ export function MomentComposer({
     pendingImagesRef.current = pendingImages;
   }, [pendingImages]);
 
-  // Cleanup preview URLs on unmount
-  useMobilePageDisposal(() => {
-    pendingImagesRef.current.forEach((item) => {
-      revokePreviewUrl(item.previewUrl);
-      if (item.stagedHandle && !retainStagedMediaOnUnmountRef.current) {
-        void discardNativeMomentMedia({
-          stationPeerId: session.stationPeerId,
-          actorPtid: session.actorRef.ptid,
-          deviceId: session.deviceId,
-          lifecycleGeneration: session.lifecycleGeneration,
-          sessionId: session.sessionId,
-          handle: item.stagedHandle.handle,
-        });
-      }
+  const discardStagedImage = useCallback((handle: string) => {
+    void discardNativeMomentMedia({
+      stationPeerId: session.stationPeerId,
+      actorPtid: session.actorRef.ptid,
+      deviceId: session.deviceId,
+      lifecycleGeneration: session.lifecycleGeneration,
+      sessionId: session.sessionId,
+      handle,
+    }).catch(() => {
+      globalThis.reportError(new Error('MOBILE_MOMENT_STAGE_DISCARD_FAILED'));
     });
+  }, [session.stationPeerId, session.actorRef.ptid, session.deviceId,
+    session.lifecycleGeneration, session.sessionId]);
+
+  const releaseRemovedStages = useCallback(() => {
+    removedHandlesRef.current.forEach(discardStagedImage);
+    removedHandlesRef.current.clear();
+  }, [discardStagedImage]);
+
+  // The draft owner may flush on disposal. Never delete its staged bytes here.
+  useMobilePageDisposal(() => {
+    pickerRequestRef.current = null;
   });
 
   const uploadingCount = useMemo(
@@ -426,32 +423,32 @@ export function MomentComposer({
     () => pendingImages.filter((item) => item.status === 'error').length,
     [pendingImages],
   );
-  const successfulMediaRefs = useMemo(
+  const draftMediaRefs = useMemo(
     () => pendingImages
-      .filter((item) => item.status === 'done' && item.persistedRef)
-      .map((item) => item.persistedRef as string),
+      .flatMap(item => item.persistedRef ? [item.persistedRef] : []),
     [pendingImages],
   );
   const slotsLeft = MAX_IMAGES_PER_POST - pendingImages.length;
   const canPublish = canPublishMoment(
     text,
-    successfulMediaRefs.length,
+    draftMediaRefs.length,
     uploadingCount,
     errorCount,
     publishing,
     Boolean(audience),
-  ) && !saving && !discarding && !closing && !pendingDraftRemoval;
+  ) && !saving && !discarding && !closing && !picking && !pendingDraftRemoval;
   const editingDisabled =
-    publishing || closing || Boolean(pendingDraftRemoval);
+    publishing || closing || picking || discarding || Boolean(pendingDraftRemoval);
+  const contentEntryDisabled = editingDisabled || !audienceChoice;
   const canClear = hasDraft
     || Boolean(text.trim())
     || pendingImages.length > 0
-    || audienceChoice !== 'PUBLIC';
+    || audienceChoice !== defaultAudience;
   const audienceLabel = t(
     SOCIAL_AUDIENCE_CHOICES.find((choice) => choice.id === audienceChoice)?.labelKey
-      ?? 'mobile.moments.audience.public',
+      ?? 'mobile.moments.audience.select',
   );
-  const audiencePresentation = SOCIAL_AUDIENCE_PRESENTATION[audienceChoice];
+  const audiencePresentation = audienceChoice ? SOCIAL_AUDIENCE_PRESENTATION[audienceChoice] : null;
   const selectedCircle = circles.find(
     (circle) => circle.id.toString() === circleId,
   );
@@ -476,7 +473,7 @@ export function MomentComposer({
           ? t('mobile.moments.audience.followersExceptSelection', {
               names: selectedActorNames.join(', '),
             })
-          : t(audiencePresentation.detailKey);
+          : t(audiencePresentation?.detailKey ?? 'mobile.moments.audience.required');
 
   // Auto-save text, audience, and generated-contract media references.
   useEffect(() => {
@@ -485,50 +482,34 @@ export function MomentComposer({
       && !pendingDraftRemoval
       && audience
     ) {
-      saveDraft(text, audience, successfulMediaRefs);
+      saveDraft(text, audience, draftMediaRefs);
     }
   }, [
     audience,
     lifecycle.phase,
     pendingDraftRemoval,
     saveDraft,
-    successfulMediaRefs,
+    draftMediaRefs,
     text,
   ]);
 
   const resetComposer = useCallback(() => {
     pendingImagesRef.current.forEach((item) => {
-      revokePreviewUrl(item.previewUrl);
-      if (item.stagedHandle) {
-        void discardNativeMomentMedia({
-          stationPeerId: session.stationPeerId,
-          actorPtid: session.actorRef.ptid,
-          deviceId: session.deviceId,
-          lifecycleGeneration: session.lifecycleGeneration,
-          sessionId: session.sessionId,
-          handle: item.stagedHandle.handle,
-        });
-      }
+      if (item.stagedHandle) discardStagedImage(item.stagedHandle.handle);
     });
+    releaseRemovedStages();
     setPendingImages([]);
     setText('');
-    setAudienceChoice('PUBLIC');
+    setAudienceChoice(defaultAudience);
     setCircleId('');
     setGroupConversationId('');
     setActorPtidsInput('');
     setAudienceActorLabels({});
     setAudienceOpen(false);
     setTargetAudienceChoice(null);
-    retainStagedMediaOnUnmountRef.current = false;
     draftIdRef.current = globalThis.crypto.randomUUID();
     setPendingDraftRemoval(null);
-  }, [
-    session.actorRef.ptid,
-    session.deviceId,
-    session.lifecycleGeneration,
-    session.sessionId,
-    session.stationPeerId,
-  ]);
+  }, [defaultAudience, discardStagedImage, releaseRemovedStages]);
 
   const completePublishedMoment = useCallback(() => {
     notifySuccess(t('mobile.moments.published'));
@@ -541,35 +522,39 @@ export function MomentComposer({
 
     if (pendingDraftRemoval?.kind === 'publish') {
       completePublishedMoment();
+    } else {
+      releaseRemovedStages();
     }
   }, [
     completePublishedMoment,
     pendingDraftRemoval,
+    releaseRemovedStages,
     retryPersistence,
   ]);
 
   const handleClose = useCallback(async () => {
-    if (publishing || closing || pendingDraftRemoval || !audience) return;
-    setClosing(true);
-    const persisted = await persistDraftNow(
-      text,
-      audience,
-      successfulMediaRefs,
-    );
-    if (persisted) {
-      retainStagedMediaOnUnmountRef.current = true;
-      onClose();
-      return;
+    if (publishing || closing || pickerRequestRef.current || pendingDraftRemoval) return;
+    if (!audience && (hasDraft || text.trim() || pendingImages.length > 0)) return;
+    if (audience) {
+      setClosing(true);
+      if (!await persistDraftNow(text, audience, draftMediaRefs)) {
+        setClosing(false);
+        return;
+      }
     }
-    setClosing(false);
+    releaseRemovedStages();
+    onClose();
   }, [
     audience,
     closing,
+    hasDraft,
     onClose,
+    pendingImages.length,
     pendingDraftRemoval,
     persistDraftNow,
     publishing,
-    successfulMediaRefs,
+    releaseRemovedStages,
+    draftMediaRefs,
     text,
   ]);
 
@@ -593,7 +578,10 @@ export function MomentComposer({
   const uploadPublicImage = async (
     item: PendingMomentImage,
   ): Promise<PendingMomentImage> => {
-    if (!item.stagedHandle) return item;
+    if (!item.stagedHandle || item.image) return item;
+    setPendingImages(current => current.map(candidate =>
+      candidate.localId === item.localId ? { ...candidate, status: 'uploading' } : candidate,
+    ));
     try {
       const image = await uploadNativeMomentMedia({
         stationPeerId: session.stationPeerId,
@@ -603,13 +591,10 @@ export function MomentComposer({
         sessionId: session.sessionId,
         handle: item.stagedHandle.handle,
       });
-      const persistedRef = image.id || image.url;
       const uploaded = {
         ...item,
         status: 'done' as const,
-        persistedRef,
         image,
-        stagedHandle: undefined,
         error: undefined,
       };
       setPendingImages((current) => current.map((candidate) => (
@@ -630,8 +615,8 @@ export function MomentComposer({
   };
 
   const handlePickImages = async () => {
-    if (editingDisabled) return;
-    if (pendingImages.some((item) => item.source === 'restored-reference')) {
+    if (contentEntryDisabled || pickerRequestRef.current) return;
+    if (pendingImages.some(item => !item.stagedHandle)) {
       notifyWarning(t('mobile.moments.composer.mixedMediaUnavailable'));
       return;
     }
@@ -639,6 +624,9 @@ export function MomentComposer({
       notifyWarning(t('mobile.moments.imageMaxReached', { max: MAX_IMAGES_PER_POST }));
       return;
     }
+    const request = {};
+    pickerRequestRef.current = request;
+    setPicking(true);
     let selection: Awaited<ReturnType<typeof pickNativeMedia>>;
     try {
       selection = await pickNativeMedia({
@@ -654,9 +642,19 @@ export function MomentComposer({
         maxTotalBytes: 30 * 1024 * 1024,
       });
     } catch (error) {
-      notifyError(readableErrorMessage(error, 'moment_media_pick_failed'));
+      if (pickerRequestRef.current === request) {
+        pickerRequestRef.current = null;
+        setPicking(false);
+        notifyError(readableErrorMessage(error, 'moment_media_pick_failed'));
+      }
       return;
     }
+    if (pickerRequestRef.current !== request) {
+      if (selection.outcome === 'selected') selection.items.forEach(item => discardStagedImage(item.handle));
+      return;
+    }
+    pickerRequestRef.current = null;
+    setPicking(false);
     if (selection.outcome === 'cancelled') return;
     if (selection.outcome !== 'selected') {
       notifyError(selection.errorCode || `moment_media_${selection.outcome}`);
@@ -668,7 +666,6 @@ export function MomentComposer({
       return {
         localId,
         stagedHandle,
-        previewUrl: '',
         status: 'done' as const,
         source: 'local-upload' as const,
         persistedRef: encodeStagedMediaRef(stagedHandle, attachmentId),
@@ -679,23 +676,12 @@ export function MomentComposer({
 
   const removeImage = (localId: string) => {
     if (editingDisabled) return;
-    setPendingImages((current) => {
-      const removed = current.find((item) => item.localId === localId);
-      if (removed) {
-        revokePreviewUrl(removed.previewUrl);
-        if (removed.stagedHandle) {
-          void discardNativeMomentMedia({
-            stationPeerId: session.stationPeerId,
-            actorPtid: session.actorRef.ptid,
-            deviceId: session.deviceId,
-            lifecycleGeneration: session.lifecycleGeneration,
-            sessionId: session.sessionId,
-            handle: removed.stagedHandle.handle,
-          });
-        }
-      }
-      return current.filter((item) => item.localId !== localId);
-    });
+    const removed = pendingImages.find((item) => item.localId === localId);
+    if (!removed) return;
+    const remaining = pendingImages.filter(item => item.localId !== localId);
+    // Close, clear or publish drops bytes only after the draft write succeeds.
+    if (removed.stagedHandle) removedHandlesRef.current.add(removed.stagedHandle.handle);
+    setPendingImages(remaining);
   };
 
   const retryImage = (localId: string) => {
@@ -707,9 +693,31 @@ export function MomentComposer({
     )));
   };
 
+  const imageTiles: MomentComposerImage[] = pendingImages.map(item => {
+    const preview = item.stagedHandle ? imagePreview(item.stagedHandle.handle) : undefined;
+    const previewFailed = preview?.phase === 'failed' || !item.stagedHandle;
+    const failed = item.status === 'error' || previewFailed;
+    const pending = !failed && (item.status === 'uploading' || preview?.phase !== 'ready');
+    const surfaceId = failed ? 'moments.composer-media-error'
+      : item.status === 'uploading' ? 'moments.composer-media-uploading'
+      : pending ? undefined : 'moments.composer-media-ready';
+    return {
+      id: item.localId,
+      src: preview?.url,
+      alt: t('mobile.moments.media.preview'),
+      surfaceId,
+      status: pending ? t(item.status === 'uploading' ? 'mobile.moments.imageUploadingShort' : 'common.state.loading') : undefined,
+      error: failed ? t('mobile.moments.imageFailed') : undefined,
+      onRetry: item.status === 'error' ? () => retryImage(item.localId) : previewFailed ? preview?.retry : undefined,
+      onPreviewLoad: preview?.onLoad,
+      onPreviewError: preview?.onError,
+    };
+  });
+
   // -- Publish --
 
   const publish = async () => {
+    if (editingDisabled || pickerRequestRef.current) return;
     const trimmed = text.trim();
     let completedImages = pendingImages.filter(
       (item) => item.status === 'done' && item.persistedRef,
@@ -730,34 +738,28 @@ export function MomentComposer({
       notifyError(t('mobile.moments.audience.targetRequired'));
       return;
     }
-    if (!await persistDraftNow(text, audience, successfulMediaRefs)) {
+    if (!await persistDraftNow(text, audience, draftMediaRefs)) {
       return;
     }
     setPublishing(true);
-    if (isPublicSocialAudience(audience)) {
-      try {
-        completedImages = await Promise.all(
-          completedImages.map((item) => uploadPublicImage(item)),
-        );
-      } catch (error) {
+    const publicAudience = isPublicSocialAudience(audience);
+    if (publicAudience) {
+      const uploads = await Promise.allSettled(completedImages.map(uploadPublicImage));
+      const failedUpload = uploads.find(upload => upload.status === 'rejected');
+      if (failedUpload) {
         setPublishing(false);
-        notifyError(readableErrorMessage(error, 'moment_media_upload_failed'));
+        notifyError(readableErrorMessage(failedUpload.reason, 'moment_media_upload_failed'));
         return;
       }
-      const uploadedRefs = completedImages
-        .map((item) => item.persistedRef)
-        .filter((reference): reference is string => Boolean(reference));
-      if (!await persistDraftNow(text, audience, uploadedRefs)) {
-        setPublishing(false);
-        return;
-      }
+      completedImages = uploads.flatMap(upload => upload.status === 'fulfilled' ? [upload.value] : []);
     }
 
-    const images = completedImages
-      .filter((item) => item.image)
-      .map((item) => item.image as ImageAttachment);
-    const imageIds = completedImages.map((item) => item.persistedRef as string);
-    const privateFiles = completedImages.map((item) => {
+    const images = publicAudience ? completedImages.flatMap(item => item.image ? [item.image] : []) : [];
+    const imageIds = completedImages.flatMap(item => {
+      const id = (publicAudience && (item.image?.id || item.image?.url)) || item.persistedRef;
+      return id ? [id] : [];
+    });
+    const privateFiles = publicAudience ? [] : completedImages.map((item) => {
       const reference = item.persistedRef
         ? decodeStagedMediaRef(item.persistedRef)
         : null;
@@ -766,7 +768,7 @@ export function MomentComposer({
         : null;
     });
     if (
-      !isPublicSocialAudience(audience)
+      !publicAudience
       && privateFiles.some((file) => file === null)
     ) {
       setPublishing(false);
@@ -901,108 +903,86 @@ export function MomentComposer({
           )}
 
           <TextArea
-            className="moment-composer-textarea"
-            framing="embedded"
+            frameClassName="moment-composer-field"
             value={text}
             data-acceptance-id="social-composer-text"
             aria-label={t('mobile.moments.placeholder')}
-            onChange={(event) => setText(event.target.value)}
+            onValueChange={setText}
             placeholder={t('mobile.moments.placeholder')}
+            minimumRows={4}
+            maximumRows={6}
+            autoGrow
+            density="comfortable"
+            characterCount
             maxLength={5000}
-            disabled={editingDisabled}
+            disabled={contentEntryDisabled}
+            leadingAccessory={<>
+              <IconButton
+                actionId="social-composer-media-add"
+                data-acceptance-id="social-composer-media-add"
+                iconId="image-plus"
+                appearance="composer"
+                density="compact"
+                emphasis="quiet"
+                label={t('mobile.moments.attachImage', {
+                  count: pendingImages.length,
+                  max: MAX_IMAGES_PER_POST,
+                })}
+                availability={contentEntryDisabled || slotsLeft <= 0
+                  ? { kind: 'disabled', reason: !audienceChoice
+                    ? t('mobile.moments.audience.required')
+                    : slotsLeft <= 0
+                      ? t('mobile.moments.imageMaxReached', { max: MAX_IMAGES_PER_POST })
+                      : t('common.state.loading') }
+                  : undefined}
+                onActivate={() => void handlePickImages()}
+              />
+              {pendingImages.length > 0 && <span className="pt-textarea-accessory-count" aria-hidden="true">
+                {pendingImages.length}/{MAX_IMAGES_PER_POST}
+              </span>}
+            </>}
           />
 
-          {(pendingImages.length > 0 || slotsLeft > 0) && (
-            <div
-              className="moment-composer-media"
-              aria-label={t('mobile.moments.attachImage', {
-                count: pendingImages.length,
-                max: MAX_IMAGES_PER_POST,
-              })}
-            >
-              {pendingImages.map((item, index) => (
-                <div
-                  className={`moment-composer-media-preview ${item.status}`}
-                  data-product-surface={`moments.composer-media-${
-                    item.status === 'done' ? 'ready' : item.status
-                  }`}
-                  key={item.localId}
-                  style={createMomentMediaPreviewStyle(index)}
-                >
-                  {item.status === 'error' && item.stagedHandle && (
-                    <button
-                      type="button"
-                      className="moment-composer-media-retry"
-                      disabled={editingDisabled}
-                      onClick={() => retryImage(item.localId)}
-                      aria-label={t('mobile.moments.retryImage')}
-                    >
-                      <Icon iconId="rotate-ccw" size={15} />
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    className="moment-composer-media-remove"
-                    disabled={editingDisabled}
-                    onClick={() => removeImage(item.localId)}
-                    aria-label={t('mobile.moments.removeImage')}
-                  >
-                    <Icon iconId="close" size={15} />
-                  </button>
-                </div>
-              ))}
-              {slotsLeft > 0 && (
-                <button
-                  type="button"
-                  className="moment-composer-media-add"
-                  data-acceptance-id="social-composer-media-add"
-                  disabled={editingDisabled}
-                  onClick={() => void handlePickImages()}
-                  aria-label={t('mobile.moments.attachImage', {
-                    count: pendingImages.length,
-                    max: MAX_IMAGES_PER_POST,
-                  })}
-                >
-                  <Icon iconId="image-plus" size={24} />
-                </button>
-              )}
+          {imageTiles.length > 0 && (
+            <div className="moment-composer-media">
+              <MomentDraftImages images={imageTiles} disabled={editingDisabled} onRemoveImage={removeImage} />
             </div>
           )}
-        </div>
 
-        <button
-          type="button"
-          className="moment-composer-audience-row"
-          data-acceptance-id="social-audience-select"
-          data-product-surface="moments.composer-audience"
-          disabled={editingDisabled}
-          onClick={() => setAudienceOpen(true)}
-        >
-          <span className="moment-composer-audience-icon">
-            <Icon iconId={audiencePresentation.icon} size={17} />
-          </span>
-          <span className="moment-composer-audience-copy">
-            <strong>{audienceLabel}</strong>
-            <small>{audienceDetail}</small>
-          </span>
-          <Icon iconId="chevron-right" size={17} />
-        </button>
-
-        {!audience && (
-          <span
-            className="moment-composer-validation"
-            role="alert"
+          <button
+            type="button"
+            className="moment-composer-audience-row"
+            data-acceptance-id="social-audience-select"
+            data-product-surface="moments.composer-audience"
+            disabled={editingDisabled}
+            onClick={() => setAudienceOpen(true)}
           >
-            {t('mobile.moments.audience.targetRequired')}
-          </span>
-        )}
+            <span className="moment-composer-audience-icon">
+              <Icon iconId={audiencePresentation?.icon ?? 'shield-check'} size={17} />
+            </span>
+            <span className="moment-composer-audience-copy">
+              <strong>{audienceLabel}</strong>
+              <small>{audienceDetail}</small>
+            </span>
+            <Icon iconId="chevron-right" size={17} />
+          </button>
 
-        <div className="moment-composer-meta">
-          <span>
-            <Icon iconId="shield-check" size={14} />
-            {t('mobile.moments.composer.privacyHint')}
-          </span>
-          <span>{text.length}/5000</span>
+          {audienceChoice && !audience && (
+            <span
+              className="moment-composer-validation"
+              role="alert"
+            >
+              {t('mobile.moments.audience.targetRequired')}
+            </span>
+          )}
+
+          <div className="moment-composer-meta">
+            <span>
+              <Icon iconId="shield-check" size={14} />
+              {t('mobile.moments.composer.privacyHint')}
+            </span>
+            <span>{text.length}/5000</span>
+          </div>
         </div>
       </section>
 

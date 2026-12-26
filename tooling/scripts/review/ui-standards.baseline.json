@@ -33,7 +33,6 @@
     "apps/desktop/src/dev/plugins/worktree-badge.tsx": 1,
     "apps/desktop/src/pages/AgentCanvasPage.tsx": 4,
     "apps/desktop/src/pages/AgentProfilePage.tsx": 8,
-    "apps/desktop/src/pages/AppletsPage.tsx": 5,
     "apps/desktop/src/pages/ChatPage.tsx": 2,
     "apps/desktop/src/pages/HomePage.tsx": 1,
     "apps/mobile/src/App.tsx": 1,

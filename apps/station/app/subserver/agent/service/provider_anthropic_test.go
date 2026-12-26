@@ -334,7 +334,7 @@ func TestAnthropicStreamNativeToolCalls(t *testing.T) {
 					}
 					t.Error("tool input fragments must not be emitted as executable deltas")
 					return nil
-				})
+				}, nil)
 			if strings.HasPrefix(mode, "complete") {
 				if err != nil || len(result.ToolCalls) != 2 || result.ToolCalls[0].ID != "original-a" ||
 					result.ToolCalls[1].ID != "original-b" || result.ToolCalls[1].Arguments != `{"action":"create"}` ||
@@ -499,7 +499,7 @@ func TestAnthropicStreamTransportTruncationPreservesCause(t *testing.T) {
 	}))
 	defer upstream.Close()
 	result, err := NewProviderService(nil).callAnthropicStream(context.Background(), upstream.URL, "",
-		map[string]any{}, func(context.Context, ProviderDelta) error { return nil })
+		map[string]any{}, func(context.Context, ProviderDelta) error { return nil }, nil)
 	var format *providerResponseFormatError
 	if result != nil || !errors.Is(err, io.ErrUnexpectedEOF) || errors.As(err, &format) {
 		t.Fatalf("truncated SSE transport changed error identity: result=%+v err=%v", result, err)
@@ -518,7 +518,7 @@ func TestAnthropicStreamCompleteMalformedFrameIsFormatFailureDespiteLaterTranspo
 	}))
 	defer upstream.Close()
 	result, err := NewProviderService(nil).callAnthropicStream(context.Background(), upstream.URL, "",
-		map[string]any{}, func(context.Context, ProviderDelta) error { return nil })
+		map[string]any{}, func(context.Context, ProviderDelta) error { return nil }, nil)
 	var format *providerResponseFormatError
 	if result != nil || !errors.As(err, &format) {
 		t.Fatalf("complete malformed SSE frame lost format identity: result=%+v err=%v", result, err)

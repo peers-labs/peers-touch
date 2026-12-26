@@ -1,3 +1,5 @@
+import { useEffect, useState } from 'react';
+
 import { Button, Icon, Spin } from '@peers-touch/ui';
 
 import { useMobileI18n } from '../../app/mobileI18n';
@@ -5,6 +7,29 @@ import logo from '../../assets/logo.png';
 import { LanguageSwitcher } from '../../components/LanguageSwitcher';
 
 export type EntryProgressKind = 'boot' | 'station-handshake' | 'runtime';
+
+/**
+ * Transient progress UI is only revealed after this threshold. A fast cold
+ * start resolves app-boot within a few frames; mounting the spinner card for
+ * those frames makes the centered refresh icon flash. Slow boots still show
+ * the indicator once the threshold elapses.
+ */
+const TRANSIENT_REVEAL_DELAY_MS = 200;
+
+export function useRevealAfterDelay(delayMs: number, enabled: boolean): boolean {
+  const [revealed, setRevealed] = useState(!enabled);
+
+  useEffect(() => {
+    if (!enabled) {
+      setRevealed(true);
+      return undefined;
+    }
+    const timer = window.setTimeout(() => setRevealed(true), delayMs);
+    return () => window.clearTimeout(timer);
+  }, [delayMs, enabled]);
+
+  return revealed;
+}
 
 export function EntryProgressScreen({
   kind,
@@ -20,6 +45,9 @@ export function EntryProgressScreen({
   onRetry?: () => void | Promise<void>;
 }) {
   const { t } = useMobileI18n();
+  // Error/retry states must appear immediately; only transient boot/preparing
+  // progress is subject to the anti-flash reveal delay.
+  const revealed = useRevealAfterDelay(TRANSIENT_REVEAL_DELAY_MS, !failed);
   const surfaceId = kind === 'boot'
     ? 'entry.app-boot'
     : kind === 'station-handshake'
@@ -47,7 +75,8 @@ export function EntryProgressScreen({
       <div className="entry-progress-toolbar">
         <LanguageSwitcher />
       </div>
-      <section className={`entry-progress-panel ${failed ? 'failed' : ''}`} aria-live="polite">
+      {revealed ? (
+        <section className={`entry-progress-panel ${failed ? 'failed' : ''}`} aria-live="polite">
         <img src={logo} alt="Peers" className="entry-progress-logo" />
         <span className="entry-progress-state-icon" aria-hidden="true">
           {failed ? <Icon iconId="warning" size={24} /> : <Spin active />}
@@ -84,7 +113,8 @@ export function EntryProgressScreen({
             </Button>
           ) : null}
         </div>
-      </section>
+        </section>
+      ) : null}
     </main>
   );
 }

@@ -33,7 +33,7 @@ export function observeNativeViewport(element: HTMLElement, identity: Identity, 
       && rect.width > 1 && rect.height > 1 && rect.left >= 0 && rect.top >= 0
       && rect.right <= win.innerWidth + 1 && rect.bottom <= win.innerHeight + 1;
     const occluded = Array.from(doc.querySelectorAll<HTMLElement>(
-      '.pt-modal-layer, .ant-modal-root, .ant-modal-mask, .ant-modal-wrap, .pt-overlay:not(.pt-tooltip)'))
+      '.pt-modal-layer, .pt-overlay:not(.pt-tooltip)'))
       .some(overlay => overlay.getClientRects().length > 0
         && win.getComputedStyle(overlay).display !== 'none'
         && win.getComputedStyle(overlay).visibility !== 'hidden'

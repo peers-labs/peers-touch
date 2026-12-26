@@ -1,10 +1,10 @@
 import {
-  Alert, FileTypeGlyph, Flex, Icon, IconButton, Link, Markdown, Tag, Text, findMarkdownMentions,
+  AgentAvatar, Alert, FileTypeGlyph, Flex, Icon, IconButton, Link, Markdown, ReelViewport, Tag, Text, findMarkdownMentions,
 } from '@peers-touch/ui';
 import { makeTranslate, usePrefs } from '../../prefs';
 import type { Translate } from '../../prefs';
 import { ToolCallView } from './ToolCallView';
-import { ThinkingView } from './ThinkingView';
+import { MessageProcessReel } from './MessageProcessReel';
 import { TurnAttributionView } from './TurnAttributionView';
 import { ResultView } from './ResultView';
 import { TurnTimeline } from './TurnTimeline';
@@ -192,12 +192,16 @@ function AssistantBubble({
     && referencedHrefs.has(mentions.find(mention => mention.title === tool.path)!.href));
   const hasProcess = !!(processParts?.length || (!message.parts
     && (message.thinking || processTools.length || message.attribution?.length)));
+  const isPartsTurn = !!message.parts;
+  // Legacy fresh turns render the unified ContentReel directly in the message
+  // flow; parts-based seeded turns keep TurnTimeline inside an auto-follow shell.
+  const legacyProcess = hasProcess && !isPartsTurn;
+  const partsProcess = hasProcess && isPartsTurn;
   // Metadata shares the turn disclosure line when a process record exists, so
   // the duration/chevron never sits on a separate row by itself.
   const metaHeader = (
     <Flex direction="row" align="center" gap={8} className="pa-msg__meta">
-      <Icon iconId="bot" size={15} label="Agent" />
-      {message.model && <Text tone="muted" className="pa-msg__model">{message.model}</Text>}
+      <AgentAvatar size={32} aria-label="Agent" />
       <Text tone="muted" className="pa-msg__time">{message.timestamp}</Text>
       {message.forwardedFrom && (
         <Tag tone="neutral" data-pt-agent-forwarded-from={message.forwardedFrom}>
@@ -214,37 +218,33 @@ function AssistantBubble({
       data-pt-agent-message-id={message.id}
       data-pt-agent-operation-status={message.status}
     >
-      {!hasProcess && metaHeader}
+      {(!hasProcess || legacyProcess) && metaHeader}
 
       <div className="pa-msg__bubble pa-msg__bubble--assistant">
-        <TurnPresentation recordLabel={t('agent.turn.recordName')}
-          duration={duration}
-          leading={hasProcess ? metaHeader : undefined}
-          status={streaming ? t('agent.message.streaming') : undefined}
-          process={hasProcess ? <>
-        {!message.parts && message.attribution && (
-          <TurnAttributionView entries={message.attribution} />
-        )}
-
-        {!message.parts && message.thinking && (
-          <ThinkingView thinking={message.thinking} done={!!message.thinkingDone} />
-        )}
-
-        {!message.parts && processTools.length > 0 && (
-          <div className="pa-msg__tools" data-pt-agent-tool-call-group>
-            {processTools.map(renderTool)}
+        {legacyProcess && (
+          <div className="pa-reel-wrap" data-pt-message-reel>
+            {message.attribution && (
+              <TurnAttributionView entries={message.attribution} />
+            )}
+            <MessageProcessReel message={message} streaming={streaming} tools={processTools} />
           </div>
         )}
-
-        {processParts && <TurnTimeline parts={processParts} onClarificationAnswered={onClarificationAnswered}
-          onOpenLocation={onOpenLocation} onOpenUrl={onOpenUrl} onRecovery={onFollowUp} onSourceFeedback={onSourceFeedback} />}
-        </> : undefined}
+        <TurnPresentation recordLabel={t('agent.turn.recordName')}
+          duration={duration}
+          leading={partsProcess ? metaHeader : undefined}
+          status={streaming ? t('agent.message.streaming') : undefined}
+          process={partsProcess ? (
+            <ReelViewport live={streaming} maxHeight={460} className="pa-process-reel">
+              <TurnTimeline parts={processParts ?? []} onClarificationAnswered={onClarificationAnswered}
+                onOpenLocation={onOpenLocation} onOpenUrl={onOpenUrl} onRecovery={onFollowUp} onSourceFeedback={onSourceFeedback} />
+            </ReelViewport>
+          ) : undefined}
           intervention={actionable.length ? <div className="pa-msg__tools" data-pt-agent-tool-intervention>
             {actionable.map(renderTool)}
           </div> : undefined}>
         {answerParts && <TurnTimeline parts={answerParts} onOpenUrl={onOpenUrl} mentions={mentions} />}
         {!message.parts && message.content && (
-          <Markdown content={message.content} className="pa-msg__markdown" onOpenLink={onOpenUrl} mentions={mentions} />
+          <Markdown content={message.content} className={`pa-msg__markdown${streaming ? ' is-streaming' : ''}`} onOpenLink={onOpenUrl} mentions={mentions} />
         )}
 
         {streaming && !message.content && message.thinkingDone && (

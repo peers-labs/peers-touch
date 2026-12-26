@@ -359,6 +359,31 @@ describe('syncTurnQueue pre-bound turn identity', () => {
     });
   });
 
+  it('forwards queue entry id and revision for run_now', async () => {
+    vi.spyOn(api, 'listAgentTurnQueue').mockResolvedValue({
+      entries: [queueEntry('queue-1', 'turn-1', 1, 1)],
+      conversation_version: 5, queue_capacity: 8, paused: false,
+    });
+    const controlSpy = vi
+      .spyOn(api, 'controlAgentTurnQueue')
+      .mockResolvedValue({ status: 2, replayed: false } as never);
+    vi.spyOn(useChatStore.getState(), 'syncTurnQueue').mockResolvedValue(undefined);
+
+    await useChatStore.getState().controlTurnQueue(conversationId, 'run_now', {
+      queueEntryId: 'queue-1',
+      expectedEntryRevision: 1,
+    });
+
+    expect(controlSpy).toHaveBeenCalledTimes(1);
+    expect(controlSpy.mock.calls[0][0]).toMatchObject({
+      action: 'run_now',
+      expected_conversation_version: 5,
+      queue_entry_id: 'queue-1',
+      expected_entry_revision: 1,
+      current_turn_id: '',
+    });
+  });
+
   it('passes an explicit observed current turn for stop_all', async () => {
     vi.spyOn(api, 'listAgentTurnQueue').mockResolvedValue({
       entries: [queueEntry('queue-1', 'turn-1', 1, 1)],

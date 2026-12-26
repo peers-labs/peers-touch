@@ -348,6 +348,84 @@ remote_cli_runtime_env_prefix() {
   fi
 }
 
+# remote_host_cli_projection_prefix discovers the host Node runtime, the npm
+# global tree and per-adapter config homes so Node-distributed CLIs (codex,
+# claude, ...) are projected into the container without installing Node. It is
+# profile/host generic: anything absent is simply not emitted (compose defaults
+# the mount to /dev/null and entrypoint skips it).
+remote_host_cli_projection_prefix() {
+  [[ "$PT_DEPLOY_ROLE" == "station" ]] || return 0
+  local probe
+  if ! probe="$(ssh_run '
+    # PT_HOST_CLI_PROJECTION_DISCOVERY
+    set -eu
+    PATH="$HOME/.local/bin:$HOME/.nvm/versions/node:$(ls -d "$HOME"/.nvm/versions/node/*/bin 2>/dev/null | tr "\n" ":")/usr/local/bin:/usr/bin:/bin:${PATH:-}"
+    emit() { [ -n "$2" ] && printf "%s\t%s\n" "$1" "$2"; }
+    node_bin=""
+    for candidate in "$(command -v node 2>/dev/null || true)" /usr/bin/node /usr/local/bin/node; do
+      if [ -n "$candidate" ] && [ -x "$candidate" ] && "$candidate" --version >/dev/null 2>&1; then
+        node_bin="$(readlink -f "$candidate" 2>/dev/null || printf "%s" "$candidate")"
+        break
+      fi
+    done
+    emit PEERS_HOST_NODE_MOUNT "$node_bin"
+    emit PEERS_HOST_CLI_UID "$(id -u)"
+    emit PEERS_HOST_CLI_GID "$(id -g)"
+    if [ -d "$HOME/.local/lib/node_modules" ]; then
+      emit PEERS_HOST_NODE_MODULES_MOUNT "$HOME/.local/lib/node_modules"
+    fi
+    [ -d "$HOME/.claude" ] && emit PEERS_HOST_CLI_CLAUDE_HOME_MOUNT "$(readlink -f "$HOME/.claude")"
+    [ -d "$HOME/.codex" ] && emit PEERS_HOST_CLI_CODEX_HOME_MOUNT "$(readlink -f "$HOME/.codex")"
+    [ -d "$HOME/.cursor" ] && emit PEERS_HOST_CLI_CURSOR_HOME_MOUNT "$(readlink -f "$HOME/.cursor")"
+    [ -d "$HOME/.config/opencode" ] && emit PEERS_HOST_CLI_OPENCODE_HOME_MOUNT "$(readlink -f "$HOME/.config/opencode")"
+    # Absent optional adapters make the last `[ -d ] && emit` return non-zero;
+    # discovery itself succeeded, so always report success with whatever was found.
+    exit 0
+  ')"; then
+    echo "[WARN] Remote host-CLI projection discovery failed; continuing without Node CLI projection." >&2
+    return 0
+  fi
+  local line key value
+  while IFS=$'\t' read -r key value; do
+    [[ -z "$key" || -z "$value" ]] && continue
+    printf '%s=%q ' "$key" "$value"
+  done <<< "$probe"
+}
+
+# ensure_remote_runtime_secret KEY TARGET_FILE
+# Idempotently guarantees a host-generated (Class A) secret exists in the
+# remote compose --env-file. The value is generated ON THE REMOTE HOST and
+# never travels over SSH argv/stdout or appears in logs. Existing non-empty
+# values are preserved byte-for-byte. Used for PT_SECRET_KEK, which seals
+# Station agent provider credentials.
+ensure_remote_runtime_secret() {
+  local key="$1" target="${2:-}"
+  [[ -n "$key" && -n "$target" ]] || return 0
+  ssh_run 'bash -s' "$key" "$target" <<'REMOTE'
+set -eu
+key="$1"; target="$2"
+case "$target" in
+  '$HOME'*) target="$HOME${target#'$HOME'}" ;;
+  '~'*) target="$HOME${target#'~'}" ;;
+esac
+umask 077
+mkdir -p "$(dirname "$target")"
+if [ -f "$target" ] && awk -F= -v k="$key" '$1==k && length($2)>0 {found=1} END{exit found?0:1}' "$target"; then
+  echo present
+  exit 0
+fi
+value="$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')"
+tmp="$(mktemp "$(dirname "$target")/.env.kek.XXXXXX")"
+if [ -f "$target" ]; then
+  grep -v "^${key}=" "$target" > "$tmp" || true
+fi
+printf "%s=%s\n" "$key" "$value" >> "$tmp"
+chmod 600 "$tmp"
+mv "$tmp" "$target"
+echo generated
+REMOTE
+}
+
 case "$cmd" in
   repair)
     if [[ -z "${PT_DEPLOY_REPAIR_CMD:-}" ]]; then
@@ -452,6 +530,21 @@ case "$cmd" in
       fi
     fi
 
+    echo "[2/5] Ensuring agent credential KEK ..."
+    if [[ "$PT_DEPLOY_ROLE" == "station" ]]; then
+      if [[ -n "${PT_DEPLOY_RUNTIME_ENV_FILE:-}" ]]; then
+        kek_target="$PT_DEPLOY_RUNTIME_ENV_FILE"
+      elif [[ -n "${PT_DEPLOY_RUNTIME_PATH:-}" ]]; then
+        kek_target="$PT_DEPLOY_RUNTIME_PATH/runtime.env"
+      else
+        kek_target=""
+      fi
+      if [[ -n "$kek_target" ]]; then
+        kek_state="$(ensure_remote_runtime_secret PT_SECRET_KEK "$kek_target")"
+        echo "[INFO] PT_SECRET_KEK: $kek_state"
+      fi
+    fi
+
     echo "[2/5] Preparing stable dependencies ..."
     if [[ -n "${PT_DEPLOY_DEPENDENCIES_CMD:-}" ]]; then
       ssh_run "cd \$HOME/$PT_DEPLOY_PATH && $PT_DEPLOY_DEPENDENCIES_CMD"
@@ -487,7 +580,8 @@ case "$cmd" in
         printf -v STATION_NAME_ENV_PREFIX 'PT_STATION_NAME=%q ' "$PT_STATION_NAME"
       fi
       CLI_RUNTIME_ENV_PREFIX="$(remote_cli_runtime_env_prefix)"
-      ssh_run "cd \$HOME/$PT_DEPLOY_PATH && ${ACCEPTANCE_RUNTIME_ENV_PREFIX}${EXTERNAL_RUNTIME_ENV_PREFIX}${SOCIAL_ACCEPTANCE_ENV_PREFIX}${CLI_RUNTIME_ENV_PREFIX}${CONTEXT_WINDOW_ENV_PREFIX}${STATION_NAME_ENV_PREFIX}${PT_DEPLOY_RESTART_CMD}"
+      HOST_CLI_PROJECTION_PREFIX="$(remote_host_cli_projection_prefix)"
+      ssh_run "cd \$HOME/$PT_DEPLOY_PATH && ${ACCEPTANCE_RUNTIME_ENV_PREFIX}${EXTERNAL_RUNTIME_ENV_PREFIX}${SOCIAL_ACCEPTANCE_ENV_PREFIX}${CLI_RUNTIME_ENV_PREFIX}${HOST_CLI_PROJECTION_PREFIX}${CONTEXT_WINDOW_ENV_PREFIX}${STATION_NAME_ENV_PREFIX}${PT_DEPLOY_RESTART_CMD}"
     else
       ssh_run "cd \$HOME/$PT_DEPLOY_PATH && systemctl --user restart peers-${PT_DEPLOY_ROLE}"
     fi

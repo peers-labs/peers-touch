@@ -45,11 +45,36 @@ class DesktopPrimaryNavigationAcceptanceTests(unittest.TestCase):
         gate = gates[GATE_ID]
         self.assertEqual(gate["environment"], ENVIRONMENT_ID)
         self.assertEqual(gate["provisioner"], ENVIRONMENT_ID)
+        # The journey is platform-strategic: the same assertions run on the
+        # macOS and Linux native cells, each selecting its companion driver.
         self.assertEqual(
             gate["requiredRuntimeCells"],
-            ["desktop-macos-native"],
+            ["desktop-macos-native", "desktop-linux-native"],
         )
         self.assertEqual(gate["tier"], "env-evidence")
+
+    def test_runtime_cell_resolver_is_platform_strategic(self) -> None:
+        try:
+            from tooling.acceptance.gates.desktop.primary_navigation_e2e import (
+                resolve_runtime_cell,
+            )
+        except ImportError:
+            self.skipTest("selenium acceptance dependencies unavailable")
+
+        self.assertEqual(
+            resolve_runtime_cell("desktop-linux-native"),
+            "desktop-linux-native",
+        )
+        self.assertEqual(
+            resolve_runtime_cell("", platform="linux"),
+            "desktop-linux-native",
+        )
+        self.assertEqual(
+            resolve_runtime_cell("", platform="darwin"),
+            "desktop-macos-native",
+        )
+        with self.assertRaises(Exception):
+            resolve_runtime_cell("desktop-freebsd-native")
 
     def test_journey_supports_non_intrusive_and_native_input_evidence(
         self,
@@ -62,6 +87,9 @@ class DesktopPrimaryNavigationAcceptanceTests(unittest.TestCase):
         ).read_text(encoding="utf-8")
 
         for contract in (
+            "resolve_runtime_cell",
+            "SUPPORTED_RUNTIME_CELLS",
+            "desktop-linux-native",
             "resolve_native_desktop_runtime",
             "create_bound_session",
             "NativeInputMode.SEMANTIC_NON_INTRUSIVE",
@@ -72,7 +100,6 @@ class DesktopPrimaryNavigationAcceptanceTests(unittest.TestCase):
             "primary_navigation_has_exact_destinations",
             "primary_navigation_rejects_dynamic_injection",
             "agent_module_nav_removed",
-            "atelier_placeholder_subsurface",
             "moments_primary_navigation_works",
             "official_note_applet_launchable",
             "discover_owned_by_settings_ai",

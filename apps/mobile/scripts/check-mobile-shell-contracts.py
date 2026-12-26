@@ -528,7 +528,7 @@ def validate_auth_ui_identity(repo_root: Path = REPO_ROOT) -> None:
     # The gate body (including the brand section) is composed once and the
     # standalone return wraps that same body in the dominant card, so verify
     # composition rather than raw source ordering. The peers-ui landing
-    # replaced the antd Card with the same-named layout div.
+    # replaced the legacy Card with the same-named layout div.
     if '<div className="auth-gate-card">' not in access_source:
         raise ValueError("Mobile Auth standalone gate must keep the dominant card")
     if '{gateBody}' not in access_source:

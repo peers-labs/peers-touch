@@ -1,7 +1,18 @@
 /**
- * Agent Pilot — Create/Edit Issue modal
+ * Agent Pilot — Create/Edit Issue dialog
  */
-import { Modal, Form, Input, Select } from 'antd';
+import { useEffect } from 'react';
+import {
+  Dialog,
+  Form,
+  FormField,
+  TextField,
+  TextArea,
+  Select,
+  Button,
+  useFormController,
+  type FormController,
+} from '@peers-touch/ui';
 import type { Issue, ProjectStatus } from '../types';
 
 interface Props {
@@ -16,6 +27,13 @@ interface Props {
 
 const PRIORITIES = ['low', 'medium', 'high', 'urgent'];
 
+interface IssueFormValues {
+  title: string;
+  description: string;
+  status_id: string;
+  priority: string | undefined;
+}
+
 export function IssueFormModal({
   open,
   mode,
@@ -25,63 +43,80 @@ export function IssueFormModal({
   onOk,
   onCancel,
 }: Props) {
-  const [form] = Form.useForm();
+  const controller: FormController<IssueFormValues> = useFormController<IssueFormValues>({
+    title: '',
+    description: '',
+    status_id: '',
+    priority: undefined,
+  });
+
+  useEffect(() => {
+    if (!open) return;
+    controller.reset({
+      title: initial?.title ?? '',
+      description: initial?.description ?? '',
+      status_id: initial?.status_id ?? defaultStatusId ?? statuses[0]?.id ?? '',
+      priority: initial?.priority,
+    });
+  }, [open, initial, defaultStatusId, statuses, controller]);
 
   const handleOk = async () => {
-    const values = await form.validateFields();
+    let values: IssueFormValues;
+    try {
+      values = await controller.validate();
+    } catch {
+      return;
+    }
     await onOk({
       title: values.title,
       description: values.description || undefined,
       status_id: values.status_id,
-      priority: values.priority,
+      priority: values.priority || undefined,
     });
-    form.resetFields();
   };
 
   return (
-    <Modal
-      title={mode === 'create' ? 'New Issue' : 'Edit Issue'}
+    <Dialog
       open={open}
-      onOk={handleOk}
-      onCancel={onCancel}
-      destroyOnHidden
-      okText={mode === 'create' ? 'Create' : 'Save'}
-      afterOpenChange={(visible) => {
-        if (visible) {
-          form.setFieldsValue({
-            title: initial?.title ?? '',
-            description: initial?.description ?? '',
-            status_id: initial?.status_id ?? defaultStatusId ?? statuses[0]?.id,
-            priority: initial?.priority,
-          });
-        }
-      }}
+      title={mode === 'create' ? 'New Issue' : 'Edit Issue'}
+      width={520}
+      onDismiss={onCancel}
+      footer={
+        <>
+          <Button actionId="issue-form.cancel" emphasis="secondary" onActivate={onCancel}>
+            Cancel
+          </Button>
+          <Button
+            actionId="issue-form.submit"
+            emphasis="primary"
+            onActivate={() => void handleOk()}
+          >
+            {mode === 'create' ? 'Create' : 'Save'}
+          </Button>
+        </>
+      }
     >
-      <Form form={form} layout="vertical">
-        <Form.Item
-          name="title"
-          label="Title"
-          rules={[{ required: true, message: 'Title is required' }]}
-        >
-          <Input placeholder="Issue title" />
-        </Form.Item>
-        <Form.Item name="description" label="Description">
-          <Input.TextArea rows={3} placeholder="Optional description" />
-        </Form.Item>
-        <Form.Item name="status_id" label="Status">
+      <Form controller={controller}>
+        <FormField name="title" label="Title" rules={[{ required: true, message: 'Title is required' }]}>
+          <TextField placeholder="Issue title" />
+        </FormField>
+        <FormField name="description" label="Description">
+          <TextArea rows={3} placeholder="Optional description" />
+        </FormField>
+        <FormField name="status_id" label="Status" rules={[{ required: true, message: 'Status is required' }]}>
           <Select
             options={statuses.map((s) => ({ label: s.name, value: s.id }))}
             placeholder="Select status"
           />
-        </Form.Item>
-        <Form.Item name="priority" label="Priority">
+        </FormField>
+        <FormField name="priority" label="Priority">
           <Select
-            allowClear
+            clearable
             options={PRIORITIES.map((p) => ({ label: p, value: p }))}
             placeholder="Optional"
           />
-        </Form.Item>
+        </FormField>
       </Form>
-    </Modal>
+    </Dialog>
   );
 }

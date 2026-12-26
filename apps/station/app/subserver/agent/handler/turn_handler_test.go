@@ -958,6 +958,35 @@ func TestTurnConfigFromRequestDoesNotAcceptKnowledgeAuthority(t *testing.T) {
 	}
 }
 
+func TestTurnConfigFromRequestMapsPermissionMode(t *testing.T) {
+	handlers := NewTurnHandlers(&service.TurnService{}, service.NewToolRegistryService(nil, nil), nil, nil)
+	for _, tc := range []struct {
+		name string
+		raw  string
+		want string
+	}{
+		{"accept edits", "ACCEPT_EDITS", "ACCEPT_EDITS"},
+		{"lowercase tolerated", "trusted_workspace", "TRUSTED_WORKSPACE"},
+		{"unknown fails closed", "bypass", "ASK"},
+		{"legacy empty stays empty", "", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			config, err := handlers.turnConfigFromRequest(context.Background(), &model.ExecuteTurnRequest{
+				ConversationId: "conv_1",
+				AgentId:        "agent_1",
+				UserInput:      "hello",
+				PermissionMode: tc.raw,
+			}, nil)
+			if err != nil {
+				t.Fatalf("map turn config: %v", err)
+			}
+			if config.PermissionMode != tc.want {
+				t.Fatalf("PermissionMode = %q, want %q", config.PermissionMode, tc.want)
+			}
+		})
+	}
+}
+
 func TestHasLegacyTurnKnowledge(t *testing.T) {
 	legacyWire := protowire.AppendTag(nil, 13, protowire.BytesType)
 	legacyWire = protowire.AppendBytes(legacyWire, []byte{1})

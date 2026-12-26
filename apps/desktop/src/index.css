@@ -39,10 +39,6 @@ input, textarea, [contenteditable="true"] {
   box-shadow: inset 0 0 0 9999px color-mix(in srgb, currentColor 8%, transparent) !important;
 }
 
-:where(.ant-btn-text, .ant-btn-link) {
-  border-color: transparent !important;
-}
-
 :where(a[href]):focus {
   outline: none;
 }
@@ -128,21 +124,6 @@ input, textarea, [contenteditable="true"] {
   ::-webkit-scrollbar-thumb {
     transition: none;
   }
-}
-
-.settings-tabs .ant-tabs-content {
-  height: 100%;
-}
-
-.ant-modal-close {
-  border: none !important;
-}
-
-.settings-tabs .ant-tabs-content-holder {
-  overflow: hidden;
-}
-.settings-tabs .ant-tabs-tabpane {
-  height: 100%;
 }
 
 @keyframes search-highlight {

@@ -64,7 +64,7 @@ bar, move traffic lights, or change PageHost/SectionHost ownership.
 | --- | --- |
 | AppShell | GlobalLayout perimeter, AppSideNav, standalone LoginPage |
 | Messaging | Session list/search mode, conversation/open intent, detail, thread |
-| Agent | Conversation/search mode, Agent roster, Topic header/action band, collapsed rails, Profile title row, Atelier, Canvas |
+| Agent | Conversation/search mode, Agent roster, Topic header/action band, collapsed rails, Profile title row, Canvas |
 | Agent work area | Workbench launcher/tab header and Portal title/navigation |
 | Social | Feed/Circles scope bar, detail Back row, profile Back row |
 | Settings | Stable group bar for every group and registered section |

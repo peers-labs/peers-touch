@@ -1,8 +1,7 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import {
-  Button, Card, ComposerModelPicker, FieldFrame, FilePickButton, Icon, IconButton,
-  Link, Markdown, Menu, MobileNavBar, Popover, ScrollArea, TextArea, TextField, TurnTranscript,
-} from '@peers-touch/ui';
+import { Button, Card, FieldFrame, FilePickButton, Icon, IconButton, Link, Markdown, Menu, MobileNavBar, Popover, ScrollArea, TextArea, TextField } from '@peers-touch/ui';
+import { ComposerModelPicker } from '../composer/composer-model-picker';
+import { TurnTranscript } from '../transcript/turn-transcript';
 import type { CompositeTranslate } from '../i18n';
 import type { MobileAgentAction, MobileAgentModel, MobileAgentTurn } from './mobile-agent.types';
 import { MobileAgentLayers } from './MobileAgentLayers';
@@ -279,7 +278,8 @@ export function MobileAgentSurface({ model, dispatch, onFilesPicked, onPickMater
             <TurnTranscript recordLabel={t('mobile.agent.ui.surface.expandProcess')} duration={turn.seconds < 60
               ? t('mobile.agent.ui.surface.workDurationSeconds', { seconds: turn.seconds })
               : t('mobile.agent.ui.surface.workDurationMinutes', { minutes: Math.floor(turn.seconds / 60), seconds: turn.seconds % 60 })}
-              process={turn.process.length ? <MobileAgentProcess records={turn.process} sample={turn.processOrigin === 'sample'} t={t}
+              process={turn.process.length ? <MobileAgentProcess records={turn.process} sample={turn.processOrigin === 'sample'}
+                live={turn.phase === 'running'} t={t}
                 onSelect={(entry, trigger) => {
                   processFocus.current = trigger;
                   dispatch({ type: 'overlay', value: { kind: 'process-details', processId: entry.id,
@@ -434,12 +434,7 @@ export function MobileAgentSurface({ model, dispatch, onFilesPicked, onPickMater
       </div>
     </>;
   }
-  return <section className="ptc-mobile-agent" data-agent-page={model.page} data-mobile-agent-surface
-    onKeyDown={event => {
-      if (event.key === 'Escape' && model.page === 'home' && model.searchOpen && model.overlay.kind === 'none') {
-        event.preventDefault(); event.stopPropagation(); dispatch({ type: 'toggle-search' });
-      }
-    }}>
+  return <section className="ptc-mobile-agent" data-agent-page={model.page} data-mobile-agent-surface>
     {body}
     {notice && !(model.overlay.kind === 'new-agent' && model.error) && <div className="ptc-mobile-agent-notice" role={model.error ? 'alert' : 'status'}>{notice}
       <IconButton actionId="agent.notice.close" iconId="close" label={t('mobile.agent.ui.surface.closeNotice')} emphasis="quiet"

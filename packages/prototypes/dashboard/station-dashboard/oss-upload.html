@@ -1,0 +1,462 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>OSS · Upload object — Peers Dashboard prototype</title>
+<style>
+  /* Values mirror @peers-touch/ui-tokens light theme (index.ts light). */
+  :root {
+    --canvas: #f4f5f4;
+    --surface: #ffffff;
+    --subtle: #eef0f0;
+    --text: #171a1c;
+    --secondary: #5d6368;
+    --muted: #8a9096;
+    --primary: #1a1d20;
+    --primary-hover: #2b2f33;
+    --on-primary: #ffffff;
+    --border: rgba(22, 26, 24, 0.10);
+    --border-strong: rgba(22, 26, 24, 0.18);
+    --accent: #2f6a50;
+    --accent-subtle: rgba(47, 106, 80, 0.12);
+    --success: #1f7d52;
+    --success-subtle: #eaf7ef;
+    --warning: #9a5f00;
+    --warning-subtle: #fff5e1;
+    --danger: #c0392f;
+    --danger-subtle: #fceeee;
+    --info: #2469a8;
+    --info-subtle: #eaf3fc;
+    --focus: rgba(47, 106, 80, 0.34);
+    --scrim: rgba(17, 20, 18, 0.40);
+    --r-xs: 4px; --r-sm: 8px; --r-md: 10px; --r-lg: 14px; --r-xl: 18px; --r-full: 999px;
+    --s-xxs: 4px; --s-xs: 8px; --s-sm: 12px; --s-md: 16px; --s-lg: 20px; --s-xl: 24px; --s-xxl: 32px;
+    --shadow-rest: 0 1px 2px rgba(17,20,18,.05), 0 1px 3px rgba(17,20,18,.04);
+    --shadow-float: 0 12px 32px rgba(17,20,18,.16), 0 2px 8px rgba(17,20,18,.08);
+    --font: Inter, ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  }
+  :root[data-theme="dark"] {
+    --canvas: #101211; --surface: #171b19; --subtle: #1f2421;
+    --text: #f1f3f2; --secondary: #aeb6b1; --muted: #8f9792;
+    --primary: #f1f3f2; --primary-hover: #e2e8e4; --on-primary: #14171a;
+    --border: rgba(230,235,232,.10); --border-strong: rgba(230,235,232,.20);
+    --accent: #5ea182; --accent-subtle: rgba(94,161,130,.16);
+    --success: #63c28f; --success-subtle: #16382a;
+    --warning: #e2a54a; --warning-subtle: #3c2d14;
+    --danger: #ef7d73; --danger-subtle: #402326;
+    --info: #7ab9ed; --info-subtle: #1c304a;
+    --focus: rgba(94,161,130,.40); --scrim: rgba(0,0,0,.60);
+    --shadow-rest: none; --shadow-float: 0 12px 32px rgba(0,0,0,.5);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    font-family: var(--font); background: var(--canvas); color: var(--text);
+    font-size: 14px; line-height: 1.45; -webkit-font-smoothing: antialiased;
+  }
+  button { font-family: inherit; cursor: pointer; }
+  .app { display: grid; grid-template-columns: 232px minmax(0,1fr); min-height: 100vh; }
+
+  /* ---------- Side nav (mirrors dashboard shell) ---------- */
+  .side { background: var(--surface); border-right: 1px solid var(--border); padding: var(--s-md) var(--s-sm); display:flex; flex-direction:column; gap: 2px; }
+  .brand { display:flex; align-items:center; gap:10px; padding: 6px 8px 16px; }
+  .brand-mark { width: 28px; height:28px; border-radius: var(--r-md); background: var(--primary); color: var(--on-primary); display:grid; place-items:center; font-weight:700; font-size:13px; }
+  .brand-name { font-weight: 700; font-size: 14px; }
+  .brand-sub { font-size: 11px; color: var(--muted); }
+  .nav-item { display:flex; align-items:center; gap:10px; width:100%; text-align:left; padding: 8px 10px; border:0; background:transparent; color: var(--secondary); border-radius: var(--r-sm); font-size:13.5px; }
+  .nav-item:hover { background: var(--subtle); color: var(--text); }
+  .nav-item.active { background: var(--primary-subtle, var(--subtle)); color: var(--text); font-weight:600; }
+  .nav-item .dot { width:6px;height:6px;border-radius:50%; background: currentColor; opacity:.5; }
+  .nav-spacer { flex:1; }
+  .owner-card { margin-top: var(--s-sm); border:1px solid var(--border); border-radius: var(--r-md); padding:10px 12px; background: var(--surface); }
+  .owner-row { display:flex; align-items:center; gap:8px; }
+  .avatar { width:26px;height:26px;border-radius:50%; background: var(--accent-subtle); color: var(--accent); display:grid;place-items:center; font-size:12px;font-weight:700; }
+  .owner-name { font-size:12.5px; font-weight:600; }
+  .owner-role { font-size:11px; color: var(--muted); }
+  .verified { margin-left:auto; color: var(--accent); display:inline-flex; }
+
+  /* ---------- Main ---------- */
+  .main { min-width:0; display:flex; flex-direction:column; }
+  .topbar { background: var(--surface); border-bottom:1px solid var(--border); padding: 14px var(--s-lg) 12px; display:flex; align-items:flex-start; gap:12px; }
+  .crumbs { font-size:12px; color: var(--muted); display:flex; gap:6px; align-items:center; }
+  .crumbs b { color: var(--secondary); font-weight:600; }
+  .title { font-size:20px; font-weight:700; margin:2px 0 0; letter-spacing:-.01em; }
+  .top-actions { margin-left:auto; display:flex; gap:8px; align-items:center; }
+
+  .content { padding: var(--s-lg); display:flex; flex-direction:column; gap: var(--s-md); max-width: 1080px; width:100%; }
+
+  .card { background: var(--surface); border:1px solid var(--border); border-radius: var(--r-lg); padding: var(--s-md); box-shadow: var(--shadow-rest); display:flex; flex-direction:column; gap: var(--s-sm); }
+  .card-head { display:flex; align-items:center; gap:12px; }
+  .card-title { font-size:15px; font-weight:700; }
+  .card-hint { font-size:12.5px; color: var(--secondary); }
+  .pill { font-size:11.5px; padding:3px 10px; border-radius: var(--r-full); background: var(--subtle); color: var(--secondary); border:1px solid var(--border); }
+  .pill.private { background: var(--warning-subtle); color: var(--warning); border-color: transparent; }
+  .pill.public { background: var(--success-subtle); color: var(--success); border-color: transparent; }
+
+  /* Buttons */
+  .btn { display:inline-flex; align-items:center; gap:7px; border-radius: var(--r-md); padding: 9px 15px; font-size:13.5px; font-weight:600; border:1px solid transparent; transition: background .12s ease, border-color .12s ease, transform .04s ease; white-space:nowrap; }
+  .btn:active { transform: translateY(1px); }
+  .btn:focus-visible { outline:none; box-shadow: 0 0 0 3px var(--focus); }
+  .btn-primary { background: var(--primary); color: var(--on-primary); }
+  .btn-primary:hover { background: var(--primary-hover); }
+  .btn-secondary { background: var(--surface); color: var(--text); border-color: var(--border-strong); }
+  .btn-secondary:hover { background: var(--subtle); }
+  .btn-ghost { background:transparent; color: var(--secondary); }
+  .btn-ghost:hover { background: var(--subtle); color: var(--text); }
+  .btn-danger { background: var(--danger-subtle); color: var(--danger); }
+  .btn[disabled] { opacity:.55; cursor:not-allowed; }
+  .btn .ic { width:15px;height:15px; }
+
+  /* Bucket meta grid */
+  .meta-grid { display:grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap:10px; }
+  .meta { border:1px solid var(--border); border-radius: var(--r-md); padding:12px 14px; display:flex; flex-direction:column; gap:2px; }
+  .meta .k { font-size:11.5px; color: var(--muted); }
+  .meta .v { font-size:16px; font-weight:700; }
+  .meta .s { font-size:11.5px; color: var(--secondary); }
+
+  /* Object table */
+  .table-wrap { border:1px solid var(--border); border-radius: var(--r-md); overflow:hidden; }
+  table { width:100%; border-collapse:collapse; }
+  th { text-align:left; font-size:11.5px; font-weight:600; color: var(--muted); text-transform:uppercase; letter-spacing:.04em; background: var(--subtle); padding:9px 14px; }
+  td { padding:11px 14px; border-top:1px solid var(--border); font-size:13px; }
+  tr:first-child td { border-top:0; }
+  .obj-name { display:flex; align-items:center; gap:10px; font-weight:600; }
+  .file-ic { width:30px;height:30px;border-radius: var(--r-sm); background: var(--accent-subtle); color: var(--accent); display:grid;place-items:center; flex:none; }
+  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size:12px; color: var(--secondary); }
+  .row-actions { display:flex; gap:4px; justify-content:flex-end; }
+  .icon-btn { width:30px;height:30px;border-radius: var(--r-sm); border:0; background:transparent; color: var(--secondary); display:grid;place-items:center; }
+  .icon-btn:hover { background: var(--subtle); color: var(--text); }
+
+  /* ---------- Upload inline panel (the proposal) ---------- */
+  .upload-panel { border:1px solid var(--border-strong); border-radius: var(--r-lg); background: var(--surface); overflow:hidden; }
+  .upload-head { display:flex; align-items:center; gap:10px; padding:13px 16px; border-bottom:1px solid var(--border); }
+  .upload-head .t { font-weight:700; font-size:14px; }
+  .upload-head .sub { font-size:12px; color: var(--secondary); }
+  .upload-body { padding:16px; display:flex; flex-direction:column; gap:14px; }
+
+  .dropzone { border:1.5px dashed var(--border-strong); border-radius: var(--r-lg); padding:26px 20px; text-align:center; display:flex; flex-direction:column; align-items:center; gap:8px; background: var(--canvas); transition: border-color .12s, background .12s; }
+  .dropzone:hover, .dropzone.drag { border-color: var(--accent); background: var(--accent-subtle); }
+  .dz-ic { width:42px;height:42px;border-radius: var(--r-full); background: var(--surface); border:1px solid var(--border); display:grid;place-items:center; color: var(--accent); box-shadow: var(--shadow-rest); }
+  .dz-title { font-weight:700; font-size:14px; }
+  .dz-hint { font-size:12.5px; color: var(--secondary); }
+  .dz-actions { display:flex; gap:8px; margin-top:4px; }
+
+  .field { display:flex; flex-direction:column; gap:6px; }
+  .field label { font-size:12.5px; font-weight:600; color: var(--secondary); }
+  .select, .input { height:36px; border:1px solid var(--border-strong); border-radius: var(--r-md); background: var(--surface); color: var(--text); padding:0 12px; font-size:13.5px; width:100%; }
+  .select:focus, .input:focus { outline:none; box-shadow:0 0 0 2px rgba(26,29,32,.08); border-color: rgba(47,106,80,.34); }
+  .field-row { display:grid; grid-template-columns: 1fr 1fr; gap:12px; }
+
+  /* selected file + progress */
+  .file-card { display:flex; align-items:center; gap:12px; border:1px solid var(--border); border-radius: var(--r-md); padding:12px 14px; }
+  .file-card .meta2 { min-width:0; flex:1; }
+  .file-card .nm { font-weight:600; font-size:13.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .file-card .inf { font-size:12px; color: var(--muted); }
+  .progress { height:6px; border-radius: var(--r-full); background: var(--subtle); overflow:hidden; margin-top:8px; }
+  .progress > i { display:block; height:100%; width:0; background: var(--accent); border-radius: var(--r-full); transition: width .18s ease; }
+  .progress-row { display:flex; justify-content:space-between; font-size:11.5px; color: var(--muted); margin-top:6px; }
+
+  .alert { display:flex; gap:10px; align-items:flex-start; border-radius: var(--r-md); padding:11px 14px; font-size:13px; border:1px solid transparent; }
+  .alert .aic { flex:none; margin-top:1px; }
+  .alert.success { background: var(--success-subtle); color: var(--success); }
+  .alert.error { background: var(--danger-subtle); color: var(--danger); }
+  .alert .t { font-weight:700; }
+  .alert .m { color: inherit; opacity:.92; }
+
+  .upload-foot { display:flex; align-items:center; gap:10px; padding:12px 16px; border-top:1px solid var(--border); background: var(--canvas); }
+  .upload-foot .hint { font-size:12px; color: var(--muted); }
+  .upload-foot .sp { margin-left:auto; display:flex; gap:8px; }
+
+  /* review state switcher */
+  .reviewbar { position:fixed; right:16px; bottom:16px; z-index:50; background: var(--primary); color: var(--on-primary); border-radius: var(--r-xl); box-shadow: var(--shadow-float); padding:8px 10px; display:flex; align-items:center; gap:6px; font-size:12px; }
+  .reviewbar button { border:0; background: transparent; color: inherit; padding:6px 10px; border-radius: var(--r-full); font-size:12px; font-weight:600; opacity:.82; }
+  .reviewbar button.on { background: var(--on-primary); color: var(--primary); opacity:1; }
+  .reviewbar .lbl { padding:0 6px; opacity:.8; }
+  .theme-toggle { position:fixed; left:16px; bottom:16px; z-index:50; }
+
+  .toast { position:fixed; top:18px; left:50%; transform:translateX(-50%) translateY(-8px); background: var(--primary); color: var(--on-primary); padding:10px 16px; border-radius: var(--r-md); font-size:13px; font-weight:600; box-shadow: var(--shadow-float); opacity:0; pointer-events:none; transition:.18s; z-index:60; }
+  .toast.show { opacity:1; transform:translateX(-50%) translateY(0); }
+
+  .hidden { display:none !important; }
+  @media (max-width: 900px) {
+    .app { grid-template-columns: 64px minmax(0,1fr); }
+    .nav-item .label, .brand-text, .owner-meta { display:none; }
+    .meta-grid { grid-template-columns: repeat(2,1fr); }
+    .field-row { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="side">
+    <div class="brand">
+      <div class="brand-mark">P</div>
+      <div class="brand-text">
+        <div class="brand-name">Peers</div>
+        <div class="brand-sub">Station dashboard</div>
+      </div>
+    </div>
+    <button class="nav-item"><span class="dot"></span><span class="label">Overview</span></button>
+    <button class="nav-item"><span class="dot"></span><span class="label">Actors</span></button>
+    <button class="nav-item"><span class="dot"></span><span class="label">Nodes</span></button>
+    <button class="nav-item"><span class="dot"></span><span class="label">Storage</span></button>
+    <button class="nav-item active"><span class="dot"></span><span class="label">OSS</span></button>
+    <button class="nav-item"><span class="dot"></span><span class="label">Security</span></button>
+    <button class="nav-item"><span class="dot"></span><span class="label">AI</span></button>
+    <button class="nav-item"><span class="dot"></span><span class="label">Federation</span></button>
+    <div class="nav-spacer"></div>
+    <div class="owner-card">
+      <div class="owner-row">
+        <div class="avatar">A</div>
+        <div class="owner-meta">
+          <div class="owner-name">alice@p.t</div>
+          <div class="owner-role">Owner · verified</div>
+        </div>
+        <span class="verified" title="Platform owner verified by Station">
+          <svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M20 6 9 17l-5-5"/></svg>
+        </span>
+      </div>
+    </div>
+  </aside>
+
+  <main class="main">
+    <header class="topbar">
+      <div>
+        <div class="crumbs">OSS <span>/</span> <b>Buckets</b> <span>/</span> <b>agent-assets</b></div>
+        <h1 class="title">agent-assets</h1>
+      </div>
+      <div class="top-actions">
+        <span class="pill public">Public read</span>
+        <button class="btn btn-secondary" id="btnRefresh">
+          <svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 1 1-2.64-6.36M21 3v6h-6"/></svg>
+          Refresh
+        </button>
+        <button class="btn btn-primary" id="btnOpenUpload">
+          <svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 16V4m0 0 4 4m-4-4L8 8M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
+          Upload object
+        </button>
+      </div>
+    </header>
+
+    <section class="content">
+      <div class="meta-grid">
+        <div class="meta"><span class="k">Objects</span><span class="v">128</span><span class="s">+6 this week</span></div>
+        <div class="meta"><span class="k">Used</span><span class="v">1.4 GB</span><span class="s">of 20 GB quota</span></div>
+        <div class="meta"><span class="k">Visibility</span><span class="v">Public</span><span class="s">Signed URL writes</span></div>
+        <div class="meta"><span class="k">Last upload</span><span class="v">2h ago</span><span class="s">by carol@p.t</span></div>
+      </div>
+
+      <!-- Upload panel (proposal) -->
+      <div class="upload-panel" id="uploadPanel">
+        <div class="upload-head">
+          <div class="dz-ic" style="width:32px;height:32px">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 16V4m0 0 4 4m-4-4L8 8M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
+          </div>
+          <div>
+            <div class="t">Upload to agent-assets</div>
+            <div class="sub">File is picked natively, imported into the applet sandbox, then streamed as multipart from the host. The applet never sees the native path.</div>
+          </div>
+        </div>
+
+        <div class="upload-body">
+          <!-- Alert area (stable height slot) -->
+          <div id="alertSlot"></div>
+
+          <!-- Dropzone / selected file / progress -->
+          <div id="dropzone" class="dropzone">
+            <div class="dz-ic">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 16V4m0 0 4 4m-4-4L8 8M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
+            </div>
+            <div class="dz-title">Drag a file here, or choose one</div>
+            <div class="dz-hint">Images, documents, archives · up to 200 MB · binary-safe</div>
+            <div class="dz-actions">
+              <button class="btn btn-secondary" id="btnPick">Choose file</button>
+              <button class="btn btn-ghost" id="btnPickImage">Images only</button>
+            </div>
+          </div>
+
+          <div id="fileCard" class="file-card hidden">
+            <div class="file-ic">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>
+            </div>
+            <div class="meta2">
+              <div class="nm" id="fileName">cover-final.png</div>
+              <div class="inf" id="fileInfo">image/png · 2.4 MB · sandbox: picked/cover-final.png</div>
+              <div class="progress"><i id="progressBar"></i></div>
+              <div class="progress-row"><span id="progressLabel">Ready to upload</span><span id="progressPct">0%</span></div>
+            </div>
+            <button class="icon-btn" id="btnRemoveFile" title="Remove">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg>
+            </button>
+          </div>
+
+          <div class="field-row">
+            <div class="field">
+              <label for="vis">Object visibility</label>
+              <select id="vis" class="select">
+                <option value="bucket">Follow bucket (Public read)</option>
+                <option value="public">Public</option>
+                <option value="private">Private</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="keyPrefix">Key prefix (optional)</label>
+              <input id="keyPrefix" class="input mono" placeholder="uploads/2026-12/" />
+            </div>
+          </div>
+        </div>
+
+        <div class="upload-foot">
+          <span class="hint">Upload runs under your owner scope · audit logged</span>
+          <div class="sp">
+            <button class="btn btn-ghost" id="btnCancel">Cancel</button>
+            <button class="btn btn-primary" id="btnSubmit" disabled>
+              <svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 16V4m0 0 4 4m-4-4L8 8"/></svg>
+              Upload
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Objects table -->
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <div class="card-title">Objects</div>
+            <div class="card-hint">Most recent first · object management stays on this surface</div>
+          </div>
+          <span class="pill" style="margin-left:auto">128 total</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Name</th><th>Size</th><th>Visibility</th><th>Uploaded</th><th style="text-align:right">Actions</th></tr></thead>
+            <tbody id="objectRows">
+              <tr>
+                <td><div class="obj-name"><span class="file-ic"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-5-5L5 21"/></svg></span>brand-cover.png</div></td>
+                <td>1.8 MB</td><td><span class="pill public">public</span></td><td>2h ago · alice</td>
+                <td><div class="row-actions"><button class="icon-btn" title="Copy link"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg></button><button class="icon-btn" title="Download"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg></button></div></td>
+              </tr>
+              <tr>
+                <td><div class="obj-name"><span class="file-ic"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg></span>release-notes.pdf</div></td>
+                <td>420 KB</td><td><span class="pill private">private</span></td><td>Yesterday · carol</td>
+                <td><div class="row-actions"><button class="icon-btn" title="Copy link"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg></button><button class="icon-btn" title="Download"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg></button></div></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<!-- Review controls (prototype-only) -->
+<button class="theme-toggle btn btn-secondary" id="themeToggle">Dark</button>
+<div class="reviewbar" role="group" aria-label="Prototype state">
+  <span class="lbl">State</span>
+  <button data-state="idle" class="on">Idle</button>
+  <button data-state="selected">Selected</button>
+  <button data-state="uploading">Uploading</button>
+  <button data-state="success">Success</button>
+  <button data-state="error">Error</button>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+  const $ = (id) => document.getElementById(id);
+  const state = { phase: 'idle', progress: 0 };
+  const fakeFile = { name: 'cover-final.png', type: 'image/png', size: 2_516_582 };
+
+  function fmtBytes(n){ if(!n) return '0 B'; const u=['B','KB','MB','GB']; let i=0; while(n>=1024&&i<u.length-1){n/=1024;i++;} return n.toFixed(n<10&&i>0?1:0)+' '+u[i]; }
+
+  function toast(msg){ const t=$('toast'); t.textContent=msg; t.classList.add('show'); clearTimeout(t._h); t._h=setTimeout(()=>t.classList.remove('show'),1800); }
+
+  function render(){
+    const ph = state.phase;
+    $('alertSlot').innerHTML = '';
+    if (ph === 'success') {
+      $('alertSlot').innerHTML = `<div class="alert success"><span class="aic"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M20 6 9 17l-5-5"/></svg></span><div><div class="t">Upload complete</div><div class="m">cover-final.png is now available in agent-assets and the audit event was recorded.</div></div></div>`;
+    }
+    if (ph === 'error') {
+      $('alertSlot').innerHTML = `<div class="alert error"><span class="aic"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/></svg></span><div><div class="t">Upload failed · network_interrupted</div><div class="m">The multipart stream was cut at 64%. Your file stays in the sandbox; retry without re-picking.</div></div></div>`;
+    }
+    const showFile = ['selected','uploading','success','error'].includes(ph);
+    $('fileCard').classList.toggle('hidden', !showFile);
+    $('dropzone').classList.toggle('hidden', showFile && ph !== 'error');
+    $('btnSubmit').disabled = !(ph==='selected' || ph==='error');
+    const pct = ph==='success' ? 100 : state.progress;
+    $('progressBar').style.width = pct + '%';
+    $('progressPct').textContent = pct + '%';
+    const label = { idle:'Ready to upload', selected:'Ready to upload', uploading:'Uploading…', success:'Uploaded', error:'Interrupted — retry available' }[ph];
+    $('progressLabel').textContent = label;
+    $('btnSubmit').textContent = ph==='error' ? 'Retry upload' : 'Upload';
+    document.querySelectorAll('.reviewbar button[data-state]').forEach(b=>b.classList.toggle('on', b.dataset.state===ph || (ph==='uploading'&&b.dataset.state==='uploading')));
+  }
+
+  function pickFake(){
+    state.phase='selected'; state.progress=0;
+    $('fileName').textContent = fakeFile.name;
+    $('fileInfo').textContent = `${fakeFile.type} · ${fmtBytes(fakeFile.size)} · sandbox: picked/${fakeFile.name}`;
+    render();
+  }
+
+  function simulateUpload(){
+    state.phase='uploading'; state.progress=0; render();
+    const failAt = null; // driven by state button
+    const timer = setInterval(()=>{
+      state.progress += 9 + Math.random()*14;
+      if (state.progress >= 100) { state.progress=100; clearInterval(timer); state.phase='success'; render(); toast('Upload complete'); addRow(); }
+      else render();
+    }, 160);
+  }
+
+  function simulateError(){
+    state.phase='error'; state.progress=64; render();
+  }
+
+  function addRow(){
+    const tr=document.createElement('tr');
+    tr.innerHTML = `<td><div class="obj-name"><span class="file-ic"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-5-5L5 21"/></svg></span>${fakeFile.name}</div></td><td>${fmtBytes(fakeFile.size)}</td><td><span class="pill public">${$('vis').value==='private'?'private':'public'}</span></td><td>just now · alice</td><td><div class="row-actions"><button class="icon-btn" title="Copy link"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg></button></div></td></tr>`;
+    $('objectRows').prepend(tr);
+  }
+
+  $('btnPick').addEventListener('click', pickFake);
+  $('btnPickImage').addEventListener('click', pickFake);
+  $('btnOpenUpload').addEventListener('click', ()=>{ $('uploadPanel').scrollIntoView({behavior:'smooth', block:'center'}); pickFake(); });
+  $('btnRemoveFile').addEventListener('click', ()=>{ state.phase='idle'; state.progress=0; render(); });
+  $('btnCancel').addEventListener('click', ()=>{ state.phase='idle'; state.progress=0; render(); toast('Upload cancelled'); });
+  $('btnSubmit').addEventListener('click', ()=>{ if(state.phase==='error'){ state.phase='uploading'; state.progress=64; } simulateUpload(); });
+  $('btnRefresh').addEventListener('click', ()=>toast('Refreshed (mock)'));
+
+  document.querySelectorAll('.reviewbar button[data-state]').forEach(b=>{
+    b.addEventListener('click', ()=>{
+      const s=b.dataset.state;
+      if(s==='idle'){ state.phase='idle'; state.progress=0; render(); }
+      if(s==='selected'){ pickFake(); }
+      if(s==='uploading'){ pickFake(); simulateUpload(); }
+      if(s==='success'){ pickFake(); state.progress=100; state.phase='success'; render(); }
+      if(s==='error'){ pickFake(); simulateError(); }
+    });
+  });
+
+  $('themeToggle').addEventListener('click', ()=>{
+    const root=document.documentElement;
+    const dark = root.dataset.theme!=='dark';
+    root.dataset.theme = dark ? 'dark' : 'light';
+    $('themeToggle').textContent = dark ? 'Light' : 'Dark';
+  });
+
+  const params = new URLSearchParams(location.search);
+  if (params.get('theme') === 'dark') {
+    document.documentElement.dataset.theme = 'dark';
+    $('themeToggle').textContent = 'Light';
+  }
+  const initial = params.get('state');
+  if (initial === 'selected') pickFake();
+  else if (initial === 'uploading') { pickFake(); state.progress = 46; state.phase='uploading'; render(); }
+  else if (initial === 'success') { pickFake(); state.progress=100; state.phase='success'; render(); }
+  else if (initial === 'error') { pickFake(); simulateError(); }
+  else render();
+</script>
+</body>
+</html>

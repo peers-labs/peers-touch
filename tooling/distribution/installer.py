@@ -132,9 +132,8 @@ class Installation:
             preserved = [
                 f"PEERS_AUTH_SECRET={secrets.token_hex(32)}",
                 f"PEERS_DB_PASSWORD={secrets.token_hex(32)}",
-                "PEERS_DASHBOARD_USERNAME=peers",
-                f"PEERS_DASHBOARD_PASSWORD={secrets.token_hex(32)}",
-                f"PEERS_DASHBOARD_JWT_SECRET={secrets.token_hex(32)}",
+                f"PEERS_PLUGIN_GATEWAY_KEY={secrets.token_hex(32)}",
+                "PEERS_PLUGIN_GATEWAY_CATALOG_FILE=/app/data/gateway-catalog.json",
                 f"STATION_PORT={self.args.port}", f"LIBP2P_PORT={self.args.libp2p_port}",
                 f"STATION_BIND={'0.0.0.0' if self.args.federation else '127.0.0.1'}",
                 f"PEERS_NODE_SERVER_BASEURL={self.args.base_url}",
@@ -142,6 +141,14 @@ class Installation:
                 f"PEERS_BOOTSTRAP_NODES={self.args.bootstrap_nodes}",
                 f"PEERS_FEDERATION_MIN_DHT_PEERS={1 if self.args.federation else 0}",
             ]
+        # Upgrades from older installs preserve their .env but still need the
+        # D15 gateway key + durable owner catalog for the actor/owner plane.
+        # Ensure them idempotently; never overwrite an operator-provided value.
+        preserved_keys = {line.split("=", 1)[0] for line in preserved if "=" in line}
+        if "PEERS_PLUGIN_GATEWAY_KEY" not in preserved_keys:
+            preserved.append(f"PEERS_PLUGIN_GATEWAY_KEY={secrets.token_hex(32)}")
+        if "PEERS_PLUGIN_GATEWAY_CATALOG_FILE" not in preserved_keys:
+            preserved.append("PEERS_PLUGIN_GATEWAY_CATALOG_FILE=/app/data/gateway-catalog.json")
         preserved += [f"PEERS_STATION_IMAGE={release['image']}", f"PEERS_PG_VOLUME={volumes[0]}",
                       f"PEERS_DATA_VOLUME={volumes[1]}", f"PEERS_INSTALL_ROOT={self.root}"]
         ensure(all("\n" not in line and "\r" not in line and "'" not in line and '"' not in line and "$" not in line

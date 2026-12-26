@@ -152,6 +152,12 @@ func (s *agentSubServer) Init(ctx context.Context, opts ...option.Option) error 
 	if err = persistence.MigrateEvaluationAggregate(rds); err != nil {
 		return err
 	}
+	if err = persistence.MigrateToolGrantIdentityColumns(rds); err != nil {
+		return err
+	}
+	if err = persistence.MigrateToolGrantWorkspaceRefColumns(rds); err != nil {
+		return err
+	}
 	if err = persistence.MigrateExecutorLeaseFencing(rds); err != nil {
 		return err
 	}
@@ -565,6 +571,8 @@ func (s *agentSubServer) Handlers() []server.Handler {
 
 	agentHandlers := handler.NewAgentHandlers(agentSvc, eventBus)
 	turnHandlers := handler.NewTurnHandlers(turnSvc, toolRegistrySvc, chatTaskSvc, convSvc)
+	toolGrantSvc := service.NewToolGrantService(s.agentDB)
+	toolGrantHandlers := handler.NewToolGrantHandlers(toolGrantSvc)
 	turnAdmissionSvc := service.NewTurnAdmissionService()
 	turnAdmissionSvc.SetConversationService(convSvc)
 	turnHandlers.SetAdmissionService(turnAdmissionSvc)
@@ -612,7 +620,6 @@ func (s *agentSubServer) Handlers() []server.Handler {
 	dogfoodHandlers := handler.NewDogfoodHandlers(dogfoodSvc)
 	schedulerHandlers := handler.NewSchedulerHandlers(schedulerSvc)
 	orchestrationHandlers := handler.NewOrchestrationHandlers(orchestrationSvc)
-	atelierProjectionHandlers := handler.NewAtelierProjectionHandlers(service.NewAtelierProjectionService(orchestrationSvc, memorySvc))
 
 	growthHandlers := handler.NewGrowthHandlers(growthMetricsSvc, memorySvc, skillSvc, diagnosticSvc)
 
@@ -630,12 +637,27 @@ func (s *agentSubServer) Handlers() []server.Handler {
 		runtimeModelCatalog,
 		providerModelDiscoverySvc,
 		service.NewRuntimeDefaultService(),
+		service.NewRailOrderService(),
 		managedCLIManager,
 	)
 	providerManagement := service.NewProviderManagementService(providerConfigSvc,
 		modelConfigSvc, credentialConfigSvc, runtimeModelCatalog, providerModelDiscoverySvc, managedCLIManager)
 	providerManagement.SetProviderService(providerSvc)
 	s.providerManagement = providerManagement
+	// Publish-time Profile provider (e.g. Ark) is reconciled into the
+	// station-owned dashboard store once the management service exists. It is
+	// best-effort at boot: a missing KEK or transient store error must not
+	// prevent Station from starting; the provider remains configurable in the
+	// dashboard and the failure is logged with an actionable cause.
+	if report, reconcileErr := service.ReconcileEnvProvider(
+		context.Background(), providerManagement, service.LoadEnvProviderConfig(os.Getenv),
+	); reconcileErr != nil {
+		logger.Warnf(context.Background(), "env agent provider reconciliation failed for %s: %v", report.ProviderID, reconcileErr)
+	} else if report.CredentialSet {
+		logger.Infof(context.Background(),
+			"env agent provider reconciled: id=%s catalog=%v created=%v updated=%v grant_created=%v model=%s",
+			report.ProviderID, report.CatalogMatched, report.Created, report.Updated, report.AccessGranted, report.ModelID)
+	}
 	runtimeEvidenceHandlers := handler.NewRuntimeEvidenceHandlers(
 		runtimeEvidenceSvc,
 	)
@@ -756,6 +778,12 @@ func (s *agentSubServer) Handlers() []server.Handler {
 			agentTaskSvc,
 		),
 	)
+	unifiedWorkHandlers := handler.NewUnifiedWorkHandlers(
+		service.NewUnifiedWorkServiceWithExecution(
+			agentSvc, convSvc, agentTaskSvc,
+			service.NewGORMUnifiedWorkExecutionReader(s.agentDB),
+		),
+	)
 	s.turnService = turnSvc
 	s.chatTaskService = chatTaskSvc
 	s.operationService = operationSvc
@@ -806,6 +834,8 @@ func (s *agentSubServer) Handlers() []server.Handler {
 		server.NewTypedHandler("agent-turn-direction-list", "/agent/turn/direction/list", server.POST, handler.NewTurnDirectionHandlers(toolDispatchSvc).HandleList, logIDWrapper, jwtWrapper),
 		server.NewTypedHandler("agent-turn-direction-cancel", "/agent/turn/direction/cancel", server.POST, handler.NewTurnDirectionHandlers(toolDispatchSvc).HandleCancel, logIDWrapper, jwtWrapper),
 		server.NewTypedHandler("agent-tool-decision", "/agent/tool/decision", server.POST, turnHandlers.HandleSubmitToolDecision, logIDWrapper, jwtWrapper),
+		server.NewTypedHandler("agent-tool-grant-list", "/agent/tool/grant/list", server.POST, toolGrantHandlers.HandleListToolGrants, logIDWrapper, deviceIDWrapper, jwtWrapper),
+		server.NewTypedHandler("agent-tool-grant-revoke", "/agent/tool/grant/revoke", server.POST, toolGrantHandlers.HandleRevokeToolGrant, logIDWrapper, deviceIDWrapper, jwtWrapper),
 		server.NewTypedHandler("agent-capability-lease-register", "/agent/capability/lease/register", server.POST, turnHandlers.HandleRegisterClientCapabilityLease, logIDWrapper, deviceIDWrapper, jwtWrapper),
 		server.NewTypedHandler("agent-capability-session-list", "/agent/capability/session/list", server.POST, turnHandlers.HandleListClientCapabilitySessions, logIDWrapper, jwtWrapper),
 		server.NewTypedHandler("agent-capability-lease-renew", "/agent/capability/lease/renew", server.POST, turnHandlers.HandleRenewClientCapabilityLease, logIDWrapper, deviceIDWrapper, jwtWrapper),
@@ -917,6 +947,8 @@ func (s *agentSubServer) Handlers() []server.Handler {
 		server.NewTypedHandler("agent-provider-delete", "/agent/provider/delete", server.POST, providerHandlers.HandleProviderDelete, logIDWrapper, jwtWrapper),
 		server.NewTypedHandler("agent-runtime-default-get", "/agent/provider/runtime-default", server.GET, providerHandlers.HandleGetRuntimeDefault, logIDWrapper, jwtWrapper),
 		server.NewTypedHandler("agent-runtime-default-set", "/agent/provider/runtime-default", server.POST, providerHandlers.HandleSetRuntimeDefault, logIDWrapper, jwtWrapper),
+		server.NewTypedHandler("agent-rail-order-get", "/agent/rail-order", server.GET, providerHandlers.HandleGetRailOrder, logIDWrapper, jwtWrapper),
+		server.NewTypedHandler("agent-rail-order-set", "/agent/rail-order", server.POST, providerHandlers.HandleSetRailOrder, logIDWrapper, jwtWrapper),
 		server.NewTypedHandler("agent-provider-check", "/agent/provider/check", server.POST, providerHandlers.HandleProviderCheck, logIDWrapper, jwtWrapper),
 		server.NewTypedHandler("agent-provider-model-discover", "/agent/provider/model/discover", server.POST, providerHandlers.HandleDiscoverProviderModels, logIDWrapper, jwtWrapper),
 		server.NewTypedHandler("agent-model-list", "/agent/model/list", server.POST, providerHandlers.HandleModelList, logIDWrapper, jwtWrapper),
@@ -964,17 +996,6 @@ func (s *agentSubServer) Handlers() []server.Handler {
 		server.NewTypedHandler("agent-collaboration-executor-claim", "/agent/collaboration/executor/claim", server.POST, orchestrationHandlers.HandleClaimDesktopExecutorTask, logIDWrapper, jwtWrapper),
 		server.NewTypedHandler("agent-collaboration-executor-heartbeat", "/agent/collaboration/executor/heartbeat", server.POST, orchestrationHandlers.HandleHeartbeatExecutorLease, logIDWrapper, jwtWrapper),
 		server.NewTypedHandler("agent-collaboration-executor-release", "/agent/collaboration/executor/release", server.POST, orchestrationHandlers.HandleReleaseExecutorLease, logIDWrapper, jwtWrapper),
-		server.NewTypedHandler("agent-atelier-workspace-load", "/agent/atelier/workspace/load", server.POST, atelierProjectionHandlers.HandleLoadWorkspace, logIDWrapper, jwtWrapper),
-		server.NewTypedHandler("agent-atelier-project-create-from-goal", "/agent/atelier/project/create-from-goal", server.POST, atelierProjectionHandlers.HandleCreateProjectFromGoal, logIDWrapper, jwtWrapper),
-		server.NewTypedHandler("agent-atelier-message-send", "/agent/atelier/message/send", server.POST, atelierProjectionHandlers.HandleSendMessage, logIDWrapper, jwtWrapper),
-		server.NewTypedHandler("agent-atelier-escalation-resolve", "/agent/atelier/escalation/resolve", server.POST, atelierProjectionHandlers.HandleResolveDecision, logIDWrapper, jwtWrapper),
-		server.NewTypedHandler("agent-atelier-task-set-status", "/agent/atelier/task/set-status", server.POST, atelierProjectionHandlers.HandleSetTaskStatus, logIDWrapper, jwtWrapper),
-		server.NewTypedHandler("agent-atelier-task-purge", "/agent/atelier/task/purge", server.POST, atelierProjectionHandlers.HandlePurgeTask, logIDWrapper, jwtWrapper),
-		server.NewTypedHandler("agent-atelier-provider-capabilities", "/agent/atelier/provider/capabilities", server.POST, atelierProjectionHandlers.HandleProviderCapabilities, logIDWrapper, jwtWrapper),
-		server.NewTypedHandler("agent-atelier-feedback-submit", "/agent/atelier/feedback/submit", server.POST, atelierProjectionHandlers.HandleSubmitFeedback, logIDWrapper, jwtWrapper),
-		server.NewTypedHandler("agent-atelier-memory-confirm-candidate", "/agent/atelier/memory/confirm-candidate", server.POST, atelierProjectionHandlers.HandleConfirmMemoryCandidate, logIDWrapper, jwtWrapper),
-		server.NewTypedHandler("agent-atelier-feedback-confirm-rerun", "/agent/atelier/feedback/confirm-rerun", server.POST, atelierProjectionHandlers.HandleConfirmRerun, logIDWrapper, jwtWrapper),
-		server.NewTypedHandler("agent-atelier-artifact-body-fetch", "/agent/atelier/artifact/body/fetch", server.POST, atelierProjectionHandlers.HandleFetchArtifactBody, logIDWrapper, jwtWrapper),
 		server.NewHTTPHandler("agent-events-subscribe", "/agent/events/subscribe", server.POST, eventStreamHandlers.HandleSubscribe, logIDWrapper, jwtWrapper),
 
 		// POST: protobuf body carries ListMemoriesRequest (GET + empty body leaves agent_id unset).
@@ -1076,9 +1097,12 @@ func (s *agentSubServer) Handlers() []server.Handler {
 		server.NewHTTPHandler("agent-task-create", "/agent/task/create", server.POST, agentTaskHandlers.HandleCreateTask, logIDWrapper, jwtWrapper),
 		server.NewHTTPHandler("agent-task-list", "/agent/task/list", server.POST, agentTaskHandlers.HandleListTasks, logIDWrapper, jwtWrapper),
 		server.NewHTTPHandler("agent-task-status", "/agent/task/status", server.POST, agentTaskHandlers.HandleUpdateTaskStatus, logIDWrapper, jwtWrapper),
+		server.NewHTTPHandler("agent-task-archive", "/agent/task/archive", server.POST, agentTaskHandlers.HandleArchiveTask, logIDWrapper, jwtWrapper),
+		server.NewHTTPHandler("agent-task-restore", "/agent/task/restore", server.POST, agentTaskHandlers.HandleRestoreTask, logIDWrapper, jwtWrapper),
 		server.NewHTTPHandler("agent-task-delete", "/agent/task/delete", server.POST, agentTaskHandlers.HandleDeleteTask, logIDWrapper, jwtWrapper),
 		server.NewHTTPHandler("agent-task-subtask-add", "/agent/task/subtask/add", server.POST, agentTaskHandlers.HandleAddSubtask, logIDWrapper, jwtWrapper),
 		server.NewHTTPHandler("agent-task-subtask-complete", "/agent/task/subtask/complete", server.POST, agentTaskHandlers.HandleCompleteSubtask, logIDWrapper, jwtWrapper),
+		server.NewHTTPHandler("agent-unified-work-list", "/agent/unified-work/list", server.POST, unifiedWorkHandlers.HandleListUnifiedWorkItems, logIDWrapper, jwtWrapper),
 	}
 	if capabilityAcceptanceScenarios != nil {
 		scenarioHandlers := handler.NewCapabilityAcceptanceScenarioHandlers(

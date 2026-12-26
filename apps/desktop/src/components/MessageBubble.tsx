@@ -1,7 +1,5 @@
 import { memo, useState, useCallback, useMemo } from 'react';
-import { Flexbox } from 'react-layout-kit';
-import { Tag, toast } from '@lobehub/ui';
-import { theme } from 'antd';
+import { Flex, Tag } from '@peers-touch/ui';
 import { Wrench, Copy, Check, Trash2 } from 'lucide-react';
 import type { ChatMessage, MessageArtifact } from '../store/chat';
 import { useChatStore } from '../store/chat';
@@ -14,6 +12,7 @@ import { useTranslation } from 'react-i18next';
 import { AssistantMessage } from './messages/AssistantMessage';
 import { UserMessage } from './messages/UserMessage';
 import { MiniButton, timeAgo, fullTime } from './messages/shared';
+import { notifySuccess } from '../ui/feedback';
 
 interface Props {
   message: ChatMessage;
@@ -26,7 +25,6 @@ interface Props {
  * messages to their dedicated sub-components.
  */
 export const MessageBubble = memo(function MessageBubble({ message, onOpenArtifact }: Props) {
-  const { token } = theme.useToken();
   const { t } = useTranslation('chat');
   const [hovered, setHovered] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -50,7 +48,7 @@ export const MessageBubble = memo(function MessageBubble({ message, onOpenArtifa
   const handleCopyCard = useCallback(() => {
     navigator.clipboard.writeText(message.content).then(() => {
       setCopied(true);
-      toast.success(t('chat.message.toast.copied'));
+      notifySuccess(t('chat.message.toast.copied'));
       setTimeout(() => setCopied(false), 2000);
     });
   }, [message.content, t]);
@@ -62,19 +60,19 @@ export const MessageBubble = memo(function MessageBubble({ message, onOpenArtifa
   // --- Card message ---
   if (cardData) {
     return (
-      <Flexbox
+      <Flex
         align="flex-start"
         gap={8}
         onMouseEnter={() => setHovered(true)}
         onMouseLeave={() => setHovered(false)}
         style={{ position: 'relative', paddingBlock: 8, paddingInlineEnd: 36 }}
       >
-        <Flexbox direction="horizontal" align="center" gap={8}>
+        <Flex direction="row" align="center" gap={8}>
           <AgentIconTile size={32} />
           <span
             style={{
               fontSize: 12,
-              color: token.colorTextQuaternary,
+              color: 'var(--pt-muted)',
               opacity: hovered ? 1 : 0,
               transition: 'opacity 0.2s',
             }}
@@ -82,9 +80,9 @@ export const MessageBubble = memo(function MessageBubble({ message, onOpenArtifa
           >
             {timeAgo(message.timestamp, t)}
           </span>
-        </Flexbox>
+        </Flex>
 
-        <Flexbox gap={8} style={{ maxWidth: '100%', overflow: 'hidden', width: '100%' }}>
+        <Flex gap={8} style={{ maxWidth: '100%', overflow: 'hidden', width: '100%' }}>
           <MessageCard card={cardData} onNavigate={handleDeepLinkNav} />
 
           {/* Card action bar: Copy + Delete only */}
@@ -94,9 +92,9 @@ export const MessageBubble = memo(function MessageBubble({ message, onOpenArtifa
               gap: 2,
               alignItems: 'center',
               alignSelf: 'flex-start',
-              background: hovered ? token.colorBgElevated : 'transparent',
+              background: hovered ? 'var(--pt-raised)' : 'transparent',
               borderRadius: 8,
-              boxShadow: hovered ? token.boxShadowTertiary : 'none',
+              boxShadow: hovered ? 'var(--pt-shadow-rest)' : 'none',
               padding: '2px 4px',
               height: 28,
               opacity: hovered ? 1 : 0,
@@ -107,34 +105,36 @@ export const MessageBubble = memo(function MessageBubble({ message, onOpenArtifa
             <MiniButton icon={copied ? <Check size={14} /> : <Copy size={14} />} title={t('chat.message.action.copy')} onClick={handleCopyCard} />
             <MiniButton icon={<Trash2 size={14} />} title={t('chat.message.action.delete')} onClick={handleDeleteCard} />
           </div>
-        </Flexbox>
-      </Flexbox>
+        </Flex>
+      </Flex>
     );
   }
 
   // --- Tool message ---
   if (message.role === 'tool') {
     return (
-      <Flexbox style={{ padding: '4px 0' }}>
-        <Flexbox
+      <Flex style={{ padding: '4px 0' }}>
+        <Flex
           style={{
             borderRadius: 8,
             padding: '8px 12px',
-            background: token.colorFillQuaternary,
-            border: `1px solid ${token.colorBorderSecondary}`,
+            background: 'var(--pt-subtle)',
+            border: '1px solid var(--pt-border)',
           }}
         >
           {message.toolName && (
-            <Flexbox horizontal align="center" gap={6} style={{ marginBottom: 6 }}>
-              <Wrench size={13} style={{ color: token.colorTextSecondary }} />
-              <Tag bordered={false} color="processing" style={{ margin: 0, fontSize: 12 }}>
+            <Flex direction="row" align="center" gap={6} style={{ marginBottom: 6 }}>
+              <Wrench size={13} style={{ color: 'var(--pt-secondary)' }} />
+              <Tag tone="info" style={{ margin: 0, fontSize: 12 }}>
                 {message.toolName}
               </Tag>
-            </Flexbox>
+            </Flex>
           )}
-          <Markdown content={message.content} />
-        </Flexbox>
-      </Flexbox>
+          <div className="selectable">
+            <Markdown content={message.content} />
+          </div>
+        </Flex>
+      </Flex>
     );
   }
 

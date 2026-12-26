@@ -83,6 +83,21 @@ describe('Contact command ownership', () => {
     expect(ports.wakeMessaging).toHaveBeenCalledOnce();
   });
 
+  it('does not report a Messaging projection failure as a failure to accept', async () => {
+    ports.wakeMessaging.mockRejectedValueOnce(new Error('Messaging projection unavailable'));
+
+    await expect(dispatchAcceptFriendRequest('request-1')).resolves.toBeUndefined();
+    expect(ports.wakeMessaging).toHaveBeenCalledOnce();
+  });
+
+  it('does not wake Messaging or report success for an unconfirmed acceptance', async () => {
+    ports.state.acceptFriendRequest.mockRejectedValueOnce(new Error('mobile.contacts.requestUnconfirmed'));
+
+    await expect(dispatchAcceptFriendRequest('request-1'))
+      .rejects.toThrow('mobile.contacts.requestUnconfirmed');
+    expect(ports.wakeMessaging).not.toHaveBeenCalled();
+  });
+
   it('applies the retained description after Messaging projects a new Group', async () => {
     ports.state.friendRequests = [{
       status: 2,

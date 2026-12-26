@@ -28,6 +28,9 @@ export function TopicRail({
     t={(key, vars) => t(key as Parameters<typeof t>[0], vars)}
     comparePlacement={compareAgentTaskPlacement}
     selectedTopicId={selectedTopicId} collapsed={collapsed} fullWidth={fullWidth}
+    // The inline navigation body is a flex column: fill it while retaining the
+    // rail's own collapse dock. The Drawer uses fullWidth (fill + dock hidden).
+    fill={!collapsed && !fullWidth}
     hideCreateAndSearch={hideCreateAndSearch}
     onToggle={onToggle} onSelect={onSelect} onNewTopic={onNewTopic}
     onRename={onRename} onPin={onPin} onDelete={onDelete}

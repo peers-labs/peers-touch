@@ -9,7 +9,7 @@ import {
 } from '../scripts/local-dev/machine-dev-registry.mjs';
 
 const ASSIGNMENT = /^([A-Za-z_][A-Za-z0-9_]*)=(.*)$/;
-const SECRET_NAME = /(TOKEN|SECRET|PASSWORD|PRIVATE_KEY|API_KEY|CREDENTIAL)/i;
+const SECRET_NAME = /(TOKEN|SECRET|PASSWORD|PRIVATE_KEY|API_KEY|CREDENTIAL|PHRASE|MNEMONIC)/i;
 
 function unquote(value) {
   if (value.length >= 2) {
